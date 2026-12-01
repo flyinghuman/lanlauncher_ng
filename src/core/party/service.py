@@ -95,6 +95,9 @@ class PartyService:
         self._lock = threading.Lock()
         self._actions: dict[str, tuple[ActionHandler, bool]] = {}
         self._streams: dict[str, int] = {}
+        self._addresses: dict[str, str] = {}
+        self._presence_extensions: list[Callable[[str], dict]] = []
+        self._offline_listeners: list[Callable[[str], None]] = []
         self.register_action("party.ping", lambda _client, _payload: {"ok": True, "message": "ok"})
         self.register_action("presence.list", self._presence_list)
         self.register_action("identity.set_nickname", self._set_nickname)
@@ -135,6 +138,30 @@ class PartyService:
             return {"ok": False, "message": "party_action_failed"}
         return result if isinstance(result, dict) else {"ok": True, "message": "ok"}
 
+    def add_presence_extension(self, extension: Callable[[str], dict]) -> None:
+        """Merge extra per-client fields (for example activity) into presence lists."""
+        self._presence_extensions.append(extension)
+
+    def add_offline_listener(self, listener: Callable[[str], None]) -> None:
+        """Call ``listener(client_id)`` when a client's last stream closes."""
+        self._offline_listeners.append(listener)
+
+    def note_address(self, client_id: str, address: str) -> None:
+        with self._lock:
+            self._addresses[client_id] = str(address or "")
+
+    def address_of(self, client_id: str) -> str:
+        with self._lock:
+            return self._addresses.get(client_id, "")
+
+    def _extended(self, public: dict) -> dict:
+        for extension in self._presence_extensions:
+            try:
+                public.update(extension(public["client_id"]))
+            except Exception:  # noqa: BLE001 - one extension must not hide the lobby
+                logging.getLogger(__name__).warning("party_presence_extension_failed")
+        return public
+
     def resolve(self, client_id: str) -> PartyClient | None:
         admin = self.admin()
         if client_id == admin.client_id:
@@ -155,16 +182,22 @@ class PartyService:
                 self._streams.pop(client.client_id, None)
             else:
                 self._streams[client.client_id] = count
-        if count <= 0 and not self.bus.closed:
-            self.bus.publish("presence.left", {"client_id": client.client_id})
+        if count <= 0:
+            for listener in self._offline_listeners:
+                try:
+                    listener(client.client_id)
+                except Exception:  # noqa: BLE001 - cleanup of one feature must not block others
+                    logging.getLogger(__name__).warning("party_offline_listener_failed")
+            if not self.bus.closed:
+                self.bus.publish("presence.left", {"client_id": client.client_id})
 
     def online_clients(self) -> list[dict]:
         admin = self.admin()
         with self._lock:
             online = set(self._streams)
-        result = [{**admin.public(), "online": True}]
+        result = [self._extended({**admin.public(), "online": True})]
         for client in self.registry.clients():
-            result.append({**client.public(), "online": client.client_id in online})
+            result.append(self._extended({**client.public(), "online": client.client_id in online}))
         return result
 
     def _presence_list(self, _client: PartyClient, _payload: dict) -> dict:

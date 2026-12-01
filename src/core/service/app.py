@@ -76,6 +76,7 @@ from src.core.sync.ouisync_repository import (
     remove_repository_assets,
     validate_repository_id_not_case_colliding,
 )
+from src.core.party.activity import detect_running_game
 from src.core.party.hub import PartyHub
 from src.core.sync.lan_discovery import (
     LanDiscoveryServer,
@@ -646,7 +647,9 @@ class Application:
             self._lan_state_dir,
             device_id=self._lan_device_id,
             nickname=self._party_nickname,
+            join_game=self._party_join_game,
         )
+        self._party_activity_next = 0.0
         self._server = create_server(
             config.bind_host,
             config.bind_port,
@@ -1448,6 +1451,51 @@ class Application:
     def _party_nickname(self) -> str:
         settings = self._state.user_settings
         return str(settings.nickname or "").strip() if settings is not None else ""
+
+    def _party_join_game(self, game_id: str, address: str) -> dict:
+        """Start a game another participant plays; connect to them if metadata allows."""
+        repo = self._state.repository
+        if repo is None or repo.get_game(game_id, locale="en") is None:
+            return {"ok": False, "message": "party_join_game_unknown"}
+        manager = self._state.game_manager
+        metadata_reader = getattr(manager, "_metadata", None)
+        metadata = metadata_reader(game_id) if callable(metadata_reader) else None
+        connects = bool(address and metadata is not None and metadata.game_join_args)
+        result = self._game_action(game_id, "start", join_address=address if connects else "")
+        return {
+            "ok": bool(result.get("ok")),
+            "message": "ok" if result.get("ok") else str(result.get("message") or "party_join_failed"),
+            "game_id": game_id,
+            "join_mode": "connect" if connects else "start",
+            "address": address if connects else "",
+        }
+
+    def _party_activity_tick(self) -> None:
+        """Every 5 s, detect the running game and report it to the party server."""
+        if self._party.role == "off" or time.monotonic() < self._party_activity_next:
+            return
+        self._party_activity_next = time.monotonic() + 5.0
+        adapter = self._state.platform_adapter
+        repo = self._state.repository
+        scan = getattr(adapter, "running_process_paths", None)
+        if repo is None or not callable(scan):
+            return
+        try:
+            library = str(Path(self._effective_library_path()).expanduser().resolve(strict=False))
+            game_id = detect_running_game(
+                scan(),
+                library,
+                lambda candidate: repo.get_game(candidate, locale="en") is not None,
+                preferred=str(self._state.current_game_id or ""),
+            )
+        except (OSError, ValueError) as exc:
+            logging.getLogger(__name__).debug("party_activity_scan_failed error=%s", exc)
+            return
+        title = ""
+        if game_id:
+            game = repo.get_game(game_id, locale="en") or {}
+            title = str(game.get("title") or game_id)
+        self._party.report_activity(game_id, title)
 
     def _party_role(self) -> str:
         if not self._feature_flags.is_enabled("lan_party"):
@@ -2978,7 +3026,9 @@ class Application:
             return fallback
         return "en"
 
-    def _game_action(self, game_id: str, action: str, game_lang: str = "") -> dict:
+    def _game_action(
+        self, game_id: str, action: str, game_lang: str = "", join_address: str = ""
+    ) -> dict:
         if self._is_game_disabled(game_id):
             return {
                 "ok": False,
@@ -3208,6 +3258,7 @@ class Application:
                 player=player,
                 linux_runtime_override=runtime_override,
                 linux_leave_terminal_open=leave_terminal_open,
+                **({"join_address": join_address} if join_address else {}),
             )
         elif action == "start-server":
             player = (
@@ -8030,6 +8081,7 @@ class Application:
             try:
                 self._refresh_lan_discovery()
                 self._party.refresh(self._party_role())
+                self._party_activity_tick()
                 self._try_import_lan_settings()
                 self._try_import_lan_catalog()
             except (OSError, ValueError, sqlite3.Error) as exc:

@@ -71,12 +71,14 @@ class PartyRelay:
         local_bus: PartyEventBus,
         *,
         nickname: Callable[[], str] = lambda: "",
+        on_connected: Callable[[], None] = lambda: None,
         heartbeat_seconds: float = HEARTBEAT_SECONDS,
         reconnect_min_seconds: float = RECONNECT_MIN_SECONDS,
         connection_factory: Callable[..., http.client.HTTPConnection] = http.client.HTTPConnection,
     ) -> None:
         self._bus = local_bus
         self._nickname = nickname
+        self._on_connected = on_connected
         self._heartbeat = float(heartbeat_seconds)
         self._reconnect_min = float(reconnect_min_seconds)
         self._connection_factory = connection_factory
@@ -183,6 +185,13 @@ class PartyRelay:
             except OSError:
                 pass
 
+    def _after_connect(self) -> None:
+        self._send_nickname()
+        try:
+            self._on_connected()
+        except Exception:  # noqa: BLE001 - a feature callback must not break the relay
+            logging.getLogger(__name__).warning("party_relay_on_connected_failed")
+
     def _send_nickname(self) -> None:
         nickname = self._nickname().strip()
         if not nickname:
@@ -245,7 +254,7 @@ class PartyRelay:
             self._set_state("connected")
             with self._lock:
                 self._sent_nickname = ""
-            threading.Thread(target=self._send_nickname, daemon=True, name="party-nickname").start()
+            threading.Thread(target=self._after_connect, daemon=True, name="party-connected").start()
             self._read_events(response)
         except (OSError, http.client.HTTPException, ValueError) as exc:
             logging.getLogger(__name__).debug("party_relay_stream_ended error=%s", type(exc).__name__)

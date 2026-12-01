@@ -87,7 +87,10 @@ class PartyLanServer:
                 scheme, _, token = header.partition(" ")
                 if scheme.lower() != "bearer":
                     return None
-                return owner.service.registry.authenticate(token.strip())
+                client = owner.service.registry.authenticate(token.strip())
+                if client is not None:
+                    owner.service.note_address(client.client_id, self.client_address[0])
+                return client
 
             def do_GET(self) -> None:  # noqa: N802 - stdlib API signature
                 route = urlparse(self.path).path

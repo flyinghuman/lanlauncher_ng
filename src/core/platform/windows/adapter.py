@@ -57,6 +57,15 @@ class WindowsPlatformAdapter:
         except OSError as exc:
             return ActionResult(ok=False, message=str(exc))
 
+    def running_process_paths(self) -> list[str]:
+        """Return the image paths of processes this user may query."""
+        try:
+            psapi = ctypes.WinDLL("psapi", use_last_error=True)  # type: ignore[attr-defined]
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+        except (AttributeError, OSError):
+            return []
+        return enumerate_process_images(psapi, kernel32)
+
     def launch_executable(
         self, executable_path: str, args: list[str] | None = None
     ) -> ActionResult:
@@ -265,3 +274,54 @@ class WindowsPlatformAdapter:
     def open_wine_prefix_uninstaller(self, prefix_path: str) -> ActionResult:
         _ = prefix_path
         return ActionResult(ok=False, message="not_supported_on_platform")
+
+
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+
+def enumerate_process_images(psapi, kernel32, *, max_processes: int = 65536) -> list[str]:
+    """List process image paths via EnumProcesses/QueryFullProcessImageNameW.
+
+    Protected or other-user processes cannot be opened and are skipped. The PID
+    buffer grows until EnumProcesses no longer fills it completely.
+    """
+    psapi.EnumProcesses.argtypes = [ctypes.POINTER(wintypes.DWORD), wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    psapi.EnumProcesses.restype = wintypes.BOOL
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+    capacity = 1024
+    while True:
+        pids = (wintypes.DWORD * capacity)()
+        needed = wintypes.DWORD(0)
+        if not psapi.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(needed)):
+            return []
+        count = needed.value // ctypes.sizeof(wintypes.DWORD)
+        if count < capacity or capacity >= max_processes:
+            break
+        capacity *= 2
+    own_pid = os.getpid()
+    paths: list[str] = []
+    for pid in list(pids)[:count]:
+        if not pid or pid == own_pid:
+            continue
+        handle = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            continue
+        try:
+            size = wintypes.DWORD(32768)
+            buffer = ctypes.create_unicode_buffer(size.value)
+            if kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+                paths.append(buffer.value)
+        finally:
+            kernel32.CloseHandle(handle)
+    return paths

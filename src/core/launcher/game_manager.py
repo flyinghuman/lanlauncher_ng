@@ -1267,6 +1267,7 @@ class GameLifecycleManager:
         player: str = "",
         linux_runtime_override: str = "",
         linux_leave_terminal_open: bool = False,
+        join_address: str = "",
     ) -> GameActionResult:
         status = self.check_status(game_id)
         if not bool(status.details.get("local_exists", False)):
@@ -1307,6 +1308,15 @@ class GameLifecycleManager:
             [str(game_dir), game_id, game_lang, player],
             metadata,
         )
+        if join_address and not server and metadata is not None:
+            # join_args come from local metadata; the address is a validated IPv4
+            # literal, so substituting it cannot inject extra arguments.
+            for value in metadata.game_join_args:
+                expanded = self._expand_metadata_arg_placeholders(str(value), game_dir)
+                for key in ("${SERVER_ADDRESS}", "$SERVER_ADDRESS", "%SERVER_ADDRESS%"):
+                    expanded = expanded.replace(key, join_address)
+                if expanded:
+                    launch_args.append(expanded)
         metadata_runtime = str(metadata.runner if metadata is not None else "")
 
         # Linux prefers native shell launchers and falls back to CMD wrapper when only .cmd exists.

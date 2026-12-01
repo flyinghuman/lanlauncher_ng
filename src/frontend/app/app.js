@@ -437,6 +437,9 @@
     partyDockBody: document.getElementById("party-dock-body"),
     partyLobbyTitle: document.getElementById("party-lobby-title"),
     partyLobbyList: document.getElementById("party-lobby-list"),
+    partyShareActivity: document.getElementById("party-share-activity"),
+    partyShareActivityLabel: document.getElementById("party-share-activity-label"),
+    partyLobbyStatus: document.getElementById("party-lobby-status"),
     partyChatTitle: document.getElementById("party-chat-title"),
     partyChatList: document.getElementById("party-chat-list"),
     partyChatForm: document.getElementById("party-chat-form"),
@@ -3443,6 +3446,7 @@
     el.partyDockUnread.hidden = state.partyDockOpen || state.partyChat.unread === 0;
     el.partyDockUnread.textContent = String(Math.min(99, state.partyChat.unread));
     el.partyAnnounceSection.hidden = !isPartyAdmin();
+    if (el.partyShareActivity) el.partyShareActivity.checked = state.party?.share_activity !== false;
     const muted = state.partyChat.selfMuted && !isPartyAdmin();
     el.partyChatInput.disabled = muted;
     el.partyChatSend.disabled = muted;
@@ -3476,6 +3480,23 @@
         badge.textContent = t("ui.party_badge_muted", "muted");
         item.append(badge);
       }
+      const activity = member.activity && member.activity.game_id ? member.activity : null;
+      if (activity) {
+        const playing = document.createElement("span");
+        playing.className = "party-activity";
+        playing.textContent = t("ui.party_activity_playing", "plays {title} since {time}")
+          .replace("{title}", String(activity.title || activity.game_id))
+          .replace("{time}", formatPartyTime(activity.since));
+        item.append(playing);
+        if (member.client_id !== selfId) {
+          const join = document.createElement("button");
+          join.type = "button";
+          join.textContent = t("ui.party_join", "Play too");
+          join.title = t("ui.party_join_hint", "Start this game; connects to the player's game if the game supports it.");
+          join.addEventListener("click", () => joinPartyMember(member, activity, join));
+          item.append(join);
+        }
+      }
       if (isPartyAdmin() && !member.admin) {
         const isMuted = muted.has(member.client_id);
         const button = document.createElement("button");
@@ -3489,6 +3510,42 @@
         item.append(button);
       }
       el.partyLobbyList.append(item);
+    }
+  }
+
+  async function joinPartyMember(member, activity, button) {
+    if (button) button.disabled = true;
+    const title = String(activity.title || activity.game_id);
+    el.partyLobbyStatus.textContent = t("ui.party_join_starting", "Starting {title}…").replace("{title}", title);
+    try {
+      const result = await partyAction("local.join", { client_id: member.client_id });
+      el.partyLobbyStatus.textContent = result.join_mode === "connect"
+        ? t("ui.party_join_connecting", "{title} started and connects to {address}.").replace("{title}", title).replace("{address}", String(result.address || ""))
+        : t("ui.party_join_started", "{title} started. Join the game from its own menu.").replace("{title}", title);
+    } catch (error) {
+      el.partyLobbyStatus.textContent = partyErrorText(error);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  function onPartyActivityUpdated(data) {
+    const member = state.partyChat.lobby.find((item) => item.client_id === data?.client_id);
+    if (!member) {
+      scheduleLobbyRefresh();
+      return;
+    }
+    member.activity = data.activity && typeof data.activity === "object" ? data.activity : {};
+    renderPartyLobby();
+  }
+
+  async function setPartyShareActivity(enabled) {
+    try {
+      await partyAction("local.share_activity", { enabled });
+      state.party.share_activity = enabled;
+    } catch (error) {
+      el.partyLobbyStatus.textContent = partyErrorText(error);
+      if (el.partyShareActivity) el.partyShareActivity.checked = !enabled;
     }
   }
 
@@ -3623,6 +3680,7 @@
     };
     set(el.partyDockTitle, "ui.party_dock_title", "LAN party");
     set(el.partyLobbyTitle, "ui.party_lobby_title", "Lobby");
+    set(el.partyShareActivityLabel, "ui.party_share_activity", "Show what I am playing");
     set(el.partyChatTitle, "ui.party_chat_title", "Chat");
     set(el.partyChatSend, "ui.party_chat_send", "Send");
     set(el.partyAnnounceTitle, "ui.party_announce_title", "Announcement to everyone");
@@ -3654,6 +3712,8 @@
     onPartyEvent("chat.deleted", onPartyChatDeleted);
     onPartyEvent("chat.muted", onPartyChatMuted);
     onPartyEvent("announcement.posted", onPartyAnnouncement);
+    onPartyEvent("activity.updated", onPartyActivityUpdated);
+    el.partyShareActivity?.addEventListener("change", (event) => setPartyShareActivity(Boolean(event.currentTarget.checked)));
     for (const type of ["presence.joined", "presence.left", "identity.updated", "identity.revoked"]) {
       onPartyEvent(type, scheduleLobbyRefresh);
     }

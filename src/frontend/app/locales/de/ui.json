@@ -842,5 +842,17 @@
   "status.error_party_chat_text_invalid": "Nachrichten brauchen 1 bis 500 Zeichen (Durchsagen 300) und höchstens 10 Zeilen.",
   "status.error_party_chat_muted": "Der Server hat dich im Chat stummgeschaltet.",
   "status.error_party_chat_rate_limited": "Du schreibst zu schnell. Bitte kurz warten.",
-  "status.error_party_chat_message_unknown": "Diese Nachricht gibt es nicht mehr."
+  "status.error_party_chat_message_unknown": "Diese Nachricht gibt es nicht mehr.",
+  "ui.party_share_activity": "Zeigen, was ich spiele",
+  "ui.party_activity_playing": "spielt {title} seit {time}",
+  "ui.party_join": "Mitspielen",
+  "ui.party_join_hint": "Startet dieses Spiel und verbindet sich mit dem Spiel des anderen, wenn das Spiel das unterstützt.",
+  "ui.party_join_starting": "{title} wird gestartet …",
+  "ui.party_join_connecting": "{title} gestartet, Verbindung zu {address}.",
+  "ui.party_join_started": "{title} gestartet. Tritt dem Spiel über dessen eigenes Menü bei.",
+  "status.error_party_join_self": "Du kannst dir nicht selbst beitreten.",
+  "status.error_party_join_not_playing": "Dieser Teilnehmer spielt nicht mehr.",
+  "status.error_party_join_unavailable": "Beitreten ist auf diesem Gerät nicht verfügbar.",
+  "status.error_party_join_game_unknown": "Dieses Spiel ist nicht in deinem Katalog.",
+  "status.error_party_join_failed": "Das Spiel konnte nicht gestartet werden."
 }

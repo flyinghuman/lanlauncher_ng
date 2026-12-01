@@ -1487,6 +1487,44 @@ class GameLifecycleTests(unittest.TestCase):
             )
             db.connection.close()
 
+    def test_start_appends_join_args_only_when_joining(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            db = open_database(str(base / "db.sqlite"))
+            with db.connection:
+                db.connection.execute(
+                    "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
+                )
+            metadata_root = base / "metadata"
+            metadata_root.mkdir(parents=True, exist_ok=True)
+            (metadata_root / "blobby.json").write_text(
+                json.dumps(
+                    {
+                        "game_start": {
+                            "file": "start.cmd",
+                            "args": ["--windowed"],
+                            "join_args": ["--connect", "%SERVER_ADDRESS%:1234"],
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            platform = WindowsStubAdapter()
+            manager = self._manager(base, db.connection, platform, metadata_root=metadata_root)
+            game_dir = base / "LAN" / "blobby"
+            (game_dir / "local").mkdir(parents=True, exist_ok=True)
+            (game_dir / "start.cmd").write_text("@echo off", encoding="utf-8")
+            (game_dir / "server_start.cmd").write_text("@echo off", encoding="utf-8")
+
+            manager.start_game("blobby", game_lang="en", player="P")
+            manager.start_game("blobby", game_lang="en", player="P", join_address="10.0.0.7")
+            manager.start_game("blobby", server=True, game_lang="en", player="P", join_address="10.0.0.7")
+            self.assertEqual(platform.calls[0][1][4:], ["--windowed"])
+            self.assertEqual(platform.calls[1][1][4:], ["--windowed", "--connect", "10.0.0.7:1234"])
+            self.assertEqual(len(platform.calls), 3)
+            self.assertNotIn("--connect", platform.calls[-1][1])
+            db.connection.close()
+
     def test_linux_start_uses_metadata_runner_as_runtime_hint(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

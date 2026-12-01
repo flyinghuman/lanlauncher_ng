@@ -2428,3 +2428,13 @@ button.is-loading::after {
 .party-announcement-popup button {
     border-color: color-mix(in srgb, var(--text) 18%, transparent);
 }
+
+/* Who plays what (LLNG-344): lobby rows with the running game. */
+.party-lobby-list { flex-direction: column; flex-wrap: nowrap; }
+.party-lobby-item { flex-wrap: wrap; border-radius: 10px; padding: 0.3rem 0.55rem; }
+.party-activity { flex-basis: 100%; padding-left: 0.85rem; color: var(--muted); font-size: 0.8rem; }
+.party-activity + button { margin-left: 0.85rem; }
+.party-share-toggle { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.4rem; font-size: 0.8rem; color: var(--muted); }
+/* Long lobbies scroll on their own so the chat input stays visible. */
+.party-lobby-list { max-height: 190px; overflow-y: auto; padding-right: 0.25rem; }
+.party-chat-list { height: 190px; }

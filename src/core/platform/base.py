@@ -41,6 +41,9 @@ class PlatformAdapter(Protocol):
     ) -> ActionResult:
         """Start executable with optional args."""
 
+    def running_process_paths(self) -> list[str]:
+        """Return file paths of running processes (executables, working dirs)."""
+
     def list_storage_locations(self) -> list[dict[str, str]]:
         """List user-selectable storage locations for first-run setup."""
 

@@ -79,6 +79,14 @@ While the party connection is active, a **LAN party** panel appears in the botto
 - **Announcements:** on the server, the panel has an extra form. An announcement (up to 300 characters, **Info** or **Important**) appears as a popup on every connected launcher, whatever tab is open. The last 20 announcements are kept.
 - **Moderation (server only):** **×** next to a message deletes it for everyone. **Mute** in the lobby stops a participant from chatting until **Unmute**; mutes survive a server restart.
 
+### Who plays what
+
+Every five seconds, LLNG checks whether a process runs from a game folder in the library: on Linux by the program file, the working directory and Wine paths (`Z:\...`), on Windows by the program file. Sync data in `.ouisync` and `ouisyncmount` does not count. If several games run, the game LLNG started last wins. The lobby then shows "plays OpenTTD since 20:31" next to that participant, and the entry disappears when the game ends or the participant goes offline.
+
+- **Opt out:** clear **Show what I am playing** below the lobby. The setting is stored per device in `lan/party-prefs.json`.
+- **Play too:** starts the same game from your own library. If its metadata defines `game_start.join_args`, LLNG passes the other player's address as seen by the server; for the server itself, clients use the paired server address. Otherwise the game only starts, and you join from its own menu. The game must be installed on your device.
+- Games started outside LLNG are also detected if they run from the library folder.
+
 **Security:** The pairing reply travels over UDP without encryption, like the Ouisync catalog key. Party traffic is plain HTTP. Anyone who can read LAN traffic or knows the pairing code can join. Use this only on a trusted event network. The server can revoke a client with the `identity.revoke` action; the client's open stream ends at the next event or heartbeat.
 
 ## File direction and peer seeding
@@ -111,7 +119,7 @@ Relevant routes:
 - `GET /sync/status`, `GET /sync/speed`, `GET /sync/providers`
 - `GET /sync/providers/ouisync/repositories`
 - `GET` and `POST /lan/games` for inventory, sharing, and pairing actions
-- `GET /party/status`, `GET /party/events` (Server-Sent Events) and `POST /party/action` with `{ "type": "<area>.<action>", "payload": {} }` for the LAN party connection. The code lives in `src/core/party`. On the server these act as the admin client; on a client they go through the relay to the server's `/party/v1/events` and `/party/v1/actions`. Built-in actions are `party.ping`, `presence.list`, `identity.set_nickname` and `identity.revoke` (server only), plus `chat.send`, `chat.history`, `chat.delete`, `chat.mute` and `announcement.send` (the last three server only), which publish `chat.message`, `chat.deleted`, `chat.muted` and `announcement.posted`. Features add their own with `PartyService.register_action`; the frontend subscribes with `onPartyEvent(type, handler)`.
+- `GET /party/status`, `GET /party/events` (Server-Sent Events) and `POST /party/action` with `{ "type": "<area>.<action>", "payload": {} }` for the LAN party connection. The code lives in `src/core/party`. On the server these act as the admin client; on a client they go through the relay to the server's `/party/v1/events` and `/party/v1/actions`. Built-in actions are `party.ping`, `presence.list`, `identity.set_nickname` and `identity.revoke` (server only), plus `chat.send`, `chat.history`, `chat.delete`, `chat.mute` and `announcement.send` (the last three server only), which publish `chat.message`, `chat.deleted`, `chat.muted` and `announcement.posted`, and `activity.set` (publishes `activity.updated`; `presence.list` includes each member's `activity`). The local-only actions `local.share_activity` and `local.join` never reach the server. Features add their own with `PartyService.register_action`; the frontend subscribes with `onPartyEvent(type, handler)`.
 - `POST /platform/resilio-network-mode` with `{ "mode": "lan" | "internet" }`
 
 Provider paths and connection settings can be overridden in `config/core.json`. Ouisync keys include `ouisync_binary_path`, `ouisync_config_dir`, and `ouisync_log_path`; `lan_mode` selects Client or Server behavior. Resilio keys include `sync_binary_path`, `sync_config_path`, `sync_api_url`, `sync_api_key`, and `sync_license_key_path`. Environment overrides are documented in the sample configuration and release tooling.

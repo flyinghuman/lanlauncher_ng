@@ -46,6 +46,7 @@ class GameMetadata:
     runner: str = ""
     game_start_file: str = ""
     game_start_args: list[str] = field(default_factory=list)
+    game_join_args: list[str] = field(default_factory=list)
     installer_tasks: list[dict[str, Any]] = field(default_factory=list)
     archive_file: str = ""
     archive_format: str = ""
@@ -105,6 +106,7 @@ class GameMetadata:
             "game_start": {
                 "file": self.game_start_file,
                 "args": list(self.game_start_args),
+                "join_args": list(self.game_join_args),
             },
             "installer": {"tasks": list(self.installer_tasks)},
             "distribution": {
@@ -476,6 +478,9 @@ def _parse_metadata(
     start_args = _coerce_args(
         start_raw.get("args") if isinstance(start_raw, dict) else None
     )
+    join_args = _coerce_args(
+        start_raw.get("join_args") if isinstance(start_raw, dict) else None
+    )
 
     installer_tasks = _coerce_tasks(
         raw.get("installer_tasks", raw.get("installer", raw.get("script")))
@@ -561,6 +566,7 @@ def _parse_metadata(
         runner=raw_runner,
         game_start_file=start_file,
         game_start_args=start_args,
+        game_join_args=join_args,
         installer_tasks=installer_tasks,
         archive_file=archive_file,
         archive_format=archive_format,

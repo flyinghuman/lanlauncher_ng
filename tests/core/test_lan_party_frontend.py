@@ -84,7 +84,7 @@ async function apiPost(path, payload) { calls.push(payload); return {result: act
 const listeners = {};
 function onPartyEvent(type, fn) { (listeners[type] ||= []).push(fn); }
 const el = {};
-for (const key of ["partyDock","partyDockToggle","partyDockTitle","partyDockOnline","partyDockUnread","partyDockBody","partyLobbyTitle","partyLobbyList","partyChatTitle","partyChatList","partyChatForm","partyChatInput","partyChatSend","partyChatStatus","partyAnnounceSection","partyAnnounceTitle","partyAnnounceForm","partyAnnounceInput","partyAnnounceLevel","partyAnnounceSend","partyAnnounceStatus","partyAnnouncementPopup","partyAnnouncementTitle","partyAnnouncementMeta","partyAnnouncementText","partyAnnouncementClose"]) el[key] = new Node();
+for (const key of ["partyDock","partyDockToggle","partyDockTitle","partyDockOnline","partyDockUnread","partyDockBody","partyLobbyTitle","partyLobbyList","partyChatTitle","partyChatList","partyChatForm","partyChatInput","partyChatSend","partyChatStatus","partyAnnounceSection","partyAnnounceTitle","partyAnnounceForm","partyAnnounceInput","partyAnnounceLevel","partyAnnounceSend","partyAnnounceStatus","partyAnnouncementPopup","partyAnnouncementTitle","partyAnnouncementMeta","partyAnnouncementText","partyAnnouncementClose","partyShareActivity","partyShareActivityLabel","partyLobbyStatus"]) el[key] = new Node();
 el.partyAnnouncementPopup.hidden = true;
 const state = { locale: "en", party: {role: "client", state: "connected", client: {client_id: "ME"}}, partyChat: { messages: [], announcements: [], muted: [], selfMuted: false, lobby: [], unread: 0, loaded: false }, partyDockOpen: false };
 '''
@@ -186,4 +186,40 @@ actionResult = {ok: true, chat_message: {id: "x", client_id: "ME", nickname: "Me
 await submitPartyChat({preventDefault() {}});
 assert.equal(el.partyChatInput.value, "");
 assert.equal(state.partyChat.messages.length, 1);
+''')
+
+    def test_lobby_shows_activity_and_join_for_others_only(self) -> None:
+        self._run(r'''
+state.partyChat.lobby = [
+  {client_id: "ME", nickname: "Me", online: true, admin: false, activity: {game_id: "ut", title: "UT", since: 0}},
+  {client_id: "B", nickname: "Zed", online: true, admin: false, activity: {}},
+];
+renderPartyLobby();
+const mine = el.partyLobbyList.children.find((item) => item.children[0].textContent === "Me");
+assert.match(mine.text, /plays UT since/);
+assert.equal(mine.children.filter((c) => c.tag === "button").length, 0);
+onPartyActivityUpdated({client_id: "B", activity: {game_id: "openttd", title: "OpenTTD", since: 0}});
+const zed = el.partyLobbyList.children.find((item) => item.children[0].textContent === "Zed");
+assert.match(zed.text, /plays OpenTTD/);
+const join = zed.children.find((c) => c.tag === "button");
+assert.equal(join.textContent, "Play too");
+actionResult = {ok: true, join_mode: "connect", address: "10.0.0.7"};
+join.listeners.click[0]();
+await new Promise((r) => setImmediate(r));
+assert.deepEqual(calls.at(-1), {type: "local.join", payload: {client_id: "B"}});
+assert.equal(el.partyLobbyStatus.textContent, "OpenTTD started and connects to 10.0.0.7.");
+actionResult = {ok: false, message: "party_join_game_unknown"};
+join.listeners.click[0]();
+await new Promise((r) => setImmediate(r));
+assert.equal(el.partyLobbyStatus.textContent, "label:party_join_game_unknown");
+onPartyActivityUpdated({client_id: "B", activity: {}});
+assert.doesNotMatch(el.partyLobbyList.children.find((item) => item.children[0].textContent === "Zed").text, /plays/);
+
+state.party.share_activity = false;
+renderPartyDock();
+assert.equal(el.partyShareActivity.checked, false);
+actionResult = {ok: true};
+await setPartyShareActivity(true);
+assert.deepEqual(calls.at(-1), {type: "local.share_activity", payload: {enabled: true}});
+assert.equal(state.party.share_activity, true);
 ''')

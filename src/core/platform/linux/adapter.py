@@ -97,6 +97,39 @@ class LinuxPlatformAdapter:
         except OSError as exc:
             return ActionResult(ok=False, message=str(exc))
 
+    def running_process_paths(self, proc_root: str = "/proc") -> list[str]:
+        """Return executable, working-directory and Wine argument paths of own processes.
+
+        Games started through a terminal or Wine do not keep a PID LLNG knows,
+        so callers match these paths against game folders instead. Processes of
+        other users are unreadable and skipped; ``Z:\\`` Wine paths map to ``/``.
+        """
+        own_pid = os.getpid()
+        paths: list[str] = []
+        try:
+            entries = os.listdir(proc_root)
+        except OSError:
+            return paths
+        for entry in entries:
+            if not entry.isdigit() or int(entry) == own_pid:
+                continue
+            base = os.path.join(proc_root, entry)
+            for link in ("exe", "cwd"):
+                try:
+                    paths.append(os.readlink(os.path.join(base, link)))
+                except OSError:
+                    continue
+            try:
+                with open(os.path.join(base, "cmdline"), "rb") as stream:
+                    raw = stream.read(16384)
+            except OSError:
+                continue
+            for part in raw.split(b"\0"):
+                text = part.decode("utf-8", errors="ignore")
+                if len(text) > 3 and text[0] in "zZ" and text[1:3] == ":\\":
+                    paths.append("/" + text[3:].replace("\\", "/"))
+        return paths
+
     def launch_executable(
         self, executable_path: str, args: list[str] | None = None
     ) -> ActionResult:

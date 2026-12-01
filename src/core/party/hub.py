@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from src.core.party.activity import PartyActivity, valid_join_address
 from src.core.party.chat import PartyChat
 from src.core.party.events import PartyEventBus
 from src.core.party.identity import PartyClient, PartyClientRegistry, default_nickname
@@ -37,6 +38,7 @@ class PartyHub:
         nickname: Callable[[], str],
         host: str = "0.0.0.0",
         port: int = PARTY_PORT,
+        join_game: Callable[[str, str], dict] | None = None,
         server_factory: Callable[..., PartyLanServer] = PartyLanServer,
         relay_factory: Callable[..., PartyRelay] = PartyRelay,
     ) -> None:
@@ -46,6 +48,10 @@ class PartyHub:
         self._host = host
         self._port = port
         self._server_factory = server_factory
+        self._join_game = join_game
+        self._last_activity: tuple[str, str] | None = None
+        self._prefs_lock = threading.Lock()
+        self._share_activity = self._read_prefs().get("share_activity", True) is not False
         self._lock = threading.RLock()
         self._role = "off"
         self._server: PartyLanServer | None = None
@@ -59,8 +65,11 @@ class PartyHub:
             self.registry, PartyEventBus(), admin_identity=self.admin_identity
         )
         self.chat = PartyChat(self.service, self._state_dir / "party-chat.json")
+        self.activity = PartyActivity(self.service)
         self.local_bus = PartyEventBus()
-        self.relay = relay_factory(self.local_bus, nickname=self._nickname)
+        self.relay = relay_factory(
+            self.local_bus, nickname=self._nickname, on_connected=self._forget_reported_activity
+        )
 
     # -- identity -----------------------------------------------------------
     def admin_identity(self) -> PartyClient:
@@ -165,6 +174,96 @@ class PartyHub:
             self.relay.configure(access)
         return True
 
+    # -- who plays what (LLNG-344) ------------------------------------------
+    def _prefs_path(self) -> Path:
+        return self._state_dir / "party-prefs.json"
+
+    def _read_prefs(self) -> dict:
+        try:
+            data = json.loads(self._prefs_path().read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    @property
+    def share_activity(self) -> bool:
+        with self._prefs_lock:
+            return self._share_activity
+
+    def set_share_activity(self, enabled: bool) -> None:
+        with self._prefs_lock:
+            self._share_activity = bool(enabled)
+            path = self._prefs_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, name = tempfile.mkstemp(prefix=".party-prefs-", dir=path.parent)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    json.dump({"share_activity": self._share_activity}, handle)
+                os.replace(name, path)
+            finally:
+                Path(name).unlink(missing_ok=True)
+
+    def _forget_reported_activity(self) -> None:
+        # After a reconnect the server has dropped our activity; report it again.
+        self._last_activity = None
+
+    def report_activity(self, game_id: str, title: str) -> None:
+        """Send the running game (or none) to the server when it changed."""
+        if not self.share_activity:
+            game_id, title = "", ""
+        role = self.role
+        key = (role, game_id)
+        if key == self._last_activity:
+            return
+        payload = {"game_id": game_id, "title": title}
+        if role == "server":
+            result = self.service.perform(self.admin_identity(), "activity.set", payload)
+        elif role == "client" and self.relay.status().get("state") == "connected":
+            result = self.relay.post_action("activity.set", payload)
+        else:
+            return
+        if result.get("ok"):
+            self._last_activity = key
+
+    def _join(self, payload: dict) -> dict:
+        target_id = payload.get("client_id")
+        role = self.role
+        if not isinstance(target_id, str) or not target_id:
+            return {"ok": False, "message": "party_action_invalid"}
+        if target_id == self._device_id():
+            return {"ok": False, "message": "party_join_self"}
+        if role == "server":
+            members = self.service.online_clients()
+        else:
+            presence = self.relay.post_action("presence.list")
+            if not presence.get("ok"):
+                return presence
+            members = presence.get("clients") if isinstance(presence.get("clients"), list) else []
+        member = next((item for item in members if isinstance(item, dict) and item.get("client_id") == target_id), None)
+        activity = member.get("activity") if isinstance(member, dict) else None
+        if not isinstance(activity, dict) or not activity.get("game_id"):
+            return {"ok": False, "message": "party_join_not_playing"}
+        address = valid_join_address(activity.get("address"))
+        if not address and member.get("admin") and role == "client":
+            # The server reports no address for itself; clients reach it at the paired address.
+            access = self.read_access()
+            address = access.address if access is not None else ""
+        if self._join_game is None:
+            return {"ok": False, "message": "party_join_unavailable"}
+        return self._join_game(str(activity["game_id"]), address)
+
+    def _local_action(self, name: str, payload: dict) -> dict:
+        if name == "local.share_activity":
+            enabled = payload.get("enabled")
+            if not isinstance(enabled, bool):
+                return {"ok": False, "message": "party_action_invalid"}
+            self.set_share_activity(enabled)
+            self._last_activity = None
+            return {"ok": True, "message": "ok", "share_activity": enabled}
+        if name == "local.join":
+            return self._join(payload)
+        return {"ok": False, "message": "party_action_unknown"}
+
     # -- local API ----------------------------------------------------------
     def status(self) -> dict:
         role = self.role
@@ -182,10 +281,11 @@ class PartyHub:
                 "last_error": "" if running else error,
                 "client": self.admin_identity().public(),
                 "clients": self.service.online_clients(),
+                "share_activity": self.share_activity,
             }
         if role == "client":
             relay = self.relay.status()
-            return {"ok": True, "message": "ok", "role": "client", **relay}
+            return {"ok": True, "message": "ok", "role": "client", **relay, "share_activity": self.share_activity}
         return {"ok": True, "message": "ok", "role": "off", "state": "disabled", "last_error": ""}
 
     def stream_source(self) -> tuple[PartyEventBus, str, Callable[[], None], Callable[[], None]] | None:
@@ -207,6 +307,12 @@ class PartyHub:
         if not isinstance(body, dict):
             return {"ok": False, "message": "party_action_invalid"}
         role = self.role
+        name = body.get("type")
+        if isinstance(name, str) and name.startswith("local.") and role != "off":
+            payload = body.get("payload") if body.get("payload") is not None else {}
+            if not isinstance(payload, dict):
+                return {"ok": False, "message": "party_action_invalid"}
+            return self._local_action(name, payload)
         if role == "server":
             return self.service.perform(self.admin_identity(), body.get("type"), body.get("payload"))
         if role == "client":
