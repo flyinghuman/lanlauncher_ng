@@ -21,6 +21,41 @@ from src.core.sync.provider import SyncStatus
 
 
 class ResilioProviderTests(unittest.TestCase):
+    def test_missing_optional_binary_is_blocked_without_launching(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            provider = ResilioSyncProvider(
+                binary_path=str(base / "btsync.exe"),
+                config_path=str(base / "config.json"),
+                pid_path=str(base / "rslsync.pid"),
+                log_path=str(base / "resilio.log"),
+                license_key_path=str(base / "llng.btskey"),
+                api_url="http://127.0.0.1:13338/api",
+                api_key="",
+                request_timeout_seconds=0.1,
+                retry_count=1,
+                startup_retry_seconds=0.1,
+            )
+
+            with (
+                patch.object(provider, "_is_running", return_value=(False, None)),
+                patch.object(provider, "_is_api_reachable", return_value=False),
+                patch("src.core.sync.resilio_provider.subprocess.Popen") as mocked_popen,
+            ):
+                status = provider.start()
+
+            self.assertFalse(status.running)
+            self.assertEqual(status.state, "blocked")
+            self.assertIn("binary_missing:", status.last_error)
+            mocked_popen.assert_not_called()
+
+            Path(provider._binary_path).write_text("stub", encoding="utf-8")  # noqa: SLF001
+            with (
+                patch.object(provider, "_is_running", return_value=(False, None)),
+                patch.object(provider, "_is_api_reachable", return_value=False),
+            ):
+                self.assertEqual(provider.status().state, "stopped")
+
     def test_parse_json_payload(self) -> None:
         payload = _parse_json_or_jsonp('{"download": 100, "upload": 50}')
         self.assertEqual(payload["download"], 100)
@@ -597,6 +632,7 @@ class ResilioProviderTests(unittest.TestCase):
                 retry_count=1,
                 startup_retry_seconds=5.0,
             )
+            Path(provider._binary_path).write_text("stub", encoding="utf-8")  # noqa: SLF001
             provider._state.launch_started_at = time.monotonic()  # noqa: SLF001
             with (
                 patch.object(provider, "_is_running", return_value=(False, None)),

@@ -1346,7 +1346,7 @@ class ResilioSyncProvider:
         return _set_child_max_open_files
 
     def start(self) -> SyncStatus:
-        if not self._binary_path.exists():
+        if not self._binary_path.is_file():
             self._state.last_error = f"binary_missing:{self._binary_path}"
             return self.status()
 
@@ -1659,6 +1659,15 @@ class ResilioSyncProvider:
                 running=True,
                 state="running",
                 pid=pid,
+                last_error=self._state.last_error,
+            )
+        if not running and not self._binary_path.is_file():
+            self._state.last_error = f"binary_missing:{self._binary_path}"
+            return SyncStatus(
+                provider="resilio",
+                running=False,
+                state="blocked",
+                pid=None,
                 last_error=self._state.last_error,
             )
         if (

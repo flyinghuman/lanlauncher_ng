@@ -128,6 +128,32 @@ class _UnhealthyResilioProvider(_FakeSyncProvider):
         return SyncStatus(provider="resilio", running=True, state="running", pid=1152)
 
 
+class _MissingResilioProvider(_FakeSyncProvider):
+    def start(self) -> SyncStatus:
+        self.started += 1
+        return self.status()
+
+    def status(self) -> SyncStatus:
+        return SyncStatus(
+            provider="resilio",
+            running=False,
+            state="blocked",
+            last_error="binary_missing",
+        )
+
+
+class _MissingResilioDualRouter(_FakeDualRouter):
+    def __init__(self) -> None:
+        super().__init__()
+        self.resilio = _MissingResilioProvider()
+        self.ouisync.running = False
+
+    def status(self) -> SyncStatus:
+        return SyncStatus(
+            provider="dual", running=False, state="blocked", last_error="binary_missing"
+        )
+
+
 class _FakeFolderStatusProvider:
     def __init__(self, status_payload: dict[str, int | bool]) -> None:
         self._status_payload = status_payload
@@ -435,6 +461,33 @@ class ApplicationSyncWatchdogTests(unittest.TestCase):
                 app._run_sync_watchdog()  # noqa: SLF001
             self.assertEqual(provider.resilio.started, 1)
             self.assertEqual(provider.ouisync.started, 0)
+        finally:
+            app._server.server_close()  # noqa: SLF001 explicit cleanup for bound test server
+
+    def test_sync_watchdog_does_not_retry_resilio_when_optional_binary_is_missing(self) -> None:
+        app = Application(AppConfig(bind_port=0))
+        provider = _MissingResilioDualRouter()
+        app._state.sync_provider = provider  # noqa: SLF001
+        app._state.user_settings = UserSettings(  # noqa: SLF001
+            nickname="Tester",
+            theme="dark",
+            log_level="WARNING",
+            auto_start_sync=True,
+            library_path_initialized=True,
+            windows_game_drive_letter="D",
+            linux_install_path="library",
+        )
+        app._state.desired_sync_running = True  # noqa: SLF001
+        app._state.sync_watchdog_paused = False  # noqa: SLF001
+        app._state.sync_watchdog_stop = Event()  # noqa: SLF001
+
+        def _sleep(_seconds: float) -> None:
+            app._state.sync_watchdog_stop.set()  # noqa: SLF001
+
+        try:
+            with patch("src.core.service.app.time.sleep", side_effect=_sleep):
+                app._run_sync_watchdog()  # noqa: SLF001
+            self.assertEqual(provider.resilio.started, 0)
         finally:
             app._server.server_close()  # noqa: SLF001 explicit cleanup for bound test server
 
