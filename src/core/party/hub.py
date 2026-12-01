@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from src.core.party.chat import PartyChat
 from src.core.party.events import PartyEventBus
 from src.core.party.identity import PartyClient, PartyClientRegistry, default_nickname
 from src.core.party.relay import PartyAccess, PartyRelay
@@ -57,6 +58,7 @@ class PartyHub:
         self.service = PartyService(
             self.registry, PartyEventBus(), admin_identity=self.admin_identity
         )
+        self.chat = PartyChat(self.service, self._state_dir / "party-chat.json")
         self.local_bus = PartyEventBus()
         self.relay = relay_factory(self.local_bus, nickname=self._nickname)
 

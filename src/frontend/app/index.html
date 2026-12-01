@@ -1436,6 +1436,46 @@
             </div>
         </div>
 
+        <aside id="party-dock" class="party-dock" hidden aria-labelledby="party-dock-title">
+            <button id="party-dock-toggle" class="party-dock-toggle" type="button" aria-expanded="false" aria-controls="party-dock-body">
+                <span id="party-dock-title">LAN party</span>
+                <span id="party-dock-online" class="party-dock-count">0 online</span>
+                <span id="party-dock-unread" class="party-dock-unread" hidden>0</span>
+            </button>
+            <div id="party-dock-body" class="party-dock-body" hidden>
+                <section class="party-lobby" aria-labelledby="party-lobby-title">
+                    <h3 id="party-lobby-title">Lobby</h3>
+                    <ul id="party-lobby-list" class="party-lobby-list"></ul>
+                </section>
+                <section class="party-chat" aria-labelledby="party-chat-title">
+                    <h3 id="party-chat-title">Chat</h3>
+                    <ol id="party-chat-list" class="party-chat-list" aria-live="polite"></ol>
+                    <form id="party-chat-form" class="party-chat-form">
+                        <textarea id="party-chat-input" rows="2" maxlength="500" aria-labelledby="party-chat-title"></textarea>
+                        <button id="party-chat-send" type="submit">Send</button>
+                    </form>
+                    <p id="party-chat-status" class="party-dock-status" role="status"></p>
+                </section>
+                <section id="party-announce-section" class="party-announce" aria-labelledby="party-announce-title" hidden>
+                    <h3 id="party-announce-title">Announcement to everyone</h3>
+                    <form id="party-announce-form" class="party-announce-form">
+                        <textarea id="party-announce-input" rows="2" maxlength="300" aria-labelledby="party-announce-title"></textarea>
+                        <select id="party-announce-level" aria-label="Announcement level">
+                            <option id="party-announce-level-info" value="info">Info</option>
+                            <option id="party-announce-level-important" value="important">Important</option>
+                        </select>
+                        <button id="party-announce-send" type="submit">Announce</button>
+                    </form>
+                    <p id="party-announce-status" class="party-dock-status" role="status"></p>
+                </section>
+            </div>
+        </aside>
+        <div id="party-announcement-popup" class="party-announcement-popup" role="alertdialog" aria-labelledby="party-announcement-title" aria-describedby="party-announcement-text" hidden>
+            <h3 id="party-announcement-title">Announcement</h3>
+            <p id="party-announcement-meta" class="party-announcement-meta"></p>
+            <p id="party-announcement-text" class="party-announcement-text"></p>
+            <button id="party-announcement-close" type="button">OK</button>
+        </div>
         <script src="/app/app.js"></script>
     </body>
 </html>

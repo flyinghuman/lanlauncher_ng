@@ -70,6 +70,15 @@ The LAN party connection is the base for the planned party features, such as cha
 - **Reconnects:** Clients reconnect on their own, waiting 1 s at first and doubling up to 30 s. They receive the events they missed from the last 1,000. After a server restart, or after a longer outage, they get a `party.resync` event and reload the current state instead.
 - **Limits:** Requests may be at most 16 KiB, with about 20 actions per second per client (bursts up to 40). The server allows up to 128 open event streams and sends a heartbeat every 15 s.
 
+### Lobby, chat and announcements
+
+While the party connection is active, a **LAN party** panel appears in the bottom-right corner on every tab. Click its title bar to expand or collapse it; LLNG remembers the choice. The collapsed bar shows how many participants are online and how many chat messages are unread.
+
+- **Lobby:** lists everyone who is online right now. The server is marked **Server**, and your own entry is outlined.
+- **Chat:** press Enter to send and Shift+Enter for a new line. Messages have up to 500 characters and 10 lines. Each participant can send about one message per second, with short bursts of up to five. The server keeps the last 200 messages in `lan/party-chat.json`, so they survive a restart and appear for anyone who joins later.
+- **Announcements:** on the server, the panel has an extra form. An announcement (up to 300 characters, **Info** or **Important**) appears as a popup on every connected launcher, whatever tab is open. The last 20 announcements are kept.
+- **Moderation (server only):** **×** next to a message deletes it for everyone. **Mute** in the lobby stops a participant from chatting until **Unmute**; mutes survive a server restart.
+
 **Security:** The pairing reply travels over UDP without encryption, like the Ouisync catalog key. Party traffic is plain HTTP. Anyone who can read LAN traffic or knows the pairing code can join. Use this only on a trusted event network. The server can revoke a client with the `identity.revoke` action; the client's open stream ends at the next event or heartbeat.
 
 ## File direction and peer seeding
@@ -102,7 +111,7 @@ Relevant routes:
 - `GET /sync/status`, `GET /sync/speed`, `GET /sync/providers`
 - `GET /sync/providers/ouisync/repositories`
 - `GET` and `POST /lan/games` for inventory, sharing, and pairing actions
-- `GET /party/status`, `GET /party/events` (Server-Sent Events) and `POST /party/action` with `{ "type": "<area>.<action>", "payload": {} }` for the LAN party connection. The code lives in `src/core/party`. On the server these act as the admin client; on a client they go through the relay to the server's `/party/v1/events` and `/party/v1/actions`. Built-in actions are `party.ping`, `presence.list`, `identity.set_nickname` and `identity.revoke` (server only). Features add their own with `PartyService.register_action`; the frontend subscribes with `onPartyEvent(type, handler)`.
+- `GET /party/status`, `GET /party/events` (Server-Sent Events) and `POST /party/action` with `{ "type": "<area>.<action>", "payload": {} }` for the LAN party connection. The code lives in `src/core/party`. On the server these act as the admin client; on a client they go through the relay to the server's `/party/v1/events` and `/party/v1/actions`. Built-in actions are `party.ping`, `presence.list`, `identity.set_nickname` and `identity.revoke` (server only), plus `chat.send`, `chat.history`, `chat.delete`, `chat.mute` and `announcement.send` (the last three server only), which publish `chat.message`, `chat.deleted`, `chat.muted` and `announcement.posted`. Features add their own with `PartyService.register_action`; the frontend subscribes with `onPartyEvent(type, handler)`.
 - `POST /platform/resilio-network-mode` with `{ "mode": "lan" | "internet" }`
 
 Provider paths and connection settings can be overridden in `config/core.json`. Ouisync keys include `ouisync_binary_path`, `ouisync_config_dir`, and `ouisync_log_path`; `lan_mode` selects Client or Server behavior. Resilio keys include `sync_binary_path`, `sync_config_path`, `sync_api_url`, `sync_api_key`, and `sync_license_key_path`. Environment overrides are documented in the sample configuration and release tooling.

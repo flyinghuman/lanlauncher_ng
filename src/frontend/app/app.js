@@ -139,6 +139,8 @@
     },
     lanServerSettings: { settings: null, assets: [] },
     party: { role: "off" },
+    partyChat: { messages: [], announcements: [], muted: [], selfMuted: false, lobby: [], unread: 0, loaded: false },
+    partyDockOpen: localStorage.getItem("llng.party_dock_open") === "1",
   };
 
   const TOP_TRAFFIC_HISTORY_LIMIT = 2048;
@@ -427,6 +429,32 @@
       "lan-mode-hint",
     ),
     lanPartyStatus: document.getElementById("lan-party-status"),
+    partyDock: document.getElementById("party-dock"),
+    partyDockToggle: document.getElementById("party-dock-toggle"),
+    partyDockTitle: document.getElementById("party-dock-title"),
+    partyDockOnline: document.getElementById("party-dock-online"),
+    partyDockUnread: document.getElementById("party-dock-unread"),
+    partyDockBody: document.getElementById("party-dock-body"),
+    partyLobbyTitle: document.getElementById("party-lobby-title"),
+    partyLobbyList: document.getElementById("party-lobby-list"),
+    partyChatTitle: document.getElementById("party-chat-title"),
+    partyChatList: document.getElementById("party-chat-list"),
+    partyChatForm: document.getElementById("party-chat-form"),
+    partyChatInput: document.getElementById("party-chat-input"),
+    partyChatSend: document.getElementById("party-chat-send"),
+    partyChatStatus: document.getElementById("party-chat-status"),
+    partyAnnounceSection: document.getElementById("party-announce-section"),
+    partyAnnounceTitle: document.getElementById("party-announce-title"),
+    partyAnnounceForm: document.getElementById("party-announce-form"),
+    partyAnnounceInput: document.getElementById("party-announce-input"),
+    partyAnnounceLevel: document.getElementById("party-announce-level"),
+    partyAnnounceSend: document.getElementById("party-announce-send"),
+    partyAnnounceStatus: document.getElementById("party-announce-status"),
+    partyAnnouncementPopup: document.getElementById("party-announcement-popup"),
+    partyAnnouncementTitle: document.getElementById("party-announcement-title"),
+    partyAnnouncementMeta: document.getElementById("party-announcement-meta"),
+    partyAnnouncementText: document.getElementById("party-announcement-text"),
+    partyAnnouncementClose: document.getElementById("party-announcement-close"),
     lanDiscoverySection: document.getElementById("lan-discovery-section"),
     lanDiscoveryAddressLabel: document.getElementById("lan-discovery-address-label"),
     lanDiscoveryAddress: document.getElementById("lan-discovery-address"),
@@ -3276,8 +3304,16 @@
     } catch (_err) {
       payload = { role: "off" };
     }
+    const wasActive = isPartyActive();
     state.party = payload;
     renderLanPartyStatus();
+    renderPartyDock();
+    if (!isPartyActive()) {
+      // Reload the full history after the next (re)connect.
+      state.partyChat.loaded = false;
+    } else if (!wasActive || !state.partyChat.loaded) {
+      loadPartyChat().catch(() => {});
+    }
     if (payload.role !== "off") {
       connectPartyEvents();
     } else if (partyEventSource) {
@@ -3318,6 +3354,314 @@
     const text = lanPartyStatusText(state.party || {});
     el.lanPartyStatus.textContent = text;
     el.lanPartyStatus.hidden = !text;
+  }
+
+  // ---- LAN party dock: lobby, chat and announcements (LLNG-339) ----
+  let partyAnnouncementQueue = [];
+  let partyLobbyTimer = 0;
+
+  function isPartyActive() {
+    const party = state.party || {};
+    return party.role === "server" ? party.state === "serving" : party.role === "client" && party.state === "connected";
+  }
+
+  function isPartyAdmin() {
+    return state.party?.role === "server";
+  }
+
+  function partySelfId() {
+    return String(state.party?.client?.client_id || "");
+  }
+
+  async function partyAction(type, payload = {}) {
+    const response = await apiPost("/party/action", { type, payload });
+    const result = response?.result || {};
+    if (!result.ok) throw new Error(result.message || "party_action_failed");
+    return result;
+  }
+
+  function partyErrorText(error) {
+    const key = String(error?.message || error || "party_action_failed");
+    return providerErrorLabel(key) || key;
+  }
+
+  function formatPartyTime(ts) {
+    const date = new Date(Number(ts) || 0);
+    return Number.isNaN(date.getTime())
+      ? ""
+      : date.toLocaleTimeString(state.locale, { hour: "2-digit", minute: "2-digit" });
+  }
+
+  async function loadPartyChat() {
+    const [history, presence] = await Promise.all([partyAction("chat.history"), partyAction("presence.list")]);
+    state.partyChat.messages = Array.isArray(history.messages) ? history.messages : [];
+    state.partyChat.announcements = Array.isArray(history.announcements) ? history.announcements : [];
+    state.partyChat.muted = Array.isArray(history.muted) ? history.muted : [];
+    state.partyChat.selfMuted = Boolean(history.self_muted);
+    state.partyChat.lobby = Array.isArray(presence.clients) ? presence.clients : [];
+    state.partyChat.loaded = true;
+    renderPartyLobby();
+    renderPartyChat(true);
+    renderPartyDock();
+  }
+
+  function scheduleLobbyRefresh() {
+    clearTimeout(partyLobbyTimer);
+    partyLobbyTimer = window.setTimeout(async () => {
+      if (!isPartyActive()) return;
+      try {
+        const presence = await partyAction("presence.list");
+        state.partyChat.lobby = Array.isArray(presence.clients) ? presence.clients : [];
+        renderPartyLobby();
+        renderPartyDock();
+      } catch (_err) {
+        // The next presence event or reconnect retries.
+      }
+    }, 200);
+  }
+
+  function setPartyDockOpen(open) {
+    state.partyDockOpen = Boolean(open);
+    localStorage.setItem("llng.party_dock_open", state.partyDockOpen ? "1" : "0");
+    if (state.partyDockOpen) state.partyChat.unread = 0;
+    renderPartyDock();
+    if (state.partyDockOpen) renderPartyChat(true);
+  }
+
+  function renderPartyDock() {
+    if (!el.partyDock) return;
+    const active = isPartyActive();
+    el.partyDock.hidden = !active;
+    if (!active) {
+      if (el.partyAnnouncementPopup) el.partyAnnouncementPopup.hidden = true;
+      return;
+    }
+    const online = state.partyChat.lobby.filter((item) => item.online).length;
+    el.partyDockOnline.textContent = t("ui.party_online_count", "{count} online").replace("{count}", String(online));
+    el.partyDockToggle.setAttribute("aria-expanded", state.partyDockOpen ? "true" : "false");
+    el.partyDockBody.hidden = !state.partyDockOpen;
+    el.partyDockUnread.hidden = state.partyDockOpen || state.partyChat.unread === 0;
+    el.partyDockUnread.textContent = String(Math.min(99, state.partyChat.unread));
+    el.partyAnnounceSection.hidden = !isPartyAdmin();
+    const muted = state.partyChat.selfMuted && !isPartyAdmin();
+    el.partyChatInput.disabled = muted;
+    el.partyChatSend.disabled = muted;
+    if (muted) el.partyChatStatus.textContent = t("ui.party_chat_self_muted", "The server has muted you in the chat.");
+  }
+
+  function renderPartyLobby() {
+    if (!el.partyLobbyList) return;
+    const selfId = partySelfId();
+    const muted = new Set(state.partyChat.muted);
+    const online = state.partyChat.lobby
+      .filter((item) => item.online)
+      .sort((a, b) => Number(b.admin) - Number(a.admin) || String(a.nickname).localeCompare(String(b.nickname), state.locale));
+    el.partyLobbyList.replaceChildren();
+    for (const member of online) {
+      const item = document.createElement("li");
+      item.className = "party-lobby-item";
+      if (member.client_id === selfId) item.classList.add("is-self");
+      const name = document.createElement("span");
+      name.textContent = String(member.nickname || "");
+      item.append(name);
+      if (member.admin) {
+        const badge = document.createElement("span");
+        badge.className = "party-badge";
+        badge.textContent = t("ui.party_badge_server", "Server");
+        item.append(badge);
+      }
+      if (muted.has(member.client_id)) {
+        const badge = document.createElement("span");
+        badge.className = "party-badge";
+        badge.textContent = t("ui.party_badge_muted", "muted");
+        item.append(badge);
+      }
+      if (isPartyAdmin() && !member.admin) {
+        const isMuted = muted.has(member.client_id);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = isMuted ? t("ui.party_unmute", "Unmute") : t("ui.party_mute", "Mute");
+        button.addEventListener("click", () => {
+          partyAction("chat.mute", { client_id: member.client_id, muted: !isMuted }).catch((error) => {
+            el.partyChatStatus.textContent = partyErrorText(error);
+          });
+        });
+        item.append(button);
+      }
+      el.partyLobbyList.append(item);
+    }
+  }
+
+  function renderPartyChat(scrollToEnd = false) {
+    if (!el.partyChatList) return;
+    const list = el.partyChatList;
+    const nearEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+    list.replaceChildren();
+    for (const message of state.partyChat.messages) {
+      const item = document.createElement("li");
+      item.className = "party-chat-item";
+      if (message.admin) item.classList.add("is-admin");
+      const meta = document.createElement("span");
+      meta.className = "party-chat-meta";
+      meta.textContent = formatPartyTime(message.ts);
+      const author = document.createElement("span");
+      author.className = "party-chat-author";
+      author.textContent = String(message.nickname || "");
+      const text = document.createElement("span");
+      text.className = "party-chat-text";
+      text.textContent = String(message.text || "");
+      item.append(meta, author, text);
+      if (isPartyAdmin()) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "×";
+        remove.setAttribute("aria-label", t("ui.party_chat_delete", "Delete message"));
+        remove.title = t("ui.party_chat_delete", "Delete message");
+        remove.addEventListener("click", () => {
+          partyAction("chat.delete", { message_id: message.id }).catch((error) => {
+            el.partyChatStatus.textContent = partyErrorText(error);
+          });
+        });
+        item.append(" ", remove);
+      }
+      list.append(item);
+    }
+    if (scrollToEnd || nearEnd) list.scrollTop = list.scrollHeight;
+  }
+
+  function showNextPartyAnnouncement() {
+    if (!el.partyAnnouncementPopup || !el.partyAnnouncementPopup.hidden) return;
+    const next = partyAnnouncementQueue.shift();
+    if (!next) return;
+    el.partyAnnouncementTitle.textContent = next.level === "important"
+      ? t("ui.party_announcement_important", "Important announcement")
+      : t("ui.party_announcement", "Announcement");
+    el.partyAnnouncementMeta.textContent = `${String(next.nickname || "")} · ${formatPartyTime(next.ts)}`;
+    el.partyAnnouncementText.textContent = String(next.text || "");
+    el.partyAnnouncementPopup.classList.toggle("is-important", next.level === "important");
+    el.partyAnnouncementPopup.hidden = false;
+    el.partyAnnouncementClose.focus();
+  }
+
+  function closePartyAnnouncement() {
+    if (!el.partyAnnouncementPopup) return;
+    el.partyAnnouncementPopup.hidden = true;
+    showNextPartyAnnouncement();
+  }
+
+  function onPartyChatMessage(message) {
+    if (!message?.id || state.partyChat.messages.some((item) => item.id === message.id)) return;
+    state.partyChat.messages.push(message);
+    state.partyChat.messages = state.partyChat.messages.slice(-200);
+    if (!state.partyDockOpen && message.client_id !== partySelfId()) state.partyChat.unread += 1;
+    renderPartyChat(message.client_id === partySelfId());
+    renderPartyDock();
+  }
+
+  function onPartyChatDeleted(data) {
+    state.partyChat.messages = state.partyChat.messages.filter((item) => item.id !== data?.id);
+    renderPartyChat();
+  }
+
+  function onPartyChatMuted(data) {
+    const muted = new Set(state.partyChat.muted);
+    if (data?.muted) muted.add(data.client_id);
+    else muted.delete(data?.client_id);
+    state.partyChat.muted = [...muted];
+    if (data?.client_id === partySelfId()) {
+      state.partyChat.selfMuted = Boolean(data.muted);
+      if (!data.muted) el.partyChatStatus.textContent = "";
+    }
+    renderPartyLobby();
+    renderPartyDock();
+  }
+
+  function onPartyAnnouncement(announcement) {
+    if (!announcement?.id || state.partyChat.announcements.some((item) => item.id === announcement.id)) return;
+    state.partyChat.announcements.push(announcement);
+    partyAnnouncementQueue.push(announcement);
+    showNextPartyAnnouncement();
+  }
+
+  async function submitPartyChat(event) {
+    event?.preventDefault();
+    const text = String(el.partyChatInput.value || "").trim();
+    if (!text) return;
+    el.partyChatSend.disabled = true;
+    try {
+      const result = await partyAction("chat.send", { text });
+      el.partyChatInput.value = "";
+      el.partyChatStatus.textContent = "";
+      onPartyChatMessage(result.chat_message);
+    } catch (error) {
+      el.partyChatStatus.textContent = partyErrorText(error);
+    } finally {
+      el.partyChatSend.disabled = state.partyChat.selfMuted && !isPartyAdmin();
+      el.partyChatInput.focus();
+    }
+  }
+
+  async function submitPartyAnnouncement(event) {
+    event?.preventDefault();
+    const text = String(el.partyAnnounceInput.value || "").trim();
+    if (!text) return;
+    el.partyAnnounceSend.disabled = true;
+    try {
+      await partyAction("announcement.send", { text, level: el.partyAnnounceLevel.value });
+      el.partyAnnounceInput.value = "";
+      el.partyAnnounceStatus.textContent = t("ui.party_announce_sent", "Announcement sent.");
+    } catch (error) {
+      el.partyAnnounceStatus.textContent = partyErrorText(error);
+    } finally {
+      el.partyAnnounceSend.disabled = false;
+    }
+  }
+
+  function applyPartyDockText() {
+    const set = (node, key, fallback) => {
+      if (node) node.textContent = t(key, fallback);
+    };
+    set(el.partyDockTitle, "ui.party_dock_title", "LAN party");
+    set(el.partyLobbyTitle, "ui.party_lobby_title", "Lobby");
+    set(el.partyChatTitle, "ui.party_chat_title", "Chat");
+    set(el.partyChatSend, "ui.party_chat_send", "Send");
+    set(el.partyAnnounceTitle, "ui.party_announce_title", "Announcement to everyone");
+    set(el.partyAnnounceSend, "ui.party_announce_send", "Announce");
+    set(document.getElementById("party-announce-level-info"), "ui.party_announce_level_info", "Info");
+    set(document.getElementById("party-announce-level-important"), "ui.party_announce_level_important", "Important");
+    set(el.partyAnnouncementClose, "ui.party_announcement_close", "OK");
+    if (el.partyChatInput) el.partyChatInput.placeholder = t("ui.party_chat_placeholder", "Message (Enter sends, Shift+Enter for a new line)");
+    if (el.partyAnnounceLevel) el.partyAnnounceLevel.setAttribute("aria-label", t("ui.party_announce_level", "Announcement level"));
+    if (el.partyDock) {
+      renderPartyDock();
+      renderPartyLobby();
+      renderPartyChat();
+    }
+  }
+
+  function bindPartyDockEvents() {
+    el.partyDockToggle?.addEventListener("click", () => setPartyDockOpen(!state.partyDockOpen));
+    el.partyChatForm?.addEventListener("submit", submitPartyChat);
+    el.partyChatInput?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) submitPartyChat(event);
+    });
+    el.partyAnnounceForm?.addEventListener("submit", submitPartyAnnouncement);
+    el.partyAnnouncementClose?.addEventListener("click", closePartyAnnouncement);
+    el.partyAnnouncementPopup?.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closePartyAnnouncement();
+    });
+    onPartyEvent("chat.message", onPartyChatMessage);
+    onPartyEvent("chat.deleted", onPartyChatDeleted);
+    onPartyEvent("chat.muted", onPartyChatMuted);
+    onPartyEvent("announcement.posted", onPartyAnnouncement);
+    for (const type of ["presence.joined", "presence.left", "identity.updated", "identity.revoked"]) {
+      onPartyEvent(type, scheduleLobbyRefresh);
+    }
+    // After a server restart or a long outage, reload the whole state.
+    onPartyEvent("party.resync", () => {
+      state.partyChat.loaded = false;
+      if (isPartyActive()) loadPartyChat().catch(() => {});
+    });
   }
 
   function renderLanServerSettingsVisibility() {
@@ -4916,6 +5260,7 @@
 
   function applyStaticText() {
     document.documentElement.lang = state.locale;
+    applyPartyDockText();
     applyLauncherSiteBranding();
     el.appSubtitle.textContent = t(
       "app.subtitle",
@@ -8793,6 +9138,7 @@
     refreshUpdateAvailabilityHint().catch(() => {});
     loadLogs().catch(() => {});
     for (const type of PARTY_STATUS_EVENTS) onPartyEvent(type, scheduleLanPartyStatusRefresh);
+    bindPartyDockEvents();
     refreshLanPartyStatus().catch(() => {});
 
     window.setInterval(() => {

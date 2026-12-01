@@ -70,6 +70,15 @@ Die LAN-Party-Verbindung ist die Grundlage für die geplanten Party-Funktionen, 
 - **Neu verbinden:** Clients verbinden sich selbst neu, zuerst nach 1 s, dann mit sich verdoppelnder Wartezeit bis 30 s. Verpasste Ereignisse aus den letzten 1.000 bekommen sie nachgeliefert. Nach einem Server-Neustart oder einem längeren Ausfall erhalten sie stattdessen ein `party.resync`-Ereignis und laden den aktuellen Stand neu.
 - **Grenzen:** Anfragen dürfen höchstens 16 KiB groß sein, mit etwa 20 Aktionen pro Sekunde und Client (kurzzeitig bis 40). Der Server erlaubt bis zu 128 offene Ereignis-Streams und sendet alle 15 s ein Lebenszeichen.
 
+### Lobby, Chat und Durchsagen
+
+Solange die Party-Verbindung aktiv ist, erscheint unten rechts auf jedem Tab das Panel **LAN-Party**. Ein Klick auf die Titelleiste klappt es auf oder zu; LLNG merkt sich die Wahl. Eingeklappt zeigt die Leiste, wie viele Teilnehmer online sind und wie viele Chat-Nachrichten ungelesen sind.
+
+- **Lobby:** zeigt alle, die gerade online sind. Der Server ist mit **Server** markiert, dein eigener Eintrag ist umrandet.
+- **Chat:** Enter sendet, Umschalt+Enter beginnt eine neue Zeile. Nachrichten haben bis zu 500 Zeichen und 10 Zeilen. Jeder Teilnehmer kann etwa eine Nachricht pro Sekunde senden, kurzzeitig bis zu fünf. Der Server behält die letzten 200 Nachrichten in `lan/party-chat.json`; sie überstehen einen Neustart und erscheinen auch bei später Hinzugekommenen.
+- **Durchsagen:** Auf dem Server hat das Panel ein zusätzliches Formular. Eine Durchsage (bis 300 Zeichen, **Info** oder **Wichtig**) erscheint als Popup in jedem verbundenen Launcher, egal welcher Tab offen ist. Die letzten 20 Durchsagen bleiben gespeichert.
+- **Moderation (nur Server):** **×** neben einer Nachricht löscht sie für alle. **Stumm** in der Lobby hindert einen Teilnehmer am Schreiben, bis **Stumm aufheben** geklickt wird; das übersteht auch einen Server-Neustart.
+
 **Sicherheit:** Die Kopplungsantwort läuft wie der Ouisync-Katalogschlüssel unverschlüsselt über UDP. Der Party-Verkehr ist einfaches HTTP. Wer den LAN-Verkehr mitlesen kann oder den Kopplungscode kennt, kann teilnehmen. Nutze das nur in einem vertrauenswürdigen Veranstaltungsnetz. Der Server kann einem Client mit der Aktion `identity.revoke` den Zugang entziehen; dessen offener Stream endet beim nächsten Ereignis oder Lebenszeichen.
 
 ## Schreibrichtung und Peer-Verteilung
@@ -102,7 +111,7 @@ Relevante Routen:
 - `GET /sync/status`, `GET /sync/speed`, `GET /sync/providers`
 - `GET /sync/providers/ouisync/repositories`
 - `GET` und `POST /lan/games` für Inventar, Freigaben und Kopplung
-- `GET /party/status`, `GET /party/events` (Server-Sent Events) und `POST /party/action` mit `{ "type": "<bereich>.<aktion>", "payload": {} }` für die LAN-Party-Verbindung. Der Code liegt unter `src/core/party`. Auf dem Server handeln diese Routen als Admin-Client; auf einem Client laufen sie über das Relay zu `/party/v1/events` und `/party/v1/actions` des Servers. Eingebaute Aktionen sind `party.ping`, `presence.list`, `identity.set_nickname` und `identity.revoke` (nur Server). Funktionen registrieren eigene Aktionen mit `PartyService.register_action`; das Frontend abonniert Ereignisse mit `onPartyEvent(type, handler)`.
+- `GET /party/status`, `GET /party/events` (Server-Sent Events) und `POST /party/action` mit `{ "type": "<bereich>.<aktion>", "payload": {} }` für die LAN-Party-Verbindung. Der Code liegt unter `src/core/party`. Auf dem Server handeln diese Routen als Admin-Client; auf einem Client laufen sie über das Relay zu `/party/v1/events` und `/party/v1/actions` des Servers. Eingebaute Aktionen sind `party.ping`, `presence.list`, `identity.set_nickname` und `identity.revoke` (nur Server), dazu `chat.send`, `chat.history`, `chat.delete`, `chat.mute` und `announcement.send` (die letzten drei nur Server), die `chat.message`, `chat.deleted`, `chat.muted` und `announcement.posted` veröffentlichen. Funktionen registrieren eigene Aktionen mit `PartyService.register_action`; das Frontend abonniert Ereignisse mit `onPartyEvent(type, handler)`.
 - `POST /platform/resilio-network-mode` mit `{ "mode": "lan" | "internet" }`
 
 Provider-Pfade und Verbindungsdaten lassen sich in `config/core.json` überschreiben. Ouisync verwendet `ouisync_binary_path`, `ouisync_config_dir` und `ouisync_log_path`; `lan_mode` wählt den Client- oder Serverbetrieb. Zu Resilio gehören `sync_binary_path`, `sync_config_path`, `sync_api_url`, `sync_api_key` und `sync_license_key_path`. Umgebungsvariablen sind in der Beispielkonfiguration und der Release-Dokumentation aufgeführt.

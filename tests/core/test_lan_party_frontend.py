@@ -54,3 +54,136 @@ assert.match(lanPartyStatusText({role: "client", state: "disabled"}), /not paire
             ["node", "-e", script], capture_output=True, text=True, timeout=30, check=False
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+DOM_STUB = r'''
+const assert = require("assert");
+class Node {
+  constructor(tag = "div") { this.tag = tag; this.children = []; this.textContent = ""; this.hidden = false; this.attrs = {}; this.listeners = {}; this.className = ""; this.disabled = false; this.value = ""; this.scrollTop = 0; this.scrollHeight = 100; this.clientHeight = 50; this.focused = false;
+    const self = this;
+    this.classList = { set: new Set(), add(c) { this.set.add(c); }, toggle(c, on) { on ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } };
+  }
+  append(...items) { for (const item of items) this.children.push(item); }
+  replaceChildren() { this.children = []; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return this.attrs[k]; }
+  addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  focus() { this.focused = true; }
+  get text() { return [this.textContent, ...this.children.map((c) => (typeof c === "string" ? c : c.text))].join(" "); }
+}
+const document = { createElement: (tag) => new Node(tag), getElementById: () => null };
+const store = {};
+const localStorage = { setItem: (k, v) => { store[k] = v; }, getItem: (k) => store[k] ?? null };
+const window = { setTimeout: (fn) => { fn(); return 1; } };
+function clearTimeout() {}
+const t = (_key, fallback) => fallback;
+const providerErrorLabel = (key) => `label:${key}`;
+const calls = [];
+let actionResult = {ok: true};
+async function apiPost(path, payload) { calls.push(payload); return {result: actionResult}; }
+const listeners = {};
+function onPartyEvent(type, fn) { (listeners[type] ||= []).push(fn); }
+const el = {};
+for (const key of ["partyDock","partyDockToggle","partyDockTitle","partyDockOnline","partyDockUnread","partyDockBody","partyLobbyTitle","partyLobbyList","partyChatTitle","partyChatList","partyChatForm","partyChatInput","partyChatSend","partyChatStatus","partyAnnounceSection","partyAnnounceTitle","partyAnnounceForm","partyAnnounceInput","partyAnnounceLevel","partyAnnounceSend","partyAnnounceStatus","partyAnnouncementPopup","partyAnnouncementTitle","partyAnnouncementMeta","partyAnnouncementText","partyAnnouncementClose"]) el[key] = new Node();
+el.partyAnnouncementPopup.hidden = true;
+const state = { locale: "en", party: {role: "client", state: "connected", client: {client_id: "ME"}}, partyChat: { messages: [], announcements: [], muted: [], selfMuted: false, lobby: [], unread: 0, loaded: false }, partyDockOpen: false };
+'''
+
+
+@unittest.skipUnless(shutil.which("node"), "Node.js is needed for frontend logic tests")
+class LanPartyDockTests(unittest.TestCase):
+    def _run(self, body: str) -> None:
+        source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
+        start = source.index("  // ---- LAN party dock: lobby, chat and announcements (LLNG-339) ----")
+        end = source.index("  function renderLanServerSettingsVisibility()", start)
+        script = DOM_STUB + source[start:end] + "\n(async () => {\n" + body + "\n})().catch((e) => { console.error(e); process.exit(1); });"
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_dock_visibility_unread_dedupe_and_plain_text(self) -> None:
+        self._run(r'''
+renderPartyDock();
+assert.equal(el.partyDock.hidden, false);
+assert.equal(el.partyDockBody.hidden, true);
+assert.equal(el.partyAnnounceSection.hidden, true);
+const message = {id: "m1", client_id: "OTHER", nickname: "Neo", text: "<img src=x onerror=alert(1)>", ts: 0};
+onPartyChatMessage(message);
+onPartyChatMessage(message);
+assert.equal(state.partyChat.messages.length, 1);
+assert.equal(state.partyChat.unread, 1);
+assert.equal(el.partyDockUnread.hidden, false);
+const rendered = el.partyChatList.children[0];
+assert.equal(rendered.children[2].textContent, "<img src=x onerror=alert(1)>");
+onPartyChatMessage({id: "m2", client_id: "ME", nickname: "Me", text: "mine", ts: 0});
+assert.equal(state.partyChat.unread, 1);
+setPartyDockOpen(true);
+assert.equal(state.partyChat.unread, 0);
+assert.equal(el.partyDockBody.hidden, false);
+assert.equal(el.partyDockToggle.getAttribute("aria-expanded"), "true");
+assert.equal(store["llng.party_dock_open"], "1");
+onPartyChatDeleted({id: "m1"});
+assert.deepEqual(state.partyChat.messages.map((m) => m.id), ["m2"]);
+// Clients get no delete buttons.
+assert.equal(el.partyChatList.children[0].children.length, 3);
+state.party = {role: "client", state: "connecting"};
+renderPartyDock();
+assert.equal(el.partyDock.hidden, true);
+''')
+
+    def test_lobby_mute_and_admin_controls(self) -> None:
+        self._run(r'''
+state.party = {role: "server", state: "serving", client: {client_id: "ADMIN"}};
+state.partyChat.lobby = [
+  {client_id: "B", nickname: "Zed", online: true, admin: false},
+  {client_id: "ADMIN", nickname: "Host", online: true, admin: true},
+  {client_id: "C", nickname: "Away", online: false, admin: false},
+];
+renderPartyLobby();
+renderPartyDock();
+assert.equal(el.partyDockOnline.textContent, "2 online");
+assert.equal(el.partyAnnounceSection.hidden, false);
+const items = el.partyLobbyList.children;
+assert.equal(items.length, 2);
+assert.equal(items[0].children[0].textContent, "Host");
+assert.equal(items[0].classList.contains("is-self"), true);
+const muteButton = items[1].children.find((c) => c.tag === "button");
+muteButton.listeners.click[0]();
+await new Promise((r) => setImmediate(r));
+assert.deepEqual(calls.at(-1), {type: "chat.mute", payload: {client_id: "B", muted: true}});
+onPartyChatMuted({client_id: "B", muted: true});
+assert.match(el.partyLobbyList.children[1].text, /muted/);
+onPartyChatMessage({id: "m1", client_id: "B", nickname: "Zed", text: "hi", ts: 0});
+assert.equal(el.partyChatList.children[0].children.filter((c) => c.tag === "button").length, 1);
+
+state.party = {role: "client", state: "connected", client: {client_id: "B"}};
+onPartyChatMuted({client_id: "B", muted: true});
+renderPartyDock();
+assert.equal(el.partyChatInput.disabled, true);
+assert.match(el.partyChatStatus.textContent, /muted/);
+''')
+
+    def test_announcements_queue_and_errors_show_localized_keys(self) -> None:
+        self._run(r'''
+onPartyAnnouncement({id: "a1", nickname: "Host", text: "Pizza", level: "important", ts: 0});
+onPartyAnnouncement({id: "a2", nickname: "Host", text: "Finals", level: "info", ts: 0});
+onPartyAnnouncement({id: "a1", nickname: "Host", text: "Pizza", level: "important", ts: 0});
+assert.equal(el.partyAnnouncementPopup.hidden, false);
+assert.equal(el.partyAnnouncementText.textContent, "Pizza");
+assert.equal(el.partyAnnouncementTitle.textContent, "Important announcement");
+assert.equal(el.partyAnnouncementClose.focused, true);
+closePartyAnnouncement();
+assert.equal(el.partyAnnouncementText.textContent, "Finals");
+closePartyAnnouncement();
+assert.equal(el.partyAnnouncementPopup.hidden, true);
+
+el.partyChatInput.value = "  hello ";
+actionResult = {ok: false, message: "party_chat_rate_limited"};
+await submitPartyChat({preventDefault() {}});
+assert.deepEqual(calls.at(-1), {type: "chat.send", payload: {text: "hello"}});
+assert.equal(el.partyChatStatus.textContent, "label:party_chat_rate_limited");
+assert.equal(el.partyChatInput.value, "  hello ");
+actionResult = {ok: true, chat_message: {id: "x", client_id: "ME", nickname: "Me", text: "hello", ts: 0}};
+await submitPartyChat({preventDefault() {}});
+assert.equal(el.partyChatInput.value, "");
+assert.equal(state.partyChat.messages.length, 1);
+''')

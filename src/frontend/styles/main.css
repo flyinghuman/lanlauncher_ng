@@ -2300,3 +2300,131 @@ button.is-loading::after {
         width: 100%;
     }
 }
+
+/* LAN party dock (LLNG-339): collapsible lobby and chat, bottom right on every tab. */
+.party-dock {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 900;
+    width: min(360px, calc(100vw - 2rem));
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(165deg, var(--panel), var(--panel-2));
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 14px;
+    box-shadow: 0 16px 32px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+}
+.party-dock[hidden] { display: none; }
+.party-dock-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font-weight: 600;
+    text-align: left;
+}
+.party-dock-toggle::after {
+    content: "\25B4";
+    margin-left: auto;
+    color: var(--muted);
+}
+.party-dock-toggle[aria-expanded="true"]::after { content: "\25BE"; }
+.party-dock-count { color: var(--muted); font-weight: 400; font-size: 0.85rem; }
+.party-dock-unread {
+    min-width: 1.4rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.75rem;
+    text-align: center;
+}
+.party-dock-unread[hidden] { display: none; }
+.party-dock-body {
+    display: grid;
+    gap: 0.6rem;
+    max-height: min(70vh, 560px);
+    padding: 0 0.75rem 0.75rem;
+    overflow: auto;
+}
+.party-dock-body[hidden] { display: none; }
+.party-dock-body h3 { margin: 0 0 0.35rem; font-size: 0.85rem; color: var(--muted); }
+.party-lobby-list, .party-chat-list { list-style: none; margin: 0; padding: 0; }
+.party-lobby-list { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.party-lobby-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 0.85rem;
+}
+.party-lobby-item::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--accent-2);
+}
+.party-lobby-item.is-self { outline: 1px solid var(--accent-2); }
+.party-lobby-item .party-badge { color: var(--accent); font-size: 0.75rem; }
+.party-lobby-item button, .party-chat-item button {
+    padding: 0 0.35rem;
+    font-size: 0.75rem;
+    line-height: 1.4;
+}
+.party-chat-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    height: 220px;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+}
+.party-chat-item { font-size: 0.9rem; overflow-wrap: anywhere; }
+.party-chat-meta { color: var(--muted); font-size: 0.75rem; margin-right: 0.35rem; }
+.party-chat-author { font-weight: 600; margin-right: 0.35rem; }
+.party-chat-item.is-admin .party-chat-author { color: var(--accent); }
+.party-chat-text { white-space: pre-wrap; }
+.party-chat-form, .party-announce-form { display: flex; gap: 0.4rem; align-items: flex-end; }
+.party-announce-form { flex-wrap: wrap; }
+.party-chat-form textarea, .party-announce-form textarea { flex: 1 1 auto; min-width: 0; resize: vertical; }
+.party-dock-status { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.8rem; min-height: 1em; }
+.party-announcement-popup {
+    position: fixed;
+    top: 1.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    width: min(520px, calc(100vw - 2rem));
+    padding: 1rem 1.2rem;
+    background: linear-gradient(165deg, var(--panel), var(--panel-2));
+    border: 2px solid var(--accent-2);
+    border-radius: 14px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45);
+}
+.party-announcement-popup[hidden] { display: none; }
+.party-announcement-popup.is-important { border-color: var(--accent); }
+.party-announcement-popup h3 { margin: 0 0 0.25rem; }
+.party-announcement-meta { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.8rem; }
+.party-announcement-text { margin: 0 0 0.75rem; font-size: 1.1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.party-dock textarea {
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+    color: var(--text);
+    padding: 0.45rem 0.6rem;
+    font: inherit;
+}
+/* Theme-aware borders so dock controls stay visible in the light theme. */
+.party-dock button,
+.party-dock select,
+.party-announcement-popup button {
+    border-color: color-mix(in srgb, var(--text) 18%, transparent);
+}
