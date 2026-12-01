@@ -2527,3 +2527,17 @@ button.is-loading::after {
 .food-checkbox { display: inline-flex; gap: 0.35rem; align-items: center; }
 button.danger { border-color: var(--danger); color: var(--danger); }
 .food-upload-button { font-size: 0.8333rem; }
+
+/* Drinks and cash tally (LLNG-341). */
+.tally-section { border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent); padding-top: 0.75rem; display: grid; gap: 0.5rem; }
+.tally-section h3 { margin: 0; }
+.tally-name { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; color: var(--muted); }
+.tally-items { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
+.tally-items button { font-weight: 600; padding: 0.6rem 0.8rem; }
+.tally-accounts, .tally-entries { margin: 0.3rem 0 0; padding-left: 1.2rem; display: grid; gap: 0.2rem; font-size: 0.9rem; }
+.tally-entries button { padding: 0.1rem 0.45rem; font-size: 0.8rem; }
+.tally-admin[hidden], #tally-empty[hidden] { display: none; }
+.tally-admin .food-table input[type="text"] { width: 100%; min-width: 4rem; padding: 0.25rem 0.4rem; }
+.food-table tr.is-settled td { color: var(--accent-2); }
+.tally-admin .food-table td:last-child input[type="text"] { width: 6.5rem; min-width: 0; }
+.tally-entries { margin-top: 0.5rem; }

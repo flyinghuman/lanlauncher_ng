@@ -19,6 +19,7 @@ from src.core.party.identity import PartyClient, PartyClientRegistry, default_ni
 from src.core.party.relay import PartyAccess, PartyRelay
 from src.core.party.server import PARTY_PORT, PartyLanServer
 from src.core.party.service import PartyService
+from src.core.party.tally import PartyTally
 from src.core.party.vote import PartyVote
 
 SERVER_RETRY_SECONDS = 30.0
@@ -72,6 +73,7 @@ class PartyHub:
         self.activity = PartyActivity(self.service)
         self.vote = PartyVote(self.service)
         self.food = PartyFood(self.service, self._state_dir)
+        self.tally = PartyTally(self.service, self.food, self._state_dir)
         self._file_cache: dict[tuple[str, str], tuple[bytes, str]] = {}
         self.local_bus = PartyEventBus()
         self.relay = relay_factory(

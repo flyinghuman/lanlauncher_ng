@@ -154,7 +154,7 @@
                 data-tab="food"
                 hidden
             >
-                Food
+                Food &amp; drinks
             </button>
             <button
                 id="tab-status-btn"
@@ -1129,6 +1129,45 @@
                     <p id="food-my-total" class="food-total"></p>
                 </section>
             </div>
+            <section id="tally-section" class="tally-section" aria-labelledby="tally-title">
+                <h3 id="tally-title">Drinks &amp; tab</h3>
+                <div class="tally-player">
+                    <label class="tally-name"><span id="tally-name-label">Tally for</span><input id="tally-name" type="text" maxlength="32" /></label>
+                    <div id="tally-items" class="tally-items"></div>
+                    <p id="tally-empty" class="settings-hint">The food admin has not added any drinks yet.</p>
+                    <p id="tally-status" class="settings-hint" role="status"></p>
+                    <ul id="tally-my-accounts" class="tally-accounts"></ul>
+                    <ul id="tally-my-entries" class="tally-entries"></ul>
+                </div>
+                <div id="tally-admin" class="tally-admin" hidden>
+                    <h4 id="tally-items-title">Items and prices</h4>
+                    <table class="food-table">
+                        <thead><tr><th id="tally-col-item">Item</th><th id="tally-col-price">Price</th><th id="tally-col-active">Active</th><th></th></tr></thead>
+                        <tbody id="tally-items-body"></tbody>
+                    </table>
+                    <form id="tally-item-form" class="food-inline-form">
+                        <input id="tally-item-name" type="text" maxlength="40" />
+                        <input id="tally-item-price" type="text" inputmode="decimal" maxlength="10" />
+                        <button id="tally-item-add" type="submit">Add item</button>
+                    </form>
+                    <h4 id="tally-accounts-title">Accounts</h4>
+                    <table class="food-table">
+                        <thead><tr><th id="tally-col-name">Name</th><th id="tally-col-consumed">Consumed</th><th id="tally-col-paid">Paid</th><th id="tally-col-balance">Open</th><th id="tally-col-payment">Book payment</th></tr></thead>
+                        <tbody id="tally-accounts-body"></tbody>
+                    </table>
+                    <h4 id="tally-payments-title">Payments</h4>
+                    <ul id="tally-payments-list" class="tally-entries"></ul>
+                    <h4 id="tally-all-entries-title">Latest tallies</h4>
+                    <ul id="tally-all-entries" class="tally-entries"></ul>
+                    <p id="tally-grand-total" class="food-total"></p>
+                    <div class="food-inline-form food-danger-zone">
+                        <button id="tally-export" type="button">Export CSV</button>
+                        <label class="food-checkbox"><input id="tally-reset-items" type="checkbox" /><span id="tally-reset-items-label">Also delete items</span></label>
+                        <button id="tally-reset" type="button" class="danger">Reset tally</button>
+                    </div>
+                    <p id="tally-admin-status" class="settings-hint" role="status"></p>
+                </div>
+            </section>
             <section id="food-admin" class="food-admin" aria-labelledby="food-admin-title">
                 <h3 id="food-admin-title">Food admin</h3>
                 <form id="food-login-form" class="food-inline-form">

@@ -346,3 +346,59 @@ renderPartyDock();
 assert.equal(el.tabFoodBtn.hidden, true);
 assert.equal(switchedTo, "home");
 ''')
+
+    def test_tally_balances_undo_admin_payments_and_csv(self) -> None:
+        self._run(r'''
+for (const key of Object.keys(FOOD_ELEMENT_IDS)) el[key] = new Node();
+state.settings = {nickname: "Neo"};
+const now = Date.now();
+state.tallyClockOffset = 0;
+state.tally = {is_admin: false, undo_seconds: 600, items: [
+  {id: "c", name: "Cola", price_cents: 150, active: true}, {id: "b", name: "Bier", price_cents: 250, active: false}],
+  entries: [
+    {id: "e1", client_id: "ME", name: "Neo", item_id: "c", item_name: "Cola", price_cents: 150, quantity: 2, ts: now - 700000},
+    {id: "e2", client_id: "ME", name: "Trinity", item_id: "c", item_name: "Cola", price_cents: 150, quantity: 1, ts: now - 1000},
+  ],
+  payments: [{id: "p1", name: "neo", amount_cents: 200, note: "", by: "Host", ts: now}]};
+renderTally();
+assert.equal(el.tallyName.value, "Neo");
+assert.deepEqual(el.tallyItems.children.map((b) => b.textContent), ["Cola · €1.50"]);
+assert.equal(el.tallyEmpty.hidden, true);
+assert.deepEqual(el.tallyMyAccounts.children.map((c) => c.textContent).sort(),
+  ["Neo: consumed €3.00, paid €2.00, open €1.00", "Trinity: consumed €1.50, paid €0.00, open €1.50"]);
+// Only the recent entry can still be undone by a player.
+const undoable = el.tallyMyEntries.children.map((c) => c.children.filter((x) => x.tag === "button").length);
+assert.deepEqual(undoable, [1, 0]);
+assert.equal(el.tallyAdmin.hidden, true);
+
+actionResult = {ok: true, entry: {name: "Neo"}};
+el.tallyItems.children[0].listeners.click[0]();
+await new Promise((r) => setImmediate(r));
+assert.deepEqual(calls.find((c) => c.type === "tally.add"), {type: "tally.add", payload: {name: "Neo", item_id: "c", quantity: 1}});
+assert.equal(el.tallyStatus.textContent, "1× Cola for Neo added.");
+
+state.tally.is_admin = true;
+state.tally.entries.push({id: "e3", client_id: "B", name: "=HYPERLINK(\"x\")", item_id: "c", item_name: "Cola", price_cents: 150, quantity: 1, ts: now});
+renderTally();
+assert.equal(el.tallyAdmin.hidden, false);
+assert.equal(el.tallyItemsBody.children.length, 2);
+assert.match(el.tallyGrandTotal.textContent, /Consumed €6.00 · paid €2.00 · open €4.00/);
+const neoRow = el.tallyAccountsBody.children.find((row) => row.children[0].textContent === "neo" || row.children[0].textContent === "Neo");
+const payCell = neoRow.children[4];
+assert.equal(payCell.children[0].value, "1.00");
+payCell.children[0].value = "-0,50";
+payCell.children.find((c) => c.tag === "button").listeners.click[0]();
+await new Promise((r) => setImmediate(r));
+assert.deepEqual(calls.find((c) => c.type === "tally.payment_add").payload.amount_cents, -50);
+assert.equal(parseSignedCents("abc"), null);
+
+const csv = buildTallyCsv(state.tally);
+assert.ok(csv.startsWith("\ufeffType,Name,Item"));
+assert.ok(csv.includes("consumption,Neo,Cola,2,1.50,3.00,"));
+assert.ok(csv.includes("payment,neo,,,,-2.00,"));
+assert.ok(csv.includes(`"'=HYPERLINK(""x"")"`), csv);
+assert.ok(csv.includes("Name,Consumed,Paid,Open"));
+state.locale = "de";
+// German spreadsheets expect ";" and decimal commas.
+assert.ok(buildTallyCsv(state.tally).includes("consumption;Neo;Cola;2;1,50;3,00;"));
+''')

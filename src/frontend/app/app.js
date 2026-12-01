@@ -142,6 +142,8 @@
     partyChat: { messages: [], announcements: [], muted: [], selfMuted: false, lobby: [], unread: 0, loaded: false },
     partyVote: { poll: null, ready: null, games: [], formOptions: [], formOpen: false },
     food: null,
+    tally: null,
+    tallyClockOffset: 0,
     foodFlyerId: "",
     foodEditId: "",
     partyDockOpen: localStorage.getItem("llng.party_dock_open") === "1",
@@ -3990,6 +3992,12 @@
     foodGrandTotal: "food-grand-total", foodResetFlyers: "food-reset-flyers", foodReset: "food-reset",
     foodAdminStatus: "food-admin-status", lanPartyFoodPassword: "lan-party-food-password",
     lanPartyFoodPasswordSave: "lan-party-food-password-save", lanPartyFoodPasswordStatus: "lan-party-food-password-status",
+    tallyName: "tally-name", tallyItems: "tally-items", tallyEmpty: "tally-empty", tallyStatus: "tally-status",
+    tallyMyAccounts: "tally-my-accounts", tallyMyEntries: "tally-my-entries", tallyAdmin: "tally-admin",
+    tallyItemsBody: "tally-items-body", tallyItemForm: "tally-item-form", tallyItemName: "tally-item-name",
+    tallyItemPrice: "tally-item-price", tallyAccountsBody: "tally-accounts-body", tallyPaymentsList: "tally-payments-list",
+    tallyAllEntries: "tally-all-entries", tallyGrandTotal: "tally-grand-total", tallyExport: "tally-export",
+    tallyResetItems: "tally-reset-items", tallyReset: "tally-reset", tallyAdminStatus: "tally-admin-status",
   };
   let foodElementsBound = false;
 
@@ -4015,11 +4023,16 @@
 
   async function loadFood() {
     if (!isPartyActive()) return;
-    try {
-      const result = await partyAction("food.state");
-      state.food = result.food || null;
-    } catch (error) {
-      if (el.foodOrderStatus) el.foodOrderStatus.textContent = partyErrorText(error);
+    const [food, tally] = await Promise.allSettled([partyAction("food.state"), partyAction("tally.state")]);
+    if (food.status === "fulfilled") {
+      state.food = food.value.food || null;
+    } else if (el.foodOrderStatus) {
+      el.foodOrderStatus.textContent = partyErrorText(food.reason);
+    }
+    if (tally.status === "fulfilled" && tally.value.tally) {
+      state.tally = tally.value.tally;
+      // Undo windows are judged on the server clock.
+      state.tallyClockOffset = Number(state.tally.now || Date.now()) - Date.now();
     }
     renderFood();
   }
@@ -4084,6 +4097,266 @@
       ? t("ui.food_close_ordering", "Close ordering")
       : t("ui.food_open_ordering", "Open ordering");
     if (admin) renderFoodAdmin(fee);
+    renderTally();
+  }
+
+  // ---- Drinks and cash tally (LLNG-341) ----
+  function tallyAccounts(entries, payments) {
+    const accounts = new Map();
+    const account = (name) => {
+      const key = String(name).toLocaleLowerCase(state.locale);
+      if (!accounts.has(key)) accounts.set(key, { name, consumed: 0, paid: 0 });
+      return accounts.get(key);
+    };
+    for (const entry of entries) account(entry.name).consumed += Number(entry.price_cents) * Number(entry.quantity);
+    for (const payment of payments) account(payment.name).paid += Number(payment.amount_cents);
+    return [...accounts.values()].sort((a, b) => String(a.name).localeCompare(String(b.name), state.locale));
+  }
+
+  function tallyEntryText(entry) {
+    return t("ui.tally_entry_line", "{time} {quantity}× {item} for {name} ({total})")
+      .replace("{time}", formatPartyTime(entry.ts))
+      .replace("{quantity}", String(entry.quantity))
+      .replace("{item}", String(entry.item_name))
+      .replace("{name}", String(entry.name))
+      .replace("{total}", formatCents(Number(entry.price_cents) * Number(entry.quantity)));
+  }
+
+  function tallyAccountText(account) {
+    return t("ui.tally_account_line", "{name}: consumed {consumed}, paid {paid}, open {open}")
+      .replace("{name}", account.name)
+      .replace("{consumed}", formatCents(account.consumed))
+      .replace("{paid}", formatCents(account.paid))
+      .replace("{open}", formatCents(account.consumed - account.paid));
+  }
+
+  function renderTally() {
+    if (!el.tallyItems) return;
+    const tally = state.tally || { items: [], entries: [], payments: [], is_admin: false, undo_seconds: 600 };
+    if (!el.tallyName.value) el.tallyName.value = String(state.settings?.nickname || "");
+    const active = tally.items.filter((item) => item.active);
+    el.tallyItems.replaceChildren();
+    for (const item of active) {
+      el.tallyItems.append(makePartyButton(`${item.name} · ${formatCents(item.price_cents)}`, () => addTally(item)));
+    }
+    el.tallyEmpty.hidden = active.length > 0;
+    const selfId = partySelfId();
+    const mine = tally.entries.filter((entry) => entry.client_id === selfId);
+    const myNames = new Set(mine.map((entry) => String(entry.name).toLocaleLowerCase(state.locale)));
+    el.tallyMyAccounts.replaceChildren();
+    for (const account of tallyAccounts(mine, tally.payments.filter((p) => myNames.has(String(p.name).toLocaleLowerCase(state.locale))))) {
+      const item = document.createElement("li");
+      item.textContent = tallyAccountText(account);
+      el.tallyMyAccounts.append(item);
+    }
+    const now = Date.now() + state.tallyClockOffset;
+    el.tallyMyEntries.replaceChildren();
+    for (const entry of [...mine].reverse().slice(0, 20)) {
+      const item = document.createElement("li");
+      item.textContent = tallyEntryText(entry);
+      if (tally.is_admin || now - Number(entry.ts) < Number(tally.undo_seconds) * 1000) {
+        item.append(" ", makePartyButton(t("ui.tally_undo", "Undo"), () => runTallyAction("tally.entry_delete", { id: entry.id }, el.tallyStatus)));
+      }
+      el.tallyMyEntries.append(item);
+    }
+    el.tallyAdmin.hidden = !tally.is_admin;
+    if (tally.is_admin) renderTallyAdmin(tally);
+  }
+
+  function renderTallyAdmin(tally) {
+    el.tallyItemsBody.replaceChildren();
+    for (const item of tally.items) {
+      const row = document.createElement("tr");
+      const name = document.createElement("input");
+      name.type = "text";
+      name.maxLength = 40;
+      name.value = item.name;
+      name.setAttribute("aria-label", t("ui.tally_item", "Item"));
+      const price = document.createElement("input");
+      price.type = "text";
+      price.inputMode = "decimal";
+      price.value = (Number(item.price_cents) / 100).toFixed(2).replace(".", state.locale === "de" ? "," : ".");
+      price.setAttribute("aria-label", t("ui.food_price", "Price"));
+      const active = document.createElement("input");
+      active.type = "checkbox";
+      active.checked = Boolean(item.active);
+      active.setAttribute("aria-label", t("ui.tally_active", "Active"));
+      const cells = [name, price, active].map((control) => {
+        const cell = document.createElement("td");
+        cell.append(control);
+        return cell;
+      });
+      const actions = document.createElement("td");
+      actions.append(
+        makePartyButton(t("ui.tally_save", "Save"), () => saveTallyItem(item.id, name.value, price.value, active.checked)),
+        makePartyButton(t("ui.food_delete", "Delete"), () => runTallyAction("tally.item_delete", { id: item.id })),
+      );
+      row.append(...cells, actions);
+      el.tallyItemsBody.append(row);
+    }
+    const accounts = tallyAccounts(tally.entries, tally.payments);
+    el.tallyAccountsBody.replaceChildren();
+    for (const account of accounts) {
+      const row = document.createElement("tr");
+      const open = account.consumed - account.paid;
+      const amount = document.createElement("input");
+      amount.type = "text";
+      amount.inputMode = "decimal";
+      amount.size = 7;
+      amount.value = open > 0 ? (open / 100).toFixed(2).replace(".", state.locale === "de" ? "," : ".") : "";
+      amount.setAttribute("aria-label", t("ui.tally_payment_amount", "Amount"));
+      const payCell = document.createElement("td");
+      payCell.append(amount, " ", makePartyButton(t("ui.tally_book", "Book"), () => {
+        const cents = parseSignedCents(amount.value);
+        if (cents === null || cents === 0) {
+          el.tallyAdminStatus.textContent = t("ui.food_price_invalid", "Enter the price like 8.50.");
+          return;
+        }
+        runTallyAction("tally.payment_add", { name: account.name, amount_cents: cents, note: "" });
+      }));
+      row.append(
+        makeFoodCell(account.name), makeFoodCell(formatCents(account.consumed)), makeFoodCell(formatCents(account.paid)),
+        makeFoodCell(formatCents(open)), payCell,
+      );
+      if (open <= 0) row.classList.add("is-settled");
+      el.tallyAccountsBody.append(row);
+    }
+    el.tallyPaymentsList.replaceChildren();
+    for (const payment of [...tally.payments].reverse()) {
+      const item = document.createElement("li");
+      item.textContent = t("ui.tally_payment_line", "{time} {name}: {amount} (booked by {by})")
+        .replace("{time}", formatPartyTime(payment.ts))
+        .replace("{name}", payment.name)
+        .replace("{amount}", formatCents(payment.amount_cents))
+        .replace("{by}", payment.by || "-");
+      item.append(" ", makePartyButton(t("ui.food_delete", "Delete"), () => runTallyAction("tally.payment_delete", { id: payment.id })));
+      el.tallyPaymentsList.append(item);
+    }
+    el.tallyAllEntries.replaceChildren();
+    for (const entry of [...tally.entries].reverse().slice(0, 50)) {
+      const item = document.createElement("li");
+      item.textContent = tallyEntryText(entry);
+      item.append(" ", makePartyButton(t("ui.food_delete", "Delete"), () => runTallyAction("tally.entry_delete", { id: entry.id })));
+      el.tallyAllEntries.append(item);
+    }
+    const consumed = accounts.reduce((sum, account) => sum + account.consumed, 0);
+    const paid = accounts.reduce((sum, account) => sum + account.paid, 0);
+    el.tallyGrandTotal.textContent = t("ui.tally_grand_total", "Consumed {consumed} · paid {paid} · open {open}")
+      .replace("{consumed}", formatCents(consumed))
+      .replace("{paid}", formatCents(paid))
+      .replace("{open}", formatCents(consumed - paid));
+  }
+
+  function parseSignedCents(raw) {
+    const text = String(raw ?? "").trim();
+    const negative = text.startsWith("-");
+    const cents = parseCents(negative ? text.slice(1) : text);
+    return cents === null ? null : negative ? -cents : cents;
+  }
+
+  async function runTallyAction(type, payload, statusElement = el.tallyAdminStatus) {
+    try {
+      const result = await partyAction(type, payload);
+      if (statusElement) statusElement.textContent = "";
+      scheduleFoodReload();
+      return result;
+    } catch (error) {
+      if (statusElement) statusElement.textContent = partyErrorText(error);
+      return null;
+    }
+  }
+
+  async function addTally(item) {
+    const name = String(el.tallyName.value || "").trim();
+    const result = await runTallyAction("tally.add", { name, item_id: item.id, quantity: 1 }, el.tallyStatus);
+    if (result?.entry) {
+      el.tallyStatus.textContent = t("ui.tally_added", "1× {item} for {name} added.")
+        .replace("{item}", item.name)
+        .replace("{name}", result.entry.name);
+    }
+  }
+
+  function saveTallyItem(id, name, priceText, active) {
+    const price = parseCents(priceText);
+    if (price === null) {
+      el.tallyAdminStatus.textContent = t("ui.food_price_invalid", "Enter the price like 8.50.");
+      return Promise.resolve(null);
+    }
+    return runTallyAction("tally.item_save", { ...(id ? { id } : {}), name: String(name || "").trim(), price_cents: price, active });
+  }
+
+  // Cells starting with these characters are formulas in spreadsheet apps.
+  function csvCellBase(value, { text = true, separator = "," } = {}) {
+    let cell = String(value ?? "");
+    if (text && /^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+    const needsQuotes = cell.includes(separator) || /["\n\r]/.test(cell);
+    return needsQuotes ? `"${cell.replace(/"/g, '""')}"` : cell;
+  }
+
+  function buildTallyCsv(tally) {
+    const separator = state.locale === "de" ? ";" : ",";
+    const csvCell = (value, options = {}) => csvCellBase(value, { ...options, separator });
+    const decimal = (cents) => (Number(cents) / 100).toFixed(2).replace(".", state.locale === "de" ? "," : ".");
+    const time = (ts) => new Date(Number(ts) || 0).toISOString();
+    const rows = [[
+      t("ui.tally_csv_type", "Type"), t("ui.food_field_name", "Name"), t("ui.tally_item", "Item"),
+      t("ui.food_field_quantity", "Quantity"), t("ui.tally_csv_unit_price", "Unit price"),
+      t("ui.tally_csv_amount", "Amount"), t("ui.tally_csv_time", "Time"), t("ui.tally_csv_note", "Note"),
+    ].map((cell) => csvCell(cell))];
+    for (const entry of tally.entries) {
+      rows.push([
+        csvCell(t("ui.tally_csv_consumption", "consumption")), csvCell(entry.name), csvCell(entry.item_name),
+        csvCell(entry.quantity, { text: false }), csvCell(decimal(entry.price_cents), { text: false }),
+        csvCell(decimal(Number(entry.price_cents) * Number(entry.quantity)), { text: false }),
+        csvCell(time(entry.ts), { text: false }), "",
+      ]);
+    }
+    for (const payment of tally.payments) {
+      rows.push([
+        csvCell(t("ui.tally_csv_payment", "payment")), csvCell(payment.name), "", "", "",
+        csvCell(decimal(-Number(payment.amount_cents)), { text: false }), csvCell(time(payment.ts), { text: false }),
+        csvCell(payment.note),
+      ]);
+    }
+    rows.push([]);
+    rows.push([t("ui.food_field_name", "Name"), t("ui.tally_col_consumed", "Consumed"), t("ui.tally_col_paid", "Paid"), t("ui.tally_col_balance", "Open")].map((cell) => csvCell(cell)));
+    for (const account of tallyAccounts(tally.entries, tally.payments)) {
+      rows.push([
+        csvCell(account.name), csvCell(decimal(account.consumed), { text: false }),
+        csvCell(decimal(account.paid), { text: false }), csvCell(decimal(account.consumed - account.paid), { text: false }),
+      ]);
+    }
+    // The BOM makes spreadsheet apps read the file as UTF-8.
+    return `\ufeff${rows.map((row) => row.join(separator)).join("\r\n")}\r\n`;
+  }
+
+  function exportTallyCsv() {
+    if (!state.tally) return;
+    const blob = new Blob([buildTallyCsv(state.tally)], { type: "text/csv;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `lan-party-tally-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  function bindTallyEvents() {
+    onPartyEvent("tally.changed", scheduleFoodReload);
+    el.tallyItemForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const result = await saveTallyItem("", el.tallyItemName.value, el.tallyItemPrice.value, true);
+      if (result) {
+        el.tallyItemName.value = "";
+        el.tallyItemPrice.value = "";
+      }
+    });
+    el.tallyExport?.addEventListener("click", exportTallyCsv);
+    el.tallyReset?.addEventListener("click", () => {
+      if (typeof window.confirm === "function" && !window.confirm(t("ui.tally_reset_confirm", "Delete all tallies and payments?"))) return;
+      runTallyAction("tally.reset", { items: Boolean(el.tallyResetItems.checked) });
+    });
   }
 
   function renderFoodFlyers(admin) {
@@ -4437,7 +4710,7 @@
     const open = data?.status === "open";
     partyAnnouncementQueue.push({
       id: `food-status-${Date.now()}`, nickname: data?.by || "", level: "info", ts: Date.now(),
-      title: t("ui.food_tab", "Food"),
+      title: t("ui.food_tab", "Food & drinks"),
       text: open
         ? t("ui.food_opened_popup", "Food ordering is open. Order in the Food tab.")
         : t("ui.food_closed_popup", "Food ordering is closed."),
@@ -4447,6 +4720,7 @@
 
   function bindFoodEvents() {
     ensureFoodElements();
+    bindTallyEvents();
     onPartyEvent("food.changed", scheduleFoodReload);
     onPartyEvent("food.notice", onFoodPartyNotice);
     onPartyEvent("food.status", onFoodStatus);
@@ -4527,7 +4801,7 @@
   }
 
   const FOOD_STATIC_TEXT = [
-    ["tab-food-btn", "ui.food_tab", "Food"], ["food-title", "ui.food_title", "Food order"],
+    ["tab-food-btn", "ui.food_tab", "Food & drinks"], ["food-title", "ui.food_title", "Food order"],
     ["food-flyers-title", "ui.food_flyers_title", "Flyer"], ["food-flyers-empty", "ui.food_flyers_empty", "No flyer uploaded yet."],
     ["food-flyer-upload-text", "ui.food_flyer_upload", "Upload images"], ["food-flyer-left", "ui.food_flyer_left", "Move left"],
     ["food-flyer-right", "ui.food_flyer_right", "Move right"], ["food-flyer-rotate-left", "ui.food_flyer_rotate_left", "Rotate left"],
@@ -4553,6 +4827,16 @@
     ["food-reset", "ui.food_reset", "Reset everything"], ["lan-party-settings-title", "ui.lan_party_settings_title", "LAN party"],
     ["lan-party-food-password-label", "ui.food_new_password", "New food admin password"],
     ["lan-party-food-password-save", "ui.food_password_save", "Change food admin password"],
+    ["tally-title", "ui.tally_title", "Drinks & tab"], ["tally-name-label", "ui.tally_name", "Tally for"],
+    ["tally-empty", "ui.tally_empty", "The food admin has not added any drinks yet."],
+    ["tally-items-title", "ui.tally_items_title", "Items and prices"], ["tally-col-item", "ui.tally_item", "Item"],
+    ["tally-col-price", "ui.food_price", "Price"], ["tally-col-active", "ui.tally_active", "Active"],
+    ["tally-item-add", "ui.tally_item_add", "Add item"], ["tally-accounts-title", "ui.tally_accounts_title", "Accounts"],
+    ["tally-col-name", "ui.food_field_name", "Name"], ["tally-col-consumed", "ui.tally_col_consumed", "Consumed"],
+    ["tally-col-paid", "ui.tally_col_paid", "Paid"], ["tally-col-balance", "ui.tally_col_balance", "Open"],
+    ["tally-col-payment", "ui.tally_col_payment", "Book payment"], ["tally-payments-title", "ui.tally_payments_title", "Payments"],
+    ["tally-all-entries-title", "ui.tally_all_entries_title", "Latest tallies"], ["tally-export", "ui.tally_export", "Export CSV"],
+    ["tally-reset-items-label", "ui.tally_reset_items", "Also delete items"], ["tally-reset", "ui.tally_reset", "Reset tally"],
   ];
 
   function applyFoodText() {
@@ -4565,6 +4849,8 @@
     if (el.foodFieldWishes) el.foodFieldWishes.placeholder = t("ui.food_wishes_placeholder", "e.g. garlic, herbs, no pineapple");
     if (el.foodNoticeText) el.foodNoticeText.placeholder = t("ui.food_notice_placeholder", "e.g. Order by 8:45 pm, pay cash at pickup");
     if (el.foodNoticeFee) el.foodNoticeFee.placeholder = t("ui.food_fee_placeholder", "2.00");
+    if (el.tallyItemName) el.tallyItemName.placeholder = t("ui.tally_item_placeholder", "e.g. Cola 0.5 l");
+    if (el.tallyItemPrice) el.tallyItemPrice.placeholder = t("ui.food_price_placeholder", "8.50");
     if (state.food) renderFood();
   }
 
