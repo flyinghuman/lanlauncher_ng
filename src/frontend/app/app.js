@@ -10241,6 +10241,9 @@
     if (el.tabHomeBtn) {
       el.tabHomeBtn.addEventListener("click", () => setActiveTab("home"));
     }
+    if (el.tabFoodBtn) {
+      el.tabFoodBtn.addEventListener("click", () => setActiveTab("food"));
+    }
     if (el.tabStatusBtn) {
       el.tabStatusBtn.addEventListener("click", () => setActiveTab("status"));
     }

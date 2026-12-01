@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import unittest
@@ -16,6 +17,19 @@ class LanPartyFrontendStaticTests(unittest.TestCase):
         self.assertIn('new EventSource("/party/events")', app_js)
         self.assertIn('apiGet("/party/status")', app_js)
         self.assertIn("function onPartyEvent(type, handler)", app_js)
+
+    def test_every_tab_button_is_wired_to_set_active_tab(self) -> None:
+        # Regression: the Food tab button existed but had no click handler (LLNG-340).
+        html = Path("src/frontend/app/index.html").read_text(encoding="utf-8")
+        app_js = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
+        tabs = re.findall(r'id="tab-([a-z]+)-btn"', html)
+        self.assertIn("food", tabs)
+        for tab in tabs:
+            with self.subTest(tab=tab):
+                self.assertRegex(
+                    app_js,
+                    rf'el\.tab{tab.capitalize()}Btn\.addEventListener\("click", \(\) =>\s*setActiveTab\("{tab}"\)',
+                )
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js is needed for frontend logic tests")
