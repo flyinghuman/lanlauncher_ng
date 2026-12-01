@@ -104,6 +104,7 @@ async def materialize_repository(
                 peer_addrs=tuple(peer_addrs) if isinstance(peer_addrs, (list, tuple)) else (),
                 relink=attempt >= 1,
                 logger=logger,
+                cancelled=cancelled,
             )
 
         entries, _sync_progress = await wait_until_repository_complete(

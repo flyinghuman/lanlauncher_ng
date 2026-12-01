@@ -498,6 +498,183 @@ class WaitUntilRepositoryCompleteTests(unittest.TestCase):
         self.assertEqual(strong, ["peers_readded", "sync_relinked"])
         self.assertEqual(calls[1:], [("sync", False), ("sync", True)])
 
+    @staticmethod
+    def _nudge_doubles(calls, *, sync=True, dht=True, on_call=None):
+        class Session:
+            async def get_user_provided_peers(self):
+                return []
+
+            async def add_user_provided_peers(self, *, addrs):
+                calls.append(("peers", tuple(addrs)))
+
+        class Repository:
+            async def is_sync_enabled(self):
+                return sync
+
+            async def is_dht_enabled(self):
+                return dht
+
+            async def set_dht_enabled(self, *, enabled):
+                calls.append(("dht", enabled))
+                if on_call is not None:
+                    await on_call(("dht", enabled))
+
+            async def set_sync_enabled(self, *, enabled):
+                calls.append(("sync", enabled))
+                if on_call is not None:
+                    await on_call(("sync", enabled))
+
+            async def get_path(self):
+                return "/repo"
+
+        return Session(), Repository()
+
+    def test_nudge_leaves_a_repository_with_sync_disabled_untouched(self) -> None:
+        from src.core.sync import ouisync_repository as module
+
+        calls: list[tuple] = []
+        session, repository = self._nudge_doubles(calls, sync=False)
+        actions = asyncio.run(
+            module.nudge_repository(
+                session, repository, peer_addrs=("quic/10.0.0.1:1",), relink=True
+            )
+        )
+        self.assertEqual(actions, [])
+        self.assertEqual(calls, [])
+
+    def test_nudge_restores_sync_and_dht_when_the_task_is_cancelled(self) -> None:
+        from src.core.sync import ouisync_repository as module
+
+        for paused in (("dht", False), ("sync", False)):
+            with self.subTest(paused=paused):
+                calls: list[tuple] = []
+
+                async def on_call(call, paused=paused):
+                    if call == paused:
+                        await asyncio.sleep(10)
+
+                session, repository = self._nudge_doubles(calls, on_call=on_call)
+
+                async def run():
+                    task = asyncio.create_task(
+                        module.nudge_repository(session, repository, relink=True)
+                    )
+                    await asyncio.sleep(0.02)
+                    # Like _submit's timeout: cancel the coroutine mid-toggle.
+                    task.cancel()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await task
+
+                asyncio.run(run())
+                self.assertEqual(calls[-1], (paused[0], True))
+
+    def test_nudge_does_not_reenable_sync_after_a_pause_request(self) -> None:
+        from src.core.sync import ouisync_repository as module
+
+        cancelled = threading.Event()
+        calls: list[tuple] = []
+
+        async def on_call(call):
+            if call == ("sync", False):
+                cancelled.set()  # user pauses while the relink runs
+
+        session, repository = self._nudge_doubles(calls, dht=True, on_call=on_call)
+        with self.assertRaises(asyncio.CancelledError):
+            asyncio.run(
+                module.nudge_repository(
+                    session, repository, relink=True, cancelled=cancelled
+                )
+            )
+        self.assertEqual(calls, [("dht", False), ("dht", True), ("sync", False)])
+
+        # A pause during the DHT restart still restores DHT but skips the relink.
+        cancelled.clear()
+        calls.clear()
+
+        async def on_dht(call):
+            if call == ("dht", False):
+                cancelled.set()
+
+        session, repository = self._nudge_doubles(calls, dht=True, on_call=on_dht)
+        with self.assertRaises(asyncio.CancelledError):
+            asyncio.run(
+                module.nudge_repository(
+                    session, repository, relink=True, cancelled=cancelled
+                )
+            )
+        self.assertEqual(calls, [("dht", False), ("dht", True)])
+
+    def test_wait_stops_when_cancelled_during_a_nudge(self) -> None:
+        from src.core.sync import ouisync_repository as module
+
+        cancelled = threading.Event()
+
+        class EmptyRepository:
+            async def get_sync_progress(self):
+                return SimpleNamespace(value=0, total=0)
+
+            async def read_directory(self, *, path):
+                return []
+
+        async def nudge(_attempt: int) -> None:
+            cancelled.set()
+
+        with self.assertRaises(asyncio.CancelledError):
+            asyncio.run(
+                module.wait_until_repository_complete(
+                    EmptyRepository(),
+                    cancelled=cancelled,
+                    poll_seconds=0.005,
+                    nudge=nudge,
+                    nudge_seconds=0.01,
+                )
+            )
+
+    def test_nudge_escalation_restarts_after_blocks_arrived(self) -> None:
+        from src.core.sync import ouisync_repository as module
+
+        class Repository:
+            def __init__(self):
+                self.polls = 0
+
+            def phase(self):
+                if self.polls <= 40:
+                    return "empty"
+                if self.polls <= 45:
+                    return "blocks"
+                if self.polls <= 80:
+                    return "empty_again"
+                return "done"
+
+            async def get_sync_progress(self):
+                self.polls += 1
+                phase = self.phase()
+                if phase == "blocks":
+                    return SimpleNamespace(value=1, total=5)
+                if phase == "done":
+                    return SimpleNamespace(value=5, total=5)
+                return SimpleNamespace(value=0, total=0)
+
+            async def read_directory(self, *, path):
+                return [SimpleNamespace(name="a")] if self.phase() == "done" else []
+
+        repository = Repository()
+        attempts: list[tuple[int, str]] = []
+
+        async def nudge(attempt: int) -> None:
+            attempts.append((attempt, repository.phase()))
+
+        asyncio.run(
+            module.wait_until_repository_complete(
+                repository, poll_seconds=0.005, nudge=nudge, nudge_seconds=0.02
+            )
+        )
+        first_phase = [attempt for attempt, phase in attempts if phase == "empty"]
+        second_phase = [attempt for attempt, phase in attempts if phase == "empty_again"]
+        self.assertGreaterEqual(len(first_phase), 2)
+        # Blocks arrived in between, so escalation starts over with the gentle step.
+        self.assertEqual(second_phase[0], 0)
+
     def test_wait_honors_cancellation(self) -> None:
         from src.core.sync import ouisync_repository as module
 

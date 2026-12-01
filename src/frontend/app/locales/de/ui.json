@@ -792,5 +792,5 @@
   "ui.ouisync_nudge_action_peers_readded": "bekannte Peers neu eingetragen",
   "ui.ouisync_nudge_action_dht_lookup_restarted": "DHT-Suche neu gestartet",
   "ui.ouisync_nudge_action_sync_relinked": "Repository neu verbunden",
-  "ui.ouisync_nudge_action_sync_enabled": "Sync eingeschaltet"
+  "status.error_ouisync_repository_nudge_failed": "Der Repository-Sync konnte nicht angestoßen werden."
 }

@@ -1387,6 +1387,8 @@ class OuisyncSyncProvider:
         async def nudge() -> dict[str, Any]:
             for repository in (await self._session.list_repositories()).values():
                 if str(await repository.get_info_hash()).lower() == requested_hash:
+                    if not await repository.is_sync_enabled():
+                        return {"ok": False, "message": "ouisync_repository_sync_disabled"}
                     actions = await nudge_repository(
                         self._session,
                         repository,

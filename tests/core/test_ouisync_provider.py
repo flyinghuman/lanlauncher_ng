@@ -128,6 +128,44 @@ class OuisyncProviderTests(unittest.TestCase):
             self.assertEqual(provider._session.added, [["quic/10.0.0.1:1"]])
             self.assertEqual(missing["message"], "ouisync_repository_not_found")
 
+    def test_manual_nudge_refuses_a_repository_with_sync_disabled(self) -> None:
+        class Repository:
+            sync_calls: list[bool] = []
+
+            async def get_info_hash(self):
+                return "abc"
+
+            async def is_sync_enabled(self):
+                return False
+
+            async def set_sync_enabled(self, *, enabled):
+                self.sync_calls.append(enabled)
+
+        class Session:
+            added: list[list[str]] = []
+
+            async def list_repositories(self):
+                return {"abc": repository}
+
+            async def add_user_provided_peers(self, *, addrs):
+                self.added.append(list(addrs))
+
+        repository = Repository()
+        with tempfile.TemporaryDirectory() as temporary:
+            provider = self._provider(Path(temporary))
+            provider._session = Session()
+            provider._network_peer_addrs = ("quic/10.0.0.1:1",)
+            provider.status = Mock(return_value=SyncStatus("ouisync", True, "running"))  # type: ignore[method-assign]
+            provider._submit = lambda coroutine, **_kwargs: asyncio.run(coroutine)  # type: ignore[method-assign]
+
+            result = provider.nudge_repository_sync("abc")
+
+        self.assertEqual(
+            result, {"ok": False, "message": "ouisync_repository_sync_disabled"}
+        )
+        self.assertEqual(repository.sync_calls, [])
+        self.assertEqual(Session.added, [])
+
     def test_user_provided_peer_add_and_remove_use_canonical_address(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             provider = self._provider(Path(temporary))

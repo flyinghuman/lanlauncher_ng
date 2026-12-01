@@ -96,6 +96,7 @@
     ouisyncDirectoryPath: "/",
     ouisyncCopyBusy: false,
     ouisyncNudgeBusy: false,
+    ouisyncNudgeHash: "",
     shutdownUpdatePollTimer: 0,
     shutdownUpdateAutoCloseTimer: 0,
     shutdownUpdateSessionId: "",
@@ -2785,7 +2786,10 @@
     if (el.ouisyncMountForceStop) el.ouisyncMountForceStop.disabled = !selected || !mountPath;
     if (el.ouisyncCopyStatus && !state.ouisyncCopyBusy) el.ouisyncCopyStatus.textContent = "";
     if (el.ouisyncNudgeSync) el.ouisyncNudgeSync.disabled = !selected || state.ouisyncNudgeBusy;
-    if (el.ouisyncNudgeStatus && !selected) el.ouisyncNudgeStatus.textContent = "";
+    // The nudge result belongs to one repository; drop it when another is selected.
+    if (el.ouisyncNudgeStatus && (!selected || state.ouisyncNudgeHash !== state.ouisyncSelectedRepositoryHash)) {
+      el.ouisyncNudgeStatus.textContent = "";
+    }
     renderOuisyncPeers(payload, Boolean(selected));
   }
 
@@ -2858,25 +2862,28 @@
 
   async function nudgeOuisyncRepository() {
     if (!state.ouisyncSelectedRepositoryHash || state.ouisyncNudgeBusy) return;
+    const infoHash = state.ouisyncSelectedRepositoryHash;
+    const showStatus = (text) => {
+      if (el.ouisyncNudgeStatus && state.ouisyncSelectedRepositoryHash === infoHash) {
+        el.ouisyncNudgeStatus.textContent = text;
+      }
+    };
     state.ouisyncNudgeBusy = true;
+    state.ouisyncNudgeHash = infoHash;
     if (el.ouisyncNudgeSync) el.ouisyncNudgeSync.disabled = true;
-    if (el.ouisyncNudgeStatus) el.ouisyncNudgeStatus.textContent = t("ui.ouisync_nudge_working", "Nudging repository sync…");
+    showStatus(t("ui.ouisync_nudge_working", "Nudging repository sync…"));
     try {
       const response = await apiPost("/sync/providers/ouisync/repository-action", {
         action: "nudge",
-        info_hash: state.ouisyncSelectedRepositoryHash,
+        info_hash: infoHash,
       });
       const result = response?.result || {};
       if (!result.ok) throw new Error(result.message || "ouisync_repository_nudge_failed");
       const actions = (Array.isArray(result.actions) ? result.actions : [])
         .map((action) => t(`ui.ouisync_nudge_action_${action}`, action));
-      if (el.ouisyncNudgeStatus) {
-        el.ouisyncNudgeStatus.textContent = `${t("ui.ouisync_nudge_done", "Sync nudged")}: ${actions.join(", ") || "-"}`;
-      }
+      showStatus(`${t("ui.ouisync_nudge_done", "Sync nudged")}: ${actions.join(", ") || "-"}`);
     } catch (error) {
-      if (el.ouisyncNudgeStatus) {
-        el.ouisyncNudgeStatus.textContent = `${t("ui.ouisync_nudge_failed", "Could not nudge sync")}: ${providerErrorLabel(String(error?.message || error)) || String(error?.message || error)}`;
-      }
+      showStatus(`${t("ui.ouisync_nudge_failed", "Could not nudge sync")}: ${providerErrorLabel(String(error?.message || error)) || String(error?.message || error)}`);
     } finally {
       state.ouisyncNudgeBusy = false;
       await refreshOuisyncInventory(true);

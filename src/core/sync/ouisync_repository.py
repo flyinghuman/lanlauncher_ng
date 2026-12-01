@@ -43,9 +43,27 @@ async def nudge_repository(
     peer_addrs: tuple[str, ...] | list[str] = (),
     relink: bool = False,
     logger: Any = None,
+    cancelled: threading.Event | None = None,
 ) -> list[str]:
-    """Try to restart a stuck repository sync; return the actions performed."""
+    """Try to restart a stuck repository sync; return the actions performed.
+
+    A repository whose sync is off is left untouched: sync is switched off on
+    purpose (pause, LAN unshare, info-hash mismatch) and must not be re-enabled.
+    """
+
+    def check_cancelled() -> None:
+        if cancelled is not None and cancelled.is_set():
+            raise asyncio.CancelledError
+
     actions: list[str] = []
+    check_cancelled()
+    if not await repository.is_sync_enabled():
+        if logger is not None:
+            logger.info(
+                "ouisync_repository_nudge_skipped path=%s reason=sync_disabled",
+                await repository.get_path(),
+            )
+        return actions
     known = [str(item) for item in peer_addrs if str(item).strip()]
     get_user_peers = getattr(session, "get_user_provided_peers", None)
     if callable(get_user_peers):
@@ -54,17 +72,27 @@ async def nudge_repository(
     if known:
         await session.add_user_provided_peers(addrs=known)
         actions.append("peers_readded")
-    if await repository.is_sync_enabled() and await repository.is_dht_enabled():
-        await repository.set_dht_enabled(enabled=False)
-        await repository.set_dht_enabled(enabled=True)
+    check_cancelled()
+    if await repository.is_dht_enabled():
+        try:
+            await repository.set_dht_enabled(enabled=False)
+            check_cancelled()
+        finally:
+            # Always restore DHT, even on cancellation or timeout: resuming a
+            # download never re-enables it, so a lost "on" would persist.
+            await repository.set_dht_enabled(enabled=True)
         actions.append("dht_lookup_restarted")
     if relink:
-        await repository.set_sync_enabled(enabled=False)
-        await repository.set_sync_enabled(enabled=True)
+        check_cancelled()
+        try:
+            await repository.set_sync_enabled(enabled=False)
+            check_cancelled()
+        finally:
+            # Restore sync unless a pause/uninstall/stop is in progress: that path
+            # turns sync off itself and must not be overridden by this relink.
+            if cancelled is None or not cancelled.is_set():
+                await repository.set_sync_enabled(enabled=True)
         actions.append("sync_relinked")
-    elif not await repository.is_sync_enabled():
-        await repository.set_sync_enabled(enabled=True)
-        actions.append("sync_enabled")
     if logger is not None:
         logger.info(
             "ouisync_repository_nudged path=%s actions=%s",
@@ -148,6 +176,7 @@ async def wait_until_repository_complete(
         if synced > 0:
             empty_since = now
             nudge_delay = nudge_seconds
+            nudge_attempt = 0
         elif nudge is not None and now - empty_since >= nudge_delay:
             try:
                 await nudge(nudge_attempt)
@@ -156,8 +185,12 @@ async def wait_until_repository_complete(
             except Exception as exc:  # noqa: BLE001 - a failed nudge must not end the wait
                 if logger is not None:
                     logger.warning("ouisync_repository_nudge_failed error=%s", type(exc).__name__)
+            if cancelled is not None and cancelled.is_set():
+                raise asyncio.CancelledError
             nudge_attempt += 1
-            empty_since = loop.time()
+            # The nudge awaited several session requests; use the current time.
+            now = loop.time()
+            empty_since = now
             nudge_delay = min(EMPTY_REPOSITORY_NUDGE_MAX_SECONDS, nudge_delay * 2)
         if (synced, total) != last_counts:
             last_counts = (synced, total)
@@ -310,6 +343,7 @@ async def ensure_repository_synced(
             peer_addrs=tuple(peer_addrs) if isinstance(peer_addrs, (list, tuple)) else (),
             relink=attempt >= 1,
             logger=logger,
+            cancelled=cancelled,
         )
 
     _entries, sync_progress = await wait_until_repository_complete(

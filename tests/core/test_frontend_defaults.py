@@ -234,6 +234,12 @@ class FrontendDefaultsTests(unittest.TestCase):
         self.assertIn('id="ouisync-nudge-sync"', html)
         self.assertIn('action: "nudge"', app_js)
         self.assertIn("ui.ouisync_nudge_action_", app_js)
+        # A nudge result is shown only for the repository it belongs to.
+        self.assertIn("state.ouisyncNudgeHash !== state.ouisyncSelectedRepositoryHash", app_js)
+        self.assertIn("state.ouisyncSelectedRepositoryHash === infoHash", app_js)
+        for locale in ("en", "de"):
+            ui = json.loads(Path(f"src/frontend/app/locales/{locale}/ui.json").read_text(encoding="utf-8"))
+            self.assertIn("status.error_ouisync_repository_nudge_failed", ui)
         self.assertIn('id="ouisync-peers-card"', html)
         self.assertIn('id="ouisync-peer-add-form"', html)
         self.assertIn('apiPost("/sync/providers/ouisync/peers"', app_js)

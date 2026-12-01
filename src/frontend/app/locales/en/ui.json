@@ -792,5 +792,5 @@
   "ui.ouisync_nudge_action_peers_readded": "known peers re-added",
   "ui.ouisync_nudge_action_dht_lookup_restarted": "DHT lookup restarted",
   "ui.ouisync_nudge_action_sync_relinked": "repository reconnected",
-  "ui.ouisync_nudge_action_sync_enabled": "sync enabled"
+  "status.error_ouisync_repository_nudge_failed": "The repository sync could not be nudged."
 }
