@@ -77,6 +77,7 @@ from src.core.sync.ouisync_repository import (
     validate_repository_id_not_case_colliding,
 )
 from src.core.party.activity import detect_running_game
+from src.core.platform.common.firewall import required_rules
 from src.core.party.hub import PartyHub
 from src.core.sync.lan_discovery import (
     LanDiscoveryServer,
@@ -726,6 +727,8 @@ class Application:
             self._extra_sync_items_import_bootstrap,
             self._ouisync_peer_action,
             party_hub=self._party,
+            firewall_status=self._firewall_status,
+            firewall_repair=self._firewall_repair,
         )
 
     def _is_started(self) -> bool:
@@ -1507,6 +1510,53 @@ class Application:
             game = repo.get_game(game_id, locale="en") or {}
             title = str(game.get("title") or game_id)
         self._party.report_activity(game_id, title)
+
+    def _firewall_rules(self) -> list:
+        return required_rules(
+            self._lan_mode(),
+            party_enabled=self._feature_flags.is_enabled("lan_party"),
+            ouisync_port=int(getattr(self._config, "ouisync_listen_port", 20209)),
+        )
+
+    def _firewall_status(self) -> dict:
+        """Check inbound firewall rules for this device's LAN role (LLNG-355)."""
+        adapter = self._state.platform_adapter
+        check = getattr(adapter, "firewall_status", None)
+        rules = self._firewall_rules()
+        required = [rule.spec for rule in rules]
+        if not callable(check):
+            return {"ok": True, "supported": False, "required": required, "missing": []}
+        result = check(rules)
+        return {
+            "ok": True,
+            "supported": True,
+            "backend": str(result.get("backend") or "none"),
+            "active": bool(result.get("active")),
+            "verifiable": bool(result.get("verifiable")),
+            "required": required,
+            "missing": [spec for spec in result.get("missing", []) if spec in required],
+        }
+
+    def _firewall_repair(self) -> dict:
+        adapter = self._state.platform_adapter
+        open_rules = getattr(adapter, "firewall_open", None)
+        if not callable(open_rules):
+            return {"ok": False, "message": "firewall_unsupported"}
+        status = self._firewall_status()
+        if not status.get("active"):
+            return {"ok": False, "message": "firewall_not_active", "status": status}
+        rules = self._firewall_rules()
+        # Unverifiable firewalls (ufw without root) get every rule; adding is idempotent.
+        if status.get("verifiable"):
+            rules = [rule for rule in rules if rule.spec in status["missing"]]
+        if not rules:
+            return {"ok": True, "message": "firewall_rules_present", "status": status}
+        result = open_rules(rules)
+        logging.getLogger(__name__).info(
+            "firewall_repair backend=%s ok=%s message=%s rules=%s",
+            status.get("backend"), result.ok, result.message, ",".join(rule.spec for rule in rules),
+        )
+        return {"ok": result.ok, "message": result.message, "status": self._firewall_status()}
 
     def _party_role(self) -> str:
         if not self._feature_flags.is_enabled("lan_party"):

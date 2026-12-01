@@ -138,6 +138,12 @@
             </div>
         </header>
 
+        <div id="firewall-banner" class="firewall-banner" role="alert" hidden>
+            <span id="firewall-banner-text"></span>
+            <button id="firewall-banner-repair" type="button">Set up firewall rules</button>
+            <button id="firewall-banner-dismiss" type="button">Later</button>
+        </div>
+
         <nav class="app-tabs" aria-label="Primary sections">
             <button
                 id="tab-home-btn"
@@ -816,6 +822,10 @@
                             shares selected folders; new devices require explicit approval.
                         </p>
                         <p id="lan-party-status" class="settings-hint" role="status" hidden></p>
+                        <div id="firewall-status-row" class="firewall-status-row" hidden>
+                            <p id="firewall-status" class="settings-hint" role="status"></p>
+                            <button id="firewall-repair" type="button" hidden>Set up firewall rules</button>
+                        </div>
                     </div>
                     <div id="lan-discovery-section" class="settings-field" hidden>
                         <label id="lan-discovery-address-label" for="lan-discovery-address">Server IPv4 address (optional)</label>

@@ -36,6 +36,8 @@ english.InstallDokan=Install the Dokany 2.3 filesystem driver required for tempo
 german.InstallDokan=Den Dokany-2.3-Dateisystemtreiber für temporäre Ouisync-Mounts installieren (Administratorbestätigung erforderlich)
 english.DokanInstallStatus=Installing the Dokany filesystem driver...
 german.DokanInstallStatus=Dokany-Dateisystemtreiber wird installiert...
+english.FirewallStatus=Adding Windows Firewall rules for LAN discovery, LAN party and Ouisync...
+german.FirewallStatus=Windows-Firewall-Regeln für LAN-Suche, LAN-Party und Ouisync werden eingetragen...
 english.DokanInstallFailed=The Dokany driver could not be installed. Temporary Ouisync mounts will not work.
 german.DokanInstallFailed=Der Dokany-Treiber konnte nicht installiert werden. Temporäre Ouisync-Mounts funktionieren dann nicht.
 
@@ -136,4 +138,20 @@ Name: "{autoprograms}\LANLauncherNG"; Filename: "{app}\{#MyAppExeName}"; IconFil
 Name: "{autodesktop}\LANLauncherNG"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; IconFilename: "{app}\app\src\frontend\assets\icons\lanlauncherng.ico"
 
 [Run]
+; Inbound rules named like the runtime check in src/core/platform/common/firewall.py (LLNG-355).
+; Delete first so reinstalls and updates do not create duplicates.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 28384"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG UDP 28384"" dir=in action=allow protocol=UDP localport=28384 profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG TCP 28385"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG TCP 28385"" dir=in action=allow protocol=TCP localport=28385 profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 20209"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG UDP 20209"" dir=in action=allow protocol=UDP localport=20209 profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 28386"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG UDP 28386"" dir=in action=allow protocol=UDP localport=28386 profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{app}\{#MyAppExeName}"; Description: "Start LANLauncherNG"; Flags: nowait postinstall skipifsilent runminimized
+
+[UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 28384"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP28384"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG TCP 28385"""; Flags: runhidden; RunOnceId: "LLNGFirewallTCP28385"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 20209"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP20209"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 28386"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP28386"

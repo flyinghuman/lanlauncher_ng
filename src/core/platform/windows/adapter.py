@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 import ctypes
+import json
 import os
 import subprocess
 from ctypes import wintypes
@@ -56,6 +58,73 @@ class WindowsPlatformAdapter:
             return ActionResult(ok=True, message="opened")
         except OSError as exc:
             return ActionResult(ok=False, message=str(exc))
+
+    def firewall_status(self, rules: list) -> dict:
+        """Report which rules exist; works without administrator rights."""
+        names = ", ".join(f"'{rule.name}'" for rule in rules)
+        script = (
+            "$ErrorActionPreference = 'SilentlyContinue'\n"
+            "$enabled = @(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { $_.Enabled -eq $true }).Count\n"
+            f"$names = @({names})\n"
+            "$found = @(Get-NetFirewallRule -DisplayName $names | Where-Object { "
+            "[string]$_.Enabled -eq 'True' -and [string]$_.Direction -eq 'Inbound' -and [string]$_.Action -eq 'Allow' "
+            "} | ForEach-Object { $_.DisplayName })\n"
+            "[pscustomobject]@{ enabled = $enabled; found = $found } | ConvertTo-Json -Compress\n"
+        )
+        try:
+            completed = subprocess.run(  # noqa: S603 - fixed PowerShell script, names built from integers
+                _powershell_command(script),
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            payload = json.loads(completed.stdout.strip() or "{}")
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            return {"backend": "windows", "active": True, "verifiable": False, "missing": []}
+        found = payload.get("found") if isinstance(payload, dict) else None
+        # PowerShell 5.1 may serialize a one-element array as a plain string.
+        found_names = {found} if isinstance(found, str) else set(found or [])
+        return {
+            "backend": "windows",
+            "active": int(payload.get("enabled") or 0) > 0,
+            "verifiable": True,
+            "missing": [rule.spec for rule in rules if rule.name not in found_names],
+        }
+
+    def firewall_open(self, rules: list) -> ActionResult:
+        """Create inbound rules after one UAC prompt; replaces rules of the same name."""
+        lines = ["$ErrorActionPreference = 'Stop'"]
+        for rule in rules:
+            lines.append(f"Remove-NetFirewallRule -DisplayName '{rule.name}' -ErrorAction SilentlyContinue")
+            lines.append(
+                f"New-NetFirewallRule -DisplayName '{rule.name}' -Direction Inbound -Action Allow "
+                f"-Protocol {rule.protocol.upper()} -LocalPort {int(rule.port)} -Profile Any | Out-Null"
+            )
+        inner = _encode_powershell("\n".join(lines))
+        # Start-Process -Verb RunAs raises the UAC prompt; a declined prompt throws.
+        outer = (
+            "try { $process = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru "
+            "-WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass',"
+            f"'-EncodedCommand','{inner}'; exit $process.ExitCode }} catch {{ exit 1223 }}"
+        )
+        try:
+            completed = subprocess.run(  # noqa: S603 - fixed PowerShell script
+                _powershell_command(outer),
+                capture_output=True,
+                text=True,
+                timeout=300,
+                check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return ActionResult(ok=False, message="firewall_repair_failed", detail=str(exc))
+        if completed.returncode == 0:
+            return ActionResult(ok=True, message="firewall_rules_added")
+        if completed.returncode == 1223:
+            return ActionResult(ok=False, message="firewall_repair_cancelled")
+        return ActionResult(ok=False, message="firewall_repair_failed", detail=completed.stderr.strip()[-500:])
 
     def running_process_paths(self) -> list[str]:
         """Return the image paths of processes this user may query."""
@@ -325,3 +394,19 @@ def enumerate_process_images(psapi, kernel32, *, max_processes: int = 65536) -> 
         finally:
             kernel32.CloseHandle(handle)
     return paths
+
+
+def _encode_powershell(script: str) -> str:
+    return base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+
+
+def _powershell_command(script: str) -> list[str]:
+    return [
+        "powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        _encode_powershell(script),
+    ]

@@ -41,6 +41,12 @@ class PlatformAdapter(Protocol):
     ) -> ActionResult:
         """Start executable with optional args."""
 
+    def firewall_status(self, rules: list) -> dict:
+        """Return backend, active, verifiable and missing rule specs ("port/proto")."""
+
+    def firewall_open(self, rules: list) -> ActionResult:
+        """Create inbound rules, asking for elevation once."""
+
     def running_process_paths(self) -> list[str]:
         """Return file paths of running processes (executables, working dirs)."""
 

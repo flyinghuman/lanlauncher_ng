@@ -439,6 +439,15 @@ class ApiServerTests(unittest.TestCase):
             body = json.loads(response.read().decode("utf-8"))
             return response.status, body
 
+    def test_firewall_routes_without_platform_support(self) -> None:
+        status, payload = self._get_json("/platform/firewall")
+        self.assertEqual((status, payload["supported"]), (200, False))
+        for body, key in (({"action": "repair"}, "firewall_unsupported"), ({"action": "x"}, "firewall_action_invalid")):
+            with self.assertRaises(HTTPError) as raised:
+                self._post_json("/platform/firewall", body)
+            self.assertEqual(json.loads(raised.exception.read().decode("utf-8"))["result"]["message"], key)
+            raised.exception.close()
+
     def test_party_routes_follow_the_lan_role(self) -> None:
         status, payload = self._get_json("/party/status")
         self.assertEqual((status, payload["role"]), (200, "off"))

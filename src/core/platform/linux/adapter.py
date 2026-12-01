@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -96,6 +97,96 @@ class LinuxPlatformAdapter:
             return ActionResult(ok=True, message="opened")
         except OSError as exc:
             return ActionResult(ok=False, message=str(exc))
+
+    def _firewall_backend(self) -> tuple[str, str]:
+        """Detect an active firewalld or ufw; ufw state is readable without root."""
+        firewall_cmd = shutil.which("firewall-cmd")
+        if firewall_cmd:
+            try:
+                state = subprocess.run(  # noqa: S603 - system tool, fixed arguments
+                    [firewall_cmd, "--state"], capture_output=True, text=True, timeout=10, check=False
+                )
+                if state.stdout.strip() == "running":
+                    return "firewalld", firewall_cmd
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        ufw = shutil.which("ufw") or next(
+            (path for path in ("/usr/sbin/ufw", "/sbin/ufw") if os.path.exists(path)), ""
+        )
+        try:
+            config = Path(self._ufw_config_path).read_text(encoding="utf-8")
+        except OSError:
+            config = ""
+        if ufw and re.search(r"^\s*ENABLED\s*=\s*yes\s*$", config, re.MULTILINE | re.IGNORECASE):
+            return "ufw", ufw
+        return "none", ""
+
+    _ufw_config_path = "/etc/ufw/ufw.conf"
+
+    def firewall_status(self, rules: list) -> dict:
+        backend, tool = self._firewall_backend()
+        if backend == "none":
+            return {"backend": "none", "active": False, "verifiable": True, "missing": []}
+        if backend == "firewalld":
+            command = [tool, "--list-ports"]
+        elif os.geteuid() == 0:
+            command = [tool, "status"]
+        else:
+            # ufw only shows its rules to root; do not guess.
+            return {"backend": "ufw", "active": True, "verifiable": False, "missing": []}
+        try:
+            completed = subprocess.run(  # noqa: S603 - system tool, fixed arguments
+                command, capture_output=True, text=True, timeout=15, check=False
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            completed = None
+        if completed is None or completed.returncode != 0:
+            return {"backend": backend, "active": True, "verifiable": False, "missing": []}
+        if backend == "firewalld":
+            opened = set(completed.stdout.split())
+        else:
+            opened = {
+                line.split()[0]
+                for line in completed.stdout.splitlines()
+                if " ALLOW" in line and line.split() and "(v6)" not in line
+            }
+        return {
+            "backend": backend,
+            "active": True,
+            "verifiable": True,
+            "missing": [rule.spec for rule in rules if rule.spec not in opened],
+        }
+
+    def firewall_open(self, rules: list) -> ActionResult:
+        """Open ports in the active firewall after one polkit (pkexec) prompt."""
+        backend, tool = self._firewall_backend()
+        if backend == "none":
+            return ActionResult(ok=False, message="firewall_not_active")
+        pkexec = shutil.which("pkexec")
+        if not pkexec:
+            return ActionResult(ok=False, message="firewall_elevation_unavailable")
+        quoted = shlex.quote(tool)
+        if backend == "ufw":
+            steps = [f"{quoted} allow {int(rule.port)}/{rule.protocol} comment LANLauncherNG" for rule in rules]
+        else:
+            steps = [f"{quoted} --permanent --add-port={int(rule.port)}/{rule.protocol}" for rule in rules]
+            steps.append(f"{quoted} --reload")
+        try:
+            completed = subprocess.run(  # noqa: S603 - pkexec with a script built from integers and a system path
+                [pkexec, "/bin/sh", "-c", " && ".join(steps)],
+                capture_output=True,
+                text=True,
+                timeout=300,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return ActionResult(ok=False, message="firewall_repair_failed", detail=str(exc))
+        if completed.returncode == 0:
+            return ActionResult(ok=True, message="firewall_rules_added")
+        # pkexec: 126 = dialog dismissed, 127 = not authorized.
+        if completed.returncode in (126, 127):
+            return ActionResult(ok=False, message="firewall_repair_cancelled")
+        return ActionResult(ok=False, message="firewall_repair_failed", detail=completed.stderr.strip()[-500:])
 
     def running_process_paths(self, proc_root: str = "/proc") -> list[str]:
         """Return executable, working-directory and Wine argument paths of own processes.

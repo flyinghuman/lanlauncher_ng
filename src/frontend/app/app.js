@@ -3271,6 +3271,7 @@
     }
     renderLanServerSettingsVisibility();
     refreshLanPartyStatus().catch(() => {});
+    loadFirewallStatus().catch(() => {});
   }
 
   // LAN party event channel (ADR-0004): the local core relays server events over
@@ -3382,6 +3383,114 @@
     const text = lanPartyStatusText(state.party || {});
     el.lanPartyStatus.textContent = text;
     el.lanPartyStatus.hidden = !text;
+  }
+
+  // ---- Firewall rules (LLNG-355) ----
+  let firewallBusy = false;
+  let firewallBannerShown = false;
+
+  function firewallElements() {
+    for (const [key, id] of Object.entries({
+      firewallStatusRow: "firewall-status-row", firewallStatus: "firewall-status", firewallRepair: "firewall-repair",
+      firewallBanner: "firewall-banner", firewallBannerText: "firewall-banner-text",
+      firewallBannerRepair: "firewall-banner-repair", firewallBannerDismiss: "firewall-banner-dismiss",
+    })) {
+      if (!el[key]) el[key] = document.getElementById(id);
+    }
+  }
+
+  function firewallStatusText(status) {
+    const ports = (status.missing?.length ? status.missing : status.required || []).join(", ");
+    if (!status.supported) return "";
+    if (!status.active) return t("ui.firewall_inactive", "Firewall: not active, no rules needed.");
+    if (!status.verifiable) {
+      return t("ui.firewall_unverifiable", "Firewall ({backend}) is active, but its rules cannot be read without administrator rights. LLNG needs: {ports}.")
+        .replace("{backend}", String(status.backend || ""))
+        .replace("{ports}", ports);
+    }
+    if (status.missing?.length) {
+      return t("ui.firewall_missing", "Firewall: these ports are not open yet: {ports}.").replace("{ports}", ports);
+    }
+    return t("ui.firewall_ok", "Firewall: all ports LLNG needs are open ({ports}).").replace("{ports}", ports);
+  }
+
+  function firewallNeedsAction(status) {
+    return Boolean(status.supported && status.active && (!status.verifiable || status.missing?.length));
+  }
+
+  function renderFirewall(status, { message = "" } = {}) {
+    firewallElements();
+    state.firewall = status;
+    if (!el.firewallStatusRow) return;
+    const text = firewallStatusText(status);
+    el.firewallStatusRow.hidden = !text;
+    el.firewallStatus.textContent = message ? `${text} ${message}` : text;
+    el.firewallRepair.hidden = !firewallNeedsAction(status);
+    el.firewallRepair.disabled = firewallBusy;
+    // The banner only appears when rules are provably missing, once per start,
+    // and not again for the same set of ports after "Later".
+    const missingKey = (status.missing || []).join(",");
+    const dismissed = localStorage.getItem("llng.firewall_banner_dismissed") === missingKey;
+    const showBanner = Boolean(status.supported && status.active && status.verifiable && missingKey && !dismissed && !firewallBannerShown);
+    if (showBanner) {
+      firewallBannerShown = true;
+      el.firewallBannerText.textContent = t("ui.firewall_banner", "Other LAN devices cannot reach LLNG on this computer: the firewall blocks {ports}.")
+        .replace("{ports}", (status.missing || []).join(", "));
+      el.firewallBanner.hidden = false;
+    } else if (!missingKey && el.firewallBanner) {
+      el.firewallBanner.hidden = true;
+    }
+    if (el.firewallBannerRepair) el.firewallBannerRepair.disabled = firewallBusy;
+  }
+
+  async function loadFirewallStatus() {
+    try {
+      renderFirewall(await apiGet("/platform/firewall"));
+    } catch (_err) {
+      // The status line simply stays hidden.
+    }
+  }
+
+  async function repairFirewall() {
+    if (firewallBusy) return;
+    firewallBusy = true;
+    renderFirewall(state.firewall || {}, { message: t("ui.firewall_waiting", "Waiting for administrator confirmation…") });
+    let message = "";
+    try {
+      const response = await apiPost("/platform/firewall", { action: "repair" });
+      const result = response?.result || {};
+      message = t(`status.${result.message}`, "");
+      if (result.status) state.firewall = result.status;
+    } catch (error) {
+      message = providerErrorLabel(String(error?.message || error));
+    } finally {
+      firewallBusy = false;
+    }
+    if (el.firewallBanner && !(state.firewall?.missing || []).length) el.firewallBanner.hidden = true;
+    renderFirewall(state.firewall || {}, { message });
+    loadFirewallStatus().catch(() => {});
+  }
+
+  function bindFirewallEvents() {
+    firewallElements();
+    el.firewallRepair?.addEventListener("click", repairFirewall);
+    el.firewallBannerRepair?.addEventListener("click", repairFirewall);
+    el.firewallBannerDismiss?.addEventListener("click", () => {
+      localStorage.setItem("llng.firewall_banner_dismissed", (state.firewall?.missing || []).join(","));
+      el.firewallBanner.hidden = true;
+    });
+  }
+
+  function applyFirewallText() {
+    firewallElements();
+    for (const [node, key, fallback] of [
+      [el.firewallRepair, "ui.firewall_repair", "Set up firewall rules"],
+      [el.firewallBannerRepair, "ui.firewall_repair", "Set up firewall rules"],
+      [el.firewallBannerDismiss, "ui.firewall_later", "Later"],
+    ]) {
+      if (node) node.textContent = t(key, fallback);
+    }
+    if (state.firewall) renderFirewall(state.firewall);
   }
 
   // ---- LAN party dock: lobby, chat and announcements (LLNG-339) ----
@@ -4859,6 +4968,7 @@
       if (node) node.textContent = t(key, fallback);
     };
     applyFoodText();
+    applyFirewallText();
     set(el.partyDockTitle, "ui.party_dock_title", "LAN party");
     set(el.partyLobbyTitle, "ui.party_lobby_title", "Lobby");
     set(el.partyVoteTitle, "ui.party_vote_title", "Next game");
@@ -10404,6 +10514,8 @@
     loadLogs().catch(() => {});
     for (const type of PARTY_STATUS_EVENTS) onPartyEvent(type, scheduleLanPartyStatusRefresh);
     bindPartyDockEvents();
+    bindFirewallEvents();
+    loadFirewallStatus().catch(() => {});
     refreshLanPartyStatus().catch(() => {});
 
     window.setInterval(() => {

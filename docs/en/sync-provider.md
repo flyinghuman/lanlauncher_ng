@@ -137,6 +137,13 @@ Clients send the broadcast search from UDP port `28386`. Firewalls do not treat 
 
 Ouisync uses `ouisync_listen_port` from `config/core.json` (or `LLNG_OUISYNC_LISTEN_PORT`), default `20209`. If the port is taken, LLNG falls back to a random port and logs `ouisync_listen_port_unavailable`; the active port is listed under **Provider UIs → Ouisync** in this device's listener addresses. `0` lets Ouisync pick a port, which it then keeps across restarts.
 
+**Automatic setup:** the Windows setup and the Linux `install.sh` (with an active ufw or firewalld) open all four ports. LLNG also checks the rules this device needs for its current role at every start and under **Settings → LAN mode**:
+
+- If rules are provably missing (Windows, or firewalld), a banner appears at the top: **Set up firewall rules** adds them after one administrator confirmation (UAC on Windows, a pkexec password prompt on Linux); **Later** hides the banner until the missing ports change.
+- With ufw, the rules cannot be read without root. LLNG then shows which ports it needs and offers the same button, but no banner. Adding a rule that already exists is harmless.
+- With the firewall turned off, LLNG shows no hint.
+- Without `pkexec` (for example on a server without a desktop), add the rules manually as below.
+
 Linux with ufw:
 
 ```bash

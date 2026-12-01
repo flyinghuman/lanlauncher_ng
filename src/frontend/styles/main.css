@@ -2541,3 +2541,20 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .food-table tr.is-settled td { color: var(--accent-2); }
 .tally-admin .food-table td:last-child input[type="text"] { width: 6.5rem; min-width: 0; }
 .tally-entries { margin-top: 0.5rem; }
+
+/* Firewall rules (LLNG-355). */
+.firewall-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0 0 0.75rem;
+    padding: 0.6rem 0.9rem;
+    border-radius: 12px;
+    border: 1px solid var(--danger);
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+.firewall-banner[hidden], .firewall-status-row[hidden] { display: none; }
+.firewall-banner span { flex: 1 1 18rem; }
+.firewall-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.firewall-status-row p { margin: 0; flex: 1 1 20rem; }

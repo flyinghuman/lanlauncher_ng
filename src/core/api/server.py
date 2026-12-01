@@ -113,6 +113,8 @@ def make_handler(
     extra_sync_items_import_bootstrap: Callable[[dict], dict] | None = None,
     ouisync_peer_action: Callable[[str, str], dict] | None = None,
     party_hub: Any | None = None,
+    firewall_status: Callable[[], dict] | None = None,
+    firewall_repair: Callable[[], dict] | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Create request handler bound to runtime callbacks."""
 
@@ -247,6 +249,14 @@ def make_handler(
             static_file = self._static_file_for_route(route)
             if static_file is not None:
                 self._send_file(static_file)
+                return
+
+            if route == "/platform/firewall":
+                self._send_json(
+                    firewall_status()
+                    if firewall_status is not None
+                    else {"ok": True, "supported": False, "required": [], "missing": []}
+                )
                 return
 
             if route == "/party/status":
@@ -767,6 +777,7 @@ def make_handler(
                 "/sync/providers/ouisync/peers",
                 "/lan/games",
                 "/party/action",
+                "/platform/firewall",
             }
             is_game_launch_settings_route = route.startswith(
                 "/catalog/games/"
@@ -933,6 +944,13 @@ def make_handler(
                     if ouisync_peer_action is not None
                     else {"ok": False, "message": "sync_provider_unavailable"}
                 )
+            elif route == "/platform/firewall":
+                if body.get("action") != "repair":
+                    result = {"ok": False, "message": "firewall_action_invalid"}
+                elif firewall_repair is None:
+                    result = {"ok": False, "message": "firewall_unsupported"}
+                else:
+                    result = firewall_repair()
             elif route == "/party/action":
                 result = (
                     party_hub.action(body)
@@ -1075,6 +1093,8 @@ def create_server(
     extra_sync_items_import_bootstrap: Callable[[dict], dict] | None = None,
     ouisync_peer_action: Callable[[str, str], dict] | None = None,
     party_hub: Any | None = None,
+    firewall_status: Callable[[], dict] | None = None,
+    firewall_repair: Callable[[], dict] | None = None,
 ) -> ThreadingHTTPServer:
     handler = make_handler(
         started_ok,
@@ -1149,5 +1169,7 @@ def create_server(
         extra_sync_items_import_bootstrap,
         ouisync_peer_action,
         party_hub,
+        firewall_status=firewall_status,
+        firewall_repair=firewall_repair,
     )
     return ThreadingHTTPServer((host, port), handler)

@@ -416,3 +416,43 @@ state.locale = "de";
 // German spreadsheets expect ";" and decimal commas.
 assert.ok(buildTallyCsv(state.tally).includes("consumption;Neo;Cola;2;1,50;3,00;"));
 ''')
+
+    def test_firewall_status_text_banner_and_repair(self) -> None:
+        source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
+        start = source.index("  // ---- Firewall rules (LLNG-355) ----")
+        end = source.index("  // ---- LAN party dock: lobby, chat and announcements (LLNG-339) ----", start)
+        script = DOM_STUB + source[start:end] + r'''
+for (const key of ["firewallStatusRow", "firewallStatus", "firewallRepair", "firewallBanner", "firewallBannerText", "firewallBannerRepair", "firewallBannerDismiss"]) el[key] = new Node();
+el.firewallBanner.hidden = true;
+let response = {};
+globalThis.apiGet = async () => ({supported: true, active: true, verifiable: true, required: ["28384/udp", "20209/udp"], missing: []});
+apiPost = async (path, payload) => { calls.push({path, payload}); return {result: response}; };
+(async () => {
+  renderFirewall({supported: false});
+  assert.equal(el.firewallStatusRow.hidden, true);
+  renderFirewall({supported: true, active: false, required: ["28384/udp"], missing: []});
+  assert.equal(el.firewallStatus.textContent, "Firewall: not active, no rules needed.");
+  assert.equal(el.firewallRepair.hidden, true);
+  renderFirewall({supported: true, active: true, verifiable: false, backend: "ufw", required: ["20209/udp", "28386/udp"], missing: []});
+  assert.match(el.firewallStatus.textContent, /ufw.*20209\/udp, 28386\/udp/);
+  assert.equal(el.firewallRepair.hidden, false);
+  assert.equal(el.firewallBanner.hidden, true);
+  const missing = {supported: true, active: true, verifiable: true, required: ["28384/udp", "20209/udp"], missing: ["20209/udp"]};
+  renderFirewall(missing);
+  assert.equal(el.firewallBanner.hidden, false);
+  assert.match(el.firewallBannerText.textContent, /blocks 20209\/udp/);
+  // "Later" remembers the port set; the banner stays away for it.
+  bindFirewallEvents();
+  el.firewallBannerDismiss.listeners.click[0]();
+  assert.equal(store["llng.firewall_banner_dismissed"], "20209/udp");
+  firewallBannerShown = false;
+  renderFirewall(missing);
+  assert.equal(el.firewallBanner.hidden, true);
+  response = {ok: true, message: "firewall_rules_added", status: {...missing, missing: []}};
+  await repairFirewall();
+  assert.deepEqual(calls.at(-1), {path: "/platform/firewall", payload: {action: "repair"}});
+  assert.match(el.firewallStatus.textContent, /all ports LLNG needs are open/);
+})().catch((e) => { console.error(e); process.exit(1); });
+'''
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
