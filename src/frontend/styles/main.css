@@ -2438,3 +2438,41 @@ button.is-loading::after {
 /* Long lobbies scroll on their own so the chat input stays visible. */
 .party-lobby-list { max-height: 190px; overflow-y: auto; padding-right: 0.25rem; }
 .party-chat-list { height: 190px; }
+
+/* Game vote and ready check (LLNG-345). */
+.party-vote-body { display: grid; gap: 0.4rem; }
+.party-vote-meta { margin: 0; font-size: 0.85rem; }
+.party-vote-results, .party-ready-list, .party-vote-options { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+.party-vote-result {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    padding: 0.25rem 0.45rem;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+    overflow: hidden;
+    font-size: 0.85rem;
+}
+.party-vote-result > * { position: relative; }
+.party-vote-bar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: color-mix(in srgb, var(--accent-2) 25%, transparent);
+    pointer-events: none;
+}
+.party-vote-label { overflow-wrap: anywhere; }
+.party-vote-result.is-mine { outline: 1px solid var(--accent-2); }
+.party-vote-result.is-winner { outline: 2px solid var(--accent); }
+.party-vote-result button, .party-vote-actions button, .party-vote-options button { padding: 0.1rem 0.45rem; font-size: 0.8rem; }
+.party-vote-actions, .party-vote-form-row { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.party-vote-form { display: grid; gap: 0.35rem; }
+.party-vote-form select { min-width: 0; flex: 1 1 auto; padding: 0.3rem 0.4rem; }
+.party-vote-form[hidden], #party-vote-new[hidden] { display: none; }
+.party-vote-options li { font-size: 0.85rem; }
+.party-ready-item { font-size: 0.85rem; padding-left: 1.1rem; position: relative; }
+.party-ready-item::before { position: absolute; left: 0; content: "\2022"; color: var(--muted); }
+.party-ready-item.is-ready::before { content: "\2713"; color: var(--accent-2); }
+.party-ready-item.is-not-ready::before { content: "\2717"; color: var(--danger); }
+.party-ready-item.is-offline { opacity: 0.55; }

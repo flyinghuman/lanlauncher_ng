@@ -648,6 +648,7 @@ class Application:
             device_id=self._lan_device_id,
             nickname=self._party_nickname,
             join_game=self._party_join_game,
+            game_install_state=self._party_game_install_state,
         )
         self._party_activity_next = 0.0
         self._server = create_server(
@@ -1469,6 +1470,16 @@ class Application:
             "join_mode": "connect" if connects else "start",
             "address": address if connects else "",
         }
+
+    def _party_game_install_state(self, game_id: str) -> str:
+        """Report "installed", "update", "missing" or "unknown" for a ready check."""
+        repo = self._state.repository
+        if repo is None:
+            return "unknown"
+        game = repo.get_game(game_id, locale="en")
+        if game is None or str(game.get("install_state") or "") != "installed":
+            return "missing"
+        return "update" if game.get("needs_update") else "installed"
 
     def _party_activity_tick(self) -> None:
         """Every 5 s, detect the running game and report it to the party server."""

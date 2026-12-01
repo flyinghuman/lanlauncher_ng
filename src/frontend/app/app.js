@@ -140,6 +140,7 @@
     lanServerSettings: { settings: null, assets: [] },
     party: { role: "off" },
     partyChat: { messages: [], announcements: [], muted: [], selfMuted: false, lobby: [], unread: 0, loaded: false },
+    partyVote: { poll: null, ready: null, games: [], formOptions: [], formOpen: false },
     partyDockOpen: localStorage.getItem("llng.party_dock_open") === "1",
   };
 
@@ -441,6 +442,18 @@
     partyShareActivityLabel: document.getElementById("party-share-activity-label"),
     partyLobbyStatus: document.getElementById("party-lobby-status"),
     partyChatTitle: document.getElementById("party-chat-title"),
+    partyVoteTitle: document.getElementById("party-vote-title"),
+    partyVoteBody: document.getElementById("party-vote-body"),
+    partyVoteForm: document.getElementById("party-vote-form"),
+    partyVoteGame: document.getElementById("party-vote-game"),
+    partyVoteAdd: document.getElementById("party-vote-add"),
+    partyVoteOptions: document.getElementById("party-vote-options"),
+    partyVoteDuration: document.getElementById("party-vote-duration"),
+    partyVoteDurationLabel: document.getElementById("party-vote-duration-label"),
+    partyVoteSubmit: document.getElementById("party-vote-submit"),
+    partyVoteFormCancel: document.getElementById("party-vote-form-cancel"),
+    partyVoteNew: document.getElementById("party-vote-new"),
+    partyVoteStatus: document.getElementById("party-vote-status"),
     partyChatList: document.getElementById("party-chat-list"),
     partyChatForm: document.getElementById("party-chat-form"),
     partyChatInput: document.getElementById("party-chat-input"),
@@ -3396,7 +3409,15 @@
   }
 
   async function loadPartyChat() {
-    const [history, presence] = await Promise.all([partyAction("chat.history"), partyAction("presence.list")]);
+    const [history, presence, votes] = await Promise.all([
+      partyAction("chat.history"),
+      partyAction("presence.list"),
+      partyAction("vote.state").catch(() => ({})),
+    ]);
+    state.partyVote.poll = votes.poll || null;
+    state.partyVote.ready = votes.ready || null;
+    reportReadyInstallState();
+    renderPartyVote();
     state.partyChat.messages = Array.isArray(history.messages) ? history.messages : [];
     state.partyChat.announcements = Array.isArray(history.announcements) ? history.announcements : [];
     state.partyChat.muted = Array.isArray(history.muted) ? history.muted : [];
@@ -3674,12 +3695,283 @@
     }
   }
 
+  // ---- Game vote and ready check (LLNG-345) ----
+  let partyVoteTicker = 0;
+
+  function partyCanManage(record) {
+    return Boolean(record) && (isPartyAdmin() || record.creator_id === partySelfId());
+  }
+
+  function makePartyButton(text, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  async function runVoteAction(type, payload) {
+    try {
+      await partyAction(type, payload);
+      el.partyVoteStatus.textContent = "";
+    } catch (error) {
+      el.partyVoteStatus.textContent = partyErrorText(error);
+    }
+  }
+
+  function secondsLeft(timestampMs) {
+    return Math.max(0, Math.round((Number(timestampMs) - Date.now()) / 1000));
+  }
+
+  function renderPartyPoll(container, poll) {
+    const myVote = poll.votes ? poll.votes[partySelfId()] : "";
+    const total = poll.options.reduce((sum, option) => sum + Number(option.votes || 0), 0);
+    const list = document.createElement("ul");
+    list.className = "party-vote-results";
+    for (const option of poll.options) {
+      const item = document.createElement("li");
+      item.className = "party-vote-result";
+      if (option.game_id === myVote) item.classList.add("is-mine");
+      if (poll.winner && poll.winner.game_id === option.game_id) item.classList.add("is-winner");
+      const label = document.createElement("span");
+      label.className = "party-vote-label";
+      label.textContent = `${String(option.title || option.game_id)} (${Number(option.votes || 0)})`;
+      const bar = document.createElement("span");
+      bar.className = "party-vote-bar";
+      bar.style.width = `${total ? Math.round((100 * Number(option.votes || 0)) / total) : 0}%`;
+      item.append(label, bar);
+      if (poll.status === "open") {
+        item.append(makePartyButton(
+          option.game_id === myVote ? t("ui.party_vote_voted", "Your vote") : t("ui.party_vote_cast", "Vote"),
+          () => runVoteAction("vote.cast", { poll_id: poll.id, game_id: option.game_id }),
+        ));
+      }
+      list.append(item);
+    }
+    const meta = document.createElement("p");
+    meta.className = "party-vote-meta";
+    if (poll.status === "open") {
+      meta.dataset.closesAt = String(poll.closes_at);
+      meta.textContent = t("ui.party_vote_open_meta", "Vote by {creator} · {seconds} s left")
+        .replace("{creator}", String(poll.creator || ""))
+        .replace("{seconds}", String(secondsLeft(poll.closes_at)));
+    } else if (poll.status === "closed") {
+      meta.textContent = poll.winner
+        ? t("ui.party_vote_winner", "Winner: {title}").replace("{title}", String(poll.winner.title || poll.winner.game_id))
+        : t("ui.party_vote_no_winner", "The vote ended without votes.");
+    } else {
+      meta.textContent = t("ui.party_vote_cancelled", "The vote was cancelled.");
+    }
+    container.append(meta, list);
+    const actions = document.createElement("div");
+    actions.className = "party-vote-actions";
+    if (poll.status === "open" && partyCanManage(poll)) {
+      actions.append(
+        makePartyButton(t("ui.party_vote_close", "End vote"), () => runVoteAction("vote.close", { poll_id: poll.id })),
+        makePartyButton(t("ui.party_vote_cancel", "Cancel vote"), () => runVoteAction("vote.cancel", { poll_id: poll.id })),
+      );
+    }
+    const readyOpen = state.partyVote.ready && state.partyVote.ready.status === "open";
+    if (poll.status === "closed" && poll.winner && !readyOpen) {
+      actions.append(makePartyButton(t("ui.party_ready_start", "Start ready check"), () => (
+        runVoteAction("ready.start", { game_id: poll.winner.game_id, title: poll.winner.title })
+      )));
+    }
+    if (actions.children.length) container.append(actions);
+  }
+
+  function readyStatusText(participant) {
+    if (!participant.online) return t("ui.party_ready_offline", "offline");
+    if (participant.ready === true) return t("ui.party_ready_yes", "ready");
+    if (participant.ready === false) return t("ui.party_ready_no", "not ready");
+    return t("ui.party_ready_waiting", "waiting");
+  }
+
+  function installStatusText(install) {
+    const labels = {
+      installed: t("ui.party_install_installed", "installed"),
+      update: t("ui.party_install_update", "update needed"),
+      missing: t("ui.party_install_missing", "not installed"),
+    };
+    return labels[install] || t("ui.party_install_unknown", "install state unknown");
+  }
+
+  function renderPartyReady(container, ready) {
+    const heading = document.createElement("p");
+    heading.className = "party-vote-meta";
+    const titles = {
+      open: t("ui.party_ready_open", "Ready check for {title} · {seconds} s left"),
+      complete: t("ui.party_ready_complete", "Everyone is ready for {title}. Have fun!"),
+      expired: t("ui.party_ready_expired", "The ready check for {title} timed out."),
+      cancelled: t("ui.party_ready_cancelled", "The ready check for {title} was cancelled."),
+    };
+    if (ready.status === "open") heading.dataset.closesAt = String(ready.expires_at);
+    heading.textContent = (titles[ready.status] || titles.open)
+      .replace("{title}", String(ready.title || ready.game_id))
+      .replace("{seconds}", String(secondsLeft(ready.expires_at)));
+    const list = document.createElement("ul");
+    list.className = "party-ready-list";
+    for (const participant of ready.participants || []) {
+      const item = document.createElement("li");
+      item.className = `party-ready-item is-${participant.ready === true ? "ready" : participant.ready === false ? "not-ready" : "waiting"}`;
+      if (!participant.online) item.classList.add("is-offline");
+      item.textContent = `${String(participant.nickname || "")}: ${readyStatusText(participant)}, ${installStatusText(participant.install)}`;
+      list.append(item);
+    }
+    container.append(heading, list);
+    const actions = document.createElement("div");
+    actions.className = "party-vote-actions";
+    const mine = (ready.participants || []).find((item) => item.client_id === partySelfId());
+    if (ready.status === "open" && mine) {
+      actions.append(
+        makePartyButton(t("ui.party_ready_button_yes", "I'm ready"), () => respondReady(true)),
+        makePartyButton(t("ui.party_ready_button_no", "Not ready"), () => respondReady(false)),
+      );
+    }
+    if (ready.status === "open" && partyCanManage(ready)) {
+      actions.append(makePartyButton(t("ui.party_ready_cancel", "Cancel check"), () => runVoteAction("ready.cancel", { check_id: ready.id })));
+    }
+    if (actions.children.length) container.append(actions);
+  }
+
+  function renderPartyVote() {
+    if (!el.partyVoteBody) return;
+    const { poll, ready } = state.partyVote;
+    el.partyVoteBody.replaceChildren();
+    if (ready) renderPartyReady(el.partyVoteBody, ready);
+    if (poll) renderPartyPoll(el.partyVoteBody, poll);
+    const pollOpen = poll && poll.status === "open";
+    el.partyVoteNew.hidden = Boolean(pollOpen) || state.partyVote.formOpen;
+    el.partyVoteForm.hidden = !state.partyVote.formOpen || Boolean(pollOpen);
+    renderPartyVoteForm();
+    const ticking = (poll && poll.status === "open") || (ready && ready.status === "open");
+    if (ticking && !partyVoteTicker) {
+      partyVoteTicker = window.setInterval(tickPartyVote, 1000);
+    } else if (!ticking && partyVoteTicker) {
+      window.clearInterval(partyVoteTicker);
+      partyVoteTicker = 0;
+    }
+  }
+
+  function tickPartyVote() {
+    const { poll, ready } = state.partyVote;
+    if (poll && poll.status === "open" || ready && ready.status === "open") renderPartyVote();
+  }
+
+  function renderPartyVoteForm() {
+    if (!el.partyVoteOptions) return;
+    el.partyVoteOptions.replaceChildren();
+    for (const option of state.partyVote.formOptions) {
+      const item = document.createElement("li");
+      item.textContent = String(option.title);
+      item.append(" ", makePartyButton("×", () => {
+        state.partyVote.formOptions = state.partyVote.formOptions.filter((entry) => entry.game_id !== option.game_id);
+        renderPartyVoteForm();
+      }));
+      el.partyVoteOptions.append(item);
+    }
+    el.partyVoteSubmit.disabled = state.partyVote.formOptions.length < 2;
+    el.partyVoteAdd.disabled = state.partyVote.formOptions.length >= 8;
+  }
+
+  async function openPartyVoteForm() {
+    state.partyVote.formOpen = true;
+    state.partyVote.formOptions = [];
+    try {
+      const params = new URLSearchParams({ locale: state.locale, page_size: "0", sort: "title", order: "asc" });
+      const payload = await apiGet(`/catalog/games?${params}`);
+      state.partyVote.games = (Array.isArray(payload?.items) ? payload.items : [])
+        .map((item) => ({ game_id: String(item.id || ""), title: String(item.title || item.id || "") }))
+        .filter((item) => item.game_id);
+    } catch (_err) {
+      state.partyVote.games = [];
+    }
+    el.partyVoteGame.replaceChildren();
+    for (const game of state.partyVote.games) {
+      const option = document.createElement("option");
+      option.value = game.game_id;
+      option.textContent = game.title;
+      el.partyVoteGame.append(option);
+    }
+    renderPartyVote();
+  }
+
+  function addPartyVoteOption() {
+    const game = state.partyVote.games.find((item) => item.game_id === el.partyVoteGame.value);
+    if (!game || state.partyVote.formOptions.some((item) => item.game_id === game.game_id)) return;
+    if (state.partyVote.formOptions.length >= 8) return;
+    state.partyVote.formOptions.push(game);
+    renderPartyVoteForm();
+  }
+
+  async function submitPartyVote(event) {
+    event?.preventDefault();
+    try {
+      await partyAction("vote.start", {
+        options: state.partyVote.formOptions,
+        duration_seconds: Number(el.partyVoteDuration.value) || 120,
+      });
+      state.partyVote.formOpen = false;
+      state.partyVote.formOptions = [];
+      el.partyVoteStatus.textContent = "";
+    } catch (error) {
+      el.partyVoteStatus.textContent = partyErrorText(error);
+    }
+    renderPartyVote();
+  }
+
+  async function respondReady(ready) {
+    const check = state.partyVote.ready;
+    if (!check) return;
+    try {
+      await partyAction("local.ready_respond", { check_id: check.id, game_id: check.game_id, ready });
+      el.partyVoteStatus.textContent = "";
+    } catch (error) {
+      el.partyVoteStatus.textContent = partyErrorText(error);
+    }
+  }
+
+  function reportReadyInstallState() {
+    // Without a click, still tell the others whether the game is installed here.
+    const check = state.partyVote.ready;
+    if (!check || check.status !== "open") return;
+    const mine = (check.participants || []).find((item) => item.client_id === partySelfId());
+    if (!mine || mine.install !== "unknown") return;
+    partyAction("local.ready_respond", { check_id: check.id, game_id: check.game_id, ready: mine.ready }).catch(() => {});
+  }
+
+  function onPartyVoteEvent(data, type) {
+    state.partyVote.poll = data?.poll || null;
+    if (type === "vote.started" && data?.poll?.creator_id !== partySelfId() && !state.partyDockOpen) setPartyDockOpen(true);
+    renderPartyVote();
+  }
+
+  function onPartyReadyEvent(data, type) {
+    state.partyVote.ready = data?.ready || null;
+    if (type === "ready.started") {
+      if (!state.partyDockOpen) setPartyDockOpen(true);
+      reportReadyInstallState();
+    }
+    renderPartyVote();
+  }
+
   function applyPartyDockText() {
     const set = (node, key, fallback) => {
       if (node) node.textContent = t(key, fallback);
     };
     set(el.partyDockTitle, "ui.party_dock_title", "LAN party");
     set(el.partyLobbyTitle, "ui.party_lobby_title", "Lobby");
+    set(el.partyVoteTitle, "ui.party_vote_title", "Next game");
+    set(el.partyVoteAdd, "ui.party_vote_add", "Add");
+    set(el.partyVoteDurationLabel, "ui.party_vote_duration", "Duration");
+    set(el.partyVoteSubmit, "ui.party_vote_submit", "Start vote");
+    set(el.partyVoteFormCancel, "ui.party_vote_form_cancel", "Cancel");
+    set(el.partyVoteNew, "ui.party_vote_new", "Start a vote");
+    if (el.partyVoteDuration) {
+      for (const option of el.partyVoteDuration.options || []) {
+        option.textContent = t("ui.party_vote_minutes", "{count} min").replace("{count}", String(Number(option.value) / 60));
+      }
+    }
     set(el.partyShareActivityLabel, "ui.party_share_activity", "Show what I am playing");
     set(el.partyChatTitle, "ui.party_chat_title", "Chat");
     set(el.partyChatSend, "ui.party_chat_send", "Send");
@@ -3713,6 +4005,15 @@
     onPartyEvent("chat.muted", onPartyChatMuted);
     onPartyEvent("announcement.posted", onPartyAnnouncement);
     onPartyEvent("activity.updated", onPartyActivityUpdated);
+    for (const type of ["vote.started", "vote.updated", "vote.closed", "vote.cancelled"]) onPartyEvent(type, onPartyVoteEvent);
+    for (const type of ["ready.started", "ready.updated", "ready.finished"]) onPartyEvent(type, onPartyReadyEvent);
+    el.partyVoteNew?.addEventListener("click", () => openPartyVoteForm());
+    el.partyVoteAdd?.addEventListener("click", addPartyVoteOption);
+    el.partyVoteForm?.addEventListener("submit", submitPartyVote);
+    el.partyVoteFormCancel?.addEventListener("click", () => {
+      state.partyVote.formOpen = false;
+      renderPartyVote();
+    });
     el.partyShareActivity?.addEventListener("change", (event) => setPartyShareActivity(Boolean(event.currentTarget.checked)));
     for (const type of ["presence.joined", "presence.left", "identity.updated", "identity.revoked"]) {
       onPartyEvent(type, scheduleLobbyRefresh);

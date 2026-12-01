@@ -18,6 +18,7 @@ from src.core.party.identity import PartyClient, PartyClientRegistry, default_ni
 from src.core.party.relay import PartyAccess, PartyRelay
 from src.core.party.server import PARTY_PORT, PartyLanServer
 from src.core.party.service import PartyService
+from src.core.party.vote import PartyVote
 
 SERVER_RETRY_SECONDS = 30.0
 
@@ -39,6 +40,7 @@ class PartyHub:
         host: str = "0.0.0.0",
         port: int = PARTY_PORT,
         join_game: Callable[[str, str], dict] | None = None,
+        game_install_state: Callable[[str], str] | None = None,
         server_factory: Callable[..., PartyLanServer] = PartyLanServer,
         relay_factory: Callable[..., PartyRelay] = PartyRelay,
     ) -> None:
@@ -49,6 +51,7 @@ class PartyHub:
         self._port = port
         self._server_factory = server_factory
         self._join_game = join_game
+        self._game_install_state = game_install_state
         self._last_activity: tuple[str, str] | None = None
         self._prefs_lock = threading.Lock()
         self._share_activity = self._read_prefs().get("share_activity", True) is not False
@@ -66,6 +69,7 @@ class PartyHub:
         )
         self.chat = PartyChat(self.service, self._state_dir / "party-chat.json")
         self.activity = PartyActivity(self.service)
+        self.vote = PartyVote(self.service)
         self.local_bus = PartyEventBus()
         self.relay = relay_factory(
             self.local_bus, nickname=self._nickname, on_connected=self._forget_reported_activity
@@ -115,6 +119,7 @@ class PartyHub:
             self._stop_server_locked()
             self._role = "off"
         self.relay.close()
+        self.vote.close()
         self.local_bus.close()
         self.service.bus.close()
 
@@ -252,6 +257,23 @@ class PartyHub:
             return {"ok": False, "message": "party_join_unavailable"}
         return self._join_game(str(activity["game_id"]), address)
 
+    def _ready_respond(self, payload: dict) -> dict:
+        """Answer a ready check, adding this device's install state for the game."""
+        game_id = payload.get("game_id")
+        ready = payload.get("ready")
+        if not isinstance(game_id, str) or (ready is not None and not isinstance(ready, bool)):
+            return {"ok": False, "message": "party_action_invalid"}
+        install = "unknown"
+        if self._game_install_state is not None:
+            try:
+                install = self._game_install_state(game_id)
+            except Exception:  # noqa: BLE001 - an unreadable catalog is reported as unknown
+                install = "unknown"
+        forwarded = {"check_id": payload.get("check_id"), "ready": ready, "install": install}
+        if self.role == "server":
+            return self.service.perform(self.admin_identity(), "ready.respond", forwarded)
+        return self.relay.post_action("ready.respond", forwarded)
+
     def _local_action(self, name: str, payload: dict) -> dict:
         if name == "local.share_activity":
             enabled = payload.get("enabled")
@@ -262,6 +284,8 @@ class PartyHub:
             return {"ok": True, "message": "ok", "share_activity": enabled}
         if name == "local.join":
             return self._join(payload)
+        if name == "local.ready_respond":
+            return self._ready_respond(payload)
         return {"ok": False, "message": "party_action_unknown"}
 
     # -- local API ----------------------------------------------------------

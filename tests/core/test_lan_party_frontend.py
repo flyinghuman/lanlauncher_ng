@@ -59,7 +59,7 @@ assert.match(lanPartyStatusText({role: "client", state: "disabled"}), /not paire
 DOM_STUB = r'''
 const assert = require("assert");
 class Node {
-  constructor(tag = "div") { this.tag = tag; this.children = []; this.textContent = ""; this.hidden = false; this.attrs = {}; this.listeners = {}; this.className = ""; this.disabled = false; this.value = ""; this.scrollTop = 0; this.scrollHeight = 100; this.clientHeight = 50; this.focused = false;
+  constructor(tag = "div") { this.tag = tag; this.children = []; this.textContent = ""; this.hidden = false; this.attrs = {}; this.listeners = {}; this.className = ""; this.disabled = false; this.value = ""; this.scrollTop = 0; this.scrollHeight = 100; this.clientHeight = 50; this.focused = false; this.style = {}; this.dataset = {};
     const self = this;
     this.classList = { set: new Set(), add(c) { this.set.add(c); }, toggle(c, on) { on ? this.set.add(c) : this.set.delete(c); }, contains(c) { return this.set.has(c); } };
   }
@@ -84,9 +84,11 @@ async function apiPost(path, payload) { calls.push(payload); return {result: act
 const listeners = {};
 function onPartyEvent(type, fn) { (listeners[type] ||= []).push(fn); }
 const el = {};
-for (const key of ["partyDock","partyDockToggle","partyDockTitle","partyDockOnline","partyDockUnread","partyDockBody","partyLobbyTitle","partyLobbyList","partyChatTitle","partyChatList","partyChatForm","partyChatInput","partyChatSend","partyChatStatus","partyAnnounceSection","partyAnnounceTitle","partyAnnounceForm","partyAnnounceInput","partyAnnounceLevel","partyAnnounceSend","partyAnnounceStatus","partyAnnouncementPopup","partyAnnouncementTitle","partyAnnouncementMeta","partyAnnouncementText","partyAnnouncementClose","partyShareActivity","partyShareActivityLabel","partyLobbyStatus"]) el[key] = new Node();
+for (const key of ["partyDock","partyDockToggle","partyDockTitle","partyDockOnline","partyDockUnread","partyDockBody","partyLobbyTitle","partyLobbyList","partyChatTitle","partyChatList","partyChatForm","partyChatInput","partyChatSend","partyChatStatus","partyAnnounceSection","partyAnnounceTitle","partyAnnounceForm","partyAnnounceInput","partyAnnounceLevel","partyAnnounceSend","partyAnnounceStatus","partyAnnouncementPopup","partyAnnouncementTitle","partyAnnouncementMeta","partyAnnouncementText","partyAnnouncementClose","partyShareActivity","partyShareActivityLabel","partyLobbyStatus","partyVoteTitle","partyVoteBody","partyVoteForm","partyVoteGame","partyVoteAdd","partyVoteOptions","partyVoteDuration","partyVoteDurationLabel","partyVoteSubmit","partyVoteFormCancel","partyVoteNew","partyVoteStatus"]) el[key] = new Node();
+window.setInterval = () => 7; window.clearInterval = () => {};
 el.partyAnnouncementPopup.hidden = true;
-const state = { locale: "en", party: {role: "client", state: "connected", client: {client_id: "ME"}}, partyChat: { messages: [], announcements: [], muted: [], selfMuted: false, lobby: [], unread: 0, loaded: false }, partyDockOpen: false };
+const state = { locale: "en", party: {role: "client", state: "connected", client: {client_id: "ME"}}, partyChat: { messages: [], announcements: [], muted: [], selfMuted: false, lobby: [], unread: 0, loaded: false }, partyVote: { poll: null, ready: null, games: [], formOptions: [], formOpen: false }, partyDockOpen: false };
+async function apiGet() { return {items: [{id: "openttd", title: "OpenTTD"}, {id: "ut", title: "UT"}, {id: "tw", title: "Teeworlds"}]}; }
 '''
 
 
@@ -222,4 +224,62 @@ actionResult = {ok: true};
 await setPartyShareActivity(true);
 assert.deepEqual(calls.at(-1), {type: "local.share_activity", payload: {enabled: true}});
 assert.equal(state.party.share_activity, true);
+''')
+
+    def test_vote_and_ready_check_flow(self) -> None:
+        self._run(r'''
+const buttons = (node) => node.children.flatMap((c) => (typeof c === "string" ? [] : [...(c.tag === "button" ? [c] : []), ...buttons(c)]));
+const byText = (node, text) => buttons(node).find((b) => b.textContent === text);
+
+await openPartyVoteForm();
+assert.equal(el.partyVoteForm.hidden, false);
+assert.equal(el.partyVoteSubmit.disabled, true);
+el.partyVoteGame.value = "openttd"; addPartyVoteOption(); addPartyVoteOption();
+el.partyVoteGame.value = "tw"; addPartyVoteOption();
+assert.equal(state.partyVote.formOptions.length, 2);
+assert.equal(el.partyVoteSubmit.disabled, false);
+el.partyVoteDuration.value = "60";
+await submitPartyVote({preventDefault() {}});
+assert.deepEqual(calls.at(-1), {type: "vote.start", payload: {options: [{game_id: "openttd", title: "OpenTTD"}, {game_id: "tw", title: "Teeworlds"}], duration_seconds: 60}});
+assert.equal(state.partyVote.formOpen, false);
+
+const poll = {id: "p1", creator_id: "ME", creator: "Me", status: "open", closes_at: Date.now() + 30000,
+  options: [{game_id: "openttd", title: "OpenTTD", votes: 2}, {game_id: "tw", title: "Teeworlds", votes: 0}], votes: {ME: "openttd"}};
+onPartyVoteEvent({poll}, "vote.updated");
+assert.equal(el.partyVoteNew.hidden, true);
+assert.match(el.partyVoteBody.text, /Vote by Me/);
+const results = el.partyVoteBody.children[1];
+assert.equal(results.children[0].children[1].style.width, "100%");
+assert.ok(results.children[0].classList.contains("is-mine"));
+byText(el.partyVoteBody, "Vote").listeners.click[0]();
+await new Promise((r) => setImmediate(r));
+assert.deepEqual(calls.at(-1), {type: "vote.cast", payload: {poll_id: "p1", game_id: "tw"}});
+assert.ok(byText(el.partyVoteBody, "End vote"));
+
+onPartyVoteEvent({poll: {...poll, creator_id: "OTHER", status: "open"}}, "vote.started");
+assert.equal(state.partyDockOpen, true);
+assert.equal(byText(el.partyVoteBody, "End vote"), undefined);
+
+onPartyVoteEvent({poll: {...poll, status: "closed", winner: {game_id: "openttd", title: "OpenTTD"}}}, "vote.closed");
+assert.match(el.partyVoteBody.text, /Winner: OpenTTD/);
+byText(el.partyVoteBody, "Start ready check").listeners.click[0]();
+await new Promise((r) => setImmediate(r));
+assert.deepEqual(calls.at(-1), {type: "ready.start", payload: {game_id: "openttd", title: "OpenTTD"}});
+
+state.partyDockOpen = false;
+const ready = {id: "r1", creator_id: "OTHER", game_id: "openttd", title: "OpenTTD", status: "open", expires_at: Date.now() + 60000,
+  participants: [{client_id: "ME", nickname: "Me", ready: null, install: "unknown", online: true},
+                 {client_id: "B", nickname: "Zed", ready: true, install: "update", online: true}]};
+onPartyReadyEvent({ready}, "ready.started");
+assert.equal(state.partyDockOpen, true);
+assert.deepEqual(calls.at(-1), {type: "local.ready_respond", payload: {check_id: "r1", game_id: "openttd", ready: null}});
+assert.match(el.partyVoteBody.text, /Zed: ready, update needed/);
+assert.match(el.partyVoteBody.text, /Me: waiting, install state unknown/);
+assert.equal(byText(el.partyVoteBody, "Start ready check"), undefined);
+byText(el.partyVoteBody, "I'm ready").listeners.click[0]();
+await new Promise((r) => setImmediate(r));
+assert.deepEqual(calls.at(-1), {type: "local.ready_respond", payload: {check_id: "r1", game_id: "openttd", ready: true}});
+onPartyReadyEvent({ready: {...ready, status: "complete"}}, "ready.finished");
+assert.match(el.partyVoteBody.text, /Everyone is ready for OpenTTD/);
+assert.equal(byText(el.partyVoteBody, "I'm ready"), undefined);
 ''')
