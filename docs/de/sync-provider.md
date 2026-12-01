@@ -65,7 +65,7 @@ Der Code kann für mehrere Clients verwendet werden, bleibt über Launcher-Neust
 
 Die LAN-Party-Verbindung ist die Grundlage für die geplanten Party-Funktionen, etwa Chat, Essensbestellung und die gemeinsame Dateiablage (siehe [ADR-0004](../shared/adr/ADR-0004.md)). Sie ist standardmäßig ausgeschaltet. Zum Einschalten `"lan_party": true` in `config/feature-flags.json` eintragen oder die Umgebungsvariable `LLNG_FF_LAN_PARTY=1` setzen. Das gilt für den Server und für jeden Client.
 
-- **Server:** Im Server-Modus lauscht LLNG auf TCP-Port `28385` auf allen IPv4-Schnittstellen. Erlaube eingehendes TCP `28385` in der Firewall des Server-Rechners. Unter Windows: `netsh advfirewall firewall add rule name="LLNG LAN party" dir=in action=allow protocol=TCP localport=28385`. Unter Linux mit ufw: `sudo ufw allow 28385/tcp`; mit firewalld: `sudo firewall-cmd --add-port=28385/tcp --permanent`, danach `sudo firewall-cmd --reload`. Clients brauchen keine eingehende Regel.
+- **Server:** Im Server-Modus lauscht LLNG auf TCP-Port `28385` auf allen IPv4-Schnittstellen. Erlaube eingehendes TCP `28385` in der Firewall des Server-Rechners; siehe [Firewall-Ports](#firewall-ports). Clients brauchen für die Party-Verbindung keine eingehende Regel.
 - **Koppeln:** Solange der Listener läuft, enthält jede Kopplungsantwort zusätzlich einen Zugangstoken für diesen Client. Clients, die vor dem Einschalten gekoppelt wurden, müssen sich einmal neu koppeln. Der Server speichert nur SHA-256-Hashes der Tokens in `lan/party-clients.json`. Die drei neuesten Tokens eines Clients bleiben gültig, weil eine UDP-Wiederholung eine ältere Antwort zustellen kann. Der Client speichert seinen Token in `lan/party-access.json`.
 - **Nickname:** Der Party-Nickname eines Clients ist sein Launcher-Nickname. Nicknames haben 1 bis 32 sichtbare Zeichen und sind ohne Beachtung der Groß- und Kleinschreibung eindeutig. Der Nickname des Servers ist reserviert. Ist ein Nickname vergeben, zeigt die Statuszeile das an, und der Client bleibt unter einem Standardnamen wie `Player-ABCD` verbunden.
 - **Status:** **Einstellungen → LAN-Modus** zeigt den Verbindungszustand: Server läuft mit Anzahl der Teilnehmer online, verbunden als Nickname, Verbindung wird aufgebaut, nicht gekoppelt oder Zugang entzogen.
@@ -124,6 +124,41 @@ Der Abschnitt **Getränke & Kasse** im selben Tab funktioniert wie eine Strichli
 
 **Sicherheit:** Die Kopplungsantwort läuft wie der Ouisync-Katalogschlüssel unverschlüsselt über UDP. Der Party-Verkehr ist einfaches HTTP. Wer den LAN-Verkehr mitlesen kann oder den Kopplungscode kennt, kann teilnehmen. Nutze das nur in einem vertrauenswürdigen Veranstaltungsnetz. Der Server kann einem Client mit der Aktion `identity.revoke` den Zugang entziehen; dessen offener Stream endet beim nächsten Ereignis oder Lebenszeichen.
 
+## Firewall-Ports
+
+| Port | Protokoll | Nötig auf | Zweck |
+| --- | --- | --- | --- |
+| `28384` | UDP | Server | Suche nach LAN-Servern und Kopplung |
+| `28385` | TCP | Server, nur mit `lan_party` | LAN-Party (Lobby, Chat, Abstimmungen, Essen & Getränke, Flyer) |
+| `20209` | UDP | Server und Clients | Ouisync-Datenübertragung (Katalog, Spiele, Weitergabe zwischen Clients) |
+| `28386` | UDP | Clients | Antworten auf die Broadcast-Suche nach Servern |
+
+Clients senden die Broadcast-Suche von UDP-Port `28386`. Firewalls werten die Antwort des Servers nicht als Antwort auf einen Broadcast; ein Client mit „deny incoming“ braucht daher diese Regel. Die Suche nach einer bekannten IPv4-Adresse und das Koppeln funktionieren auch ohne sie. Ist `28386` belegt, sucht LLNG von einem zufälligen Port, und nur die Suche per IP ist zuverlässig.
+
+Ouisync nutzt `ouisync_listen_port` aus `config/core.json` (oder `LLNG_OUISYNC_LISTEN_PORT`), Standard `20209`. Ist der Port belegt, weicht LLNG auf einen zufälligen Port aus und protokolliert `ouisync_listen_port_unavailable`; der aktive Port steht unter **Provider UIs → Ouisync** bei den Listener-Adressen dieses Geräts. Mit `0` wählt Ouisync selbst einen Port und behält ihn über Neustarts.
+
+Linux mit ufw:
+
+```bash
+# Server
+sudo ufw allow 28384/udp
+sudo ufw allow 28385/tcp
+sudo ufw allow 20209/udp
+# Clients
+sudo ufw allow 20209/udp
+sudo ufw allow 28386/udp
+```
+
+Linux mit firewalld: auf dem Server `sudo firewall-cmd --permanent --add-port=28384/udp --add-port=28385/tcp --add-port=20209/udp`, auf Clients `sudo firewall-cmd --permanent --add-port=20209/udp --add-port=28386/udp`, danach jeweils `sudo firewall-cmd --reload`.
+
+Windows (Eingabeaufforderung als Administrator), eine Regel pro Port, zum Beispiel:
+
+```powershell
+netsh advfirewall firewall add rule name="LLNG Ouisync" dir=in action=allow protocol=UDP localport=20209
+```
+
+Auf dem Server zusätzlich `protocol=UDP localport=28384` und `protocol=TCP localport=28385`, auf Clients `protocol=UDP localport=28386`.
+
 ## Schreibrichtung und Peer-Verteilung
 
 Der Server ist die maßgebliche Quelle für geteilte Spielquellen und verteilt Aktualisierungen. Client-Bearbeitungen und -Löschungen werden nicht zurückgesendet. Ein Client mit vollständigem Repository kann es an einen weiteren Client weitergeben, wenn Ouisync diesen Peer erreicht. Das Pairing verteilt die Peer-Adressen automatisch; Ouisyncs Multicast-Erkennung ist eine zusätzliche Möglichkeit und wurde zwischen getrennten physischen LAN-Geräten noch nicht überprüft.
@@ -157,7 +192,7 @@ Relevante Routen:
 - `GET /party/status`, `GET /party/events` (Server-Sent Events) und `POST /party/action` mit `{ "type": "<bereich>.<aktion>", "payload": {} }` für die LAN-Party-Verbindung. Der Code liegt unter `src/core/party`. Auf dem Server handeln diese Routen als Admin-Client; auf einem Client laufen sie über das Relay zu `/party/v1/events` und `/party/v1/actions` des Servers. Eingebaute Aktionen sind `party.ping`, `presence.list`, `identity.set_nickname` und `identity.revoke` (nur Server), dazu `chat.send`, `chat.history`, `chat.delete`, `chat.mute` und `announcement.send` (die letzten drei nur Server), die `chat.message`, `chat.deleted`, `chat.muted` und `announcement.posted` veröffentlichen, sowie `activity.set` (veröffentlicht `activity.updated`; `presence.list` enthält die `activity` jedes Teilnehmers). Abstimmungen nutzen `vote.start|cast|close|cancel|state` und `ready.start|respond|cancel` (Ereignisse `vote.started|updated|closed|cancelled`, `ready.started|updated|finished`). Die Kasse nutzt `tally.*`-Aktionen (Ereignis `tally.changed`). Die Essensbestellung nutzt `food.*`-Aktionen (Ereignisse `food.changed`, `food.status`, `food.notice`) sowie binäre Routen: lokal `POST /party/upload/flyers[?replace=<id>]`, am LAN-Listener `/party/v1/upload/flyers` (8 MB, Typprüfung anhand der Dateisignatur) und `GET /party/files/flyers/<id>` (LAN: `/party/v1/files/flyers/<id>`). Die rein lokalen Aktionen `local.share_activity`, `local.join` und `local.ready_respond` (ergänzt den Installationsstatus dieses Geräts) erreichen den Server nie in dieser Form. Funktionen registrieren eigene Aktionen mit `PartyService.register_action`; das Frontend abonniert Ereignisse mit `onPartyEvent(type, handler)`.
 - `POST /platform/resilio-network-mode` mit `{ "mode": "lan" | "internet" }`
 
-Provider-Pfade und Verbindungsdaten lassen sich in `config/core.json` überschreiben. Ouisync verwendet `ouisync_binary_path`, `ouisync_config_dir` und `ouisync_log_path`; `lan_mode` wählt den Client- oder Serverbetrieb. Zu Resilio gehören `sync_binary_path`, `sync_config_path`, `sync_api_url`, `sync_api_key` und `sync_license_key_path`. Umgebungsvariablen sind in der Beispielkonfiguration und der Release-Dokumentation aufgeführt.
+Provider-Pfade und Verbindungsdaten lassen sich in `config/core.json` überschreiben. Ouisync verwendet `ouisync_binary_path`, `ouisync_config_dir`, `ouisync_log_path` und `ouisync_listen_port` (QUIC-Port, Standard `20209`, `0` = zufällig); `lan_mode` wählt den Client- oder Serverbetrieb. Zu Resilio gehören `sync_binary_path`, `sync_config_path`, `sync_api_url`, `sync_api_key` und `sync_license_key_path`. Umgebungsvariablen sind in der Beispielkonfiguration und der Release-Dokumentation aufgeführt.
 
 Unter Windows übergibt LLNG Resilio den absoluten `sync_config_path`. Die Paketkonfiguration liegt unter `config/resilio/config.json`, während Resilio mit dem Installationsordner als Arbeitsverzeichnis startet. Nur `config.json` zu übergeben ließe Resilio daher im falschen Ordner suchen.
 

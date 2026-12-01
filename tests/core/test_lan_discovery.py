@@ -2,6 +2,7 @@
 
 import json
 import socket
+import threading
 import unittest
 from dataclasses import replace
 from unittest.mock import Mock, patch
@@ -37,6 +38,42 @@ class DiscoveryTests(unittest.TestCase):
         finally:
             server.close()
         self.assertFalse(server._thread.is_alive())
+
+    def test_search_sends_from_the_reply_port_and_falls_back_when_taken(self):
+        seen_ports = []
+        responder = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        responder.bind(("127.0.0.1", 0))
+        responder.settimeout(2)
+        self.addCleanup(responder.close)
+
+        def answer_once():
+            packet, sender = responder.recvfrom(8192)
+            seen_ports.append(sender[1])
+            nonce = json.loads(packet)["nonce"]
+            reply = {"type": "llng-server-v1", "nonce": nonce, "name": "LAN", "device_id": DEVICE,
+                     "catalog_folder_id": "locallansync", "tcp_port": 22000}
+            responder.sendto(json.dumps(reply).encode(), sender)
+
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind(("127.0.0.1", 0))
+            reply_port = probe.getsockname()[1]
+        port = responder.getsockname()[1]
+
+        thread = threading.Thread(target=answer_once)
+        thread.start()
+        found = discover_servers(target="127.0.0.1", port=port, timeout=0.5, reply_port=reply_port)
+        thread.join()
+        self.assertEqual((len(found), seen_ports[-1]), (1, reply_port))
+
+        # A busy reply port must not break the search.
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as blocker:
+            blocker.bind(("0.0.0.0", reply_port))
+            thread = threading.Thread(target=answer_once)
+            thread.start()
+            found = discover_servers(target="127.0.0.1", port=port, timeout=0.5, reply_port=reply_port)
+            thread.join()
+        self.assertEqual(len(found), 1)
+        self.assertNotEqual(seen_ports[-1], reply_port)
 
     def test_ignores_malformed_and_non_discovery_requests(self):
         server = LanDiscoveryServer(

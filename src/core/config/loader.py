@@ -37,6 +37,8 @@ class AppConfig:
     ouisync_config_dir: str = "data/ouisync"
     ouisync_log_path: str = "data/logs/ouisync.log"
     ouisync_startup_timeout_seconds: float = 15.0
+    # Fixed QUIC port so firewall rules can name it; 0 lets Ouisync pick one.
+    ouisync_listen_port: int = 20209
     platform_override: str = ""
     tool_manifest_path: str = "tools/manifest.json"
     repo_root: str = "."
@@ -279,6 +281,15 @@ def load_config(path: str | None = None) -> AppConfig:
         ),
         AppConfig.ouisync_startup_timeout_seconds,
     )
+    ouisync_listen_port = _int_or_default(
+        os.getenv(
+            "LLNG_OUISYNC_LISTEN_PORT",
+            str(from_file.get("ouisync_listen_port", AppConfig.ouisync_listen_port)),
+        ),
+        AppConfig.ouisync_listen_port,
+    )
+    if not 0 <= ouisync_listen_port <= 65535:
+        ouisync_listen_port = AppConfig.ouisync_listen_port
     tool_manifest_path = os.getenv(
         "LLNG_TOOL_MANIFEST_PATH",
         str(from_file.get("tool_manifest_path", AppConfig.tool_manifest_path)),
@@ -476,6 +487,7 @@ def load_config(path: str | None = None) -> AppConfig:
         ouisync_config_dir=ouisync_config_dir,
         ouisync_log_path=ouisync_log_path,
         ouisync_startup_timeout_seconds=ouisync_startup_timeout_seconds,
+        ouisync_listen_port=ouisync_listen_port,
         platform_override=platform_override,
         tool_manifest_path=tool_manifest_path,
         repo_root=repo_root,

@@ -30,6 +30,37 @@ class OuisyncProviderTests(unittest.TestCase):
         values.update(overrides)
         return OuisyncSyncProvider(**values)
 
+    def test_bind_network_uses_the_configured_port_and_falls_back(self) -> None:
+        class Session:
+            def __init__(self, listeners):
+                self.listeners = listeners
+                self.bound = []
+
+            async def bind_network(self, *, addrs):
+                self.bound.append(addrs)
+
+            async def get_local_listener_addrs(self):
+                return self.listeners
+
+        with tempfile.TemporaryDirectory() as temporary:
+            provider = self._provider(Path(temporary), listen_port=20209)
+            provider._submit = lambda coroutine, **_kwargs: asyncio.run(coroutine)  # type: ignore[method-assign]
+            provider._session = Session(["quic/0.0.0.0:20209"])
+            provider._bind_network()
+            self.assertEqual(provider._session.bound, [["quic/0.0.0.0:20209"]])
+
+            provider._session = Session(["quic/0.0.0.0:41234"])
+            with self.assertLogs("src.core.sync.ouisync_provider", level="WARNING") as logs:
+                provider._bind_network()
+            self.assertEqual(provider._session.bound, [["quic/0.0.0.0:20209"], ["quic/0.0.0.0:0"]])
+            self.assertIn("ouisync_listen_port_unavailable port=20209", logs.output[0])
+
+            random_port = self._provider(Path(temporary), listen_port=0)
+            random_port._submit = provider._submit  # type: ignore[method-assign]
+            random_port._session = Session([])
+            random_port._bind_network()
+            self.assertEqual(random_port._session.bound, [["quic/0.0.0.0:0"]])
+
     def test_folder_sync_status_reports_zero_blocks_as_not_started(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             provider = self._provider(Path(temporary))

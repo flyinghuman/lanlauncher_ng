@@ -113,6 +113,7 @@ class OuisyncSyncProvider:
         request_timeout_seconds: float = 5.0,
         poll_interval_seconds: float = 0.1,
         process_factory: Callable[..., subprocess.Popen] = subprocess.Popen,
+        listen_port: int = 20209,
     ) -> None:
         self._repo_root = Path(repo_root).expanduser().resolve(strict=False)
         self._binary_path = self._resolve_path(binary_path)
@@ -122,6 +123,7 @@ class OuisyncSyncProvider:
         self._request_timeout_seconds = max(0.1, float(request_timeout_seconds))
         self._poll_interval_seconds = max(0.01, float(poll_interval_seconds))
         self._process_factory = process_factory
+        self._listen_port = int(listen_port) if 0 <= int(listen_port) <= 65535 else 0
         self._process: subprocess.Popen | None = None
         self._process_log: Any = None
         self._session: Any = None
@@ -316,10 +318,7 @@ class OuisyncSyncProvider:
                                 timeout=min(2.0, self._request_timeout_seconds),
                             )
                             self._initialize_store_dirs()
-                            self._submit(
-                                self._session.bind_network(addrs=["quic/0.0.0.0:0"]),
-                                timeout=self._request_timeout_seconds,
-                            )
+                            self._bind_network()
                             self._submit(
                                 self._session.set_local_discovery_enabled(enabled=True),
                                 timeout=self._request_timeout_seconds,
@@ -898,6 +897,30 @@ class OuisyncSyncProvider:
             except Exception:
                 self._store_dirs.discard(store_dir)
                 raise
+
+    def _bind_network(self) -> None:
+        """Bind QUIC to the configured port, or a random one if it is taken."""
+        port = self._listen_port
+        self._submit(
+            self._session.bind_network(addrs=[f"quic/0.0.0.0:{port}"]),
+            timeout=self._request_timeout_seconds,
+        )
+        if not port:
+            return
+        listeners = self._submit(
+            self._session.get_local_listener_addrs(), timeout=self._request_timeout_seconds
+        )
+        # Ouisync does not report a failed bind, so check what actually listens.
+        if any(
+            isinstance(addr, str) and addr.startswith("quic/") and addr.endswith(f":{port}")
+            for addr in listeners or []
+        ):
+            return
+        logging.getLogger(__name__).warning("ouisync_listen_port_unavailable port=%s", port)
+        self._submit(
+            self._session.bind_network(addrs=["quic/0.0.0.0:0"]),
+            timeout=self._request_timeout_seconds,
+        )
 
     def store_directories(self) -> list[str]:
         with self._store_dirs_lock:

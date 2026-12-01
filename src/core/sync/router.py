@@ -406,6 +406,7 @@ def create_dual_sync_provider(
         repo_root=config.repo_root,
         startup_timeout_seconds=config.ouisync_startup_timeout_seconds,
         request_timeout_seconds=config.sync_request_timeout_seconds,
+        listen_port=int(getattr(config, "ouisync_listen_port", 20209)),
     )
     return DualSyncProviderRouter(
         _ProviderPair(resilio=resilio, ouisync=ouisync),

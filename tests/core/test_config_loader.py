@@ -7,6 +7,7 @@ import os
 import platform
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from src.core.config.loader import AppConfig, load_config
@@ -95,6 +96,17 @@ class ConfigLoaderTests(unittest.TestCase):
 
             cfg = load_config(str(file_path))
             self.assertEqual(cfg.log_level, "CRITICAL")
+
+    def test_ouisync_listen_port_default_file_env_and_range(self) -> None:
+        self.assertEqual(load_config(path="nonexistent.json").ouisync_listen_port, 20209)
+        with tempfile.TemporaryDirectory() as tmp:
+            file_path = Path(tmp) / "core.json"
+            file_path.write_text(json.dumps({"ouisync_listen_port": 0}), encoding="utf-8")
+            self.assertEqual(load_config(str(file_path)).ouisync_listen_port, 0)
+            file_path.write_text(json.dumps({"ouisync_listen_port": 70000}), encoding="utf-8")
+            self.assertEqual(load_config(str(file_path)).ouisync_listen_port, 20209)
+            with patch.dict(os.environ, {"LLNG_OUISYNC_LISTEN_PORT": "31000"}):
+                self.assertEqual(load_config(str(file_path)).ouisync_listen_port, 31000)
 
     def test_env_overrides_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

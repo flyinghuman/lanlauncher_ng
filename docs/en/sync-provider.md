@@ -65,7 +65,7 @@ The code is reusable by multiple clients, persists across launcher restarts, and
 
 The LAN party connection is the base for the planned party features, such as chat, food orders and the shared file storage (see [ADR-0004](../shared/adr/ADR-0004.md)). It is off by default. To turn it on, set `"lan_party": true` in `config/feature-flags.json` or set the environment variable `LLNG_FF_LAN_PARTY=1`. Do this on the server and on every client.
 
-- **Server:** In server mode, LLNG listens on TCP port `28385` on all IPv4 interfaces. Allow incoming TCP `28385` in the firewall of the server machine. On Windows, run `netsh advfirewall firewall add rule name="LLNG LAN party" dir=in action=allow protocol=TCP localport=28385`. On Linux with ufw, run `sudo ufw allow 28385/tcp`; with firewalld, run `sudo firewall-cmd --add-port=28385/tcp --permanent` followed by `sudo firewall-cmd --reload`. Clients need no inbound rule.
+- **Server:** In server mode, LLNG listens on TCP port `28385` on all IPv4 interfaces. Allow incoming TCP `28385` in the firewall of the server machine; see [Firewall ports](#firewall-ports). Clients need no inbound rule for the party connection.
 - **Pairing:** While the listener runs, each pairing reply also contains an access token for that client. Clients that paired before the feature was turned on must pair again once. The server keeps only SHA-256 hashes of the tokens, in `lan/party-clients.json`. The three newest tokens of each client stay valid, because a UDP retry can deliver an older reply. The client stores its token in `lan/party-access.json`.
 - **Nickname:** The client's party nickname is its launcher nickname. Nicknames have 1 to 32 visible characters and are unique, ignoring case. The server's nickname is reserved. If a nickname is taken, the status line shows this and the client stays connected under a default name such as `Player-ABCD`.
 - **Status:** **Settings → LAN mode** shows the connection state: hosting with the number of online participants, connected as a nickname, connecting, not paired, or access revoked.
@@ -124,6 +124,41 @@ The **Drinks & tab** section of the same tab works like a tally sheet at the bar
 
 **Security:** The pairing reply travels over UDP without encryption, like the Ouisync catalog key. Party traffic is plain HTTP. Anyone who can read LAN traffic or knows the pairing code can join. Use this only on a trusted event network. The server can revoke a client with the `identity.revoke` action; the client's open stream ends at the next event or heartbeat.
 
+## Firewall ports
+
+| Port | Protocol | Needed on | Purpose |
+| --- | --- | --- | --- |
+| `28384` | UDP | server | LAN server search and pairing |
+| `28385` | TCP | server, only with `lan_party` on | LAN party (lobby, chat, votes, food & drinks, flyers) |
+| `20209` | UDP | server and clients | Ouisync data transfer (catalog, games, peer seeding between clients) |
+| `28386` | UDP | clients | replies to the broadcast server search |
+
+Clients send the broadcast search from UDP port `28386`. Firewalls do not treat the server's reply as an answer to a broadcast, so a client with "deny incoming" needs this rule; a search for a known IPv4 address and pairing work without it. If `28386` is busy, LLNG searches from a random port, and only the manual IP search is reliable.
+
+Ouisync uses `ouisync_listen_port` from `config/core.json` (or `LLNG_OUISYNC_LISTEN_PORT`), default `20209`. If the port is taken, LLNG falls back to a random port and logs `ouisync_listen_port_unavailable`; the active port is listed under **Provider UIs → Ouisync** in this device's listener addresses. `0` lets Ouisync pick a port, which it then keeps across restarts.
+
+Linux with ufw:
+
+```bash
+# server
+sudo ufw allow 28384/udp
+sudo ufw allow 28385/tcp
+sudo ufw allow 20209/udp
+# clients
+sudo ufw allow 20209/udp
+sudo ufw allow 28386/udp
+```
+
+Linux with firewalld: `sudo firewall-cmd --permanent --add-port=28384/udp --add-port=28385/tcp --add-port=20209/udp` on the server, `sudo firewall-cmd --permanent --add-port=20209/udp --add-port=28386/udp` on clients, then `sudo firewall-cmd --reload`.
+
+Windows (administrator prompt), one rule per port, for example:
+
+```powershell
+netsh advfirewall firewall add rule name="LLNG Ouisync" dir=in action=allow protocol=UDP localport=20209
+```
+
+Use `protocol=UDP localport=28384` and `protocol=TCP localport=28385` on the server and `protocol=UDP localport=28386` on clients.
+
 ## File direction and peer seeding
 
 The server is authoritative for shared game sources. It publishes updates; client-side edits and deletions are not sent back. A client with a complete repository can seed another client after the owner goes offline, provided Ouisync can reach that peer. Pairing supplies peer endpoints automatically; Ouisync's multicast local discovery remains an optional supplement and has not been verified between separate physical LAN devices.
@@ -157,7 +192,7 @@ Relevant routes:
 - `GET /party/status`, `GET /party/events` (Server-Sent Events) and `POST /party/action` with `{ "type": "<area>.<action>", "payload": {} }` for the LAN party connection. The code lives in `src/core/party`. On the server these act as the admin client; on a client they go through the relay to the server's `/party/v1/events` and `/party/v1/actions`. Built-in actions are `party.ping`, `presence.list`, `identity.set_nickname` and `identity.revoke` (server only), plus `chat.send`, `chat.history`, `chat.delete`, `chat.mute` and `announcement.send` (the last three server only), which publish `chat.message`, `chat.deleted`, `chat.muted` and `announcement.posted`, and `activity.set` (publishes `activity.updated`; `presence.list` includes each member's `activity`). Votes use `vote.start|cast|close|cancel|state` and `ready.start|respond|cancel` (events `vote.started|updated|closed|cancelled`, `ready.started|updated|finished`). The tally uses `tally.*` actions (event `tally.changed`). Food uses `food.*` actions (events `food.changed`, `food.status`, `food.notice`) plus binary routes: `POST /party/upload/flyers[?replace=<id>]` locally, `/party/v1/upload/flyers` on the LAN listener (8 MB, type checked by file signature), and `GET /party/files/flyers/<id>` (LAN: `/party/v1/files/flyers/<id>`). The local-only actions `local.share_activity`, `local.join` and `local.ready_respond` (adds this device's install state) never reach the server as such. Features add their own with `PartyService.register_action`; the frontend subscribes with `onPartyEvent(type, handler)`.
 - `POST /platform/resilio-network-mode` with `{ "mode": "lan" | "internet" }`
 
-Provider paths and connection settings can be overridden in `config/core.json`. Ouisync keys include `ouisync_binary_path`, `ouisync_config_dir`, and `ouisync_log_path`; `lan_mode` selects Client or Server behavior. Resilio keys include `sync_binary_path`, `sync_config_path`, `sync_api_url`, `sync_api_key`, and `sync_license_key_path`. Environment overrides are documented in the sample configuration and release tooling.
+Provider paths and connection settings can be overridden in `config/core.json`. Ouisync keys include `ouisync_binary_path`, `ouisync_config_dir`, `ouisync_log_path`, and `ouisync_listen_port` (QUIC port, default `20209`, `0` = random); `lan_mode` selects Client or Server behavior. Resilio keys include `sync_binary_path`, `sync_config_path`, `sync_api_url`, `sync_api_key`, and `sync_license_key_path`. Environment overrides are documented in the sample configuration and release tooling.
 
 On Windows, LLNG passes Resilio the absolute `sync_config_path`. The packaged config lives at `config/resilio/config.json`, while Resilio starts with the install directory as its working directory; passing only `config.json` would make it look in the wrong directory.
 

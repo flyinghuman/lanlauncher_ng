@@ -18,6 +18,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 DISCOVERY_PORT = 28384
+# Clients send broadcast searches from this port so a firewall can allow the
+# unicast replies: conntrack does not match replies to broadcast requests.
+DISCOVERY_REPLY_PORT = 28386
 _MAX_PACKET = 8192
 _MAX_CAPABILITIES = 6144
 _MAX_CLIENT_PEER_ADDRS = 4
@@ -457,7 +460,11 @@ class LanDiscoveryServer:
 
 
 def discover_servers(
-    *, target: str = "255.255.255.255", port: int = DISCOVERY_PORT, timeout: float = 1.0
+    *,
+    target: str = "255.255.255.255",
+    port: int = DISCOVERY_PORT,
+    timeout: float = 1.0,
+    reply_port: int = DISCOVERY_REPLY_PORT,
 ) -> list[dict]:
     """Discover servers via IPv4 broadcast or a manually supplied IPv4 address."""
     address = ipaddress.ip_address(target)
@@ -468,7 +475,12 @@ def discover_servers(
     found: dict[tuple[str, str], dict] = {}
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        sock.bind(("0.0.0.0", 0))
+        try:
+            sock.bind(("0.0.0.0", reply_port))
+        except OSError:
+            # Another search or program holds the port; replies still arrive
+            # where the firewall allows them (for example manual IP searches).
+            sock.bind(("0.0.0.0", 0))
         sock.sendto(request, (str(address), port))
         deadline = time.monotonic() + max(0.1, min(timeout, 3.0))
         while time.monotonic() < deadline:
