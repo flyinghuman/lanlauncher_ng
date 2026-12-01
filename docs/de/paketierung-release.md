@@ -89,6 +89,12 @@ Resilio-Programm- und Lizenzdateien sind proprietär und werden von LLNG nicht w
 4. Ausgabe-Artefakt:
    - `dist/windows/installer/lanlauncherng-setup.exe`
 
+Der Windows-Installer gibt der Gruppe `Users` Änderungsrechte auf das
+Laufzeitverzeichnis `data/` und auf `config/resilio/`. Dort legen LLNG und
+Resilio Datenbank, Einstellungen, Logs und Sync-Zustand an beziehungsweise
+ersetzen die Konfiguration atomar. Die Programmdateien unter `Program Files`
+bleiben geschützt.
+
 ## Cross-Platform-Release-Wrapper
 Auf der Linux-Entwicklungsmaschine beide Windows- und Linux-Installer-/Updater-Artefakte mit den Repo-Defaults bauen:
 

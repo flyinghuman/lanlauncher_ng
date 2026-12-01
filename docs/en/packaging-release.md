@@ -93,6 +93,11 @@ Resilio binaries and license files are proprietary and are not redistributed by 
 4. Output artifact:
    - `dist/windows/installer/lanlauncherng-setup.exe`
 
+The Windows installer grants the standard `Users` group Modify access to the
+application's `data/` runtime directory and `config/resilio/`, where LLNG and
+Resilio create the database, settings, logs, sync state, and atomic config
+replacements. Program files remain protected under `Program Files`.
+
 ## Cross-Platform Release Wrapper
 On the Linux development machine, build both Windows and Linux installer/update artifacts with the repo defaults:
 

@@ -722,7 +722,7 @@
   "wizard.text": "Please configure nickname and install path.",
   "wizard.provider_guidance_title": "Game distribution",
   "wizard.provider_global": "OpenSourceGameIndex games use the bundled Ouisync provider. Select a game and start sync; no owner pairing or per-device approval is needed.",
-  "wizard.provider_legacy": "Resilio/ETI is an optional legacy provider. It is available when your event organizer has supplied and configured it.",
+  "wizard.provider_legacy": "Resilio is an optional legacy provider. It is available when your event organizer has supplied and configured it.",
   "wizard.provider_lan": "For custom games hosted by an LLNG computer, that computer uses Server mode and shares selected games. Clients connect with its LAN pairing code. This is separate from OpenSourceGameIndex.",
   "wizard.save": "Save And Continue",
   "wizard.console_idle": "Ready. Press Save And Continue to start setup.",

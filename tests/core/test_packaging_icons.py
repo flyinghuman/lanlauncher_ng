@@ -23,6 +23,16 @@ class PackagingIconTests(unittest.TestCase):
         self.assertIn("lanlauncherng.ico", script)
         self.assertIn('#define MyAppExeName "run.bat"', script)
 
+    def test_windows_installer_grants_write_access_only_to_runtime_state(self) -> None:
+        script = Path("packaging/windows/inno/lanlauncherng.iss").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('Name: "{app}\\data"; Permissions: users-modify', script)
+        self.assertIn(
+            'Name: "{app}\\config\\resilio"; Permissions: users-modify', script
+        )
+        self.assertNotIn('Name: "{app}"; Permissions: users-modify', script)
+
     def test_windows_packaging_script_uses_console_python(self) -> None:
         script = Path("tools/scripts/package-windows.ps1").read_text(encoding="utf-8")
         self.assertIn("run.bat", script)

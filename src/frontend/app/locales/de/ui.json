@@ -722,7 +722,7 @@
   "wizard.text": "Bitte Nickname und Installationspfad konfigurieren.",
   "wizard.provider_guidance_title": "Spieleverteilung",
   "wizard.provider_global": "Spiele aus dem OpenSourceGameIndex nutzen den mitgelieferten Ouisync-Provider. Spiel auswählen und Sync starten; eine Kopplung mit einem Owner oder eine Gerätefreigabe ist nicht nötig.",
-  "wizard.provider_legacy": "Resilio/ETI ist ein optionaler Legacy-Provider. Er steht zur Verfügung, wenn die Veranstaltungsleitung ihn bereitgestellt und konfiguriert hat.",
+  "wizard.provider_legacy": "Resilio ist ein optionaler Legacy-Provider. Er steht zur Verfügung, wenn die Veranstaltungsleitung ihn bereitgestellt und konfiguriert hat.",
   "wizard.provider_lan": "Für benutzerdefinierte Spiele auf einem LLNG-Rechner aktiviert dieser den Servermodus und gibt ausgewählte Spiele frei. Clients verbinden sich mit seinem LAN-Freigabecode. Das ist unabhängig vom OpenSourceGameIndex.",
   "wizard.save": "Speichern und weiter",
   "wizard.console_idle": "Bereit. Klicke auf Speichern und weiter, um die Einrichtung zu starten.",

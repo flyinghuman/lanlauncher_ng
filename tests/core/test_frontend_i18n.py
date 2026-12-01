@@ -40,6 +40,19 @@ class FrontendLocaleTests(unittest.TestCase):
         }
         self.assertTrue(required.issubset(set(en.keys())))
 
+    def test_welcome_wizard_legacy_provider_text_does_not_mention_eti(self) -> None:
+        en = json.loads(
+            Path("src/frontend/app/locales/en/ui.json").read_text(encoding="utf-8")
+        )
+        de = json.loads(
+            Path("src/frontend/app/locales/de/ui.json").read_text(encoding="utf-8")
+        )
+
+        self.assertNotIn("ETI", en["wizard.provider_legacy"])
+        self.assertNotIn("ETI", de["wizard.provider_legacy"])
+        self.assertIn("Resilio", en["wizard.provider_legacy"])
+        self.assertIn("Resilio", de["wizard.provider_legacy"])
+
 
 if __name__ == "__main__":
     unittest.main()

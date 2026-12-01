@@ -46,6 +46,11 @@ Name: "dokan"; Description: "{cm:InstallDokan}"; GroupDescription: "Ouisync"
 [Files]
 Source: "{#PackageRoot}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
+[Dirs]
+; Only mutable runtime state is writable by standard users; keep application files protected.
+Name: "{app}\data"; Permissions: users-modify
+Name: "{app}\config\resilio"; Permissions: users-modify
+
 [Code]
 var
   DokanRestartRequired: Boolean;
