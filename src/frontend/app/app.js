@@ -141,6 +141,9 @@
     party: { role: "off" },
     partyChat: { messages: [], announcements: [], muted: [], selfMuted: false, lobby: [], unread: 0, loaded: false },
     partyVote: { poll: null, ready: null, games: [], formOptions: [], formOpen: false },
+    food: null,
+    foodFlyerId: "",
+    foodEditId: "",
     partyDockOpen: localStorage.getItem("llng.party_dock_open") === "1",
   };
 
@@ -217,11 +220,13 @@
     stopAppBtn: document.getElementById("stop-app-btn"),
     tabHomeBtn: document.getElementById("tab-home-btn"),
     tabStatusBtn: document.getElementById("tab-status-btn"),
+    tabFoodBtn: document.getElementById("tab-food-btn"),
     tabProvidersBtn: document.getElementById("tab-providers-btn"),
     tabSettingsBtn: document.getElementById("tab-settings-btn"),
     tabLogsBtn: document.getElementById("tab-logs-btn"),
     homePanel: document.getElementById("home-panel"),
     statusPanel: document.getElementById("status-panel"),
+    foodPanel: document.getElementById("food-panel"),
     statusTitle: document.getElementById("status-title"),
     providersPanel: document.getElementById("providers-panel"),
     settingsPanel: document.getElementById("settings-panel"),
@@ -2398,7 +2403,7 @@
 
   function normalizeTabName(raw) {
     const value = String(raw || "").trim().toLowerCase();
-    if (["home", "status", "providers", "settings", "logs"].includes(value)) {
+    if (["home", "food", "status", "providers", "settings", "logs"].includes(value)) {
       return value;
     }
     return "home";
@@ -2556,6 +2561,7 @@
     }
     const buttons = [
       [el.tabHomeBtn, "home"],
+      [el.tabFoodBtn, "food"],
       [el.tabStatusBtn, "status"],
       [el.tabProvidersBtn, "providers"],
       [el.tabSettingsBtn, "settings"],
@@ -2573,6 +2579,7 @@
     }
     const panels = [
       [el.homePanel, "home"],
+      [el.foodPanel, "food"],
       [el.statusPanel, "status"],
       [el.providersPanel, "providers"],
       [el.settingsPanel, "settings"],
@@ -2586,6 +2593,9 @@
     }
     if (normalized === "status") {
       renderStatusPanel();
+    }
+    if (normalized === "food") {
+      loadFood().catch(() => {});
     }
     if (
       normalized === "settings" &&
@@ -3427,6 +3437,7 @@
     renderPartyLobby();
     renderPartyChat(true);
     renderPartyDock();
+    if (state.activeTab === "food") loadFood().catch(() => {});
   }
 
   function scheduleLobbyRefresh() {
@@ -3456,6 +3467,10 @@
     if (!el.partyDock) return;
     const active = isPartyActive();
     el.partyDock.hidden = !active;
+    if (el.tabFoodBtn) {
+      el.tabFoodBtn.hidden = !active;
+      if (!active && state.activeTab === "food") setActiveTab("home", false);
+    }
     if (!active) {
       if (el.partyAnnouncementPopup) el.partyAnnouncementPopup.hidden = true;
       return;
@@ -3611,9 +3626,9 @@
     if (!el.partyAnnouncementPopup || !el.partyAnnouncementPopup.hidden) return;
     const next = partyAnnouncementQueue.shift();
     if (!next) return;
-    el.partyAnnouncementTitle.textContent = next.level === "important"
+    el.partyAnnouncementTitle.textContent = next.title || (next.level === "important"
       ? t("ui.party_announcement_important", "Important announcement")
-      : t("ui.party_announcement", "Announcement");
+      : t("ui.party_announcement", "Announcement"));
     el.partyAnnouncementMeta.textContent = `${String(next.nickname || "")} · ${formatPartyTime(next.ts)}`;
     el.partyAnnouncementText.textContent = String(next.text || "");
     el.partyAnnouncementPopup.classList.toggle("is-important", next.level === "important");
@@ -3955,10 +3970,609 @@
     renderPartyVote();
   }
 
+  // ---- LAN party food orders (LLNG-340) ----
+  const FOOD_FLYER_MAX_BYTES = 8 * 1024 * 1024;
+  const FOOD_ELEMENT_IDS = {
+    foodStatusBadge: "food-status-badge", foodNotice: "food-notice", foodFlyersEmpty: "food-flyers-empty",
+    foodFlyerStage: "food-flyer-stage", foodFlyerImage: "food-flyer-image", foodCropBox: "food-crop-box",
+    foodFlyerThumbs: "food-flyer-thumbs", foodFlyerTools: "food-flyer-tools", foodFlyerUpload: "food-flyer-upload",
+    foodFlyerLeft: "food-flyer-left", foodFlyerRight: "food-flyer-right", foodFlyerRotateLeft: "food-flyer-rotate-left",
+    foodFlyerRotateRight: "food-flyer-rotate-right", foodFlyerCrop: "food-flyer-crop", foodFlyerCropApply: "food-flyer-crop-apply",
+    foodFlyerCropCancel: "food-flyer-crop-cancel", foodFlyerDelete: "food-flyer-delete", foodFlyerStatus: "food-flyer-status",
+    foodOrderForm: "food-order-form", foodOrderEditing: "food-order-editing", foodFieldName: "food-field-name",
+    foodFieldNumber: "food-field-number", foodFieldQuantity: "food-field-quantity", foodFieldSize: "food-field-size",
+    foodFieldWishes: "food-field-wishes", foodFieldPrice: "food-field-price", foodOrderSubmit: "food-order-submit",
+    foodOrderCancelEdit: "food-order-cancel-edit", foodOrderStatus: "food-order-status", foodMyOrdersBody: "food-my-orders-body",
+    foodMyTotal: "food-my-total", foodLoginForm: "food-login-form", foodLoginPassword: "food-login-password",
+    foodAdminTools: "food-admin-tools", foodToggleOpen: "food-toggle-open", foodLogout: "food-logout",
+    foodNoticeForm: "food-notice-form", foodNoticeText: "food-notice-text", foodNoticeFee: "food-notice-fee",
+    foodAdminOrdersBody: "food-admin-orders-body", foodPeopleList: "food-people-list", foodPhoneList: "food-phone-list",
+    foodGrandTotal: "food-grand-total", foodResetFlyers: "food-reset-flyers", foodReset: "food-reset",
+    foodAdminStatus: "food-admin-status", lanPartyFoodPassword: "lan-party-food-password",
+    lanPartyFoodPasswordSave: "lan-party-food-password-save", lanPartyFoodPasswordStatus: "lan-party-food-password-status",
+  };
+  let foodElementsBound = false;
+
+  function ensureFoodElements() {
+    if (foodElementsBound) return;
+    foodElementsBound = true;
+    for (const [key, id] of Object.entries(FOOD_ELEMENT_IDS)) {
+      if (!el[key]) el[key] = document.getElementById(id);
+    }
+  }
+  let foodReloadTimer = 0;
+  let foodCrop = null;
+
+  function formatCents(cents) {
+    return new Intl.NumberFormat(state.locale, { style: "currency", currency: "EUR" }).format((Number(cents) || 0) / 100);
+  }
+
+  function parseCents(raw) {
+    const text = String(raw ?? "").replace(/€/g, "").replace(/\s/g, "").replace(",", ".");
+    if (!/^\d{1,6}(\.\d{1,2})?$/.test(text)) return null;
+    return Math.round(Number(text) * 100);
+  }
+
+  async function loadFood() {
+    if (!isPartyActive()) return;
+    try {
+      const result = await partyAction("food.state");
+      state.food = result.food || null;
+    } catch (error) {
+      if (el.foodOrderStatus) el.foodOrderStatus.textContent = partyErrorText(error);
+    }
+    renderFood();
+  }
+
+  function scheduleFoodReload() {
+    clearTimeout(foodReloadTimer);
+    foodReloadTimer = window.setTimeout(() => loadFood().catch(() => {}), 150);
+  }
+
+  function foodFlyers() {
+    return Array.isArray(state.food?.flyers) ? state.food.flyers : [];
+  }
+
+  function selectedFoodFlyerId() {
+    const flyers = foodFlyers();
+    if (!flyers.some((item) => item.id === state.foodFlyerId)) state.foodFlyerId = flyers[0]?.id || "";
+    return state.foodFlyerId;
+  }
+
+  function flyerUrl(id) {
+    return `/party/files/flyers/${encodeURIComponent(id)}`;
+  }
+
+  function foodOrderTotal(order) {
+    return Number(order.quantity || 0) * Number(order.price_cents || 0);
+  }
+
+  function makeFoodCell(text) {
+    const cell = document.createElement("td");
+    cell.textContent = String(text ?? "");
+    return cell;
+  }
+
+  function renderFood() {
+    ensureFoodElements();
+    if (!el.foodPanel || !el.foodStatusBadge) return;
+    const food = state.food || {};
+    const admin = Boolean(food.is_food_admin);
+    const open = food.status === "open";
+    el.foodStatusBadge.textContent = open
+      ? t("ui.food_status_open", "Ordering is open")
+      : t("ui.food_status_closed", "Ordering is closed");
+    el.foodStatusBadge.classList.toggle("is-open", open);
+    const fee = Number(food.fee_cents || 0);
+    const notice = [
+      String(food.notice || ""),
+      fee > 0 ? t("ui.food_fee_notice", "Plus {fee} delivery fee per entry.").replace("{fee}", formatCents(fee)) : "",
+    ].filter(Boolean).join(" ");
+    el.foodNotice.textContent = notice;
+    el.foodNotice.hidden = !notice;
+    renderFoodFlyers(admin);
+    const editing = Boolean(state.foodEditId);
+    el.foodOrderSubmit.disabled = !(open || (admin && editing));
+    el.foodOrderSubmit.textContent = editing ? t("ui.food_order_save", "Save changes") : t("ui.food_order_add", "Add to order");
+    el.foodOrderCancelEdit.hidden = !editing;
+    el.foodOrderEditing.hidden = !editing;
+    if (!el.foodFieldName.value && !editing) el.foodFieldName.value = String(state.settings?.nickname || "");
+    renderFoodMyOrders(open, admin, fee);
+    el.foodLoginForm.hidden = admin;
+    el.foodAdminTools.hidden = !admin;
+    el.foodToggleOpen.textContent = open
+      ? t("ui.food_close_ordering", "Close ordering")
+      : t("ui.food_open_ordering", "Open ordering");
+    if (admin) renderFoodAdmin(fee);
+  }
+
+  function renderFoodFlyers(admin) {
+    const flyers = foodFlyers();
+    const selected = selectedFoodFlyerId();
+    el.foodFlyersEmpty.hidden = flyers.length > 0;
+    el.foodFlyerStage.hidden = !selected;
+    if (selected && el.foodFlyerImage.dataset.flyerId !== selected) {
+      el.foodFlyerImage.src = flyerUrl(selected);
+      el.foodFlyerImage.dataset.flyerId = selected;
+      el.foodFlyerImage.alt = t("ui.food_flyer_alt", "Flyer {index}").replace("{index}", String(flyers.findIndex((f) => f.id === selected) + 1));
+    }
+    el.foodFlyerThumbs.replaceChildren();
+    flyers.forEach((flyer, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "food-flyer-thumb";
+      if (flyer.id === selected) button.classList.add("is-selected");
+      button.setAttribute("aria-label", t("ui.food_flyer_alt", "Flyer {index}").replace("{index}", String(index + 1)));
+      const image = document.createElement("img");
+      image.src = flyerUrl(flyer.id);
+      image.alt = "";
+      image.loading = "lazy";
+      button.append(image);
+      button.addEventListener("click", () => {
+        state.foodFlyerId = flyer.id;
+        cancelFoodCrop();
+        renderFood();
+      });
+      el.foodFlyerThumbs.append(button);
+    });
+    el.foodFlyerTools.hidden = !admin;
+    const index = flyers.findIndex((item) => item.id === selected);
+    el.foodFlyerLeft.disabled = index <= 0;
+    el.foodFlyerRight.disabled = index < 0 || index >= flyers.length - 1;
+    for (const button of [el.foodFlyerRotateLeft, el.foodFlyerRotateRight, el.foodFlyerCrop, el.foodFlyerDelete]) {
+      button.disabled = !selected;
+    }
+    el.foodFlyerCrop.hidden = Boolean(foodCrop);
+    el.foodFlyerCropApply.hidden = !foodCrop;
+    el.foodFlyerCropCancel.hidden = !foodCrop;
+  }
+
+  function renderFoodMyOrders(open, admin, fee) {
+    const selfId = partySelfId();
+    const mine = (state.food?.orders || []).filter((order) => order.client_id === selfId);
+    el.foodMyOrdersBody.replaceChildren();
+    for (const order of mine) {
+      const row = document.createElement("tr");
+      row.append(
+        makeFoodCell(order.name), makeFoodCell(order.number), makeFoodCell(order.quantity),
+        makeFoodCell(order.size), makeFoodCell(order.wishes), makeFoodCell(formatCents(foodOrderTotal(order))),
+      );
+      const actions = document.createElement("td");
+      if (open || admin) {
+        actions.append(
+          makePartyButton(t("ui.food_edit", "Edit"), () => editFoodOrder(order)),
+          makePartyButton(t("ui.food_delete", "Delete"), () => deleteFoodOrder(order)),
+        );
+      }
+      row.append(actions);
+      el.foodMyOrdersBody.append(row);
+    }
+    const subtotal = mine.reduce((sum, order) => sum + foodOrderTotal(order), 0);
+    el.foodMyTotal.textContent = mine.length
+      ? t("ui.food_my_total", "Your total: {total} (incl. {fee} fees)")
+        .replace("{total}", formatCents(subtotal + fee * mine.length))
+        .replace("{fee}", formatCents(fee * mine.length))
+      : t("ui.food_no_orders", "You have not ordered anything yet.");
+  }
+
+  function renderFoodAdmin(fee) {
+    const orders = [...(state.food?.orders || [])].sort((a, b) => String(a.name).localeCompare(String(b.name), state.locale));
+    el.foodAdminOrdersBody.replaceChildren();
+    for (const order of orders) {
+      const row = document.createElement("tr");
+      const paidCell = document.createElement("td");
+      const paid = document.createElement("input");
+      paid.type = "checkbox";
+      paid.checked = Boolean(order.paid);
+      paid.setAttribute("aria-label", t("ui.food_paid", "Paid"));
+      paid.addEventListener("change", (event) => runFoodAction("food.order_paid", { id: order.id, paid: Boolean(event.currentTarget.checked) }));
+      paidCell.append(paid);
+      const actions = document.createElement("td");
+      actions.append(
+        makePartyButton(t("ui.food_edit", "Edit"), () => editFoodOrder(order)),
+        makePartyButton(t("ui.food_delete", "Delete"), () => deleteFoodOrder(order)),
+      );
+      row.append(
+        paidCell, makeFoodCell(order.name), makeFoodCell(order.number), makeFoodCell(order.quantity),
+        makeFoodCell(order.size), makeFoodCell(order.wishes), makeFoodCell(formatCents(order.price_cents)),
+        makeFoodCell(formatCents(foodOrderTotal(order))), actions,
+      );
+      el.foodAdminOrdersBody.append(row);
+    }
+    const people = new Map();
+    for (const order of orders) {
+      const key = String(order.name).toLocaleLowerCase(state.locale);
+      const person = people.get(key) || { name: order.name, ids: [], subtotal: 0, paid: true };
+      person.ids.push(order.id);
+      person.subtotal += foodOrderTotal(order);
+      person.paid = person.paid && Boolean(order.paid);
+      people.set(key, person);
+    }
+    el.foodPeopleList.replaceChildren();
+    for (const person of people.values()) {
+      const item = document.createElement("li");
+      if (person.paid) item.classList.add("is-paid");
+      item.textContent = t("ui.food_person_line", "{name}: {count} entries, {total} incl. fees")
+        .replace("{name}", person.name)
+        .replace("{count}", String(person.ids.length))
+        .replace("{total}", formatCents(person.subtotal + fee * person.ids.length));
+      item.append(" ", makePartyButton(
+        person.paid ? t("ui.food_mark_unpaid", "Mark unpaid") : t("ui.food_mark_paid", "Mark all paid"),
+        () => runFoodAction("food.order_paid", { ids: person.ids, paid: !person.paid }),
+      ));
+      el.foodPeopleList.append(item);
+    }
+    const phone = new Map();
+    for (const order of orders) {
+      const key = [order.number, order.size, order.wishes].map((part) => String(part).toLocaleLowerCase(state.locale)).join("\u0000");
+      const line = phone.get(key) || { number: order.number, size: order.size, wishes: order.wishes, quantity: 0 };
+      line.quantity += Number(order.quantity || 0);
+      phone.set(key, line);
+    }
+    el.foodPhoneList.replaceChildren();
+    for (const line of [...phone.values()].sort((a, b) => String(a.number).localeCompare(String(b.number), state.locale, { numeric: true }))) {
+      const item = document.createElement("li");
+      item.textContent = [
+        `${line.quantity}× ${t("ui.food_number_short", "No.")} ${line.number}`,
+        line.size ? `(${line.size})` : "",
+        line.wishes ? `– ${line.wishes}` : "",
+      ].filter(Boolean).join(" ");
+      el.foodPhoneList.append(item);
+    }
+    const items = orders.reduce((sum, order) => sum + foodOrderTotal(order), 0);
+    const paidSum = orders.filter((order) => order.paid).reduce((sum, order) => sum + foodOrderTotal(order) + fee, 0);
+    el.foodGrandTotal.textContent = t("ui.food_grand_total", "{count} entries · food {items} · fees {fees} · total {total} · paid {paid}")
+      .replace("{count}", String(orders.length))
+      .replace("{items}", formatCents(items))
+      .replace("{fees}", formatCents(fee * orders.length))
+      .replace("{total}", formatCents(items + fee * orders.length))
+      .replace("{paid}", formatCents(paidSum));
+  }
+
+  async function runFoodAction(type, payload, statusElement = el.foodAdminStatus) {
+    try {
+      const result = await partyAction(type, payload);
+      if (statusElement) statusElement.textContent = "";
+      scheduleFoodReload();
+      return result;
+    } catch (error) {
+      if (statusElement) statusElement.textContent = partyErrorText(error);
+      return null;
+    }
+  }
+
+  function resetFoodForm() {
+    state.foodEditId = "";
+    el.foodFieldNumber.value = "";
+    el.foodFieldQuantity.value = "1";
+    el.foodFieldSize.value = "";
+    el.foodFieldWishes.value = "";
+    el.foodFieldPrice.value = "";
+    el.foodFieldName.value = String(state.settings?.nickname || "");
+  }
+
+  function editFoodOrder(order) {
+    state.foodEditId = order.id;
+    el.foodFieldName.value = order.name;
+    el.foodFieldNumber.value = order.number;
+    el.foodFieldQuantity.value = String(order.quantity);
+    el.foodFieldSize.value = order.size;
+    el.foodFieldWishes.value = order.wishes;
+    el.foodFieldPrice.value = (Number(order.price_cents) / 100).toFixed(2).replace(".", state.locale === "de" ? "," : ".");
+    el.foodOrderEditing.textContent = t("ui.food_editing", "Editing the entry of {name}.").replace("{name}", order.name);
+    renderFood();
+    el.foodFieldNumber.focus();
+  }
+
+  async function deleteFoodOrder(order) {
+    const question = t("ui.food_delete_confirm", "Delete the entry \"{number}\" of {name}?")
+      .replace("{number}", order.number).replace("{name}", order.name);
+    if (typeof window.confirm === "function" && !window.confirm(question)) return;
+    if (state.foodEditId === order.id) resetFoodForm();
+    await runFoodAction("food.order_delete", { id: order.id }, el.foodOrderStatus);
+  }
+
+  async function submitFoodOrder(event) {
+    event?.preventDefault();
+    const price = parseCents(el.foodFieldPrice.value);
+    if (price === null) {
+      el.foodOrderStatus.textContent = t("ui.food_price_invalid", "Enter the price like 8.50.");
+      return;
+    }
+    const payload = {
+      name: String(el.foodFieldName.value || "").trim(),
+      number: String(el.foodFieldNumber.value || "").trim(),
+      quantity: Number.parseInt(el.foodFieldQuantity.value, 10) || 0,
+      size: String(el.foodFieldSize.value || "").trim(),
+      wishes: String(el.foodFieldWishes.value || "").trim(),
+      price_cents: price,
+    };
+    const editing = state.foodEditId;
+    const result = await runFoodAction(
+      editing ? "food.order_update" : "food.order_add",
+      editing ? { ...payload, id: editing } : payload,
+      el.foodOrderStatus,
+    );
+    if (result) {
+      resetFoodForm();
+      el.foodOrderStatus.textContent = editing ? t("ui.food_order_saved", "Entry saved.") : t("ui.food_order_added", "Entry added.");
+      renderFood();
+    }
+  }
+
+  async function uploadFoodFlyer(blob, replace = "") {
+    if (blob.size > FOOD_FLYER_MAX_BYTES) throw new Error("party_food_flyer_too_large");
+    const query = replace ? `?replace=${encodeURIComponent(replace)}` : "";
+    const response = await fetch(`/party/upload/flyers${query}`, { method: "POST", cache: "no-store", body: blob });
+    const body = await response.json().catch(() => ({}));
+    const result = body?.result || {};
+    if (!result.ok) throw new Error(result.message || `HTTP ${response.status}`);
+    return result.flyer?.id || "";
+  }
+
+  async function uploadFoodFlyerFiles(files) {
+    for (const file of files) {
+      try {
+        el.foodFlyerStatus.textContent = t("ui.food_flyer_uploading", "Uploading {name}…").replace("{name}", file.name);
+        state.foodFlyerId = await uploadFoodFlyer(file);
+        el.foodFlyerStatus.textContent = "";
+      } catch (error) {
+        el.foodFlyerStatus.textContent = partyErrorText(error);
+        break;
+      }
+    }
+    if (el.foodFlyerUpload) el.foodFlyerUpload.value = "";
+    scheduleFoodReload();
+  }
+
+  async function loadFlyerImage(id) {
+    const image = new Image();
+    image.src = flyerUrl(id);
+    await image.decode();
+    return image;
+  }
+
+  // Rotation and cropping happen in the browser (canvas) and replace the image,
+  // so the server needs no image library. Output is JPEG on a white background.
+  async function transformFoodFlyer(operation) {
+    const id = selectedFoodFlyerId();
+    if (!id) return;
+    try {
+      el.foodFlyerStatus.textContent = t("ui.food_flyer_processing", "Processing image…");
+      const image = await loadFlyerImage(id);
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d");
+      if (operation.rotate) {
+        canvas.width = image.naturalHeight;
+        canvas.height = image.naturalWidth;
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.translate(canvas.width / 2, canvas.height / 2);
+        context.rotate((operation.rotate * Math.PI) / 180);
+        context.drawImage(image, -image.naturalWidth / 2, -image.naturalHeight / 2);
+      } else {
+        const { x, y, width, height } = operation.crop;
+        canvas.width = width;
+        canvas.height = height;
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, width, height);
+        context.drawImage(image, x, y, width, height, 0, 0, width, height);
+      }
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+      if (!blob) throw new Error("party_food_flyer_type_invalid");
+      state.foodFlyerId = await uploadFoodFlyer(blob, id);
+      el.foodFlyerStatus.textContent = "";
+    } catch (error) {
+      el.foodFlyerStatus.textContent = partyErrorText(error);
+    }
+    cancelFoodCrop();
+    scheduleFoodReload();
+  }
+
+  function startFoodCrop() {
+    foodCrop = { dragging: false, x: 0, y: 0, width: 0, height: 0 };
+    el.foodFlyerStage.classList.add("is-cropping");
+    el.foodFlyerStatus.textContent = t("ui.food_crop_hint", "Drag a rectangle over the image, then apply.");
+    renderFood();
+  }
+
+  function cancelFoodCrop() {
+    foodCrop = null;
+    if (el.foodCropBox) el.foodCropBox.hidden = true;
+    el.foodFlyerStage?.classList.remove("is-cropping");
+  }
+
+  function foodCropPoint(event) {
+    const rect = el.foodFlyerImage.getBoundingClientRect();
+    return {
+      x: Math.min(Math.max(event.clientX - rect.left, 0), rect.width),
+      y: Math.min(Math.max(event.clientY - rect.top, 0), rect.height),
+    };
+  }
+
+  function drawFoodCropBox() {
+    const box = el.foodCropBox;
+    box.hidden = !(foodCrop && foodCrop.width > 2 && foodCrop.height > 2);
+    if (box.hidden) return;
+    const offsetX = el.foodFlyerImage.offsetLeft;
+    const offsetY = el.foodFlyerImage.offsetTop;
+    box.style.left = `${offsetX + foodCrop.x}px`;
+    box.style.top = `${offsetY + foodCrop.y}px`;
+    box.style.width = `${foodCrop.width}px`;
+    box.style.height = `${foodCrop.height}px`;
+  }
+
+  function applyFoodCrop() {
+    const image = el.foodFlyerImage;
+    if (!foodCrop || foodCrop.width < 10 || foodCrop.height < 10 || !image.clientWidth) {
+      el.foodFlyerStatus.textContent = t("ui.food_crop_hint", "Drag a rectangle over the image, then apply.");
+      return;
+    }
+    const scale = image.naturalWidth / image.clientWidth;
+    transformFoodFlyer({
+      crop: {
+        x: Math.round(foodCrop.x * scale),
+        y: Math.round(foodCrop.y * scale),
+        width: Math.max(1, Math.round(foodCrop.width * scale)),
+        height: Math.max(1, Math.round(foodCrop.height * scale)),
+      },
+    });
+  }
+
+  function onFoodPartyNotice(data) {
+    const fee = Number(data?.fee_cents || 0);
+    const text = [
+      String(data?.notice || ""),
+      fee > 0 ? t("ui.food_fee_notice", "Plus {fee} delivery fee per entry.").replace("{fee}", formatCents(fee)) : "",
+    ].filter(Boolean).join(" ");
+    if (!text) return;
+    partyAnnouncementQueue.push({
+      id: `food-${Date.now()}`, nickname: data?.by || "", text, level: "important", ts: Date.now(),
+      title: t("ui.food_notice_title", "Note on the food order"),
+    });
+    showNextPartyAnnouncement();
+  }
+
+  function onFoodStatus(data) {
+    const open = data?.status === "open";
+    partyAnnouncementQueue.push({
+      id: `food-status-${Date.now()}`, nickname: data?.by || "", level: "info", ts: Date.now(),
+      title: t("ui.food_tab", "Food"),
+      text: open
+        ? t("ui.food_opened_popup", "Food ordering is open. Order in the Food tab.")
+        : t("ui.food_closed_popup", "Food ordering is closed."),
+    });
+    showNextPartyAnnouncement();
+  }
+
+  function bindFoodEvents() {
+    ensureFoodElements();
+    onPartyEvent("food.changed", scheduleFoodReload);
+    onPartyEvent("food.notice", onFoodPartyNotice);
+    onPartyEvent("food.status", onFoodStatus);
+    el.foodOrderForm?.addEventListener("submit", submitFoodOrder);
+    el.foodOrderCancelEdit?.addEventListener("click", () => {
+      resetFoodForm();
+      renderFood();
+    });
+    el.foodLoginForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const result = await runFoodAction("food.login", { password: String(el.foodLoginPassword.value || "") });
+      el.foodLoginPassword.value = "";
+      if (result?.food) {
+        state.food = result.food;
+        renderFood();
+      }
+    });
+    el.foodLogout?.addEventListener("click", () => runFoodAction("food.logout", {}));
+    el.foodToggleOpen?.addEventListener("click", () => runFoodAction(state.food?.status === "open" ? "food.close" : "food.open", {}));
+    el.foodNoticeForm?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const fee = String(el.foodNoticeFee.value || "").trim() ? parseCents(el.foodNoticeFee.value) : 0;
+      if (fee === null) {
+        el.foodAdminStatus.textContent = t("ui.food_price_invalid", "Enter the price like 8.50.");
+        return;
+      }
+      runFoodAction("food.set_notice", { notice: String(el.foodNoticeText.value || "").trim(), fee_cents: fee });
+    });
+    el.foodReset?.addEventListener("click", () => {
+      if (typeof window.confirm === "function" && !window.confirm(t("ui.food_reset_confirm", "Delete all orders and reset the food order?"))) return;
+      runFoodAction("food.reset", { flyers: Boolean(el.foodResetFlyers.checked) });
+    });
+    el.foodFlyerUpload?.addEventListener("change", (event) => uploadFoodFlyerFiles([...(event.currentTarget.files || [])]));
+    el.foodFlyerLeft?.addEventListener("click", () => runFoodAction("food.flyer_move", { id: selectedFoodFlyerId(), direction: -1 }, el.foodFlyerStatus));
+    el.foodFlyerRight?.addEventListener("click", () => runFoodAction("food.flyer_move", { id: selectedFoodFlyerId(), direction: 1 }, el.foodFlyerStatus));
+    el.foodFlyerRotateLeft?.addEventListener("click", () => transformFoodFlyer({ rotate: -90 }));
+    el.foodFlyerRotateRight?.addEventListener("click", () => transformFoodFlyer({ rotate: 90 }));
+    el.foodFlyerDelete?.addEventListener("click", () => {
+      if (typeof window.confirm === "function" && !window.confirm(t("ui.food_flyer_delete_confirm", "Delete this flyer image?"))) return;
+      runFoodAction("food.flyer_delete", { id: selectedFoodFlyerId() }, el.foodFlyerStatus);
+    });
+    el.foodFlyerCrop?.addEventListener("click", startFoodCrop);
+    el.foodFlyerCropCancel?.addEventListener("click", () => {
+      cancelFoodCrop();
+      el.foodFlyerStatus.textContent = "";
+      renderFood();
+    });
+    el.foodFlyerCropApply?.addEventListener("click", applyFoodCrop);
+    el.foodFlyerStage?.addEventListener("pointerdown", (event) => {
+      if (!foodCrop) return;
+      event.preventDefault();
+      const point = foodCropPoint(event);
+      Object.assign(foodCrop, { dragging: true, startX: point.x, startY: point.y, x: point.x, y: point.y, width: 0, height: 0 });
+      el.foodFlyerStage.setPointerCapture?.(event.pointerId);
+    });
+    el.foodFlyerStage?.addEventListener("pointermove", (event) => {
+      if (!foodCrop?.dragging) return;
+      const point = foodCropPoint(event);
+      foodCrop.x = Math.min(point.x, foodCrop.startX);
+      foodCrop.y = Math.min(point.y, foodCrop.startY);
+      foodCrop.width = Math.abs(point.x - foodCrop.startX);
+      foodCrop.height = Math.abs(point.y - foodCrop.startY);
+      drawFoodCropBox();
+    });
+    el.foodFlyerStage?.addEventListener("pointerup", () => {
+      if (foodCrop) foodCrop.dragging = false;
+    });
+    el.lanPartyFoodPasswordSave?.addEventListener("click", async () => {
+      const password = String(el.lanPartyFoodPassword.value || "");
+      try {
+        await partyAction("food.set_password", { password });
+        el.lanPartyFoodPassword.value = "";
+        el.lanPartyFoodPasswordStatus.textContent = t("ui.food_password_saved", "Food admin password changed. All food admins must log in again.");
+      } catch (error) {
+        el.lanPartyFoodPasswordStatus.textContent = partyErrorText(error);
+      }
+    });
+  }
+
+  const FOOD_STATIC_TEXT = [
+    ["tab-food-btn", "ui.food_tab", "Food"], ["food-title", "ui.food_title", "Food order"],
+    ["food-flyers-title", "ui.food_flyers_title", "Flyer"], ["food-flyers-empty", "ui.food_flyers_empty", "No flyer uploaded yet."],
+    ["food-flyer-upload-text", "ui.food_flyer_upload", "Upload images"], ["food-flyer-left", "ui.food_flyer_left", "Move left"],
+    ["food-flyer-right", "ui.food_flyer_right", "Move right"], ["food-flyer-rotate-left", "ui.food_flyer_rotate_left", "Rotate left"],
+    ["food-flyer-rotate-right", "ui.food_flyer_rotate_right", "Rotate right"], ["food-flyer-crop", "ui.food_flyer_crop", "Crop"],
+    ["food-flyer-crop-apply", "ui.food_flyer_crop_apply", "Apply crop"], ["food-flyer-crop-cancel", "ui.food_flyer_crop_cancel", "Cancel crop"],
+    ["food-flyer-delete", "ui.food_flyer_delete", "Delete image"], ["food-order-title", "ui.food_order_title", "Your order"],
+    ["food-field-name-label", "ui.food_field_name", "Name"], ["food-field-number-label", "ui.food_field_number", "No. on flyer"],
+    ["food-field-quantity-label", "ui.food_field_quantity", "Quantity"], ["food-field-size-label", "ui.food_field_size", "Size"],
+    ["food-field-wishes-label", "ui.food_field_wishes", "Wishes"], ["food-field-price-label", "ui.food_field_price", "Price per item"],
+    ["food-order-cancel-edit", "ui.food_order_cancel_edit", "Cancel editing"], ["food-col-name", "ui.food_field_name", "Name"],
+    ["food-col-number", "ui.food_number_short", "No."], ["food-col-quantity", "ui.food_quantity_short", "Qty"],
+    ["food-col-size", "ui.food_field_size", "Size"], ["food-col-wishes", "ui.food_field_wishes", "Wishes"],
+    ["food-col-total", "ui.food_total", "Total"], ["food-admin-title", "ui.food_admin_title", "Food admin"],
+    ["food-login-password-label", "ui.food_login_password", "Food admin password"], ["food-login-submit", "ui.food_login", "Log in"],
+    ["food-logout", "ui.food_logout", "Log out"], ["food-notice-text-label", "ui.food_notice_text", "Notice to everyone"],
+    ["food-notice-fee-label", "ui.food_notice_fee", "Fee per entry"], ["food-notice-submit", "ui.food_notice_submit", "Show notice"],
+    ["food-overview-title", "ui.food_overview_title", "All orders"], ["food-admin-col-paid", "ui.food_paid", "Paid"],
+    ["food-admin-col-name", "ui.food_field_name", "Name"], ["food-admin-col-number", "ui.food_number_short", "No."],
+    ["food-admin-col-quantity", "ui.food_quantity_short", "Qty"], ["food-admin-col-size", "ui.food_field_size", "Size"],
+    ["food-admin-col-wishes", "ui.food_field_wishes", "Wishes"], ["food-admin-col-price", "ui.food_price", "Price"],
+    ["food-admin-col-total", "ui.food_total", "Total"], ["food-people-title", "ui.food_people_title", "Per person"],
+    ["food-phone-title", "ui.food_phone_title", "For the phone call"], ["food-reset-flyers-label", "ui.food_reset_flyers", "Also delete flyers"],
+    ["food-reset", "ui.food_reset", "Reset everything"], ["lan-party-settings-title", "ui.lan_party_settings_title", "LAN party"],
+    ["lan-party-food-password-label", "ui.food_new_password", "New food admin password"],
+    ["lan-party-food-password-save", "ui.food_password_save", "Change food admin password"],
+  ];
+
+  function applyFoodText() {
+    ensureFoodElements();
+    for (const [id, key, fallback] of FOOD_STATIC_TEXT) {
+      const node = document.getElementById(id);
+      if (node) node.textContent = t(key, fallback);
+    }
+    if (el.foodFieldPrice) el.foodFieldPrice.placeholder = t("ui.food_price_placeholder", "8.50");
+    if (el.foodFieldWishes) el.foodFieldWishes.placeholder = t("ui.food_wishes_placeholder", "e.g. garlic, herbs, no pineapple");
+    if (el.foodNoticeText) el.foodNoticeText.placeholder = t("ui.food_notice_placeholder", "e.g. Order by 8:45 pm, pay cash at pickup");
+    if (el.foodNoticeFee) el.foodNoticeFee.placeholder = t("ui.food_fee_placeholder", "2.00");
+    if (state.food) renderFood();
+  }
+
   function applyPartyDockText() {
     const set = (node, key, fallback) => {
       if (node) node.textContent = t(key, fallback);
     };
+    applyFoodText();
     set(el.partyDockTitle, "ui.party_dock_title", "LAN party");
     set(el.partyLobbyTitle, "ui.party_lobby_title", "Lobby");
     set(el.partyVoteTitle, "ui.party_vote_title", "Next game");
@@ -4005,6 +4619,7 @@
     onPartyEvent("chat.muted", onPartyChatMuted);
     onPartyEvent("announcement.posted", onPartyAnnouncement);
     onPartyEvent("activity.updated", onPartyActivityUpdated);
+    bindFoodEvents();
     for (const type of ["vote.started", "vote.updated", "vote.closed", "vote.cancelled"]) onPartyEvent(type, onPartyVoteEvent);
     for (const type of ["ready.started", "ready.updated", "ready.finished"]) onPartyEvent(type, onPartyReadyEvent);
     el.partyVoteNew?.addEventListener("click", () => openPartyVoteForm());

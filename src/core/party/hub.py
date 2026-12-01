@@ -13,6 +13,7 @@ from typing import Callable
 
 from src.core.party.activity import PartyActivity, valid_join_address
 from src.core.party.chat import PartyChat
+from src.core.party.food import PartyFood, sniff_image_type
 from src.core.party.events import PartyEventBus
 from src.core.party.identity import PartyClient, PartyClientRegistry, default_nickname
 from src.core.party.relay import PartyAccess, PartyRelay
@@ -70,6 +71,8 @@ class PartyHub:
         self.chat = PartyChat(self.service, self._state_dir / "party-chat.json")
         self.activity = PartyActivity(self.service)
         self.vote = PartyVote(self.service)
+        self.food = PartyFood(self.service, self._state_dir)
+        self._file_cache: dict[tuple[str, str], tuple[bytes, str]] = {}
         self.local_bus = PartyEventBus()
         self.relay = relay_factory(
             self.local_bus, nickname=self._nickname, on_connected=self._forget_reported_activity
@@ -273,6 +276,38 @@ class PartyHub:
         if self.role == "server":
             return self.service.perform(self.admin_identity(), "ready.respond", forwarded)
         return self.relay.post_action("ready.respond", forwarded)
+
+    # -- binary files (flyers) ------------------------------------------------
+    def upload(self, kind: str, data: bytes, params: dict) -> dict:
+        role = self.role
+        if role == "server":
+            return self.service.upload(self.admin_identity(), kind, data, params)
+        if role == "client":
+            return self.relay.upload(kind, data, params)
+        return {"ok": False, "message": "party_disabled"}
+
+    def download(self, kind: str, item_id: str) -> tuple[bytes, str] | None:
+        role = self.role
+        if role == "server":
+            return self.service.download(self.admin_identity(), kind, item_id)
+        if role != "client":
+            return None
+        key = (kind, item_id)
+        cached = self._file_cache.get(key)
+        if cached is not None:
+            return cached
+        found = self.relay.download(kind, item_id)
+        if found is None:
+            return None
+        data, _header_type = found
+        # Re-derive the type locally instead of trusting the server's header.
+        content_type = sniff_image_type(data)
+        if not content_type:
+            return None
+        if len(self._file_cache) >= 32:
+            self._file_cache.pop(next(iter(self._file_cache)))
+        self._file_cache[key] = (data, content_type)
+        return data, content_type
 
     def _local_action(self, name: str, payload: dict) -> dict:
         if name == "local.share_activity":

@@ -148,6 +148,15 @@
                 Home
             </button>
             <button
+                id="tab-food-btn"
+                type="button"
+                class="app-tab"
+                data-tab="food"
+                hidden
+            >
+                Food
+            </button>
+            <button
                 id="tab-status-btn"
                 type="button"
                 class="app-tab"
@@ -1044,6 +1053,13 @@
                     <div id="lan-server-assets-list" class="lan-server-assets-list lan-server-full-width"></div>
                     <button id="lan-server-settings-save" class="lan-server-full-width" type="button">Save server settings</button>
                     <p id="lan-server-settings-status" class="settings-hint lan-server-full-width" role="status"></p>
+                    <h5 id="lan-party-settings-title" class="lan-server-full-width">LAN party</h5>
+                    <div class="lan-server-field lan-server-full-width">
+                        <label for="lan-party-food-password" id="lan-party-food-password-label">New food admin password</label>
+                        <input id="lan-party-food-password" type="password" minlength="4" maxlength="64" autocomplete="new-password" />
+                    </div>
+                    <button id="lan-party-food-password-save" class="lan-server-full-width" type="button">Change food admin password</button>
+                    <p id="lan-party-food-password-status" class="settings-hint lan-server-full-width" role="status"></p>
                 </section>
             </div>
             <p
@@ -1051,6 +1067,104 @@
                 class="settings-status"
                 aria-live="polite"
             ></p>
+        </section>
+
+        <section
+            id="food-panel"
+            class="panel food-panel tab-panel"
+            data-tab-panel="food"
+            hidden
+            aria-labelledby="food-title"
+        >
+            <div class="food-head">
+                <h2 id="food-title">Food order</h2>
+                <span id="food-status-badge" class="food-status-badge"></span>
+            </div>
+            <div id="food-notice" class="food-notice" role="note" hidden></div>
+            <div class="food-layout">
+                <section class="food-flyers" aria-labelledby="food-flyers-title">
+                    <h3 id="food-flyers-title">Flyer</h3>
+                    <p id="food-flyers-empty" class="settings-hint">No flyer uploaded yet.</p>
+                    <div id="food-flyer-stage" class="food-flyer-stage" hidden>
+                        <img id="food-flyer-image" class="food-flyer-image" alt="" />
+                        <div id="food-crop-box" class="food-crop-box" hidden></div>
+                    </div>
+                    <div id="food-flyer-thumbs" class="food-flyer-thumbs"></div>
+                    <div id="food-flyer-tools" class="food-flyer-tools" hidden>
+                        <label id="food-flyer-upload-label" class="food-upload-button">
+                            <span id="food-flyer-upload-text">Upload images</span>
+                            <input id="food-flyer-upload" type="file" accept="image/png,image/jpeg,image/webp" multiple />
+                        </label>
+                        <button id="food-flyer-left" type="button">Move left</button>
+                        <button id="food-flyer-right" type="button">Move right</button>
+                        <button id="food-flyer-rotate-left" type="button">Rotate left</button>
+                        <button id="food-flyer-rotate-right" type="button">Rotate right</button>
+                        <button id="food-flyer-crop" type="button">Crop</button>
+                        <button id="food-flyer-crop-apply" type="button" hidden>Apply crop</button>
+                        <button id="food-flyer-crop-cancel" type="button" hidden>Cancel crop</button>
+                        <button id="food-flyer-delete" type="button">Delete image</button>
+                    </div>
+                    <p id="food-flyer-status" class="settings-hint" role="status"></p>
+                </section>
+                <section class="food-orders" aria-labelledby="food-order-title">
+                    <h3 id="food-order-title">Your order</h3>
+                    <form id="food-order-form" class="food-order-form">
+                        <p id="food-order-editing" class="food-order-editing" hidden></p>
+                        <label><span id="food-field-name-label">Name</span><input id="food-field-name" type="text" maxlength="32" required /></label>
+                        <label><span id="food-field-number-label">No. on flyer</span><input id="food-field-number" type="text" maxlength="16" required /></label>
+                        <label><span id="food-field-quantity-label">Quantity</span><input id="food-field-quantity" type="number" min="1" max="20" value="1" required /></label>
+                        <label><span id="food-field-size-label">Size</span><input id="food-field-size" type="text" maxlength="24" /></label>
+                        <label class="food-field-wide"><span id="food-field-wishes-label">Wishes</span><input id="food-field-wishes" type="text" maxlength="200" /></label>
+                        <label><span id="food-field-price-label">Price per item</span><input id="food-field-price" type="text" inputmode="decimal" maxlength="10" required /></label>
+                        <div class="food-form-actions">
+                            <button id="food-order-submit" type="submit">Add to order</button>
+                            <button id="food-order-cancel-edit" type="button" hidden>Cancel editing</button>
+                        </div>
+                    </form>
+                    <p id="food-order-status" class="settings-hint" role="status"></p>
+                    <table id="food-my-orders" class="food-table">
+                        <thead><tr><th id="food-col-name">Name</th><th id="food-col-number">No.</th><th id="food-col-quantity">Qty</th><th id="food-col-size">Size</th><th id="food-col-wishes">Wishes</th><th id="food-col-total">Total</th><th></th></tr></thead>
+                        <tbody id="food-my-orders-body"></tbody>
+                    </table>
+                    <p id="food-my-total" class="food-total"></p>
+                </section>
+            </div>
+            <section id="food-admin" class="food-admin" aria-labelledby="food-admin-title">
+                <h3 id="food-admin-title">Food admin</h3>
+                <form id="food-login-form" class="food-inline-form">
+                    <label for="food-login-password" id="food-login-password-label">Food admin password</label>
+                    <input id="food-login-password" type="password" maxlength="64" autocomplete="current-password" />
+                    <button id="food-login-submit" type="submit">Log in</button>
+                </form>
+                <div id="food-admin-tools" class="food-admin-tools" hidden>
+                    <div class="food-inline-form">
+                        <button id="food-toggle-open" type="button">Open ordering</button>
+                        <button id="food-logout" type="button">Log out</button>
+                    </div>
+                    <form id="food-notice-form" class="food-inline-form">
+                        <label for="food-notice-text" id="food-notice-text-label">Notice to everyone</label>
+                        <input id="food-notice-text" type="text" maxlength="300" />
+                        <label for="food-notice-fee" id="food-notice-fee-label">Fee per entry</label>
+                        <input id="food-notice-fee" type="text" inputmode="decimal" maxlength="8" />
+                        <button id="food-notice-submit" type="submit">Show notice</button>
+                    </form>
+                    <h4 id="food-overview-title">All orders</h4>
+                    <table class="food-table">
+                        <thead><tr><th id="food-admin-col-paid">Paid</th><th id="food-admin-col-name">Name</th><th id="food-admin-col-number">No.</th><th id="food-admin-col-quantity">Qty</th><th id="food-admin-col-size">Size</th><th id="food-admin-col-wishes">Wishes</th><th id="food-admin-col-price">Price</th><th id="food-admin-col-total">Total</th><th></th></tr></thead>
+                        <tbody id="food-admin-orders-body"></tbody>
+                    </table>
+                    <h4 id="food-people-title">Per person</h4>
+                    <ul id="food-people-list" class="food-people-list"></ul>
+                    <h4 id="food-phone-title">For the phone call</h4>
+                    <ul id="food-phone-list" class="food-phone-list"></ul>
+                    <p id="food-grand-total" class="food-total"></p>
+                    <div class="food-inline-form food-danger-zone">
+                        <label class="food-checkbox"><input id="food-reset-flyers" type="checkbox" /><span id="food-reset-flyers-label">Also delete flyers</span></label>
+                        <button id="food-reset" type="button" class="danger">Reset everything</button>
+                    </div>
+                </div>
+                <p id="food-admin-status" class="settings-hint" role="status"></p>
+            </section>
         </section>
 
         <section

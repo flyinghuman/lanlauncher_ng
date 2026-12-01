@@ -13,7 +13,9 @@ from typing import Callable
 
 from src.core.party.events import EVENT_TYPE_PATTERN, PartyEventBus
 from src.core.party.identity import TOKEN_PATTERN
-from src.core.party.server import API_PREFIX, MAX_REQUEST_BYTES
+from urllib.parse import quote, urlencode
+
+from src.core.party.server import API_PREFIX, MAX_REQUEST_BYTES, MAX_UPLOAD_BYTES
 from src.core.party.service import HEARTBEAT_SECONDS
 
 RECONNECT_MIN_SECONDS = 1.0
@@ -163,6 +165,54 @@ class PartyRelay:
             with self._lock:
                 self._set_state_locked("unauthorized", "party_unauthorized")
         return result
+
+    def upload(self, kind: str, data: bytes, params: dict, *, timeout: float = 30.0) -> dict:
+        with self._lock:
+            access = self._access
+        if access is None:
+            return {"ok": False, "message": "party_not_connected"}
+        if not data or len(data) > MAX_UPLOAD_BYTES:
+            return {"ok": False, "message": "party_food_flyer_too_large"}
+        path = f"{API_PREFIX}/upload/{quote(kind, safe='')}"
+        if params:
+            path += "?" + urlencode(params)
+        connection = self._connection_factory(access.address, access.port, timeout=timeout)
+        try:
+            connection.request(
+                "POST",
+                path,
+                body=data,
+                headers={"Authorization": f"Bearer {access.token}", "Content-Type": "application/octet-stream"},
+            )
+            response = connection.getresponse()
+            result = json.loads(response.read(MAX_REQUEST_BYTES * 4).decode("utf-8"))
+        except (OSError, http.client.HTTPException, UnicodeError, json.JSONDecodeError):
+            return {"ok": False, "message": "party_server_unreachable"}
+        finally:
+            connection.close()
+        return result if isinstance(result, dict) else {"ok": False, "message": "party_server_unreachable"}
+
+    def download(self, kind: str, item_id: str, *, timeout: float = 30.0) -> tuple[bytes, str] | None:
+        with self._lock:
+            access = self._access
+        if access is None:
+            return None
+        connection = self._connection_factory(access.address, access.port, timeout=timeout)
+        try:
+            connection.request(
+                "GET",
+                f"{API_PREFIX}/files/{quote(kind, safe='')}/{quote(item_id, safe='')}",
+                headers={"Authorization": f"Bearer {access.token}"},
+            )
+            response = connection.getresponse()
+            data = response.read(MAX_UPLOAD_BYTES + 1)
+            if response.status != 200 or len(data) > MAX_UPLOAD_BYTES:
+                return None
+            return data, str(response.getheader("Content-Type") or "application/octet-stream")
+        except (OSError, http.client.HTTPException):
+            return None
+        finally:
+            connection.close()
 
     def _set_state_locked(self, state: str, error: str) -> None:
         changed = (state, error) != (self._state, self._last_error)

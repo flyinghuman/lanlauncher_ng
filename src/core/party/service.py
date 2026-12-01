@@ -98,6 +98,8 @@ class PartyService:
         self._addresses: dict[str, str] = {}
         self._presence_extensions: list[Callable[[str], dict]] = []
         self._offline_listeners: list[Callable[[str], None]] = []
+        self._uploads: dict[str, Callable[[PartyClient, bytes, dict], dict]] = {}
+        self._downloads: dict[str, Callable[[PartyClient, str], tuple[bytes, str] | None]] = {}
         self.register_action("party.ping", lambda _client, _payload: {"ok": True, "message": "ok"})
         self.register_action("presence.list", self._presence_list)
         self.register_action("identity.set_nickname", self._set_nickname)
@@ -145,6 +147,36 @@ class PartyService:
     def add_offline_listener(self, listener: Callable[[str], None]) -> None:
         """Call ``listener(client_id)`` when a client's last stream closes."""
         self._offline_listeners.append(listener)
+
+    def register_upload(self, kind: str, handler: Callable[[PartyClient, bytes, dict], dict]) -> None:
+        """Accept binary uploads (for example flyer images) under ``kind``."""
+        self._uploads[kind] = handler
+
+    def register_download(self, kind: str, handler: Callable[[PartyClient, str], tuple[bytes, str] | None]) -> None:
+        self._downloads[kind] = handler
+
+    def upload(self, client: PartyClient, kind: str, data: bytes, params: dict) -> dict:
+        handler = self._uploads.get(kind)
+        if handler is None:
+            return {"ok": False, "message": "party_not_found"}
+        try:
+            result = handler(client, data, params)
+        except ValueError as exc:
+            key = str(exc)
+            return {"ok": False, "message": key if key.startswith("party_") else "party_action_failed"}
+        except Exception as exc:  # noqa: BLE001 - keep the listener alive
+            logging.getLogger(__name__).warning("party_upload_failed kind=%s error=%s", kind, type(exc).__name__)
+            return {"ok": False, "message": "party_action_failed"}
+        return result
+
+    def download(self, client: PartyClient, kind: str, item_id: str) -> tuple[bytes, str] | None:
+        handler = self._downloads.get(kind)
+        if handler is None or not re.fullmatch(r"[a-f0-9]{16}", str(item_id or "")):
+            return None
+        try:
+            return handler(client, item_id)
+        except Exception:  # noqa: BLE001 - a missing file is reported as not found
+            return None
 
     def note_address(self, client_id: str, address: str) -> None:
         with self._lock:

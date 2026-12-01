@@ -217,6 +217,26 @@ def make_handler(
             finally:
                 on_close()
 
+        def _party_upload(self, kind: str, params: dict) -> None:
+            if party_hub is None:
+                self._send_json({"result": {"ok": False, "message": "party_disabled"}}, status=HTTPStatus.BAD_REQUEST)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = -1
+            # Same cap as the LAN listener; checked before reading the body.
+            if length <= 0 or length > 8 * 1024 * 1024:
+                self.close_connection = True
+                self._send_json(
+                    {"result": {"ok": False, "message": "party_food_flyer_too_large"}},
+                    status=HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                )
+                return
+            data = self.rfile.read(length)
+            result = party_hub.upload(kind, data, {key: values[0] for key, values in params.items()})
+            self._send_json({"result": result}, status=HTTPStatus.OK if result.get("ok") else HTTPStatus.BAD_REQUEST)
+
         def do_GET(self) -> None:  # noqa: N802 - stdlib API signature
             if self._reject_non_local_client():
                 return
@@ -239,6 +259,26 @@ def make_handler(
 
             if route == "/party/events":
                 self._stream_party_events()
+                return
+
+            if route.startswith("/party/files/") and party_hub is not None:
+                kind, _, item_id = route[len("/party/files/") :].partition("/")
+                found = party_hub.download(kind, item_id)
+                if found is None:
+                    self._send_json({"ok": False, "message": "party_not_found"}, status=HTTPStatus.NOT_FOUND)
+                    return
+                data, content_type = found
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "private, max-age=86400, immutable")
+                self.end_headers()
+                try:
+                    self.wfile.write(data)
+                except OSError as exc:
+                    if not _is_client_disconnect_error(exc):
+                        raise
                 return
 
             if route == "/health":
@@ -703,6 +743,9 @@ def make_handler(
                 return
             parsed = urlparse(self.path)
             route = parsed.path
+            if route.startswith("/party/upload/"):
+                self._party_upload(route[len("/party/upload/") :], parse_qs(parsed.query))
+                return
             valid_routes = {
                 "/settings",
                 "/settings/lan-server",

@@ -2476,3 +2476,54 @@ button.is-loading::after {
 .party-ready-item.is-ready::before { content: "\2713"; color: var(--accent-2); }
 .party-ready-item.is-not-ready::before { content: "\2717"; color: var(--danger); }
 .party-ready-item.is-offline { opacity: 0.55; }
+
+/* LAN party food tab (LLNG-340). */
+.food-panel { display: grid; gap: 1rem; }
+.food-head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.food-head h2 { margin: 0; }
+.food-status-badge {
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    background: color-mix(in srgb, var(--danger) 25%, transparent);
+}
+.food-status-badge.is-open { background: color-mix(in srgb, var(--accent-2) 30%, transparent); }
+.food-notice {
+    padding: 0.6rem 0.8rem;
+    border-radius: 10px;
+    border: 1px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    font-weight: 600;
+}
+.food-notice[hidden], .food-flyer-stage[hidden], .food-flyer-tools[hidden], .food-admin-tools[hidden],
+.food-order-editing[hidden], .food-crop-box[hidden], #food-login-form[hidden] { display: none; }
+.food-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 980px) { .food-layout { grid-template-columns: minmax(0, 1fr); } }
+.food-flyers h3, .food-orders h3, .food-admin h3 { margin: 0 0 0.5rem; }
+.food-flyer-stage { position: relative; max-height: 70vh; overflow: auto; border-radius: 10px; background: rgba(0, 0, 0, 0.2); }
+.food-flyer-image { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+.food-flyer-stage.is-cropping { cursor: crosshair; touch-action: none; }
+.food-crop-box { position: absolute; border: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); pointer-events: none; }
+.food-flyer-thumbs { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.5rem; }
+.food-flyer-thumb { padding: 0.15rem; width: 72px; height: 72px; }
+.food-flyer-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 6px; }
+.food-flyer-thumb.is-selected { outline: 2px solid var(--accent-2); }
+.food-flyer-tools, .food-inline-form, .food-form-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.5rem; }
+.food-upload-button { position: relative; display: inline-flex; align-items: center; padding: 0.58rem 0.66rem; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); cursor: pointer; }
+.food-upload-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.food-order-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.food-order-form label { display: grid; gap: 0.2rem; font-size: 0.85rem; color: var(--muted); }
+.food-order-form .food-field-wide, .food-order-form .food-form-actions, .food-order-editing { grid-column: 1 / -1; }
+.food-order-editing { margin: 0; color: var(--accent); }
+.food-table { width: 100%; border-collapse: collapse; margin-top: 0.6rem; font-size: 0.9rem; }
+.food-table th, .food-table td { padding: 0.3rem 0.4rem; text-align: left; border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent); overflow-wrap: anywhere; }
+.food-table td button { padding: 0.15rem 0.45rem; font-size: 0.8rem; margin-right: 0.25rem; }
+.food-total { font-weight: 600; }
+.food-admin { border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent); padding-top: 0.75rem; }
+.food-people-list, .food-phone-list { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.25rem; }
+.food-people-list li.is-paid { color: var(--accent-2); }
+.food-people-list button { padding: 0.1rem 0.45rem; font-size: 0.8rem; }
+.food-danger-zone { margin-top: 1rem; }
+.food-checkbox { display: inline-flex; gap: 0.35rem; align-items: center; }
+button.danger { border-color: var(--danger); color: var(--danger); }
+.food-upload-button { font-size: 0.8333rem; }

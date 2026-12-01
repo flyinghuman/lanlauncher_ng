@@ -7,13 +7,14 @@ import logging
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from src.core.party.identity import PartyClient
 from src.core.party.service import HEARTBEAT_SECONDS, PartyService, RateLimiter, stream_events
 
 PARTY_PORT = 28385
 MAX_REQUEST_BYTES = 16 * 1024
+MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_STREAMS = 128
 API_PREFIX = "/party/v1"
 
@@ -113,6 +114,25 @@ class PartyLanServer:
                 if route == f"{API_PREFIX}/events":
                     self._stream(client)
                     return
+                prefix, _, item_id = route.rpartition("/")
+                if prefix.startswith(f"{API_PREFIX}/files/"):
+                    kind = prefix[len(f"{API_PREFIX}/files/") :]
+                    found = owner.service.download(client, kind, item_id)
+                    if found is None:
+                        self._send({"ok": False, "message": "party_not_found"}, HTTPStatus.NOT_FOUND)
+                        return
+                    data, content_type = found
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", content_type)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.send_header("Cache-Control", "private, max-age=86400, immutable")
+                    self.end_headers()
+                    try:
+                        self.wfile.write(data)
+                    except OSError:
+                        pass
+                    return
                 self._send({"ok": False, "message": "party_not_found"}, HTTPStatus.NOT_FOUND)
 
             def _stream(self, client: PartyClient) -> None:
@@ -148,11 +168,30 @@ class PartyLanServer:
                 self.wfile.write(data)
                 self.wfile.flush()
 
+            def _upload(self, client: PartyClient, kind: str) -> None:
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    length = -1
+                if length <= 0 or length > MAX_UPLOAD_BYTES:
+                    self.close_connection = True
+                    self._send({"ok": False, "message": "party_food_flyer_too_large"}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+                    return
+                if not owner._limiter.allow(client.client_id):
+                    self._send({"ok": False, "message": "party_rate_limited"}, HTTPStatus.TOO_MANY_REQUESTS)
+                    return
+                data = self.rfile.read(length)
+                params = {key: values[0] for key, values in parse_qs(urlparse(self.path).query).items()}
+                self._send(owner.service.upload(client, kind, data, params))
+
             def do_POST(self) -> None:  # noqa: N802 - stdlib API signature
                 route = urlparse(self.path).path
                 client = self._client()
                 if client is None:
                     self._send({"ok": False, "message": "party_unauthorized"}, HTTPStatus.UNAUTHORIZED)
+                    return
+                if route.startswith(f"{API_PREFIX}/upload/"):
+                    self._upload(client, route[len(f"{API_PREFIX}/upload/") :])
                     return
                 if route != f"{API_PREFIX}/actions":
                     self._send({"ok": False, "message": "party_not_found"}, HTTPStatus.NOT_FOUND)

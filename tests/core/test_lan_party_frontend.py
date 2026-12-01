@@ -283,3 +283,66 @@ onPartyReadyEvent({ready: {...ready, status: "complete"}}, "ready.finished");
 assert.match(el.partyVoteBody.text, /Everyone is ready for OpenTTD/);
 assert.equal(byText(el.partyVoteBody, "I'm ready"), undefined);
 ''')
+
+    def test_food_prices_totals_overview_and_editing(self) -> None:
+        self._run(r'''
+for (const key of Object.keys(FOOD_ELEMENT_IDS)) el[key] = new Node();
+el.foodPanel = new Node(); el.tabFoodBtn = new Node();
+let switchedTo = "";
+globalThis.setActiveTab = (tab) => { switchedTo = tab; state.activeTab = tab; };
+state.settings = {nickname: "Neo"};
+
+for (const [raw, cents] of [["8,50", 850], ["8.5", 850], ["12", 1200], [" 9,90 € ", 990], ["0", 0]]) assert.equal(parseCents(raw), cents, raw);
+for (const raw of ["", "abc", "8,505", "-1", "1e3", "1234567"]) assert.equal(parseCents(raw), null, raw);
+assert.equal(formatCents(850), "€8.50");
+
+state.food = {status: "open", notice: "Bis 20:45 bestellen", fee_cents: 200, is_food_admin: true, flyers: [], orders: [
+  {id: "1", client_id: "ME", name: "Neo", number: "23a", quantity: 2, size: "32", wishes: "Knobi", price_cents: 850, paid: true},
+  {id: "2", client_id: "ME", name: "Trinity", number: "23a", quantity: 1, size: "32", wishes: "knobi", price_cents: 850, paid: false},
+  {id: "3", client_id: "B", name: "neo", number: "5", quantity: 1, size: "", wishes: "", price_cents: 600, paid: false},
+]};
+renderFood();
+assert.equal(el.foodNotice.textContent, "Bis 20:45 bestellen Plus €2.00 delivery fee per entry.");
+assert.equal(el.foodNotice.hidden, false);
+assert.equal(el.foodFieldName.value, "Neo");
+assert.equal(el.foodMyOrdersBody.children.length, 2);
+assert.equal(el.foodMyTotal.textContent, "Your total: €29.50 (incl. €4.00 fees)");
+assert.equal(el.foodLoginForm.hidden, true);
+assert.equal(el.foodAdminTools.hidden, false);
+assert.equal(el.foodToggleOpen.textContent, "Close ordering");
+// Neo and neo are one person; same number/size/wishes merge for the phone call.
+const people = el.foodPeopleList.children.map((c) => c.textContent.toLowerCase());
+assert.deepEqual(people.sort(), ["neo: 2 entries, €27.00 incl. fees", "trinity: 1 entries, €10.50 incl. fees"]);
+assert.deepEqual(el.foodPhoneList.children.map((c) => c.textContent), ["1× No. 5", "3× No. 23a (32) – Knobi"]);
+assert.equal(el.foodGrandTotal.textContent, "3 entries · food €31.50 · fees €6.00 · total €37.50 · paid €19.00");
+
+editFoodOrder(state.food.orders[1]);
+assert.equal(el.foodFieldName.value, "Trinity");
+assert.equal(el.foodFieldPrice.value, "8.50");
+assert.equal(el.foodOrderSubmit.textContent, "Save changes");
+el.foodFieldQuantity.value = "3";
+actionResult = {ok: true};
+await submitFoodOrder({preventDefault() {}});
+assert.deepEqual(calls.find((c) => c.type === "food.order_update"), {type: "food.order_update", payload: {name: "Trinity", number: "23a", quantity: 3, size: "32", wishes: "knobi", price_cents: 850, id: "2"}});
+assert.equal(state.foodEditId, "");
+assert.equal(el.foodFieldName.value, "Neo");
+
+el.foodFieldNumber.value = "7"; el.foodFieldPrice.value = "acht";
+await submitFoodOrder({preventDefault() {}});
+assert.equal(el.foodOrderStatus.textContent, "Enter the price like 8.50.");
+
+// The stubbed reload after saving returned no state; set the closed state explicitly.
+state.food = {status: "closed", notice: "", fee_cents: 0, is_food_admin: false, flyers: [], orders: [
+  {id: "1", client_id: "ME", name: "Neo", number: "23a", quantity: 2, size: "32", wishes: "Knobi", price_cents: 850, paid: true},
+]};
+renderFood();
+assert.equal(el.foodOrderSubmit.disabled, true);
+assert.equal(el.foodMyOrdersBody.children[0].children.at(-1).children.length, 0);
+assert.equal(el.foodLoginForm.hidden, false);
+
+state.activeTab = "food";
+state.party = {role: "client", state: "connecting"};
+renderPartyDock();
+assert.equal(el.tabFoodBtn.hidden, true);
+assert.equal(switchedTo, "home");
+''')
