@@ -59,6 +59,19 @@ Der Code kann für mehrere Clients verwendet werden, bleibt über Launcher-Neust
 
 
 
+## LAN-Party-Verbindung
+
+Die LAN-Party-Verbindung ist die Grundlage für die geplanten Party-Funktionen, etwa Chat, Essensbestellung und die gemeinsame Dateiablage (siehe [ADR-0004](../shared/adr/ADR-0004.md)). Sie ist standardmäßig ausgeschaltet. Zum Einschalten `"lan_party": true` in `config/feature-flags.json` eintragen oder die Umgebungsvariable `LLNG_FF_LAN_PARTY=1` setzen. Das gilt für den Server und für jeden Client.
+
+- **Server:** Im Server-Modus lauscht LLNG auf TCP-Port `28385` auf allen IPv4-Schnittstellen. Erlaube eingehendes TCP `28385` in der Firewall des Server-Rechners. Unter Windows: `netsh advfirewall firewall add rule name="LLNG LAN party" dir=in action=allow protocol=TCP localport=28385`. Unter Linux mit ufw: `sudo ufw allow 28385/tcp`; mit firewalld: `sudo firewall-cmd --add-port=28385/tcp --permanent`, danach `sudo firewall-cmd --reload`. Clients brauchen keine eingehende Regel.
+- **Koppeln:** Solange der Listener läuft, enthält jede Kopplungsantwort zusätzlich einen Zugangstoken für diesen Client. Clients, die vor dem Einschalten gekoppelt wurden, müssen sich einmal neu koppeln. Der Server speichert nur SHA-256-Hashes der Tokens in `lan/party-clients.json`. Die drei neuesten Tokens eines Clients bleiben gültig, weil eine UDP-Wiederholung eine ältere Antwort zustellen kann. Der Client speichert seinen Token in `lan/party-access.json`.
+- **Nickname:** Der Party-Nickname eines Clients ist sein Launcher-Nickname. Nicknames haben 1 bis 32 sichtbare Zeichen und sind ohne Beachtung der Groß- und Kleinschreibung eindeutig. Der Nickname des Servers ist reserviert. Ist ein Nickname vergeben, zeigt die Statuszeile das an, und der Client bleibt unter einem Standardnamen wie `Player-ABCD` verbunden.
+- **Status:** **Einstellungen → LAN-Modus** zeigt den Verbindungszustand: Server läuft mit Anzahl der Teilnehmer online, verbunden als Nickname, Verbindung wird aufgebaut, nicht gekoppelt oder Zugang entzogen.
+- **Neu verbinden:** Clients verbinden sich selbst neu, zuerst nach 1 s, dann mit sich verdoppelnder Wartezeit bis 30 s. Verpasste Ereignisse aus den letzten 1.000 bekommen sie nachgeliefert. Nach einem Server-Neustart oder einem längeren Ausfall erhalten sie stattdessen ein `party.resync`-Ereignis und laden den aktuellen Stand neu.
+- **Grenzen:** Anfragen dürfen höchstens 16 KiB groß sein, mit etwa 20 Aktionen pro Sekunde und Client (kurzzeitig bis 40). Der Server erlaubt bis zu 128 offene Ereignis-Streams und sendet alle 15 s ein Lebenszeichen.
+
+**Sicherheit:** Die Kopplungsantwort läuft wie der Ouisync-Katalogschlüssel unverschlüsselt über UDP. Der Party-Verkehr ist einfaches HTTP. Wer den LAN-Verkehr mitlesen kann oder den Kopplungscode kennt, kann teilnehmen. Nutze das nur in einem vertrauenswürdigen Veranstaltungsnetz. Der Server kann einem Client mit der Aktion `identity.revoke` den Zugang entziehen; dessen offener Stream endet beim nächsten Ereignis oder Lebenszeichen.
+
 ## Schreibrichtung und Peer-Verteilung
 
 Der Server ist die maßgebliche Quelle für geteilte Spielquellen und verteilt Aktualisierungen. Client-Bearbeitungen und -Löschungen werden nicht zurückgesendet. Ein Client mit vollständigem Repository kann es an einen weiteren Client weitergeben, wenn Ouisync diesen Peer erreicht. Das Pairing verteilt die Peer-Adressen automatisch; Ouisyncs Multicast-Erkennung ist eine zusätzliche Möglichkeit und wurde zwischen getrennten physischen LAN-Geräten noch nicht überprüft.
@@ -89,6 +102,7 @@ Relevante Routen:
 - `GET /sync/status`, `GET /sync/speed`, `GET /sync/providers`
 - `GET /sync/providers/ouisync/repositories`
 - `GET` und `POST /lan/games` für Inventar, Freigaben und Kopplung
+- `GET /party/status`, `GET /party/events` (Server-Sent Events) und `POST /party/action` mit `{ "type": "<bereich>.<aktion>", "payload": {} }` für die LAN-Party-Verbindung. Der Code liegt unter `src/core/party`. Auf dem Server handeln diese Routen als Admin-Client; auf einem Client laufen sie über das Relay zu `/party/v1/events` und `/party/v1/actions` des Servers. Eingebaute Aktionen sind `party.ping`, `presence.list`, `identity.set_nickname` und `identity.revoke` (nur Server). Funktionen registrieren eigene Aktionen mit `PartyService.register_action`; das Frontend abonniert Ereignisse mit `onPartyEvent(type, handler)`.
 - `POST /platform/resilio-network-mode` mit `{ "mode": "lan" | "internet" }`
 
 Provider-Pfade und Verbindungsdaten lassen sich in `config/core.json` überschreiben. Ouisync verwendet `ouisync_binary_path`, `ouisync_config_dir` und `ouisync_log_path`; `lan_mode` wählt den Client- oder Serverbetrieb. Zu Resilio gehören `sync_binary_path`, `sync_config_path`, `sync_api_url`, `sync_api_key` und `sync_license_key_path`. Umgebungsvariablen sind in der Beispielkonfiguration und der Release-Dokumentation aufgeführt.

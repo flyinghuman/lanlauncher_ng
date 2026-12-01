@@ -7,10 +7,11 @@ import mimetypes
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
 from src.core.catalog.repository import CatalogRepository, ListQuery
+from src.core.party.service import stream_events
 from src.core.version import APP_NAME, APP_VERSION, BUILD_DATE, GIT_COMMIT
 
 
@@ -111,6 +112,7 @@ def make_handler(
     ouisync_repository_entry_copy: Callable[[str, str, str], dict] | None = None,
     extra_sync_items_import_bootstrap: Callable[[dict], dict] | None = None,
     ouisync_peer_action: Callable[[str, str], dict] | None = None,
+    party_hub: Any | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Create request handler bound to runtime callbacks."""
 
@@ -178,6 +180,43 @@ def make_handler(
                 if not _is_client_disconnect_error(exc):
                     raise
 
+        def _stream_party_events(self) -> None:
+            source = party_hub.stream_source() if party_hub is not None else None
+            if source is None:
+                self._send_json(
+                    {"ok": False, "message": "party_disabled"},
+                    status=HTTPStatus.SERVICE_UNAVAILABLE,
+                )
+                return
+            bus, client_id, on_open, on_close = source
+            role = party_hub.role
+            self.close_connection = True
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+
+            def write(data: bytes) -> None:
+                self.wfile.write(data)
+                self.wfile.flush()
+
+            on_open()
+            try:
+                stream_events(
+                    write,
+                    bus,
+                    client_id=client_id,
+                    last_event_id=self.headers.get("Last-Event-ID"),
+                    stop=party_hub.stop_event,
+                    # A LAN role change switches buses; end the stream so the UI reconnects.
+                    authorized=lambda: party_hub.role == role,
+                )
+            except OSError as exc:
+                if not _is_client_disconnect_error(exc):
+                    raise
+            finally:
+                on_close()
+
         def do_GET(self) -> None:  # noqa: N802 - stdlib API signature
             if self._reject_non_local_client():
                 return
@@ -188,6 +227,18 @@ def make_handler(
             static_file = self._static_file_for_route(route)
             if static_file is not None:
                 self._send_file(static_file)
+                return
+
+            if route == "/party/status":
+                self._send_json(
+                    party_hub.status()
+                    if party_hub is not None
+                    else {"ok": False, "message": "party_disabled"}
+                )
+                return
+
+            if route == "/party/events":
+                self._stream_party_events()
                 return
 
             if route == "/health":
@@ -672,6 +723,7 @@ def make_handler(
                 "/sync/providers/ouisync/copy-entry",
                 "/sync/providers/ouisync/peers",
                 "/lan/games",
+                "/party/action",
             }
             is_game_launch_settings_route = route.startswith(
                 "/catalog/games/"
@@ -838,6 +890,12 @@ def make_handler(
                     if ouisync_peer_action is not None
                     else {"ok": False, "message": "sync_provider_unavailable"}
                 )
+            elif route == "/party/action":
+                result = (
+                    party_hub.action(body)
+                    if party_hub is not None
+                    else {"ok": False, "message": "party_disabled"}
+                )
             elif route == "/lan/games":
                 if lan_game_share_update is None:
                     result = {
@@ -973,6 +1031,7 @@ def create_server(
     ouisync_repository_entry_copy: Callable[[str, str, str], dict] | None = None,
     extra_sync_items_import_bootstrap: Callable[[dict], dict] | None = None,
     ouisync_peer_action: Callable[[str, str], dict] | None = None,
+    party_hub: Any | None = None,
 ) -> ThreadingHTTPServer:
     handler = make_handler(
         started_ok,
@@ -1046,5 +1105,6 @@ def create_server(
         ouisync_repository_entry_copy,
         extra_sync_items_import_bootstrap,
         ouisync_peer_action,
+        party_hub,
     )
     return ThreadingHTTPServer((host, port), handler)

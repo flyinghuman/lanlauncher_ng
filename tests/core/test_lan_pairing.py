@@ -239,3 +239,61 @@ class LanPairingTests(unittest.TestCase):
             saved = app._lan_pair_access_read()
             self.assertEqual(saved["catalog_token"], "secret")
             self.assertEqual(saved["catalog_hash"], "ab" * 20)
+
+
+class LanPartyPairingTests(unittest.TestCase):
+    """Pairing hands out LAN party access only while the listener runs (LLNG-337)."""
+
+    def _app(self, tmp, lan_mode, *, party_enabled=True):
+        from src.core.party.hub import PartyHub
+        from src.core.service.feature_flags import FeatureFlags
+
+        app = Application(AppConfig(bind_port=0, db_path=str(Path(tmp) / "state.db")))
+        self.addCleanup(app._server.server_close)
+        app._state.user_settings = UserSettings(
+            nickname="Host", theme="dark", log_level="WARNING", auto_start_sync=True,
+            library_path_initialized=True, windows_game_drive_letter="D",
+            linux_install_path="library", lan_mode=lan_mode,
+        )
+        app._feature_flags = FeatureFlags({"lan_party": party_enabled}, "")
+        app._party.close()
+        app._party = PartyHub(
+            Path(tmp) / "lan", device_id=app._lan_device_id, nickname=app._party_nickname,
+            host="127.0.0.1", port=0,
+        )
+        self.addCleanup(app._party.close)
+        return app
+
+    def test_party_role_follows_feature_flag_and_lan_mode(self):
+        with TemporaryDirectory() as tmp:
+            app = self._app(tmp, "server", party_enabled=False)
+            self.assertEqual(app._party_role(), "off")
+            app._feature_flags = type(app._feature_flags)({"lan_party": True}, "")
+            self.assertEqual(app._party_role(), "server")
+
+    def test_server_adds_party_capability_and_client_stores_it(self):
+        with TemporaryDirectory() as tmp:
+            app = self._app(tmp, "server")
+            publisher = Mock()
+            publisher.publish_lan_game.return_value = {"read_token": "secret", "info_hash": "ab" * 20}
+            publisher.network_listener_addrs.return_value = []
+            with patch.object(app, "_sync_provider_for_type", return_value=publisher):
+                self.assertNotIn("party", app._lan_pairing_issue_capabilities(CLIENT))
+                app._party.refresh(app._party_role())
+                issued = app._lan_pairing_issue_capabilities(CLIENT)
+            party = issued["party"]
+            self.assertEqual(app._party.registry.authenticate(party["token"]).client_id, CLIENT)
+
+        with TemporaryDirectory() as tmp:
+            client = self._app(tmp, "client")
+            client._party.refresh(client._party_role())
+            ouisync = Mock()
+            ouisync.network_listener_addrs.return_value = []
+            payload = {"action": "pair_server", "address": "127.0.0.1", "device_id": SERVER, "code": "1234"}
+            with (patch.object(client, "_sync_provider_for_type", return_value=ouisync),
+                  patch("src.core.service.app.pair_server_capabilities", return_value={**issued}),
+                  patch.object(client, "_lan_pair_access_save", return_value=True),
+                  patch.object(client, "_ouisync_lan_catalog_cycle")):
+                self.assertTrue(client._lan_game_share_update(payload)["ok"])
+            access = client._party.read_access()
+            self.assertEqual((access.server_id, access.address, access.token), (SERVER, "127.0.0.1", party["token"]))

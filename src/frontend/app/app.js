@@ -138,6 +138,7 @@
       managed_by_lan_server: false,
     },
     lanServerSettings: { settings: null, assets: [] },
+    party: { role: "off" },
   };
 
   const TOP_TRAFFIC_HISTORY_LIMIT = 2048;
@@ -425,6 +426,7 @@
     lanModeHint: document.getElementById(
       "lan-mode-hint",
     ),
+    lanPartyStatus: document.getElementById("lan-party-status"),
     lanDiscoverySection: document.getElementById("lan-discovery-section"),
     lanDiscoveryAddressLabel: document.getElementById("lan-discovery-address-label"),
     lanDiscoveryAddress: document.getElementById("lan-discovery-address"),
@@ -3212,6 +3214,110 @@
       el.lanPairStatus.textContent = "";
     }
     renderLanServerSettingsVisibility();
+    refreshLanPartyStatus().catch(() => {});
+  }
+
+  // LAN party event channel (ADR-0004): the local core relays server events over
+  // loopback SSE; features subscribe with onPartyEvent(type, handler).
+  const partyEventHandlers = new Map();
+  const PARTY_STATUS_EVENTS = ["party.connection", "party.resync", "presence.joined", "presence.left", "identity.updated", "identity.revoked"];
+  let partyEventSource = null;
+  let partyStatusTimer = 0;
+
+  function onPartyEvent(type, handler) {
+    if (!partyEventHandlers.has(type)) {
+      partyEventHandlers.set(type, []);
+      if (partyEventSource) attachPartyEventType(partyEventSource, type);
+    }
+    partyEventHandlers.get(type).push(handler);
+  }
+
+  function attachPartyEventType(source, type) {
+    source.addEventListener(type, (event) => {
+      let data = {};
+      try {
+        data = JSON.parse(event.data || "{}");
+      } catch (_err) {
+        return;
+      }
+      for (const handler of partyEventHandlers.get(type) || []) {
+        try {
+          handler(data, type);
+        } catch (err) {
+          console.error(err);
+        }
+      }
+    });
+  }
+
+  function connectPartyEvents() {
+    if (partyEventSource || typeof EventSource === "undefined") return;
+    const source = new EventSource("/party/events");
+    partyEventSource = source;
+    for (const type of partyEventHandlers.keys()) attachPartyEventType(source, type);
+    source.onerror = () => {
+      // EventSource retries on its own; stop retrying only when the party is off.
+      if (state.party.role === "off") {
+        source.close();
+        if (partyEventSource === source) partyEventSource = null;
+      }
+    };
+  }
+
+  function scheduleLanPartyStatusRefresh() {
+    clearTimeout(partyStatusTimer);
+    partyStatusTimer = window.setTimeout(() => refreshLanPartyStatus().catch(() => {}), 250);
+  }
+
+  async function refreshLanPartyStatus() {
+    let payload = { role: "off" };
+    try {
+      payload = (await apiGet("/party/status")) || payload;
+    } catch (_err) {
+      payload = { role: "off" };
+    }
+    state.party = payload;
+    renderLanPartyStatus();
+    if (payload.role !== "off") {
+      connectPartyEvents();
+    } else if (partyEventSource) {
+      partyEventSource.close();
+      partyEventSource = null;
+    }
+  }
+
+  function lanPartyStatusText(party) {
+    const error = party.last_error ? providerErrorLabel(party.last_error) : "";
+    const withError = (text) => (error ? `${text} (${error})` : text);
+    if (party.role === "server") {
+      if (party.state !== "serving") return withError(t("ui.lan_party_server_failed", "LAN party: the listener could not start."));
+      const online = (Array.isArray(party.clients) ? party.clients : []).filter((item) => item.online).length;
+      return t("ui.lan_party_server_serving", "LAN party: hosting on port {port}, {online} online.")
+        .replace("{port}", String(party.port || ""))
+        .replace("{online}", String(online));
+    }
+    if (party.role === "client") {
+      const nickname = String(party.client?.nickname || "");
+      if (party.state === "connected") {
+        const text = t("ui.lan_party_client_connected", "LAN party: connected to {server} as {nickname}.")
+          .replace("{server}", String(party.server || ""))
+          .replace("{nickname}", nickname || "-");
+        return withError(text);
+      }
+      if (party.state === "unauthorized") return t("ui.lan_party_client_unauthorized", "LAN party: access was revoked or has expired. Pair with the server again.");
+      if (party.state === "connecting") {
+        return withError(t("ui.lan_party_client_connecting", "LAN party: connecting to {server}…").replace("{server}", String(party.server || "")));
+      }
+      return t("ui.lan_party_client_unpaired", "LAN party: not paired yet. Pair with a LAN server to join.");
+    }
+    return "";
+  }
+
+  function renderLanPartyStatus() {
+    if (!el.lanPartyStatus) return;
+    const text = lanPartyStatusText(state.party || {});
+    el.lanPartyStatus.textContent = text;
+    el.lanPartyStatus.hidden = !text;
   }
 
   function renderLanServerSettingsVisibility() {
@@ -3443,6 +3549,7 @@
       if (generation !== lanPairGeneration) return;
       el.lanPairCode.value = "";
       el.lanPairStatus.textContent = t("settings.lan_pair_success", "Server connected. The local game catalog will sync automatically.");
+      refreshLanPartyStatus().catch(() => {});
     } catch (_err) {
       if (generation === lanPairGeneration) el.lanPairStatus.textContent = t("settings.lan_pair_failed", "Connection failed. Check the code, server and Ouisync status.");
     } finally {
@@ -8685,6 +8792,8 @@
     refreshSyncWidgets().catch(() => {});
     refreshUpdateAvailabilityHint().catch(() => {});
     loadLogs().catch(() => {});
+    for (const type of PARTY_STATUS_EVENTS) onPartyEvent(type, scheduleLanPartyStatusRefresh);
+    refreshLanPartyStatus().catch(() => {});
 
     window.setInterval(() => {
       refreshSyncWidgets().catch(() => {});

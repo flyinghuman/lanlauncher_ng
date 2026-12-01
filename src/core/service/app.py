@@ -76,6 +76,7 @@ from src.core.sync.ouisync_repository import (
     remove_repository_assets,
     validate_repository_id_not_case_colliding,
 )
+from src.core.party.hub import PartyHub
 from src.core.sync.lan_discovery import (
     LanDiscoveryServer,
     LanPairing,
@@ -641,6 +642,11 @@ class Application:
             self._lan_pairing_issue_capabilities,
             storage=self._lan_state_dir / "pairing.json",
         )
+        self._party = PartyHub(
+            self._lan_state_dir,
+            device_id=self._lan_device_id,
+            nickname=self._party_nickname,
+        )
         self._server = create_server(
             config.bind_host,
             config.bind_port,
@@ -715,6 +721,7 @@ class Application:
             self._ouisync_repository_entry_copy,
             self._extra_sync_items_import_bootstrap,
             self._ouisync_peer_action,
+            party_hub=self._party,
         )
 
     def _is_started(self) -> bool:
@@ -1007,6 +1014,12 @@ class Application:
                 )
                 if capabilities is None:
                     return {"ok": False, "message": "lan_pair_failed"}
+                if "party" in capabilities:
+                    self._party.save_access(
+                        server_id,
+                        str(payload.get("address") or "").strip(),
+                        capabilities.get("party"),
+                    )
                 catalog_token = capabilities.get("catalog_token")
                 catalog_hash = capabilities.get("catalog_hash")
                 if isinstance(catalog_token, str) and isinstance(catalog_hash, str):
@@ -1391,7 +1404,7 @@ class Application:
                 Path(temp_name).unlink(missing_ok=True)
         return value
 
-    def _lan_pairing_issue_capabilities(self, _client_id: str) -> dict | bool:
+    def _lan_pairing_issue_capabilities(self, client_id: str) -> dict | bool:
         if self._lan_mode() != "server":
             return False
         provider = self._sync_provider_for_type("ouisync")
@@ -1421,11 +1434,25 @@ class Application:
             return False
         listener_addrs = getattr(provider, "network_listener_addrs", None)
         peer_addrs = listener_addrs() if callable(listener_addrs) else []
-        return {
+        capabilities = {
             "catalog_token": token,
             "catalog_hash": info_hash,
             "peer_addrs": peer_addrs[:4] if isinstance(peer_addrs, list) else [],
         }
+        # Only present while the party listener runs; older clients ignore it.
+        party = self._party.issue_capability(client_id)
+        if party is not None:
+            capabilities["party"] = party
+        return capabilities
+
+    def _party_nickname(self) -> str:
+        settings = self._state.user_settings
+        return str(settings.nickname or "").strip() if settings is not None else ""
+
+    def _party_role(self) -> str:
+        if not self._feature_flags.is_enabled("lan_party"):
+            return "off"
+        return self._lan_mode()
 
     def _lan_pair_access_path(self) -> Path:
         return (
@@ -8002,6 +8029,7 @@ class Application:
                 return
             try:
                 self._refresh_lan_discovery()
+                self._party.refresh(self._party_role())
                 self._try_import_lan_settings()
                 self._try_import_lan_catalog()
             except (OSError, ValueError, sqlite3.Error) as exc:
@@ -9103,6 +9131,7 @@ class Application:
         if self._lan_discovery is not None:
             self._lan_discovery.close()
             self._lan_discovery = None
+        self._party.close()
         if self._state.legacy_db_watchdog_stop is not None:
             self._state.legacy_db_watchdog_stop.set()
         if self._state.legacy_db_watchdog_thread is not None:

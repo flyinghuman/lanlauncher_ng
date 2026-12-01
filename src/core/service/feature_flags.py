@@ -22,6 +22,11 @@ FEATURE_FLAG_DEFINITIONS: tuple[FeatureFlagDefinition, ...] = (
         default=True,
         description="Enable interrupted shutdown-update recovery (resume/abort) flow.",
     ),
+    FeatureFlagDefinition(
+        key="lan_party",
+        default=False,
+        description="Enable the LAN party listener (server mode) and relay (client mode); ADR-0004.",
+    ),
 )
 
 

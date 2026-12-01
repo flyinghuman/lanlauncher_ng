@@ -1,0 +1,216 @@
+"""Own the party foundation per LAN role and expose it to the local API."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Callable
+
+from src.core.party.events import PartyEventBus
+from src.core.party.identity import PartyClient, PartyClientRegistry, default_nickname
+from src.core.party.relay import PartyAccess, PartyRelay
+from src.core.party.server import PARTY_PORT, PartyLanServer
+from src.core.party.service import PartyService
+
+SERVER_RETRY_SECONDS = 30.0
+
+
+class PartyHub:
+    """Run the LAN listener in server mode or the relay in client mode.
+
+    The local frontend always talks to this hub over the loopback API: on the
+    server it acts as the admin client directly on the server bus, on a client
+    it reads the relay's local bus and forwards actions with the stored token.
+    """
+
+    def __init__(
+        self,
+        state_dir: Path,
+        *,
+        device_id: Callable[[], str],
+        nickname: Callable[[], str],
+        host: str = "0.0.0.0",
+        port: int = PARTY_PORT,
+        server_factory: Callable[..., PartyLanServer] = PartyLanServer,
+        relay_factory: Callable[..., PartyRelay] = PartyRelay,
+    ) -> None:
+        self._state_dir = Path(state_dir)
+        self._device_id = device_id
+        self._nickname = nickname
+        self._host = host
+        self._port = port
+        self._server_factory = server_factory
+        self._lock = threading.RLock()
+        self._role = "off"
+        self._server: PartyLanServer | None = None
+        self._server_retry_at = 0.0
+        self._server_error = ""
+        self.stop_event = threading.Event()
+        self.registry = PartyClientRegistry(
+            self._state_dir / "party-clients.json", admin_identity=self.admin_identity
+        )
+        self.service = PartyService(
+            self.registry, PartyEventBus(), admin_identity=self.admin_identity
+        )
+        self.local_bus = PartyEventBus()
+        self.relay = relay_factory(self.local_bus, nickname=self._nickname)
+
+    # -- identity -----------------------------------------------------------
+    def admin_identity(self) -> PartyClient:
+        client_id = self._device_id()
+        nickname = str(self._nickname() or "").strip() or default_nickname(client_id)
+        return PartyClient(client_id=client_id, nickname=nickname[:32], admin=True)
+
+    @property
+    def role(self) -> str:
+        with self._lock:
+            return self._role
+
+    # -- lifecycle ----------------------------------------------------------
+    def refresh(self, role: str) -> None:
+        """Apply the LAN role ("server", "client" or "off"); safe to call repeatedly."""
+        role = role if role in {"server", "client"} else "off"
+        with self._lock:
+            self._role = role
+            if role != "server":
+                self._stop_server_locked()
+            elif self._server is None and time.monotonic() >= self._server_retry_at:
+                try:
+                    server = self._server_factory(self.service, host=self._host, port=self._port)
+                    server.start()
+                    self._server = server
+                    self._server_error = ""
+                except OSError as exc:
+                    self._server_retry_at = time.monotonic() + SERVER_RETRY_SECONDS
+                    self._server_error = "party_listener_unavailable"
+                    logging.getLogger(__name__).warning("party_listener_start_failed error=%s", exc)
+        self.relay.configure(self.read_access() if role == "client" else None)
+        if role == "client":
+            self.relay.sync_nickname()
+
+    def _stop_server_locked(self) -> None:
+        if self._server is not None:
+            self._server.close()
+            self._server = None
+
+    def close(self) -> None:
+        self.stop_event.set()
+        with self._lock:
+            self._stop_server_locked()
+            self._role = "off"
+        self.relay.close()
+        self.local_bus.close()
+        self.service.bus.close()
+
+    # -- pairing ------------------------------------------------------------
+    def issue_capability(self, client_id: str) -> dict | None:
+        """Return the party part of a pairing reply, or None when not serving."""
+        with self._lock:
+            server = self._server
+        if server is None:
+            return None
+        try:
+            token = self.registry.issue(client_id)
+        except (OSError, ValueError):
+            return None
+        return {"port": server.port, "token": token}
+
+    def _access_path(self) -> Path:
+        return self._state_dir / "party-access.json"
+
+    def read_access(self) -> PartyAccess | None:
+        try:
+            data = json.loads(self._access_path().read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            return None
+        return PartyAccess.parse(data)
+
+    def save_access(self, server_id: str, address: str, capability: object) -> bool:
+        """Store the token a server issued during pairing; ignore servers without party support."""
+        if not isinstance(capability, dict):
+            return False
+        access = PartyAccess.parse(
+            {
+                "server_id": server_id,
+                "address": str(address or "").strip(),
+                "port": capability.get("port"),
+                "token": capability.get("token"),
+            }
+        )
+        if access is None:
+            return False
+        path = self._access_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(prefix=".party-access-", dir=path.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(access.to_dict(), handle, separators=(",", ":"))
+                handle.flush()
+                os.fsync(handle.fileno())
+            try:
+                os.chmod(name, 0o600)
+            except OSError:
+                pass
+            os.replace(name, path)
+        finally:
+            Path(name).unlink(missing_ok=True)
+        if self.role == "client":
+            self.relay.configure(access)
+        return True
+
+    # -- local API ----------------------------------------------------------
+    def status(self) -> dict:
+        role = self.role
+        if role == "server":
+            with self._lock:
+                running = self._server is not None
+                port = self._server.port if self._server is not None else self._port
+                error = self._server_error
+            return {
+                "ok": True,
+                "message": "ok",
+                "role": "server",
+                "state": "serving" if running else "failed",
+                "port": port,
+                "last_error": "" if running else error,
+                "client": self.admin_identity().public(),
+                "clients": self.service.online_clients(),
+            }
+        if role == "client":
+            relay = self.relay.status()
+            return {"ok": True, "message": "ok", "role": "client", **relay}
+        return {"ok": True, "message": "ok", "role": "off", "state": "disabled", "last_error": ""}
+
+    def stream_source(self) -> tuple[PartyEventBus, str, Callable[[], None], Callable[[], None]] | None:
+        """Return (bus, client_id, on_open, on_close) for the local frontend stream."""
+        role = self.role
+        if role == "server":
+            admin = self.admin_identity()
+            return (
+                self.service.bus,
+                admin.client_id,
+                lambda: self.service.stream_opened(admin),
+                lambda: self.service.stream_closed(admin),
+            )
+        if role == "client":
+            return self.local_bus, self._device_id(), lambda: None, lambda: None
+        return None
+
+    def action(self, body: object) -> dict:
+        if not isinstance(body, dict):
+            return {"ok": False, "message": "party_action_invalid"}
+        role = self.role
+        if role == "server":
+            return self.service.perform(self.admin_identity(), body.get("type"), body.get("payload"))
+        if role == "client":
+            name = body.get("type")
+            payload = body.get("payload")
+            if not isinstance(name, str) or (payload is not None and not isinstance(payload, dict)):
+                return {"ok": False, "message": "party_action_invalid"}
+            return self.relay.post_action(name, payload)
+        return {"ok": False, "message": "party_disabled"}

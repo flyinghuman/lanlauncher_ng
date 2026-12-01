@@ -59,6 +59,19 @@ The code is reusable by multiple clients, persists across launcher restarts, and
 
 
 
+## LAN party connection
+
+The LAN party connection is the base for the planned party features, such as chat, food orders and the shared file storage (see [ADR-0004](../shared/adr/ADR-0004.md)). It is off by default. To turn it on, set `"lan_party": true` in `config/feature-flags.json` or set the environment variable `LLNG_FF_LAN_PARTY=1`. Do this on the server and on every client.
+
+- **Server:** In server mode, LLNG listens on TCP port `28385` on all IPv4 interfaces. Allow incoming TCP `28385` in the firewall of the server machine. On Windows, run `netsh advfirewall firewall add rule name="LLNG LAN party" dir=in action=allow protocol=TCP localport=28385`. On Linux with ufw, run `sudo ufw allow 28385/tcp`; with firewalld, run `sudo firewall-cmd --add-port=28385/tcp --permanent` followed by `sudo firewall-cmd --reload`. Clients need no inbound rule.
+- **Pairing:** While the listener runs, each pairing reply also contains an access token for that client. Clients that paired before the feature was turned on must pair again once. The server keeps only SHA-256 hashes of the tokens, in `lan/party-clients.json`. The three newest tokens of each client stay valid, because a UDP retry can deliver an older reply. The client stores its token in `lan/party-access.json`.
+- **Nickname:** The client's party nickname is its launcher nickname. Nicknames have 1 to 32 visible characters and are unique, ignoring case. The server's nickname is reserved. If a nickname is taken, the status line shows this and the client stays connected under a default name such as `Player-ABCD`.
+- **Status:** **Settings → LAN mode** shows the connection state: hosting with the number of online participants, connected as a nickname, connecting, not paired, or access revoked.
+- **Reconnects:** Clients reconnect on their own, waiting 1 s at first and doubling up to 30 s. They receive the events they missed from the last 1,000. After a server restart, or after a longer outage, they get a `party.resync` event and reload the current state instead.
+- **Limits:** Requests may be at most 16 KiB, with about 20 actions per second per client (bursts up to 40). The server allows up to 128 open event streams and sends a heartbeat every 15 s.
+
+**Security:** The pairing reply travels over UDP without encryption, like the Ouisync catalog key. Party traffic is plain HTTP. Anyone who can read LAN traffic or knows the pairing code can join. Use this only on a trusted event network. The server can revoke a client with the `identity.revoke` action; the client's open stream ends at the next event or heartbeat.
+
 ## File direction and peer seeding
 
 The server is authoritative for shared game sources. It publishes updates; client-side edits and deletions are not sent back. A client with a complete repository can seed another client after the owner goes offline, provided Ouisync can reach that peer. Pairing supplies peer endpoints automatically; Ouisync's multicast local discovery remains an optional supplement and has not been verified between separate physical LAN devices.
@@ -89,6 +102,7 @@ Relevant routes:
 - `GET /sync/status`, `GET /sync/speed`, `GET /sync/providers`
 - `GET /sync/providers/ouisync/repositories`
 - `GET` and `POST /lan/games` for inventory, sharing, and pairing actions
+- `GET /party/status`, `GET /party/events` (Server-Sent Events) and `POST /party/action` with `{ "type": "<area>.<action>", "payload": {} }` for the LAN party connection. The code lives in `src/core/party`. On the server these act as the admin client; on a client they go through the relay to the server's `/party/v1/events` and `/party/v1/actions`. Built-in actions are `party.ping`, `presence.list`, `identity.set_nickname` and `identity.revoke` (server only). Features add their own with `PartyService.register_action`; the frontend subscribes with `onPartyEvent(type, handler)`.
 - `POST /platform/resilio-network-mode` with `{ "mode": "lan" | "internet" }`
 
 Provider paths and connection settings can be overridden in `config/core.json`. Ouisync keys include `ouisync_binary_path`, `ouisync_config_dir`, and `ouisync_log_path`; `lan_mode` selects Client or Server behavior. Resilio keys include `sync_binary_path`, `sync_config_path`, `sync_api_url`, `sync_api_key`, and `sync_license_key_path`. Environment overrides are documented in the sample configuration and release tooling.

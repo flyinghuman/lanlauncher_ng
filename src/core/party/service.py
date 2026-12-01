@@ -1,0 +1,187 @@
+"""LAN party action dispatch, presence tracking and the shared SSE stream loop."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import threading
+import time
+from typing import Callable
+
+from src.core.party.events import RESYNC_EVENT, PartyEventBus, format_sse
+from src.core.party.identity import PartyClient, PartyClientRegistry
+
+ACTION_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){1,3}$")
+HEARTBEAT_SECONDS = 15.0
+ActionHandler = Callable[[PartyClient, dict], dict]
+
+
+class RateLimiter:
+    """Token bucket per key; refuses bursts instead of queueing them."""
+
+    def __init__(
+        self,
+        rate_per_second: float = 20.0,
+        burst: float = 40.0,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._rate = float(rate_per_second)
+        self._burst = float(burst)
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._buckets: dict[str, tuple[float, float]] = {}
+
+    def allow(self, key: str) -> bool:
+        with self._lock:
+            now = self._clock()
+            tokens, updated = self._buckets.get(key, (self._burst, now))
+            tokens = min(self._burst, tokens + (now - updated) * self._rate)
+            if tokens < 1.0:
+                self._buckets[key] = (tokens, now)
+                return False
+            self._buckets[key] = (tokens - 1.0, now)
+            return True
+
+
+def stream_events(
+    write: Callable[[bytes], None],
+    bus: PartyEventBus,
+    *,
+    client_id: str,
+    last_event_id: str | None,
+    stop: threading.Event,
+    authorized: Callable[[], bool] = lambda: True,
+    heartbeat_seconds: float = HEARTBEAT_SECONDS,
+) -> None:
+    """Write events visible to ``client_id`` until stop, bus close or write error.
+
+    The heartbeat comment makes a dead TCP peer surface as a write error within
+    one interval, so streams of vanished clients do not hold a thread forever.
+    """
+    seq, resync = bus.resume_point(last_event_id)
+    write(b"retry: 3000\n\n")
+    if resync:
+        write(format_sse(bus.event_id(seq), RESYNC_EVENT, json.dumps({"epoch": bus.epoch})))
+    while not stop.is_set() and not bus.closed:
+        if not authorized():
+            return
+        events = bus.wait(seq, heartbeat_seconds)
+        if stop.is_set():
+            return
+        if not events:
+            write(b": keepalive\n\n")
+            continue
+        for event in events:
+            seq = event.seq
+            if event.visible_to(client_id):
+                write(format_sse(bus.event_id(event.seq), event.type, event.encoded))
+
+
+class PartyService:
+    """Server-side party state shared by the LAN listener and the local admin UI."""
+
+    def __init__(
+        self,
+        registry: PartyClientRegistry,
+        bus: PartyEventBus,
+        *,
+        admin_identity: Callable[[], PartyClient],
+    ) -> None:
+        self.registry = registry
+        self.bus = bus
+        self._admin_identity = admin_identity
+        self._lock = threading.Lock()
+        self._actions: dict[str, tuple[ActionHandler, bool]] = {}
+        self._streams: dict[str, int] = {}
+        self.register_action("party.ping", lambda _client, _payload: {"ok": True, "message": "ok"})
+        self.register_action("presence.list", self._presence_list)
+        self.register_action("identity.set_nickname", self._set_nickname)
+        self.register_action("identity.revoke", self._revoke, admin_only=True)
+
+    def admin(self) -> PartyClient:
+        return self._admin_identity()
+
+    def register_action(self, name: str, handler: ActionHandler, *, admin_only: bool = False) -> None:
+        if not ACTION_NAME_PATTERN.fullmatch(name):
+            raise ValueError("party_action_invalid")
+        with self._lock:
+            self._actions[name] = (handler, admin_only)
+
+    def perform(self, client: PartyClient, name: object, payload: object) -> dict:
+        if not isinstance(name, str) or not ACTION_NAME_PATTERN.fullmatch(name):
+            return {"ok": False, "message": "party_action_invalid"}
+        if payload is None:
+            payload = {}
+        if not isinstance(payload, dict):
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            entry = self._actions.get(name)
+        if entry is None:
+            return {"ok": False, "message": "party_action_unknown"}
+        handler, admin_only = entry
+        if admin_only and not client.admin:
+            return {"ok": False, "message": "party_admin_required"}
+        try:
+            result = handler(client, payload)
+        except ValueError as exc:
+            key = str(exc)
+            return {"ok": False, "message": key if key.startswith("party_") else "party_action_failed"}
+        except Exception as exc:  # noqa: BLE001 - one broken action must not take down the listener
+            logging.getLogger(__name__).warning(
+                "party_action_failed action=%s error=%s", name, type(exc).__name__
+            )
+            return {"ok": False, "message": "party_action_failed"}
+        return result if isinstance(result, dict) else {"ok": True, "message": "ok"}
+
+    def resolve(self, client_id: str) -> PartyClient | None:
+        admin = self.admin()
+        if client_id == admin.client_id:
+            return admin
+        return self.registry.get(client_id)
+
+    def stream_opened(self, client: PartyClient) -> None:
+        with self._lock:
+            count = self._streams.get(client.client_id, 0) + 1
+            self._streams[client.client_id] = count
+        if count == 1:
+            self.bus.publish("presence.joined", client.public())
+
+    def stream_closed(self, client: PartyClient) -> None:
+        with self._lock:
+            count = self._streams.get(client.client_id, 0) - 1
+            if count <= 0:
+                self._streams.pop(client.client_id, None)
+            else:
+                self._streams[client.client_id] = count
+        if count <= 0 and not self.bus.closed:
+            self.bus.publish("presence.left", {"client_id": client.client_id})
+
+    def online_clients(self) -> list[dict]:
+        admin = self.admin()
+        with self._lock:
+            online = set(self._streams)
+        result = [{**admin.public(), "online": True}]
+        for client in self.registry.clients():
+            result.append({**client.public(), "online": client.client_id in online})
+        return result
+
+    def _presence_list(self, _client: PartyClient, _payload: dict) -> dict:
+        return {"ok": True, "message": "ok", "clients": self.online_clients()}
+
+    def _set_nickname(self, client: PartyClient, payload: dict) -> dict:
+        if client.admin:
+            # The server's nickname is the launcher nickname from its settings.
+            return {"ok": False, "message": "party_nickname_admin_settings"}
+        updated = self.registry.set_nickname(client.client_id, payload.get("nickname"))
+        if updated.nickname != client.nickname:
+            self.bus.publish("identity.updated", updated.public())
+        return {"ok": True, "message": "ok", "client": updated.public()}
+
+    def _revoke(self, _client: PartyClient, payload: dict) -> dict:
+        client_id = str(payload.get("client_id") or "")
+        if not self.registry.revoke(client_id):
+            return {"ok": False, "message": "party_client_invalid"}
+        self.bus.publish("identity.revoked", {"client_id": client_id})
+        return {"ok": True, "message": "ok"}

@@ -14,6 +14,9 @@ from urllib.request import Request, urlopen
 from src.core.api.server import create_server
 from src.core.catalog.repository import CatalogRepository
 from src.core.db.store import open_database
+from src.core.party.hub import PartyHub
+
+PARTY_ADMIN_ID = "AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA"
 
 
 class ApiServerTests(unittest.TestCase):
@@ -59,6 +62,13 @@ class ApiServerTests(unittest.TestCase):
         self.ouisync_repository_actions: list[tuple[str, str]] = []
         self.ouisync_entry_copies: list[tuple[str, str, str]] = []
         self.ouisync_peer_actions: list[tuple[str, str]] = []
+        self.party_hub = PartyHub(
+            Path(self.temp.name) / "lan",
+            device_id=lambda: PARTY_ADMIN_ID,
+            nickname=lambda: "Host",
+            host="127.0.0.1",
+            port=0,
+        )
 
         self.server = create_server(
             "127.0.0.1",
@@ -398,6 +408,7 @@ class ApiServerTests(unittest.TestCase):
                 self.ouisync_peer_actions.append((action, address))
                 or {"ok": True, "message": "ouisync_peer_added", "address": address}
             ),
+            party_hub=self.party_hub,
         )
         self.port = self.server.server_address[1]
         self.thread = Thread(target=self.server.serve_forever, daemon=True)
@@ -405,6 +416,7 @@ class ApiServerTests(unittest.TestCase):
         time.sleep(0.05)
 
     def tearDown(self) -> None:
+        self.party_hub.close()
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=2)
@@ -426,6 +438,32 @@ class ApiServerTests(unittest.TestCase):
         with urlopen(req) as response:  # noqa: S310 local server
             body = json.loads(response.read().decode("utf-8"))
             return response.status, body
+
+    def test_party_routes_follow_the_lan_role(self) -> None:
+        status, payload = self._get_json("/party/status")
+        self.assertEqual((status, payload["role"]), (200, "off"))
+        with self.assertRaises(HTTPError) as raised:
+            self._post_json("/party/action", {"type": "party.ping"})
+        self.assertEqual(
+            json.loads(raised.exception.read().decode("utf-8"))["result"]["message"],
+            "party_disabled",
+        )
+        raised.exception.close()
+
+        self.party_hub.refresh("server")
+        status, payload = self._get_json("/party/status")
+        self.assertEqual((payload["role"], payload["state"]), ("server", "serving"))
+        status, payload = self._post_json("/party/action", {"type": "presence.list"})
+        self.assertTrue(payload["result"]["ok"])
+
+        # The local frontend stream sees server events as the admin client.
+        with urlopen(f"http://127.0.0.1:{self.port}/party/events", timeout=3) as response:  # noqa: S310 local server
+            self.assertTrue(response.headers["Content-Type"].startswith("text/event-stream"))
+            self.assertEqual(response.readline(), b"retry: 3000\n")
+            self.party_hub.service.bus.publish("chat.message", {"text": "hello"})
+            lines = [response.readline() for _ in range(5)]
+        self.assertIn(b"event: chat.message\n", lines)
+        self.assertIn(b'data: {"text":"hello"}\n', lines)
 
     def _shutdown_request(self) -> dict:
         self.shutdown_requested = True
