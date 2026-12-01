@@ -35,9 +35,8 @@ Diese Seite gilt nur für den Legacy-Resilio-Pfad. Ouisync verwendet das gebünd
   - wird nur verwendet, wenn kein `game_start.sh`/`server_start.sh` existiert.
 
 ## Erkennung bereits installierter Spiele
-- Basisprüfung: Spielordner existiert im konfigurierten Library-Pfad.
-- Optionale Marker-Prüfungen pro Spiel aus `config/install/checks.json`.
-- Wenn Marker für ein Spiel definiert sind, muss mindestens eine Marker-Datei im Spielordner existieren.
+- Heruntergeladene Spiele benötigen einen Ordner `local/` und eine Startdatei im Spieleordner (oder die in `metadata.json` angegebene Startdatei).
+- Rein lokale Spiele benötigen ihre Startdatei. Der Launcher erkennt diese Dateien direkt durch einen Dateiscan.
 
 ## API-Unterstützung
 - Endpunkt für Installskript-Lookup:

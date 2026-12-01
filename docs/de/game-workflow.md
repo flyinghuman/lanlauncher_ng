@@ -27,6 +27,6 @@ Standardmäßig startet der Client `game_start.cmd` unter Windows beziehungsweis
 
 Argumente können die Platzhalter `$GAMEDIR`, `${GAMEDIR}`, `%GAMEDIR%`, `GAME_DIR` oder `GAME_PATH` verwenden. Als Startdatei sind nur sichere relative Pfade innerhalb des Spieleordners zulässig.
 
-Unter Linux werden native Shellskripte bevorzugt. Windows-`.cmd`-Startdateien verwenden bei entsprechender Konfiguration die Kompatibilitätslaufzeit `wine`, `proton` oder `proton-ge`; eine pro Spiel gesetzte Laufzeit kann die globale Einstellung überschreiben. Proton-Präfixe werden getrennt unter `<library>/<game_id>/.compatdata/` angelegt.
+Unter Linux führt LLNG native `.sh`-Startdateien über `sh` aus. Dadurch benötigen synchronisierte, schreibgeschützte Dateien keine Ausführungsrechte. Der Installationsscan wertet ein Spiel als installiert, wenn sein Ordner `local/` und eine Startdatei vorhanden sind (rein lokale Spiele benötigen nur eine Startdatei). Windows-`.cmd`-Startdateien verwenden bei entsprechender Konfiguration die Kompatibilitätslaufzeit `wine`, `proton` oder `proton-ge`; eine pro Spiel gesetzte Laufzeit kann die globale Einstellung überschreiben. Proton-Präfixe werden getrennt unter `<library>/<game_id>/.compatdata/` angelegt.
 
 Metadatenfelder und Installationsaufgaben beschreibt [Spiele-Metadaten](game-metadata.md). Die lokale HTTP-API ist unter [Kernservice](kernservice.md) dokumentiert.

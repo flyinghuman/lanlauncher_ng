@@ -6,7 +6,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.core.catalog.install_support import InstallSupport
 from src.core.catalog.repository import CatalogRepository
 from src.core.catalog.scanner import InstallStateScanner
 from src.core.db.store import open_database
@@ -29,19 +28,14 @@ class InstallScannerTests(unittest.TestCase):
                 )
 
             (library / "g1").mkdir(parents=True, exist_ok=True)
-            checks = tmp_path / "checks.json"
-            checks.write_text(
-                '{"games":{"g1":{"markers":["installed.ok"]},"g2":{"markers":["installed.ok"]}}}',
-                encoding="utf-8",
-            )
+            (library / "g1" / "local").mkdir()
+            (library / "g1" / "game_start.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+            (library / "g2").mkdir()
+            (library / "g2" / "installed.ok").write_text("marker only", encoding="utf-8")
             (library / "g1" / "installed.ok").write_text("ok", encoding="utf-8")
 
             repo = CatalogRepository(db.connection)
-            support = InstallSupport(
-                scripts_root=str(tmp_path / "scripts"),
-                checks_path=str(checks),
-            )
-            scanner = InstallStateScanner(repo, str(library), support, ttl_seconds=999)
+            scanner = InstallStateScanner(repo, str(library), ttl_seconds=999)
             first = scanner.scan(force=True)
             second = scanner.scan(force=False)
 
@@ -66,12 +60,9 @@ class InstallScannerTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key) VALUES ('g1', 'G1', 'G1', 'K1')"
                 )
 
-            checks = tmp_path / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
             repo = CatalogRepository(db.connection)
-            support = InstallSupport(str(tmp_path / "scripts"), str(checks))
             scanner = InstallStateScanner(
-                repo, str(first_library), support, ttl_seconds=999
+                repo, str(first_library), ttl_seconds=999
             )
 
             first = scanner.scan(force=True)
@@ -105,11 +96,8 @@ class InstallScannerTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('g1', 'G1', 'G1', 'K1', '20250101')"
                 )
 
-            checks = tmp_path / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
             repo = CatalogRepository(db.connection)
-            support = InstallSupport(str(tmp_path / "scripts"), str(checks))
-            scanner = InstallStateScanner(repo, str(library), support, ttl_seconds=999)
+            scanner = InstallStateScanner(repo, str(library), ttl_seconds=999)
 
             stats = scanner.scan(force=True)
             self.assertEqual(stats.installed, 1)
@@ -133,11 +121,8 @@ class InstallScannerTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key) VALUES ('g1', 'G1', 'G1', 'K1')"
                 )
 
-            checks = tmp_path / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
             repo = CatalogRepository(db.connection)
-            support = InstallSupport(str(tmp_path / "scripts"), str(checks))
-            scanner = InstallStateScanner(repo, str(library), support, ttl_seconds=999)
+            scanner = InstallStateScanner(repo, str(library), ttl_seconds=999)
 
             (game_dir / "local").mkdir(parents=True, exist_ok=True)
             stats_local_only = scanner.scan(force=True)
@@ -171,11 +156,8 @@ class InstallScannerTests(unittest.TestCase):
                     """
                 )
 
-            checks = tmp_path / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
             repo = CatalogRepository(db.connection)
-            support = InstallSupport(str(tmp_path / "scripts"), str(checks))
-            scanner = InstallStateScanner(repo, str(library), support, ttl_seconds=999)
+            scanner = InstallStateScanner(repo, str(library), ttl_seconds=999)
 
             stats = scanner.scan(force=True)
             self.assertEqual(stats.installed, 1)
@@ -197,12 +179,9 @@ class InstallScannerTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key) VALUES ('g1', 'G1', 'G1', 'K1')"
                 )
 
-            checks = tmp_path / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
             repo = CatalogRepository(db.connection)
             repo.set_install_state("g1", "installing", "")
-            support = InstallSupport(str(tmp_path / "scripts"), str(checks))
-            scanner = InstallStateScanner(repo, str(library), support, ttl_seconds=999)
+            scanner = InstallStateScanner(repo, str(library), ttl_seconds=999)
 
             scanner.scan(force=True)
             self.assertEqual(repo.current_install_state("g1"), "installing")
@@ -220,12 +199,9 @@ class InstallScannerTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key) VALUES ('g1', 'G1', 'G1', 'K1')"
                 )
 
-            checks = tmp_path / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
             repo = CatalogRepository(db.connection)
             repo.set_install_state("g1", "downloading", "")
-            support = InstallSupport(str(tmp_path / "scripts"), str(checks))
-            scanner = InstallStateScanner(repo, str(library), support, ttl_seconds=999)
+            scanner = InstallStateScanner(repo, str(library), ttl_seconds=999)
 
             scanner.scan(force=True)
             self.assertEqual(repo.current_install_state("g1"), "downloading")

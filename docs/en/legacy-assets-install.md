@@ -35,9 +35,8 @@ This page applies to the legacy Resilio flow only. Ouisync uses the bundled bina
   - used only when no `game_start.sh`/`server_start.sh` exists.
 
 ## Installed-game detection
-- Base check: game folder exists under configured library path.
-- Optional per-game marker checks from `config/install/checks.json`.
-- If markers are defined for a game, at least one marker file must exist inside that game's folder.
+- Downloaded games require a `local/` directory and a launch file in the game folder (or the launch file declared in `metadata.json`).
+- Local-only games require their launch file. The launcher scans these files directly.
 
 ## API support
 - Install script lookup endpoint:

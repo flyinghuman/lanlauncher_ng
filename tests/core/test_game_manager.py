@@ -63,10 +63,7 @@ class GameLifecycleTests(unittest.TestCase):
         metadata_root: Path | None = None,
         metadata_lookup=None,
     ) -> GameLifecycleManager:
-        checks = base / "checks.json"
-        if not checks.exists():
-            checks.write_text('{"games":{}}', encoding="utf-8")
-        support = InstallSupport(str(base / "scripts"), str(checks))
+        support = InstallSupport(str(base / "scripts"))
         return GameLifecycleManager(
             repo=CatalogRepository(
                 db_connection, metadata_root=metadata_root or (base / "metadata")
@@ -509,10 +506,6 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','20250101')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text(
-                '{"games":{"blobby":{"markers":["local/done.txt"]}}}', encoding="utf-8"
-            )
 
             game_dir = base / "LAN" / "blobby"
             (game_dir / "local").mkdir(parents=True, exist_ok=True)
@@ -521,7 +514,7 @@ class GameLifecycleTests(unittest.TestCase):
                 "[version]\nlocal=20240101\n", encoding="utf-8"
             )
 
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             manager = GameLifecycleManager(
                 repo=CatalogRepository(db.connection),
                 platform_adapter=WindowsPlatformAdapter(),
@@ -549,9 +542,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
 
             game_dir = base / "LAN" / "blobby"
             game_dir.mkdir(parents=True, exist_ok=True)
@@ -601,9 +592,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
 
             game_dir = base / "LAN" / "blobby"
             game_dir.mkdir(parents=True, exist_ok=True)
@@ -666,9 +655,7 @@ class GameLifecycleTests(unittest.TestCase):
                     ],
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             for game_id in ("g1", "g2"):
                 game_dir = base / "LAN" / game_id
                 game_dir.mkdir(parents=True, exist_ok=True)
@@ -763,9 +750,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = LinuxStubAdapter()
 
             game_dir = base / "LAN" / "blobby"
@@ -821,6 +806,33 @@ class GameLifecycleTests(unittest.TestCase):
             )
             db.connection.close()
 
+    def test_linux_runs_read_only_shell_script_through_sh(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            db = open_database(str(base / "db.sqlite"))
+            with db.connection:
+                db.connection.execute(
+                    "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('demo','Demo','Demo','K','1')"
+                )
+            platform = LinuxStubAdapter()
+            manager = self._manager(base, db.connection, platform)
+            game_dir = base / "LAN" / "demo"
+            (game_dir / "local").mkdir(parents=True)
+            script = game_dir / "game_start.sh"
+            script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            script.chmod(stat.S_IRUSR | stat.S_IWUSR)
+
+            with patch("src.core.launcher.game_manager.shutil.which", return_value="/usr/bin/sh"):
+                result = manager.start_game("demo")
+
+            self.assertTrue(result.ok)
+            expected = [str(script), str(game_dir), "demo", "en", ""]
+            self.assertEqual(platform.calls, [("/usr/bin/sh", expected)])
+            self.assertEqual(
+                result.details.get("launch_command"), ["/usr/bin/sh", *expected]
+            )
+            db.connection.close()
+
     def test_linux_runtime_unavailable_when_cmd_exists(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -830,9 +842,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = LinuxStubAdapter()
 
             game_dir = base / "LAN" / "blobby"
@@ -875,9 +885,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = LinuxStubAdapter()
 
             game_dir = base / "LAN" / "blobby"
@@ -930,9 +938,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = WindowsStubAdapter()
 
             game_dir = base / "LAN" / "blobby"
@@ -989,9 +995,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = WindowsStubAdapter()
 
             game_dir = base / "LAN" / "blobby"
@@ -1043,9 +1047,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = LinuxStubAdapter()
 
             game_dir = base / "LAN" / "blobby"
@@ -1103,9 +1105,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = LinuxStubAdapter()
 
             game_dir = base / "LAN" / "blobby"
@@ -1143,9 +1143,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = WindowsStubAdapter()
 
             game_dir = base / "LAN" / "blobby"
@@ -1190,9 +1188,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = LinuxStubAdapter()
 
             game_dir = base / "LAN" / "blobby"
@@ -1256,9 +1252,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = LinuxStubAdapter()
 
             game_dir = base / "LAN" / "blobby"
@@ -1308,9 +1302,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = WindowsStubAdapter()
 
             game_dir = base / "LAN" / "blobby"
@@ -1355,9 +1347,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = WindowsStubAdapter()
 
             game_dir = base / "LAN" / "blobby"
@@ -1407,9 +1397,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','20250101')"
                 )
 
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             game_dir = base / "LAN" / "blobby"
             game_dir.mkdir(parents=True, exist_ok=True)
             (game_dir / "version.ini").write_text("20161024\n", encoding="utf-8")
@@ -1687,9 +1675,7 @@ class GameLifecycleTests(unittest.TestCase):
                 db.connection.execute(
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = LinuxStubAdapter()
             manager = GameLifecycleManager(
                 repo=CatalogRepository(db.connection),
@@ -1755,9 +1741,7 @@ class GameLifecycleTests(unittest.TestCase):
                 db.connection.execute(
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('blobby','Blobby','Blobby','K','1')"
                 )
-            checks = base / "checks.json"
-            checks.write_text('{"games":{}}', encoding="utf-8")
-            support = InstallSupport(str(base / "scripts"), str(checks))
+            support = InstallSupport(str(base / "scripts"))
             platform = LinuxStubAdapter()
 
             wrapper = base / "scripts" / "wrappers" / "linux" / "run-cmd-wrapper.sh"

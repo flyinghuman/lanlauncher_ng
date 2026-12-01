@@ -1322,9 +1322,10 @@ class GameLifecycleManager:
         # Linux prefers native shell launchers and falls back to CMD wrapper when only .cmd exists.
         if self._platform.platform_name() == "linux":
             if sh_script.exists():
-                full_command = [str(sh_script), *launch_args]
+                shell = shutil.which("sh") or "/bin/sh"
+                full_command = [shell, str(sh_script), *launch_args]
                 result = self._platform.launch_executable(
-                    str(sh_script), args=launch_args
+                    shell, args=[str(sh_script), *launch_args]
                 )
                 return GameActionResult(
                     result.ok,

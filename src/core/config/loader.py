@@ -41,7 +41,6 @@ class AppConfig:
     tool_manifest_path: str = "tools/manifest.json"
     repo_root: str = "."
     install_scripts_root: str = "scripts/wrappers"
-    install_checks_path: str = "config/install/checks.json"
     windows_game_drive_letter: str = "D"
     windows_lan_root: str = "LAN"
     linux_cmd_wrapper_path: str = "scripts/wrappers/linux/run-cmd-wrapper.sh"
@@ -291,10 +290,6 @@ def load_config(path: str | None = None) -> AppConfig:
         "LLNG_INSTALL_SCRIPTS_ROOT",
         str(from_file.get("install_scripts_root", AppConfig.install_scripts_root)),
     )
-    install_checks_path = os.getenv(
-        "LLNG_INSTALL_CHECKS_PATH",
-        str(from_file.get("install_checks_path", AppConfig.install_checks_path)),
-    )
     windows_game_drive_letter = os.getenv(
         "LLNG_WINDOWS_GAME_DRIVE_LETTER",
         str(
@@ -485,7 +480,6 @@ def load_config(path: str | None = None) -> AppConfig:
         tool_manifest_path=tool_manifest_path,
         repo_root=repo_root,
         install_scripts_root=install_scripts_root,
-        install_checks_path=install_checks_path,
         windows_game_drive_letter=windows_game_drive_letter,
         windows_lan_root=windows_lan_root,
         linux_cmd_wrapper_path=linux_cmd_wrapper_path,

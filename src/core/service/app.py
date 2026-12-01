@@ -9099,12 +9099,10 @@ class Application:
         effective_library_path = self._effective_library_path()
         self._state.install_support = InstallSupport(
             scripts_root=self._config.install_scripts_root,
-            checks_path=self._config.install_checks_path,
         )
         self._state.scanner = InstallStateScanner(
             self._state.repository,
             library_path=effective_library_path,
-            install_support=self._state.install_support,
         )
         self._state.game_manager = GameLifecycleManager(
             repo=self._state.repository,

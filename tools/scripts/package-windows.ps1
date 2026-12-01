@@ -217,9 +217,6 @@ if (Test-Path (Join-Path $root "site")) {
 if (Test-Path (Join-Path $root "scripts")) {
     Copy-Item -Recurse -Force (Join-Path $root "scripts/*") (Join-Path $out "scripts")
 }
-if (Test-Path (Join-Path $root "config/install/checks.json")) {
-    Copy-Item -Force (Join-Path $root "config/install/checks.json") (Join-Path $out "config/install/checks.json")
-}
 if (Test-Path (Join-Path $root "config/resilio/config.yml")) {
     Copy-Item -Force (Join-Path $root "config/resilio/config.yml") (Join-Path $out "config/resilio/config.yml")
 }
@@ -266,7 +263,6 @@ $configPath = Join-Path $out "config/core.json"
   "tool_manifest_path": "app/tools/manifest.json",
   "repo_root": ".",
   "install_scripts_root": "scripts/wrappers",
-  "install_checks_path": "config/install/checks.json",
   "linux_cmd_wrapper_path": "scripts/wrappers/linux/run-cmd-wrapper.sh",
   "settings_path": "data/settings.json",
   "default_extra_sync_items_path": "config/bootstrap.json",

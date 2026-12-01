@@ -27,6 +27,6 @@ The default client entry point is `game_start.cmd` on Windows and `game_start.sh
 
 Arguments may use `$GAMEDIR`, `${GAMEDIR}`, `%GAMEDIR%`, `GAME_DIR`, or `GAME_PATH` placeholders. Only safe relative launch-file paths within the game folder are accepted.
 
-On Linux, native shell scripts are preferred. Windows `.cmd` launchers use the selected compatibility runtime (`wine`, `proton`, or `proton-ge`) when configured; the global runtime can be overridden per game. Proton prefixes are isolated under `<library>/<game_id>/.compatdata/`.
+On Linux, LLNG runs native `.sh` launchers through `sh`, so synchronized read-only files do not need executable permission bits. The install scan treats a game as installed when its `local/` directory and a launch file are present (local-only games need a launch file). Windows `.cmd` launchers use the selected compatibility runtime (`wine`, `proton`, or `proton-ge`) when configured; the global runtime can be overridden per game. Proton prefixes are isolated under `<library>/<game_id>/.compatdata/`.
 
 For metadata fields and installer tasks, see [Game Metadata](game-metadata.md). For the local HTTP API, see [Core Service](core-service.md).

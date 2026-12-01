@@ -8,7 +8,6 @@ from configparser import Error as ConfigParserError
 from dataclasses import dataclass
 from pathlib import Path
 
-from src.core.catalog.install_support import InstallSupport
 from src.core.catalog.repository import CatalogRepository
 
 
@@ -24,12 +23,10 @@ class InstallStateScanner:
         self,
         repo: CatalogRepository,
         library_path: str,
-        install_support: InstallSupport,
         ttl_seconds: int = 30,
     ):
         self._repo = repo
         self._library = Path(library_path)
-        self._support = install_support
         self._ttl_seconds = ttl_seconds
         self._last_scan_at = 0.0
 
@@ -51,27 +48,22 @@ class InstallStateScanner:
             if isinstance(game_start, dict):
                 start_file = str(game_start.get("file", "") or "").strip()
 
-        markers = self._support.marker_paths_for(game_id)
-        if not markers:
-            # Without explicit marker config, treat a game as installed only when
-            # unpack/runtime artifacts exist, not when the folder only contains sync payload.
-            local_dir = game_dir / "local"
-            has_local_dir = local_dir.exists() and local_dir.is_dir()
-            has_game_start = False
-            if start_file:
-                candidate = game_dir / Path(start_file.replace("\\", "/"))
-                has_game_start = candidate.exists() and candidate.is_file()
-            if not has_game_start:
-                has_game_start = any(
-                    (game_dir / script_name).exists()
-                    for script_name in ("game_start.cmd", "game_start.sh")
-                )
-            if game_provider_type == "local":
-                return has_game_start
-            return has_local_dir and has_game_start
-
-        # Marker checks allow per-game installed detection beyond folder presence.
-        return any((game_dir / marker).exists() for marker in markers)
+        # Installed state follows the files available to the launcher so platform
+        # specific marker lists cannot misclassify valid local builds.
+        local_dir = game_dir / "local"
+        has_local_dir = local_dir.exists() and local_dir.is_dir()
+        has_game_start = False
+        if start_file:
+            candidate = game_dir / Path(start_file.replace("\\", "/"))
+            has_game_start = candidate.exists() and candidate.is_file()
+        if not has_game_start:
+            has_game_start = any(
+                (game_dir / script_name).exists()
+                for script_name in ("game_start.cmd", "game_start.sh")
+            )
+        if game_provider_type == "local":
+            return has_game_start
+        return has_local_dir and has_game_start
 
     def _installed_version(self, game_id: str) -> str:
         ini_path = self._library / game_id / "version.ini"

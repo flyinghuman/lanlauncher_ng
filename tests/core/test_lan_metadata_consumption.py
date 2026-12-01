@@ -47,11 +47,10 @@ class LanMetadataConsumptionTests(unittest.TestCase):
         (self.game_dir / "local").mkdir(parents=True)
         (self.game_dir / "local" / "launch.sh").write_text("#!/bin/sh\n")
         (self.game_dir / "game_start.sh").write_text("#!/bin/sh\n")
-        (self.root / "checks.json").write_text('{"games":{}}')
 
     def manager(self, adapter):
         return GameLifecycleManager(repo=self.repo, platform_adapter=adapter,
-            install_support=InstallSupport(str(self.root / "scripts"), str(self.root / "checks.json")),
+            install_support=InstallSupport(str(self.root / "scripts")),
             library_path=str(self.root), unrar_path="unrar", windows_drive_letter="D", windows_lan_root="LAN",
             linux_cmd_wrapper_path="wrapper", metadata_store=MetadataStore(self.root / "metadata"))
 
@@ -82,7 +81,8 @@ class LanMetadataConsumptionTests(unittest.TestCase):
         manager = self.manager(adapter)
         result = manager.start_game("demo")
         self.assertTrue(result.ok)
-        self.assertEqual(Path(adapter.calls[0][0]), self.game_dir / "local" / "launch.sh")
+        self.assertEqual(Path(adapter.calls[0][0]).name, "sh")
+        self.assertEqual(Path(adapter.calls[0][1][0]), self.game_dir / "local" / "launch.sh")
         self.assertIn("--lan", adapter.calls[0][1])
         self.assertIn(str(self.game_dir), adapter.calls[0][1])
 

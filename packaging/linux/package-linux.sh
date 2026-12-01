@@ -82,9 +82,6 @@ fi
 if [[ -d "scripts" ]]; then
   cp -R scripts/* "$OUT/scripts"
 fi
-if [[ -f "config/install/checks.json" ]]; then
-  cp "config/install/checks.json" "$OUT/config/install/checks.json"
-fi
 if [[ -f "config/resilio/config.yml" ]]; then
   cp "config/resilio/config.yml" "$OUT/config/resilio/config.yml"
 fi
@@ -134,7 +131,6 @@ cat > "$OUT/config/core.json" <<'JSON'
   "tool_manifest_path": "app/tools/manifest.json",
   "repo_root": ".",
   "install_scripts_root": "scripts/wrappers",
-  "install_checks_path": "config/install/checks.json",
   "linux_cmd_wrapper_path": "scripts/wrappers/linux/run-cmd-wrapper.sh",
   "settings_path": "data/settings.json",
   "default_extra_sync_items_path": "config/bootstrap.json",
