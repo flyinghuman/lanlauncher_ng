@@ -5,7 +5,7 @@ FROM ${BASE}
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
-        ca-certificates curl fuse3 iproute2 procps python3 python3-venv socat strace tini util-linux \
+        ca-certificates curl dnsmasq-base fuse3 iproute2 procps python3 python3-venv socat strace tini util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --shell /bin/bash player \
     && install -d -o player -g player /media/library

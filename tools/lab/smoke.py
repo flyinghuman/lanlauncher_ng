@@ -136,6 +136,8 @@ def check_chat(sender: Instance, receivers: list[Instance], label: str) -> None:
 
 
 def run(args: argparse.Namespace) -> None:
+    if args.windows:
+        CLIENTS.append(Instance("client-windows", 18084))
     instances = [SERVER, *CLIENTS]
 
     step("health and version")
@@ -149,7 +151,11 @@ def run(args: argparse.Namespace) -> None:
     if not result.get("ok"):
         raise SmokeFailure(f"server settings: {result}")
     for instance in CLIENTS:
-        result = call(instance, "/settings", {"lan_mode": "client", "nickname": f"lab-{instance.name}", "log_level": "INFO"})
+        settings = {"lan_mode": "client", "nickname": f"lab-{instance.name}", "log_level": "INFO"}
+        if instance.name == "client-windows":
+            # The lab VM has only drive C: (the default game drive is D:).
+            settings["windows_game_drive_letter"] = "C"
+        result = call(instance, "/settings", settings)
         if not result.get("ok"):
             raise SmokeFailure(f"{instance.name} settings: {result}")
     wait_for("server party role", lambda: call(SERVER, "/party/status").get("state") == "serving", 30)
@@ -184,8 +190,8 @@ def run(args: argparse.Namespace) -> None:
     time.sleep(2)
 
     step("chat delivery")
-    check_chat(CLIENTS[0], [SERVER, CLIENTS[1]], "debian")
-    check_chat(CLIENTS[1], [SERVER, CLIENTS[0]], "ubuntu")
+    for sender in CLIENTS:
+        check_chat(sender, [SERVER, *[c for c in CLIENTS if c is not sender]], sender.name)
     check_chat(SERVER, CLIENTS, "server")
 
     step("chat after server restart")
@@ -199,7 +205,8 @@ def run(args: argparse.Namespace) -> None:
         wait_for(f"{instance.name} reconnects", lambda i=instance: call(i, "/party/status").get("state") == "connected", args.reconnect_timeout)
     print(f"    clients reconnected after {time.monotonic() - started:.1f}s")
     time.sleep(2)
-    check_chat(CLIENTS[0], [SERVER, CLIENTS[1]], "after-restart")
+    for sender in CLIENTS:
+        check_chat(sender, [SERVER, *[c for c in CLIENTS if c is not sender]], f"{sender.name}-after-restart")
 
     step("chat sent while a client is cut off")
     # Disconnecting the network drops packets without closing the TCP stream, like a
@@ -228,6 +235,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--reconnect-timeout", type=float, default=60.0)
     parser.add_argument("--outage-seconds", type=float, default=20.0)
+    parser.add_argument("--windows", action="store_true", help="include the Windows VM client (UI tunnel on 18084)")
     args = parser.parse_args()
     started = time.monotonic()
     try:

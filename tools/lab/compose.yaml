@@ -57,6 +57,27 @@ services:
     ports:
       - 127.0.0.1:18083:18090
 
+  # DHCP for VMs on the lab bridge (the Windows VM gets 10.77.0.50); containers use static IPs.
+  dhcp:
+    image: llng-lab-linux:debian
+    pull_policy: never
+    hostname: llng-dhcp
+    entrypoint:
+      - dnsmasq
+      - --no-daemon
+      - --port=0
+      - --log-dhcp
+      - --dhcp-authoritative
+      - --dhcp-range=10.77.0.50,static,255.255.255.0,12h
+      - --dhcp-host=52:54:00:77:00:50,10.77.0.50,llng-win
+      - --dhcp-option=option:router,10.77.0.1
+      - --dhcp-option=option:dns-server,${LLNG_LAB_DNS:-10.77.0.1}
+    cap_add:
+      - NET_ADMIN
+    networks:
+      lab:
+        ipv4_address: 10.77.0.2
+
 networks:
   lab:
     name: llng-lab

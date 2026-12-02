@@ -6,6 +6,14 @@ set -euo pipefail
 LAB_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$LAB_DIR/../.." && pwd)"
 COMPOSE=(docker compose -f "$LAB_DIR/compose.yaml" -p llng-lab)
+# DNS server handed to lab VMs by DHCP: the host's first non-loopback resolver.
+if [[ -z "${LLNG_LAB_DNS:-}" ]]; then
+    for conf in /run/systemd/resolve/resolv.conf /etc/resolv.conf; do
+        LLNG_LAB_DNS="$(awk '$1 == "nameserver" && $2 !~ /^127\./ && $2 ~ /^[0-9.]+$/ {print $2; exit}' "$conf" 2>/dev/null || true)"
+        [[ -n "$LLNG_LAB_DNS" ]] && break
+    done
+fi
+export LLNG_LAB_DNS
 SERVICES=(server client-debian client-ubuntu)
 
 usage() {
@@ -19,7 +27,8 @@ Usage: tools/lab/lab.sh <command> [args]
   status           Show containers, versions and UI addresses
   logs <service>   Follow the launcher log of one instance
   shell <service>  Open a root shell in one instance
-  smoke            Reset (install mode), start and run the clean smoke test
+  smoke [--windows]  Reset (install mode), start and run the clean smoke test;
+                   --windows also resets the Windows VM and installs the Windows setup
 
 Services: server (UI http://127.0.0.1:18081), client-debian (18082), client-ubuntu (18083)
 TXT
@@ -77,6 +86,11 @@ shell)
 smoke)
     require_installer
     "$0" reset
+    if [[ " $* " == *" --windows "* ]]; then
+        "$LAB_DIR/windows/vm.sh" reset
+        "$LAB_DIR/windows/deploy.sh"
+        "$LAB_DIR/windows/vm.sh" tunnel
+    fi
     python3 "$LAB_DIR/smoke.py" "$@"
     ;;
 *)
