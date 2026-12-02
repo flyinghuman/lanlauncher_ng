@@ -8976,19 +8976,26 @@
     const payload = await apiGet(
       `/catalog/games/${encodeURIComponent(state.selectedGameId)}/sync-start`,
     );
+    let message;
     if (!payload?.result?.ok) {
+      const reason = String(payload?.result?.message || "");
       const detailKey = {
         lan_game_unavailable: "sync.lan_game_unavailable",
-      }[String(payload?.result?.message || "")];
-      el.settingsStatus.textContent = detailKey
+      }[reason];
+      message = detailKey
         ? t(detailKey, "Could not start item sync.")
         : t("sync.item_start_failed", "Could not start item sync.");
-    } else {
-      el.settingsStatus.textContent = t(
-        "sync.item_started",
-        "Item sync started.",
+      // Show the backend reason on the game page; the settings status is not visible there.
+      setLaunchConsoleLines(
+        reason && !detailKey
+          ? [message, t("sync.item_start_reason", "Reason: {reason}").replace("{reason}", reason)]
+          : [message],
       );
+    } else {
+      message = t("sync.item_started", "Item sync started.");
+      setLaunchConsoleLines([message]);
     }
+    el.settingsStatus.textContent = message;
     await loadSelectedGameSyncStatus();
     renderDetailMeta();
     await refreshSyncWidgets();

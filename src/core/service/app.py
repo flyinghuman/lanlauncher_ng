@@ -146,6 +146,31 @@ WINETRICKS_ALLOWED_PACKAGE_IDS = frozenset(
 )
 
 
+# Resilio Sync secrets are base32 (A-Z, 2-7); Ouisync catalog keys are short ids.
+_RESILIO_SECRET_PATTERN = re.compile(r"[A-Z2-7]{20,}")
+
+
+def _explicit_game_provider_type(raw: object) -> str:
+    """Provider type a catalog entry names, or "" when it names none."""
+    if not str(raw or "").strip():
+        return ""
+    return _coerce_game_provider_type(raw)
+
+
+def _game_entry_provider_type(raw: object, key: object) -> str:
+    """Provider of a catalog entry.
+
+    Legacy provider entries carry no provider type, only a Resilio secret, so an empty
+    type with a Resilio secret means Resilio; any other empty type keeps the Ouisync default.
+    """
+    explicit = _explicit_game_provider_type(raw)
+    if explicit:
+        return explicit
+    if _RESILIO_SECRET_PATTERN.fullmatch(str(key or "").strip()):
+        return "resilio"
+    return _coerce_game_provider_type(raw)
+
+
 def _coerce_game_provider_type(raw: object) -> str:
     value = str(raw or "").strip().lower()
     if value == "syncthing":
@@ -746,7 +771,7 @@ class Application:
             except Exception:  # noqa: BLE001
                 game = None
             if isinstance(game, dict):
-                provider_type = _coerce_game_provider_type(
+                provider_type = _explicit_game_provider_type(
                     game.get("game_provider_type", "")
                 )
                 if provider_type:
@@ -755,16 +780,17 @@ class Application:
                 if isinstance(metadata, dict):
                     catalog = metadata.get("catalog")
                     if isinstance(catalog, dict):
-                        provider_type = _coerce_game_provider_type(
+                        provider_type = _explicit_game_provider_type(
                             catalog.get("game_provider_type", "")
                         )
                         if provider_type:
                             return provider_type
-                    provider_type = _coerce_game_provider_type(
+                    provider_type = _explicit_game_provider_type(
                         metadata.get("game_provider_type", "")
                     )
                     if provider_type:
                         return provider_type
+                return _game_entry_provider_type("", game.get("key", ""))
         return None
 
     def _is_lan_catalog_game(self, game_id: str) -> bool:
@@ -784,8 +810,8 @@ class Application:
 
     def _sync_provider_for_game_payload(self, game: dict | None):
         game_id = str((game or {}).get("id", "") or "").strip()
-        provider_type = _coerce_game_provider_type(
-            (game or {}).get("game_provider_type", "")
+        provider_type = _game_entry_provider_type(
+            (game or {}).get("game_provider_type", ""), (game or {}).get("key", "")
         )
         provider = self._state.sync_provider
         if provider is None:
@@ -4494,6 +4520,19 @@ class Application:
         return self._game_sync_status_payload(game_id)
 
     def _game_sync_start(self, game_id: str) -> dict:
+        result = self._game_sync_start_result(game_id)
+        ok = bool(result.get("ok"))
+        logging.getLogger(__name__).log(
+            logging.INFO if ok else logging.WARNING,
+            "game_sync_start game_id=%s provider=%s ok=%s message=%s",
+            game_id,
+            self._resolve_game_provider_type(game_id) or "-",
+            ok,
+            result.get("message", ""),
+        )
+        return result
+
+    def _game_sync_start_result(self, game_id: str) -> dict:
         if self._is_game_disabled(game_id):
             return {
                 "ok": False,

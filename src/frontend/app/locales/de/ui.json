@@ -427,6 +427,7 @@
   "sync.item_stopped": "Item-Sync gestoppt.",
   "sync.lan_game_unavailable": "Dieses LAN-Spiel wird vom Server nicht mehr freigegeben.",
   "sync.item_start_failed": "Item-Sync konnte nicht gestartet werden.",
+  "sync.item_start_reason": "Grund: {reason}",
   "sync.item_stop_failed": "Item-Sync konnte nicht gestoppt werden.",
   "sync.remove_downloaded_data": "Heruntergeladene Daten entfernen",
   "sync.remove_downloaded_data_confirm": "Die heruntergeladenen Ouisync-Daten dieses Spiels entfernen? Das installierte Spiel bleibt erhalten.",

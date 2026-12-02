@@ -17,6 +17,8 @@ This page applies to the legacy Resilio flow only. Ouisync uses the bundled bina
   - `llng.btskey` on both platforms
   - `bootstrap.json` for custom provider presets
     - seed entries may declare `game_provider_type: resilio|ouisync`
+- Games of the legacy provider catalog carry no `game_provider_type`, only a Resilio secret as key; LLNG treats such entries as Resilio games. Entries without a type and without a Resilio secret keep the Ouisync default.
+- The result of "Install Game" appears in the console of the game page, with the reason on failure; the log records every start as `game_sync_start game_id=… provider=… ok=… message=…`.
 - Windows note: if Resilio provides a setup executable, rename the downloaded file to `btsync.exe` before placing it next to the LANLauncherNG installer.
 - If you prefer a different location, set `sync_binary_path` and `sync_license_key_path` in `config/core.json` or via `LLNG_SYNC_BINARY_PATH` and `LLNG_SYNC_LICENSE_KEY_PATH`.
 - Resilio config remains local-only:

@@ -427,6 +427,7 @@
   "sync.item_stopped": "Item sync stopped.",
   "sync.lan_game_unavailable": "This LAN game is no longer shared by the server.",
   "sync.item_start_failed": "Could not start item sync.",
+  "sync.item_start_reason": "Reason: {reason}",
   "sync.item_stop_failed": "Could not stop item sync.",
   "sync.remove_downloaded_data": "Remove downloaded data",
   "sync.remove_downloaded_data_confirm": "Remove this game's downloaded Ouisync data? The installed game will remain.",
