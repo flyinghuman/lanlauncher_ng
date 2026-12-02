@@ -125,7 +125,35 @@ def _prepare_cross_platform_payload(package_root: Path, package_platform: str) -
     _copy_tree_contents(
         repo_root / "vendor" / "bin" / "windows-amd64", vendor_root / "windows-amd64"
     )
+    # Binaries of both platforms ship in one payload, so their license files must
+    # too; the runtime bundle check fails with tool_license_missing otherwise.
+    for relative in _manifest_license_files(repo_root):
+        source = repo_root / relative
+        target = staged_root / relative
+        if source.is_file() and not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
     return staged_root
+
+
+def _manifest_license_files(repo_root: Path) -> list[str]:
+    """License files tools/manifest.json declares, never private license keys."""
+    try:
+        manifest = json.loads((repo_root / "tools" / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    files: list[str] = []
+    for tool in manifest.get("tools", []) if isinstance(manifest, dict) else []:
+        relative = str(tool.get("license_file") or "").replace("\\", "/").strip() if isinstance(tool, dict) else ""
+        if (
+            relative
+            and relative.startswith("vendor/licenses/")
+            and ".." not in relative.split("/")
+            and not relative.endswith(".btskey")
+            and relative not in files
+        ):
+            files.append(relative)
+    return files
 
 
 def _normalize_preserve_paths(

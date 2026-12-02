@@ -64,6 +64,24 @@ class BuildUpdatePackageTests(unittest.TestCase):
             self.assertTrue((staged / "app" / "launcher.py").is_file())
             self.assertFalse((staged / "ng_provider").exists())
 
+    def test_update_payload_ships_license_files_of_both_platforms(self) -> None:
+        module = _load_builder_module()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            package_root = root / "package"
+            staging_parent = root / "staging"
+            (package_root / "app").mkdir(parents=True)
+            staging_parent.mkdir()
+            with patch.object(module.tempfile, "mkdtemp", return_value=str(staging_parent)):
+                staged = module._prepare_cross_platform_payload(package_root, "linux")
+            declared = module._manifest_license_files(module._repo_root())
+            self.assertIn("vendor/licenses/python/LICENSE.txt", declared)
+            self.assertIn("vendor/licenses/unrar/LICENSE.txt", declared)
+            for relative in declared:
+                with self.subTest(license=relative):
+                    self.assertTrue((staged / relative).is_file())
+            self.assertFalse(any(path.suffix == ".btskey" for path in staged.rglob("*")))
+
     def test_unsigned_build_creates_zip_and_manifest(self) -> None:
         module = _load_builder_module()
         with tempfile.TemporaryDirectory() as tmp:

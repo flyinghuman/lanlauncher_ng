@@ -33,6 +33,8 @@ Diese Referenz richtet sich an Mitwirkende, die Anwendungspakete, Installer und 
 
 ## Providerdateien in Installationspaketen
 
+Der plattformübergreifende Update-Payload enthält die Programmdateien beider Plattformen und alle in `tools/manifest.json` deklarierten Lizenzdateien (nie `*.btskey`-Lizenzschlüssel), damit die Bundle-Prüfung nach einem Update unter Windows und Linux besteht.
+
 Beide Installer-Builds legen `README.md`, `README.txt` und die mitgelieferte `bootstrap.json` neben dem fertigen Installationsartefakt ab. Das Linux-Archiv enthält diese Dateien zusätzlich neben `install.sh`, damit die Provider-Vorlage nach dem Entpacken bearbeitet werden kann.
 
 Die Bootstrap-Datei legt Provider-Katalogeinträge an; `game_provider_type` ordnet einen Eintrag Resilio oder Ouisync zu. Sie wählt weder den LLNG-Modus Client/Server noch koppelt sie einen LAN-Client oder aktiviert/deaktiviert Provider-Dienste. Ouisync ist im Paket enthalten und benötigt keinen zusätzlichen Download.

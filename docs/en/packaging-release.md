@@ -35,6 +35,8 @@ This reference is for maintainers building application bundles, installers, and 
 
 ## Provider files in installation packages
 
+The cross-platform update payload copies the binaries of both platforms and every license file declared in `tools/manifest.json` (never `*.btskey` license keys), so the runtime bundle check passes on Windows and Linux after an update.
+
 Both installer builds place `README.md`, `README.txt`, and the shipped `bootstrap.json` beside the final installer artifact. The Linux archive also contains those files beside `install.sh` so users can edit the provider template after extracting it.
 
 The shipped bootstrap file seeds provider catalog entries; `game_provider_type` routes an entry to Resilio or Ouisync. It does not select the LLNG Client/Server role, pair a LAN client, or enable/disable provider processes. The bundled Ouisync runtime is available without an extra download.
