@@ -15,6 +15,8 @@ Alle Instanzen hängen an der Docker-Bridge `llnglab0` (10.77.0.0/24). LAN-Suche
 
 Der Host hängt selbst an der Bridge (10.77.0.1). Ein auf dem Host laufender LAN-Server erscheint deshalb in der Serversuche des Labors; der Smoke-Test verwendet nur den Laborserver. Um den Host ganz auszublenden, in der Host-Firewall die LLNG-Ports auf `llnglab0` sperren.
 
+Der Arbeitsspeicher ist begrenzt, damit das Labor den Host nicht auslastet: jeder Container bekommt höchstens 2 GiB einschließlich Swap (`LLNG_LAB_MEM_LIMIT`, zum Beispiel `LLNG_LAB_MEM_LIMIT=4g tools/lab/lab.sh up`), die Windows-VM 4 GiB (`LLNG_LAB_WIN_RAM_GIB`). Überschreitet ein Container seine Grenze, wird der Prozess beendet, statt den Host in den Swap zu drängen; `tools/lab/lab.sh status` und `docker stats` zeigen den Verbrauch.
+
 ## Modi
 
 - `install` (Standard): Jeder Container installiert `dist/linux/installer/lanlauncherng-installer.tar.gz` mit `install.sh` wie ein frischer Rechner und startet den Launcher als unprivilegierter Nutzer `player`. Für den sauberen Smoke-Test.

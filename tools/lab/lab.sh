@@ -73,6 +73,10 @@ status)
         curl -fsS --max-time 2 "http://127.0.0.1:$port/version" 2>/dev/null || printf 'not reachable'
         echo
     done
+    mapfile -t ids < <("${COMPOSE[@]}" ps -q)
+    if (( ${#ids[@]} )); then
+        docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}' "${ids[@]}"
+    fi
     ;;
 logs)
     service="${1:?service name required}"

@@ -15,6 +15,8 @@ All instances share the Docker bridge `llnglab0` (10.77.0.0/24), so LAN broadcas
 
 The host itself is also attached to the bridge (10.77.0.1). A LAN server running on the host therefore appears in the lab's server search; the smoke test only uses the lab server. To hide the host completely, drop LLNG ports on `llnglab0` in the host firewall.
 
+Memory is capped so the lab cannot exhaust the host: every container gets at most 2 GiB including swap (`LLNG_LAB_MEM_LIMIT`, for example `LLNG_LAB_MEM_LIMIT=4g tools/lab/lab.sh up`), the Windows VM 4 GiB (`LLNG_LAB_WIN_RAM_GIB`). A container that exceeds its cap has the process killed instead of pushing the host into swap; `tools/lab/lab.sh status` and `docker stats` show the usage.
+
 ## Modes
 
 - `install` (default): each container installs `dist/linux/installer/lanlauncherng-installer.tar.gz` with `install.sh` like a fresh machine and runs the launcher as the unprivileged user `player`. Use it for the clean smoke test.

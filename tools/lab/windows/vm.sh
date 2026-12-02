@@ -61,7 +61,7 @@ domain_xml() {
     cat <<XML
 <domain type='kvm'>
   <name>$DOMAIN</name>
-  <memory unit='GiB'>${LLNG_LAB_WIN_RAM_GIB:-6}</memory>
+  <memory unit='GiB'>${LLNG_LAB_WIN_RAM_GIB:-4}</memory>
   <vcpu>${LLNG_LAB_WIN_CPUS:-4}</vcpu>
   <os firmware='efi'>
     <type arch='x86_64' machine='q35'>hvm</type>

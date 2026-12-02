@@ -19,6 +19,10 @@ x-llng: &llng
     - SYS_ADMIN
   security_opt:
     - apparmor:unconfined
+  # Caps per instance so a runaway process cannot exhaust the host (LLNG-364); swap is
+  # capped too, otherwise the kernel pushes the overflow into the host's swap instead.
+  mem_limit: ${LLNG_LAB_MEM_LIMIT:-2g}
+  memswap_limit: ${LLNG_LAB_MEM_LIMIT:-2g}
   init: false
   stop_grace_period: 20s
 
