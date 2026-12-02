@@ -145,6 +145,7 @@ Standardverhalten:
   - beide gebündelten Binary-Ordner: `vendor/bin/windows-amd64` und `vendor/bin/linux-x64`
   - fuer Linux-Update-Payloads wird `.venv-runtime-lin` aus dem ZIP entfernt, damit nie das Venv der Build-Maschine ausgeliefert wird
   - Linux-Update-Manifeste ergänzen automatisch `.venv-runtime-lin` in `install.preserve_paths`, damit die lokal auf dem Zielsystem erzeugte Runtime Directory-Swap-Updates überlebt
+  - jedes Update-Manifest bewahrt außerdem die lokal bereitgestellten Resilio-Dateien beider Plattformen (`vendor/bin/windows-amd64/btsync.exe`, `vendor/bin/linux-x64/rslsync`, `vendor/licenses/resilio/llng.btskey`), weil jedes Payload Windows- und Linux-Installationen aktualisiert; auf dem Ziel fehlende Pfade werden übersprungen
 
 Ausgabe:
 - `dist/windows/update/lanlauncherng-update-<version>.zip`

@@ -167,17 +167,15 @@ def _normalize_preserve_paths(
         cleaned.append(text)
     if package_platform == "linux" and ".venv-runtime-lin" not in cleaned:
         cleaned.append(".venv-runtime-lin")
-    default_local_assets = {
-        "linux": [
-            "vendor/bin/linux-x64/rslsync",
-            "vendor/licenses/resilio/llng.btskey",
-        ],
-        "windows": [
-            "vendor/bin/windows-amd64/btsync.exe",
-            "vendor/licenses/resilio/llng.btskey",
-        ],
-    }
-    for item in default_local_assets.get(package_platform, []):
+    # Every payload carries both platforms' runtime folders, so a directory swap must
+    # keep the user-supplied Resilio binaries of both platforms; the updaters skip
+    # preserve paths that do not exist on the target.
+    local_assets = [
+        "vendor/bin/windows-amd64/btsync.exe",
+        "vendor/bin/linux-x64/rslsync",
+        "vendor/licenses/resilio/llng.btskey",
+    ]
+    for item in local_assets:
         if item not in cleaned:
             cleaned.append(item)
     return cleaned

@@ -171,6 +171,7 @@ Default behavior:
   - both bundled runtime binary folders: `vendor/bin/windows-amd64` and `vendor/bin/linux-x64`
   - for Linux update payloads, `.venv-runtime-lin` is removed from the ZIP so the builder-machine venv is never shipped
   - Linux update manifests automatically preserve `.venv-runtime-lin` on the target install so the locally created runtime survives directory-swap updates
+  - every update manifest also preserves the locally supplied Resilio files of both platforms (`vendor/bin/windows-amd64/btsync.exe`, `vendor/bin/linux-x64/rslsync`, `vendor/licenses/resilio/llng.btskey`), because each payload updates Windows and Linux installs; paths missing on the target are skipped
 
 Output files:
 - `dist/windows/update/lanlauncherng-update-<version>.zip`

@@ -117,12 +117,14 @@ class BuildUpdatePackageTests(unittest.TestCase):
                 [
                     "data",
                     "vendor/bin/windows-amd64/btsync.exe",
+                    "vendor/bin/linux-x64/rslsync",
                     "vendor/licenses/resilio/llng.btskey",
                 ]
                 if os.name == "nt"
                 else [
                     "data",
                     ".venv-runtime-lin",
+                    "vendor/bin/windows-amd64/btsync.exe",
                     "vendor/bin/linux-x64/rslsync",
                     "vendor/licenses/resilio/llng.btskey",
                 ]
@@ -297,6 +299,8 @@ class BuildUpdatePackageTests(unittest.TestCase):
                 [
                     "data",
                     ".venv-runtime-lin",
+                    # Linux-built payloads also update Windows installs.
+                    "vendor/bin/windows-amd64/btsync.exe",
                     "vendor/bin/linux-x64/rslsync",
                     "vendor/licenses/resilio/llng.btskey",
                 ],
@@ -338,6 +342,7 @@ class BuildUpdatePackageTests(unittest.TestCase):
                 [
                     "data",
                     "vendor/bin/windows-amd64/btsync.exe",
+                    "vendor/bin/linux-x64/rslsync",
                     "vendor/licenses/resilio/llng.btskey",
                 ],
             )
