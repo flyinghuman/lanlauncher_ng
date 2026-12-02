@@ -228,6 +228,15 @@ class LanServerRelayIntegrationTests(unittest.TestCase):
             self.service, host="127.0.0.1", port=0, max_streams=2, heartbeat_seconds=0.2
         )
         self.server.start()
+        # Count server-side stream opens to tell a real reconnect from a still-open stream.
+        self.stream_opens = 0
+        original_opened = self.service.stream_opened
+
+        def counting_opened(client):
+            self.stream_opens += 1
+            return original_opened(client)
+
+        self.service.stream_opened = counting_opened
         self.local_bus = PartyEventBus(epoch="local")
         self.relay = PartyRelay(
             self.local_bus, nickname=lambda: "Trinity", heartbeat_seconds=0.2, reconnect_min_seconds=0.05
@@ -247,6 +256,9 @@ class LanServerRelayIntegrationTests(unittest.TestCase):
         payload = json.loads(response.read().decode("utf-8"))
         connection.close()
         return response.status, payload
+
+    def service_stream_count(self) -> int:
+        return self.stream_opens
 
     def _local_types(self) -> list[str]:
         return [event.type for event in self.local_bus.wait(0, 0)]
@@ -279,7 +291,9 @@ class LanServerRelayIntegrationTests(unittest.TestCase):
         self.assertTrue(_wait_for(lambda: "chat.message" in self._local_types()))
 
         # Drop the TCP stream; events published meanwhile arrive after the reconnect.
+        opened = self.service_stream_count()
         self.relay._interrupt()
+        self.assertTrue(_wait_for(lambda: self.service_stream_count() > opened))
         self.service.bus.publish("chat.message", {"text": "two"})
         self.assertTrue(
             _wait_for(
@@ -292,6 +306,22 @@ class LanServerRelayIntegrationTests(unittest.TestCase):
         result = self.relay.post_action("presence.list")
         self.assertTrue(result["ok"])
         self.assertIn(CLIENT_A, {item["client_id"] for item in result["clients"] if item["online"]})
+
+    def test_connection_changes_are_logged_on_client_and_server(self) -> None:
+        with self.assertLogs("src.core.party", level="INFO") as logs:
+            self.relay.configure(PartyAccess("srv", "127.0.0.1", self.server.port, self.token))
+            self.assertTrue(_wait_for(lambda: self.relay.status()["state"] == "connected"))
+            self.relay._interrupt()
+            self.assertTrue(
+                _wait_for(lambda: sum("party_stream_opened" in line for line in logs.output) >= 2)
+            )
+            # The server notices the dropped stream at its next heartbeat write.
+            self.assertTrue(_wait_for(lambda: any("party_stream_closed" in line for line in logs.output)))
+        output = "\n".join(logs.output)
+        self.assertIn("party_relay_state state=connected previous=connecting", output)
+        self.assertIn(f"party_stream_opened client={CLIENT_A[:7]} last_event_id=-", output)
+        self.assertIn("party_stream_closed", output)
+        self.assertIn("party_relay_state state=connecting previous=connected error=party_server_unreachable", output)
 
     def test_revoked_client_loses_its_stream_and_reports_unauthorized(self) -> None:
         self.relay.configure(PartyAccess("srv", "127.0.0.1", self.server.port, self.token))

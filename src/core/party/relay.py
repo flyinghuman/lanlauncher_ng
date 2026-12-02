@@ -94,6 +94,7 @@ class PartyRelay:
         self._sent_nickname = ""
         self._last_event_id = ""
         self._connection: http.client.HTTPConnection | None = None
+        self._stream_socket: socket.socket | None = None
         self._thread: threading.Thread | None = None
 
     def configure(self, access: PartyAccess | None) -> None:
@@ -216,6 +217,12 @@ class PartyRelay:
 
     def _set_state_locked(self, state: str, error: str) -> None:
         changed = (state, error) != (self._state, self._last_error)
+        if (state, self._state) != ("connecting", "connecting") and state != self._state:
+            # Connection changes at INFO make dropped LAN party streams traceable in the log.
+            logging.getLogger(__name__).info(
+                "party_relay_state state=%s previous=%s error=%s last_event_id=%s",
+                state, self._state, error or "-", self._last_event_id or "-",
+            )
         self._state, self._last_error = state, error
         if changed and not self._bus.closed:
             self._bus.publish(CONNECTION_EVENT, {"state": state, "last_error": error})
@@ -226,8 +233,9 @@ class PartyRelay:
 
     def _interrupt(self) -> None:
         self._wake.set()
-        connection = self._connection
-        sock = getattr(connection, "sock", None) if connection is not None else None
+        # http.client drops connection.sock once a streamed response starts (the response
+        # keeps the socket), so the relay holds its own reference for the shutdown.
+        sock = self._stream_socket
         if sock is not None:
             # shutdown() unblocks a readline() in the relay thread; close() alone does not.
             try:
@@ -295,6 +303,7 @@ class PartyRelay:
             if self._last_event_id:
                 headers["Last-Event-ID"] = self._last_event_id
             connection.request("GET", f"{API_PREFIX}/events", headers=headers)
+            self._stream_socket = connection.sock
             response = connection.getresponse()
             if response.status == 401:
                 return "unauthorized"
@@ -307,9 +316,10 @@ class PartyRelay:
             threading.Thread(target=self._after_connect, daemon=True, name="party-connected").start()
             self._read_events(response)
         except (OSError, http.client.HTTPException, ValueError) as exc:
-            logging.getLogger(__name__).debug("party_relay_stream_ended error=%s", type(exc).__name__)
+            logging.getLogger(__name__).info("party_relay_stream_ended error=%s", type(exc).__name__)
         finally:
             self._connection = None
+            self._stream_socket = None
             connection.close()
         return "streamed" if streamed else "failed"
 

@@ -146,6 +146,11 @@ class PartyLanServer:
                     self.send_header("Cache-Control", "no-store")
                     self.end_headers()
                     owner.service.stream_opened(client)
+                    logger = logging.getLogger(__name__)
+                    logger.info(
+                        "party_stream_opened client=%s last_event_id=%s",
+                        client.client_id[:7], self.headers.get("Last-Event-ID") or "-",
+                    )
                     try:
                         stream_events(
                             self._write,
@@ -161,6 +166,7 @@ class PartyLanServer:
                         pass
                     finally:
                         owner.service.stream_closed(client)
+                        logger.info("party_stream_closed client=%s", client.client_id[:7])
                 finally:
                     owner._streams.release()
 
