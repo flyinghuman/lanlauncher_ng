@@ -384,7 +384,13 @@ class OuisyncSyncProvider:
                 )
 
     def stop(self) -> SyncStatus:
+        logger = logging.getLogger(__name__)
+        started = time.monotonic()
         with self._lock:
+            logger.info(
+                "ouisync_stop_phase phase=lock elapsed_ms=%d",
+                (time.monotonic() - started) * 1000,
+            )
             self._desired_running = False
             shutdown_deadline = time.monotonic() + 2.0
             with self._materialization_lock:
@@ -404,11 +410,21 @@ class OuisyncSyncProvider:
                     "ouisync_mount_shutdown_forced"
                 )
             try:
+                phase_started = time.monotonic()
                 if mount_lock_acquired:
                     self._close_session()
+                logger.info(
+                    "ouisync_stop_phase phase=session elapsed_ms=%d",
+                    (time.monotonic() - phase_started) * 1000,
+                )
+                phase_started = time.monotonic()
                 # On Windows terminate() forcefully ends the supervised child. Do
                 # this even when an install/mount operation still owns the lock.
                 self._terminate_process()
+                logger.info(
+                    "ouisync_stop_phase phase=process elapsed_ms=%d",
+                    (time.monotonic() - phase_started) * 1000,
+                )
                 self._stop_event_loop()
                 self._session_api = None
                 self._last_error = ""

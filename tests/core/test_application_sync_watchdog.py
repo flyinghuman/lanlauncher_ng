@@ -309,6 +309,41 @@ class ApplicationSyncWatchdogTests(unittest.TestCase):
         finally:
             app._server.server_close()  # noqa: SLF001 explicit cleanup for bound test server
 
+    def test_watchdog_logs_first_start_as_info_and_restart_with_reason(self) -> None:
+        app = Application(AppConfig(bind_port=0))
+        provider = _FakeDualRouter()
+        provider.ouisync.running = False
+        app._state.sync_provider = provider  # noqa: SLF001
+        logger = logging.getLogger("test.watchdog")
+        try:
+            with self.assertLogs(logger, level="INFO") as first:
+                app._run_sync_watchdog_provider_cycle(  # noqa: SLF001
+                    provider, logger, allow_resilio=False, run_game_tasks=False
+                )
+            self.assertIn("INFO:test.watchdog:sync_watchdog_provider_start provider=ouisync", first.output)
+
+            # The running process dies (for example an OOM kill) and is restarted.
+            provider.ouisync.running = False
+            provider.ouisync.status = lambda: SyncStatus(
+                provider="ouisync",
+                running=False,
+                state="failed",
+                last_error="ouisync_process_exited:-9",
+            )
+            app._state.sync_watchdog_last_restart_at = 0.0  # noqa: SLF001
+            with self.assertLogs(logger, level="INFO") as second:
+                app._run_sync_watchdog_provider_cycle(  # noqa: SLF001
+                    provider, logger, allow_resilio=False, run_game_tasks=False
+                )
+            self.assertIn(
+                "WARNING:test.watchdog:sync_watchdog_provider_restart_triggered "
+                "provider=ouisync state=failed reason=ouisync_process_exited:-9",
+                second.output,
+            )
+            self.assertEqual(provider.ouisync.started, 2)
+        finally:
+            app._server.server_close()  # noqa: SLF001 explicit cleanup for bound test server
+
     def test_sync_stop_pauses_watchdog_and_start_unpauses(self) -> None:
         app = Application(AppConfig(bind_port=0))
         provider = _FakeSyncProvider()
@@ -822,7 +857,12 @@ class ApplicationSyncWatchdogTests(unittest.TestCase):
                     return_value=True,
                 ),
             ):
-                app.stop()
+                with self.assertLogs("src.core.service.app", level="INFO") as logs:
+                    app.stop()
+            self.assertTrue(
+                any("app_shutdown_phase phase=sync_providers elapsed_ms=" in line for line in logs.output),
+                logs.output,
+            )
             self.assertFalse(app._state.desired_sync_running)  # noqa: SLF001
             self.assertTrue(app._state.sync_watchdog_paused)  # noqa: SLF001
             self.assertEqual(provider.stopped, 1)

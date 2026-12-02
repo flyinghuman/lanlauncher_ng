@@ -95,6 +95,24 @@ class SyncRouterTests(unittest.TestCase):
         self.assertIs(router.provider_for_type("ouisync"), ouisync)
         self.assertIs(router.provider_for_type("resilio"), resilio)
 
+    def test_stop_logs_duration_per_provider(self) -> None:
+        router = DualSyncProviderRouter(
+            _ProviderPair(
+                resilio=_FakeProvider(name="resilio"), ouisync=_FakeProvider(name="ouisync")
+            ),
+            default_provider_type="ouisync",
+            resolve_game_provider_type=lambda _game_id: None,
+        )
+
+        with self.assertLogs("src.core.sync.router", level="INFO") as logs:
+            router.stop()
+
+        for name in ("resilio", "ouisync"):
+            self.assertTrue(
+                any(f"sync_provider_stopped provider={name} elapsed_ms=" in line for line in logs.output),
+                logs.output,
+            )
+
     def test_start_only_launches_providers_needed_by_catalog(self) -> None:
         resilio = _FakeProvider(name="resilio")
         ouisync = _FakeProvider(name="ouisync")

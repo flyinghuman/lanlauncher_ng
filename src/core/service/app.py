@@ -615,6 +615,8 @@ class AppState:
     desired_sync_running: bool = False
     sync_watchdog_paused: bool = False
     sync_watchdog_last_restart_at: float = 0.0
+    # Providers the watchdog has seen running; a later start of one of them is a restart.
+    sync_watchdog_seen_running: set[str] | None = None
     metadata_root: Path = Path.cwd() / "metadata"
     metadata_store: MetadataStore | None = None
     local_metadata_stores: dict[str, MetadataStore] | None = None
@@ -8259,7 +8261,11 @@ class Application:
                         self._persist_resilio_library_path(
                             self._effective_library_path()
                         )
-                        logger.warning("sync_watchdog_restart_triggered")
+                        logger.warning(
+                            "sync_watchdog_restart_triggered state=%s reason=%s",
+                            status.state or "-",
+                            status.last_error or "-",
+                        )
                         self._state.sync_watchdog_last_restart_at = now
                         try:
                             restart_status = provider.start()
@@ -8324,8 +8330,12 @@ class Application:
                 )
                 continue
             state = str(status.state or "").strip().lower()
+            if self._state.sync_watchdog_seen_running is None:
+                self._state.sync_watchdog_seen_running = set()
+            seen_running = self._state.sync_watchdog_seen_running
             if status.running:
                 any_running = True
+                seen_running.add(provider_type)
                 if provider_type == "ouisync" and run_game_tasks:
                     self._reconcile_ng_provider_repository()
                 continue
@@ -8339,9 +8349,17 @@ class Application:
 
             if provider_type == "resilio":
                 self._persist_resilio_library_path(self._effective_library_path())
-            logger.warning(
-                "sync_watchdog_provider_restart_triggered provider=%s", provider_type
-            )
+            if provider_type in seen_running:
+                # The reason tells a crash or OOM kill (ouisync_process_exited:-9) apart
+                # from a lost session.
+                logger.warning(
+                    "sync_watchdog_provider_restart_triggered provider=%s state=%s reason=%s",
+                    provider_type,
+                    state or "-",
+                    status.last_error or "-",
+                )
+            else:
+                logger.info("sync_watchdog_provider_start provider=%s", provider_type)
             self._state.sync_watchdog_last_restart_at = now
             try:
                 recover = getattr(selected, "recover_if_unhealthy", None)
@@ -8359,6 +8377,7 @@ class Application:
             any_started = True
             if restart_status.running:
                 any_running = True
+                seen_running.add(provider_type)
                 self._state.sync_watchdog_last_restart_at = 0.0
                 if run_game_tasks and provider_type in {"resilio", "ouisync"}:
                     self._apply_all_extra_sync_items()
@@ -9303,6 +9322,21 @@ class Application:
             if self._stopped:
                 return
             self._stopped = True
+        logger = logging.getLogger(__name__)
+        started = time.monotonic()
+        last = [started]
+
+        def phase_done(name: str) -> None:
+            # Per-phase timing to find what keeps a shutdown waiting (LLNG-367).
+            now = time.monotonic()
+            logger.info(
+                "app_shutdown_phase phase=%s elapsed_ms=%d total_ms=%d",
+                name,
+                (now - last[0]) * 1000,
+                (now - started) * 1000,
+            )
+            last[0] = now
+
         # Prevent watchdog restart races during shutdown.
         self._state.sync_watchdog_paused = True
         self._state.desired_sync_running = False
@@ -9310,10 +9344,12 @@ class Application:
             self._state.sync_watchdog_stop.set()
         if self._state.sync_watchdog_thread is not None:
             self._state.sync_watchdog_thread.join(timeout=3)
+        phase_done("sync_watchdog")
         if self._lan_discovery is not None:
             self._lan_discovery.close()
             self._lan_discovery = None
         self._party.close()
+        phase_done("lan_party")
         if self._state.legacy_db_watchdog_stop is not None:
             self._state.legacy_db_watchdog_stop.set()
         if self._state.legacy_db_watchdog_thread is not None:
@@ -9322,11 +9358,13 @@ class Application:
             self._state.launcher_site_stop.set()
         if self._state.launcher_site_thread is not None:
             self._state.launcher_site_thread.join(timeout=3)
+        phase_done("watchdogs")
         if self._state.sync_provider is not None:
             try:
                 self._state.sync_provider.stop()
             except Exception as exc:  # noqa: BLE001
                 logging.getLogger(__name__).warning("sync_stop_failed: %s", exc)
+        phase_done("sync_providers")
         try:
             close_browser_app_mode()
         except Exception as exc:  # noqa: BLE001
@@ -9337,4 +9375,5 @@ class Application:
         self._server.server_close()
         if self._state.database is not None:
             self._state.database.connection.close()
+        phase_done("server")
         self._shutdown.set()

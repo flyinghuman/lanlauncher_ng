@@ -145,8 +145,14 @@ class DualSyncProviderRouter:
         statuses: list[SyncStatus] = []
         for name, provider in self._all_providers():
             self._provider_start_attempt_at.pop(name, None)
+            started = time.monotonic()
             try:
                 statuses.append(provider.stop())
+                logging.getLogger(__name__).info(
+                    "sync_provider_stopped provider=%s elapsed_ms=%d",
+                    name,
+                    (time.monotonic() - started) * 1000,
+                )
             except Exception as exc:  # noqa: BLE001
                 logging.getLogger(__name__).warning("sync_provider_stop_failed: %s", exc)
                 statuses.append(
