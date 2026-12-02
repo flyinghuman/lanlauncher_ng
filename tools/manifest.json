@@ -24,11 +24,11 @@
       "name": "ouisync",
       "platform": "windows-amd64",
       "path": "vendor/bin/windows-amd64/ouisync.exe",
-      "version": "0.10.2+llng.1",
-      "sha256": "32ec5751ce64b5998522536fa8d197a44c6eebb9df4e3a15bacc2b1cc2a82a24",
+      "version": "0.10.2+master.499fafe5",
+      "sha256": "990de68583d83dddf959396597a06eff33bf64e08e8ebe42e553f06f28c71bb6",
       "license_file": "vendor/licenses/ouisync/MPL-2.0.txt",
       "required": true,
-      "notes": "Ouisync 0.10.2 CLI with the LLNG reused-leaf-node fix (source patch: vendor/licenses/ouisync/LLNG-MODIFICATIONS.patch) and Dokan VFS mount support; requires the bundled Dokan 2.3 driver installer on Windows"
+      "notes": "Ouisync CLI built from upstream master commit 499fafe5f8b145fcf8c69dce8f672f5fe7a655b4; includes upstream reused-leaf fix and read-only repair migration; Dokan VFS mount support; requires the bundled Dokan 2.3 driver installer on Windows"
     },
     {
       "name": "dokan2-runtime",
@@ -64,11 +64,11 @@
       "name": "ouisync",
       "platform": "linux-x64",
       "path": "vendor/bin/linux-x64/ouisync",
-      "version": "0.10.2+llng.1",
-      "sha256": "c8ecee5844137bfec0e8df369e516e31e9681f56916cd8da35de0743153629a0",
+      "version": "0.10.2+master.499fafe5",
+      "sha256": "21767e64c8c0b2129cf3ef1c0d1e951c823b6c9888409f3cde0ceabb5c17203d",
       "license_file": "vendor/licenses/ouisync/MPL-2.0.txt",
       "required": true,
-      "notes": "Ouisync 0.10.2 CLI with the LLNG reused-leaf-node fix (source patch: vendor/licenses/ouisync/LLNG-MODIFICATIONS.patch); FUSE VFS support; requires glibc 2.39 or newer and access to /dev/fuse for temporary mounts"
+      "notes": "Ouisync CLI built from upstream master commit 499fafe5f8b145fcf8c69dce8f672f5fe7a655b4; includes upstream reused-leaf fix and read-only repair migration; FUSE VFS support; requires glibc 2.39 or newer and access to /dev/fuse for temporary mounts"
     }
   ],
   "notes": "Bundled runtime tools shipped with the package.",

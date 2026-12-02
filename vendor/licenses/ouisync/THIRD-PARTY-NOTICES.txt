@@ -1,6 +1,6 @@
 Ouisync CLI 0.10.2 third-party dependency notices
-Source revision: v0.10.2 (ee4dffce2fb5458a821afef14a41d77abbc85926), modified by LANLauncherNG.
-Modifications: the MPL-2.0 covered source files changed by LANLauncherNG (lib/src/store/block.rs, lib/src/store/client.rs) are provided as a patch against that revision in `LLNG-MODIFICATIONS.patch` in this directory. The change saves re-received leaf nodes of locally stored blocks as present, so read replicas do not stall below 100% after repository updates.
+Source revision: upstream master commit 499fafe5f8b145fcf8c69dce8f672f5fe7a655b4 (2026-12-02). No LLNG source modifications; the reused-leaf fix and read-only migration are upstream.
+The dependency inventory below is for the Linux FUSE and Windows Dokan VFS builds. The source commit advances Cargo.lock dependencies slightly from the v0.10.2 tag; check the upstream workspace manifests and lockfile alongside this inventory when changing the pinned source revision.
 Build features: Linux x86_64 and Windows x86_64 include the `vfs` feature (FUSE and Dokan respectively). The Windows package also includes the Dokan 2.3.0.1000 runtime DLL and official x64 MSI driver installer. `VCRUNTIME140.dll` is redistributed from the bundled CPython 3.14.0 runtime under its Microsoft Distributable Code terms, included in `vendor/licenses/python/LICENSE.txt`.
 
 Dependency inventory (union of Linux FUSE and Windows Dokan VFS dependencies):

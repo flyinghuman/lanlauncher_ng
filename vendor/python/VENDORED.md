@@ -1,12 +1,11 @@
 # Bundled Python sources
 
-- `ouisync/session`: upstream Ouisync session binding, version 0.10.1, from
-  `equalitie/ouisync` commit `fd5bc904527aec6eeeb3cd7e1b96c099e939546b`.
+- `ouisync/session`: upstream Ouisync session binding from `equalitie/ouisync`
+  master commit `499fafe5f8b145fcf8c69dce8f672f5fe7a655b4`
+  (`bindings/python/session/src/ouisync/session`), matching the bundled
+  Ouisync CLI built from the same commit. The session protocol encodes request
+  fields positionally, so binding and CLI must come from the same revision.
   Licensed under MPL-2.0; see `vendor/licenses/ouisync/MPL-2.0.txt`.
-- The matching Ouisync CLI 0.10.1 is built from the same commit for Windows
-  and Linux without the optional VFS mount feature. Its dependency inventory
-  and license texts are in `vendor/licenses/ouisync/THIRD-PARTY-NOTICES.txt`.
-  The Linux binary was built on Debian Bullseye and requires glibc 2.30 or newer.
 - `msgpack`: pure-Python implementation files from msgpack 1.1.2. Its C
   extension is omitted so the same bundle works on Windows and Linux; the
   upstream package automatically selects its fallback implementation.
