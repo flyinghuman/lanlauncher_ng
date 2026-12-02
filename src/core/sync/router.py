@@ -202,7 +202,9 @@ class DualSyncProviderRouter:
         for name, provider in self._all_providers():
             try:
                 status = provider.status()
-                if self._is_starting(name, status):
+                if self._is_starting(name, status) or (
+                    str(status.state or "").strip().lower() == "blocked"
+                ):
                     continue
                 metrics = provider.metrics()
             except Exception as exc:  # noqa: BLE001
@@ -221,7 +223,9 @@ class DualSyncProviderRouter:
         )
         try:
             status = provider.status()
-            if self._is_starting(provider_name, status):
+            if self._is_starting(provider_name, status) or (
+                str(status.state or "").strip().lower() == "blocked"
+            ):
                 return SyncMetrics(download_bps=0, upload_bps=0)
             return provider.metrics()
         except Exception as exc:  # noqa: BLE001

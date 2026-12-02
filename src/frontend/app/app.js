@@ -840,13 +840,24 @@
     return response.json();
   }
 
-  async function apiPost(path, payload) {
-    const response = await fetch(path, {
-      method: "POST",
-      cache: "no-store",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+  async function apiPost(path, payload, { timeoutMs = 0 } = {}) {
+    const controller = timeoutMs > 0 && typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : 0;
+    let response;
+    try {
+      response = await fetch(path, {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: controller?.signal,
+      });
+    } catch (error) {
+      if (error?.name === "AbortError") throw new Error("request_timeout");
+      throw error;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     const body = await response.json();
     if (!response.ok) {
       throw new Error(body?.result?.message || `HTTP ${response.status}`);
@@ -5261,13 +5272,18 @@
     try {
       await apiPost("/lan/games", {
         action: "pair_server", address: server.address, device_id: server.device_id, tcp_port: server.tcp_port, code,
-      });
+      }, { timeoutMs: 30000 });
       if (generation !== lanPairGeneration) return;
       el.lanPairCode.value = "";
       el.lanPairStatus.textContent = t("settings.lan_pair_success", "Server connected. The local game catalog will sync automatically.");
       refreshLanPartyStatus().catch(() => {});
-    } catch (_err) {
-      if (generation === lanPairGeneration) el.lanPairStatus.textContent = t("settings.lan_pair_failed", "Connection failed. Check the code, server and Ouisync status.");
+    } catch (error) {
+      if (generation === lanPairGeneration) {
+        // Specific reasons (no reply, timeout, missing catalog) where known.
+        const key = String(error?.message || "");
+        const specific = key ? t(`status.error_${key}`, "") : "";
+        el.lanPairStatus.textContent = specific || t("settings.lan_pair_failed", "Connection failed. Check the code, server and Ouisync status.");
+      }
     } finally {
       if (generation === lanPairGeneration) {
         el.lanPairConnect.disabled = lanServers.length === 0;

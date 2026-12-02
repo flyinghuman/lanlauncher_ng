@@ -27,6 +27,7 @@ class _FakeProvider:
         self.download_bps = download_bps
         self.upload_bps = upload_bps
         self.metrics_error = metrics_error
+        self.metrics_calls = 0
         self.started = 0
         self.stopped = 0
 
@@ -44,6 +45,7 @@ class _FakeProvider:
         return SyncStatus(provider=self.name, running=self.running, state=self.state)
 
     def metrics(self) -> SyncMetrics:
+        self.metrics_calls += 1
         if self.metrics_error is not None:
             raise self.metrics_error
         return SyncMetrics(
@@ -208,6 +210,48 @@ class SyncRouterTests(unittest.TestCase):
         self.assertEqual(metrics.download_bps, 1024)
         self.assertEqual(metrics.upload_bps, 512)
         logger.warning.assert_not_called()
+
+    def test_metrics_skips_blocked_optional_resilio_provider(self) -> None:
+        resilio = _FakeProvider(
+            name="resilio",
+            state="blocked",
+            metrics_error=OSError("resilio is not installed"),
+        )
+        ouisync = _FakeProvider(
+            name="ouisync",
+            running=True,
+            state="running",
+            download_bps=64,
+            upload_bps=32,
+        )
+        router = DualSyncProviderRouter(
+            _ProviderPair(resilio=resilio, ouisync=ouisync),
+            default_provider_type="ouisync",
+            resolve_game_provider_type=lambda _game_id: None,
+        )
+
+        metrics = router.metrics()
+
+        self.assertEqual(resilio.metrics_calls, 0)
+        self.assertEqual(ouisync.metrics_calls, 1)
+        self.assertEqual(metrics, SyncMetrics(download_bps=64, upload_bps=32))
+
+    def test_game_metrics_skip_blocked_provider(self) -> None:
+        resilio = _FakeProvider(
+            name="resilio",
+            state="blocked",
+            metrics_error=OSError("resilio is not installed"),
+        )
+        router = DualSyncProviderRouter(
+            _ProviderPair(resilio=resilio),
+            default_provider_type="resilio",
+            resolve_game_provider_type=lambda _game_id: "resilio",
+        )
+
+        metrics = router.metrics_for_game("legacy-game")
+
+        self.assertEqual(resilio.metrics_calls, 0)
+        self.assertEqual(metrics, SyncMetrics(download_bps=0, upload_bps=0))
 
     def test_debug_logs_tag_each_provider_source(self) -> None:
         resilio = _FakeProvider(name="resilio")

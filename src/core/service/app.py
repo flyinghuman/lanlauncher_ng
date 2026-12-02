@@ -1004,52 +1004,7 @@ class Application:
         if payload.get("action") == "pair_server":
             if self._lan_mode() != "client":
                 return {"ok": False, "message": "lan_client_mode_required"}
-            try:
-                server_id = str(payload.get("device_id") or "")
-                client_id = self._lan_device_id()
-                ouisync_provider = self._sync_provider_for_type("ouisync")
-                listener_addrs = getattr(
-                    ouisync_provider, "network_listener_addrs", None
-                )
-                client_peer_addrs = listener_addrs() if callable(listener_addrs) else []
-                capabilities = pair_server_capabilities(
-                    str(payload.get("address") or ""),
-                    server_id,
-                    client_id,
-                    str(payload.get("code") or ""),
-                    peer_addrs=client_peer_addrs,
-                )
-                if capabilities is None:
-                    return {"ok": False, "message": "lan_pair_failed"}
-                if "party" in capabilities:
-                    self._party.save_access(
-                        server_id,
-                        str(payload.get("address") or "").strip(),
-                        capabilities.get("party"),
-                    )
-                catalog_token = capabilities.get("catalog_token")
-                catalog_hash = capabilities.get("catalog_hash")
-                if isinstance(catalog_token, str) and isinstance(catalog_hash, str):
-                    try:
-                        peer_addrs = paired_peer_addresses(
-                            capabilities, str(payload.get("address") or "").strip()
-                        )
-                    except ValueError:
-                        return {"ok": False, "message": "lan_pair_failed"}
-                    ouisync_provider = self._sync_provider_for_type("ouisync")
-                    add_peers = getattr(ouisync_provider, "add_network_peers", None)
-                    if callable(add_peers):
-                        add_peers(peer_addrs)
-                    if not self._lan_pair_access_save(
-                        server_id, catalog_token, catalog_hash, peer_addrs
-                    ):
-                        return {"ok": False, "message": "lan_pair_failed"}
-                    self._lan_catalog_refresh_after = 0.0
-                    self._ouisync_lan_catalog_cycle()
-                    return {"ok": True, "message": "ok"}
-                return {"ok": False, "message": "lan_pair_failed"}
-            except Exception:  # noqa: BLE001 - return a stable local API error
-                return {"ok": False, "message": "lan_pair_failed"}
+            return self._lan_pair_with_server(payload)
         if payload.get("action") == "discover_servers":
             if self._lan_mode() != "client":
                 return {"ok": False, "message": "lan_client_mode_required"}
@@ -1374,6 +1329,72 @@ class Application:
                 "ouisync_lan_catalog_publish_failed error=%s", exc
             )
 
+    def _lan_pair_with_server(self, payload: dict) -> dict:
+        """Pair with a LAN server; Ouisync follow-up work runs in the background.
+
+        The HTTP request returns as soon as the access data is stored. Adding
+        peers and starting the catalog sync can wait on Ouisync locks (for
+        example while Ouisync restarts), which used to leave the UI stuck.
+        """
+        logger = logging.getLogger(__name__)
+        address = str(payload.get("address") or "").strip()
+        server_id = str(payload.get("device_id") or "")
+        try:
+            client_id = self._lan_device_id()
+            ouisync_provider = self._sync_provider_for_type("ouisync")
+            listener_addrs = getattr(ouisync_provider, "network_listener_addrs", None)
+            try:
+                client_peer_addrs = listener_addrs() if callable(listener_addrs) else []
+            except Exception as exc:  # noqa: BLE001 - pairing works without our own addresses
+                logger.info("lan_pair_listener_addrs_unavailable error=%s", type(exc).__name__)
+                client_peer_addrs = []
+            logger.info("lan_pair_start server=%s peer_addrs=%s", address, len(client_peer_addrs))
+            capabilities = pair_server_capabilities(
+                address,
+                server_id,
+                client_id,
+                str(payload.get("code") or ""),
+                peer_addrs=client_peer_addrs,
+            )
+            if capabilities is None:
+                logger.info("lan_pair_no_reply server=%s", address)
+                return {"ok": False, "message": "lan_pair_no_reply"}
+            if "party" in capabilities:
+                self._party.save_access(server_id, address, capabilities.get("party"))
+            catalog_token = capabilities.get("catalog_token")
+            catalog_hash = capabilities.get("catalog_hash")
+            if not isinstance(catalog_token, str) or not isinstance(catalog_hash, str):
+                logger.warning("lan_pair_catalog_missing server=%s", address)
+                return {"ok": False, "message": "lan_pair_catalog_missing"}
+            try:
+                peer_addrs = paired_peer_addresses(capabilities, address)
+            except ValueError:
+                return {"ok": False, "message": "lan_pair_failed"}
+            if not self._lan_pair_access_save(server_id, catalog_token, catalog_hash, peer_addrs):
+                return {"ok": False, "message": "lan_pair_failed"}
+        except Exception as exc:  # noqa: BLE001 - return a stable local API error
+            logger.warning("lan_pair_failed server=%s error=%s", address, type(exc).__name__)
+            return {"ok": False, "message": "lan_pair_failed"}
+        logger.info(
+            "lan_pair_ok server=%s peers=%s party=%s",
+            address, len(peer_addrs), "yes" if "party" in capabilities else "no",
+        )
+
+        def follow_up() -> None:
+            try:
+                add_peers = getattr(self._sync_provider_for_type("ouisync"), "add_network_peers", None)
+                if callable(add_peers):
+                    add_peers(peer_addrs)
+                self._lan_catalog_refresh_after = 0.0
+                self._ouisync_lan_catalog_cycle()
+                logger.info("lan_pair_catalog_sync_started server=%s", address)
+            except Exception as exc:  # noqa: BLE001 - the watchdog retries the catalog cycle
+                logger.warning("lan_pair_followup_failed server=%s error=%s", address, type(exc).__name__)
+
+        self._lan_pair_followup_thread = Thread(target=follow_up, daemon=True, name="lan-pair-followup")
+        self._lan_pair_followup_thread.start()
+        return {"ok": True, "message": "ok"}
+
     def _lan_pairing_server_id(self) -> str:
         return self._lan_device_id() if self._lan_mode() == "server" else ""
 
@@ -1412,6 +1433,17 @@ class Application:
         return value
 
     def _lan_pairing_issue_capabilities(self, client_id: str) -> dict | bool:
+        started = time.monotonic()
+        result = self._lan_pairing_capabilities(client_id)
+        # Runs inside the UDP discovery thread while the client waits at most
+        # five seconds; log the duration so slow Ouisync publishing is visible.
+        logging.getLogger(__name__).info(
+            "lan_pair_request client=%s approved=%s seconds=%.2f",
+            client_id[:7], bool(result), time.monotonic() - started,
+        )
+        return result
+
+    def _lan_pairing_capabilities(self, client_id: str) -> dict | bool:
         if self._lan_mode() != "server":
             return False
         provider = self._sync_provider_for_type("ouisync")

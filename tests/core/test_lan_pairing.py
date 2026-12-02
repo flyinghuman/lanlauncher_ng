@@ -188,7 +188,7 @@ class LanPairingTests(unittest.TestCase):
             app._state.user_settings = replace(settings, lan_mode="client")
             payload = {"action": "pair_server", "address": "127.0.0.1", "device_id": SERVER, "code": "1234"}
             with patch("src.core.service.app.pair_server_capabilities", return_value=None) as pair:
-                self.assertEqual(app._lan_game_share_update(payload)["message"], "lan_pair_failed")
+                self.assertEqual(app._lan_game_share_update(payload)["message"], "lan_pair_no_reply")
                 pair.assert_called_once()
             with (patch("src.core.service.app.pair_server_capabilities", return_value={
                     "catalog_token": "token", "catalog_hash": "ab" * 20,
@@ -197,6 +197,8 @@ class LanPairingTests(unittest.TestCase):
                   }), patch.object(app, "_lan_pair_access_save", return_value=True) as save,
                   patch.object(app, "_ouisync_lan_catalog_cycle") as materialize):
                 self.assertTrue(app._lan_game_share_update(payload)["ok"])
+                # Ouisync follow-up work runs after the response.
+                app._lan_pair_followup_thread.join(timeout=5)
                 save.assert_called_once_with(
                     SERVER, "token", "ab" * 20,
                     ["quic/127.0.0.1:12345", "quic/10.0.0.5:2345"],
@@ -206,7 +208,7 @@ class LanPairingTests(unittest.TestCase):
                     ["quic/127.0.0.1:12345", "quic/10.0.0.5:2345"]
                 )
             with patch("src.core.service.app.pair_server_capabilities", return_value={}):
-                self.assertFalse(app._lan_game_share_update(payload)["ok"])
+                self.assertEqual(app._lan_game_share_update(payload)["message"], "lan_pair_catalog_missing")
             self.assertFalse(app._lan_game_share_update({"action": "begin_pairing"})["ok"])
 
     def test_pairing_capability_issue_and_client_storage(self):
@@ -297,3 +299,38 @@ class LanPartyPairingTests(unittest.TestCase):
                 self.assertTrue(client._lan_game_share_update(payload)["ok"])
             access = client._party.read_access()
             self.assertEqual((access.server_id, access.address, access.token), (SERVER, "127.0.0.1", party["token"]))
+
+
+class LanPairResponsivenessTests(unittest.TestCase):
+    def test_pairing_answers_before_slow_ouisync_follow_up(self):
+        import threading
+        import time
+
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        app = Application(AppConfig(bind_port=0, db_path=str(Path(tmp.name) / "state.db")))
+        self.addCleanup(app._server.server_close)
+        self.addCleanup(app._party.close)
+        app._state.user_settings = UserSettings(nickname="Neo", theme="dark", log_level="WARNING", auto_start_sync=True,
+                                                library_path_initialized=True, windows_game_drive_letter="D",
+                                                linux_install_path="library", lan_mode="client")
+        release = threading.Event()
+        ouisync = Mock()
+        ouisync.network_listener_addrs.side_effect = RuntimeError("ouisync restarting")
+        ouisync.add_network_peers.side_effect = lambda _addrs: release.wait(5)
+        payload = {"action": "pair_server", "address": "127.0.0.1", "device_id": SERVER, "code": "1234"}
+        capabilities = {"catalog_token": "token", "catalog_hash": "ab" * 20, "peer_addrs": ["quic/127.0.0.1:20209"]}
+        with (patch.object(app, "_sync_provider_for_type", return_value=ouisync),
+              patch("src.core.service.app.pair_server_capabilities", return_value=capabilities) as pair,
+              patch.object(app, "_ouisync_lan_catalog_cycle") as cycle):
+            started = time.monotonic()
+            result = app._lan_game_share_update(payload)
+            self.assertTrue(result["ok"])
+            self.assertLess(time.monotonic() - started, 2)
+            # Our own listener addresses are optional for pairing.
+            self.assertEqual(pair.call_args.kwargs["peer_addrs"], [])
+            cycle.assert_not_called()
+            release.set()
+            app._lan_pair_followup_thread.join(timeout=5)
+            cycle.assert_called_once()
+        self.assertIsNotNone(app._lan_pair_access_read())

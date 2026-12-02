@@ -1051,5 +1051,8 @@
   "status.error_firewall_elevation_unavailable": "No graphical administrator prompt (pkexec) is available. Add the rules as shown in the documentation.",
   "status.error_firewall_not_active": "The firewall is not active.",
   "status.error_firewall_unsupported": "Firewall rules cannot be managed on this system.",
-  "status.error_firewall_action_invalid": "The firewall request is invalid."
+  "status.error_firewall_action_invalid": "The firewall request is invalid.",
+  "status.error_lan_pair_no_reply": "The server did not answer the pairing request. Check the approval code and that UDP 28384 is open on the server.",
+  "status.error_lan_pair_catalog_missing": "The server answered but sent no LAN catalog. Check that Ouisync runs on the server.",
+  "status.error_request_timeout": "The request took too long. Check the log for details and try again."
 }

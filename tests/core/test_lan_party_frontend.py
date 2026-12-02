@@ -456,3 +456,20 @@ apiPost = async (path, payload) => { calls.push({path, payload}); return {result
 '''
         result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_api_post_times_out_instead_of_hanging(self) -> None:
+        source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
+        start = source.index("  async function apiPost(path, payload, { timeoutMs = 0 } = {}) {")
+        end = source.index("\n  }\n", start) + 4
+        script = r'''
+const assert = require("assert");
+globalThis.fetch = (_path, options) => new Promise((_resolve, reject) => {
+  options.signal?.addEventListener("abort", () => { const e = new Error("aborted"); e.name = "AbortError"; reject(e); });
+});
+''' + source[start:end] + r'''
+(async () => {
+  await assert.rejects(apiPost("/lan/games", {}, { timeoutMs: 50 }), /request_timeout/);
+})().catch((e) => { console.error(e); process.exit(1); });
+'''
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)

@@ -57,6 +57,8 @@ This pairing flow is exclusively for private LAN Server sessions that share cust
 
 The pairing response HMAC covers the canonical capability payload, both device identities, and the request nonce. The client also includes its Ouisync listener ports in the authenticated request. The server binds those ports to the observed client IPv4, persists the paired-client endpoint roster, and returns known peer endpoints to subsequently paired clients. Each client adds the owner's and paired peers' endpoints to Ouisync, so a client that already paired can continue downloading from another paired client after the owner stops. The roster is stored with the pairing state and survives owner restarts. The opt-in three-instance integration test verifies pairing, owner-to-client transfer, and client-to-client transfer after the owner stops. It has been exercised through the host's LAN IPv4; separate physical machines should still be checked before release.
 
+Pairing itself is a single UDP exchange of the code. LLNG also uses it to hand over the LAN catalog, which lives in Ouisync: the client sends its Ouisync addresses (optional; pairing works without them), the server publishes its catalog and returns the read key, and afterwards the client adds the server as Ouisync peer and starts the catalog sync. That last step runs in the background, so the settings page reports the result right away; it gives up after 30 seconds instead of waiting forever. The client logs `lan_pair_start`, `lan_pair_ok` or `lan_pair_no_reply`, and `lan_pair_catalog_sync_started`; the server logs `lan_pair_request` with the time its Ouisync publishing took (the client waits at most five seconds for the answer).
+
 The code is reusable by multiple clients, persists across launcher restarts, and expires after three days. Renewing it invalidates the previous code immediately. Five distinct failed proofs temporarily block pairing for one minute. A short numeric code is suitable for a trusted LAN event, not for protecting against an observer who can capture and brute-force LAN traffic. The LLNG control API remains loopback-only; it is not exposed for discovery or remote administration.
 
 
@@ -181,6 +183,7 @@ The Settings actions **Resilio LAN Mode** and **Resilio Internet Mode** apply or
 ## Troubleshooting
 
 - **Provider is not running:** check the provider badge and Status tab. The library location must be saved before sync can start.
+- **Resilio is not installed:** LLNG marks the optional provider as blocked and skips its throughput metrics request, so missing Resilio does not produce repeated metrics errors in the log.
 - **Resilio shows an API error while its process is running:** LLNG probes the local API several times and, if it remains unreachable, stops and starts the stuck Resilio process. The background watchdog retries recovery with a 20-second minimum interval while sync is desired; a healthy API response cancels the restart.
 - **Server discovery fails:** confirm that the devices can reach one another on IPv4 and that the server is running in Server mode. Try entering its IPv4 address manually.
 - **Pairing fails:** check that the current code has not expired or been renewed and that Ouisync is running on both devices.
