@@ -137,7 +137,7 @@ Der Abschnitt **Getränke & Kasse** im selben Tab funktioniert wie eine Strichli
 
 Der Server antwortet genau von der Adresse, die der Client angefragt hat, auch wenn er mehrere Netzwerke hat (Docker-Bridges, VPN, Hyper-V); sonst würde eine Firewall auf dem Client die Antwort verwerfen. Auf Windows-Servern kommt die Antwort von der Adresse, die Windows wählt; dort auf den Clients daher `28386/udp` freigeben. Clients senden ihre Suchanfrage innerhalb einer Sekunde dreimal und protokollieren jede Suche als `lan_discovery_search` (Ziel, Antwortport, gefundene Server); der Server protokolliert `lan_discovery_answered`.
 
-Clients senden die Broadcast-Suche von UDP-Port `28386`. Firewalls werten die Antwort des Servers nicht als Antwort auf einen Broadcast; ein Client mit „deny incoming“ braucht daher diese Regel. Die Suche nach einer bekannten IPv4-Adresse und das Koppeln funktionieren auch ohne sie. Ist `28386` belegt, sucht LLNG von einem zufälligen Port, und nur die Suche per IP ist zuverlässig.
+Clients senden die Broadcast-Suche von UDP-Port `28386`. Firewalls werten die Antwort des Servers nicht als Antwort auf einen Broadcast; ein Client mit „deny incoming“ braucht daher diese Regel. Die Suche nach einer bekannten IPv4-Adresse und das Koppeln funktionieren auch ohne sie. Während einer Suche beendet **Suche abbrechen** das Warten, damit du sofort die IPv4-Adresse des Servers eingeben kannst. Ist `28386` belegt, sucht LLNG von einem zufälligen Port, und nur die Suche per IP ist zuverlässig.
 
 Ouisync nutzt `ouisync_listen_port` aus `config/core.json` (oder `LLNG_OUISYNC_LISTEN_PORT`), Standard `20209`. Ist der Port belegt, weicht LLNG auf einen zufälligen Port aus und protokolliert `ouisync_listen_port_unavailable`; der aktive Port steht unter **Provider UIs → Ouisync** bei den Listener-Adressen dieses Geräts. Mit `0` wählt Ouisync selbst einen Port und behält ihn über Neustarts.
 
@@ -145,6 +145,7 @@ Ouisync nutzt `ouisync_listen_port` aus `config/core.json` (oder `LLNG_OUISYNC_L
 
 - Fehlen Regeln nachweislich (Windows oder firewalld), erscheint oben ein Hinweis: **Firewall-Regeln einrichten** trägt sie nach einer Bestätigung durch einen Administrator ein (UAC unter Windows, Passwortabfrage per pkexec unter Linux); **Später** blendet den Hinweis aus, bis sich die fehlenden Ports ändern.
 - Bei ufw lassen sich die Regeln ohne root nicht auslesen. LLNG zeigt dann, welche Ports es braucht, und bietet denselben Button an, aber keinen Hinweis oben. Eine bereits vorhandene Regel erneut einzutragen schadet nicht.
+- Unter Windows liest LLNG die Regeln aus den Registry-Daten der Firewall (ersatzweise per `netsh … show rule`) und legt sie nach der UAC-Abfrage mit einem kleinen LLNG-Helfer an, der `netsh` aufruft, mit denselben Befehlen wie der Installer. PowerShell wird nicht verwendet, weil Virenscanner wie Avast das als verdächtig blockieren können.
 - Ist die Firewall ausgeschaltet, zeigt LLNG keinen Hinweis.
 - Ohne `pkexec` (zum Beispiel auf einem Server ohne Desktop) die Regeln wie unten von Hand eintragen.
 

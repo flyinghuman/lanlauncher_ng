@@ -479,6 +479,7 @@
     partyAnnouncementText: document.getElementById("party-announcement-text"),
     partyAnnouncementClose: document.getElementById("party-announcement-close"),
     lanDiscoverySection: document.getElementById("lan-discovery-section"),
+    lanDiscoveryCancel: document.getElementById("lan-discovery-cancel"),
     lanDiscoveryAddressLabel: document.getElementById("lan-discovery-address-label"),
     lanDiscoveryAddress: document.getElementById("lan-discovery-address"),
     lanDiscoveryScan: document.getElementById("lan-discovery-scan"),
@@ -5193,6 +5194,7 @@
       return;
     }
     el.lanDiscoveryScan.disabled = true;
+    if (el.lanDiscoveryCancel) el.lanDiscoveryCancel.hidden = false;
     el.lanDiscoveryStatus.textContent = t("settings.lan_discovery_searching", "Searching for LAN servers...");
     try {
       const payload = await apiPost("/lan/games", {
@@ -5217,8 +5219,20 @@
         el.lanDiscoveryStatus.textContent = t("settings.lan_discovery_failed", "Server search failed. Check the IPv4 address and network.");
       }
     } finally {
-      if (generation === lanDiscoveryGeneration) el.lanDiscoveryScan.disabled = false;
+      if (generation === lanDiscoveryGeneration) {
+        el.lanDiscoveryScan.disabled = false;
+        if (el.lanDiscoveryCancel) el.lanDiscoveryCancel.hidden = true;
+      }
     }
+  }
+
+  function cancelLanServerScan() {
+    // A newer generation makes the pending search result be ignored.
+    lanDiscoveryGeneration += 1;
+    el.lanDiscoveryScan.disabled = false;
+    if (el.lanDiscoveryCancel) el.lanDiscoveryCancel.hidden = true;
+    el.lanDiscoveryStatus.textContent = t("settings.lan_discovery_cancelled", "Search cancelled. Enter the server's IPv4 address and search again.");
+    el.lanDiscoveryAddress?.focus?.();
   }
 
   async function beginLanPairing(renew = false) {
@@ -7142,6 +7156,7 @@
     }
     if (el.lanDiscoveryAddressLabel) el.lanDiscoveryAddressLabel.textContent = t("settings.lan_discovery_address", "Server IPv4 address (optional)");
     if (el.lanDiscoveryScan) el.lanDiscoveryScan.textContent = t("settings.lan_discovery_scan", "Find LAN servers");
+    if (el.lanDiscoveryCancel) el.lanDiscoveryCancel.textContent = t("settings.lan_discovery_cancel", "Cancel search");
     if (el.lanServerLabel) el.lanServerLabel.textContent = t("settings.lan_server_label", "Available servers");
     if (el.lanPairCodeLabel) el.lanPairCodeLabel.textContent = t("settings.lan_pair_code", "Approval code");
     if (el.lanPairConnect) el.lanPairConnect.textContent = t("settings.lan_pair_connect", "Connect to server");
@@ -8680,85 +8695,53 @@
   }
 
   async function refreshSyncWidgets() {
+    const [statusResult, speedResult, providersResult] = await Promise.allSettled([
+      apiGet("/sync/status"),
+      apiGet("/sync/speed"),
+      apiGet("/sync/providers"),
+    ]);
+    const statusPayload = statusResult.status === "fulfilled" ? statusResult.value : null;
+    const speedPayload = speedResult.status === "fulfilled" ? speedResult.value : null;
+    const providerItems =
+      providersResult.status === "fulfilled" && Array.isArray(providersResult.value?.providers)
+        ? providersResult.value.providers
+        : null;
+    // Only the status answer decides whether the sync service runs. Errors in
+    // later rendering steps (for example provider cards without Resilio) used
+    // to reset it to "stopped" and made the start/stop buttons flicker.
+    applySyncStatusPayload(statusPayload);
     try {
-      const [statusResult, speedResult, providersResult] = await Promise.allSettled([
-        apiGet("/sync/status"),
-        apiGet("/sync/speed"),
-        apiGet("/sync/providers"),
-      ]);
-      const statusPayload =
-        statusResult.status === "fulfilled" ? statusResult.value : null;
-      const speedPayload =
-        speedResult.status === "fulfilled" ? speedResult.value : null;
-      const providerItems =
-        providersResult.status === "fulfilled" &&
-        Array.isArray(providersResult.value?.providers)
-          ? providersResult.value.providers
-          : null;
-      state.syncRunning = Boolean(statusPayload?.sync?.running);
-      const syncPid = Number(statusPayload?.sync?.pid);
-      state.syncStatus = {
-        provider: String(statusPayload?.sync?.provider || "none"),
-        running: Boolean(statusPayload?.sync?.running),
-        state: String(statusPayload?.sync?.state || "disabled"),
-        pid: Number.isFinite(syncPid) ? syncPid : null,
-        last_error: String(statusPayload?.sync?.last_error || ""),
-      };
-      el.syncState.textContent = `${t("sync.state", "sync")}: ${statusPayload?.sync?.state || t("sync.unavailable", "unavailable")}`;
       const trafficSample = normalizeTrafficSample(speedPayload?.speed || {});
       updateTopTrafficSample(trafficSample);
       el.syncSpeed.textContent = trafficSummaryText(trafficSample);
-      if (providerItems) {
-        state.settings.provider_interfaces = providerItems;
-        renderTopProviderBadges();
-        renderStatusPanel();
-        if (state.activeTab === "providers") {
-          refreshProviderPanel(false);
-        }
-      }
-      if (!providerItems) {
-        renderTopProviderBadges();
-        renderStatusPanel();
-      }
-      if (state.activeTab === "status") {
-        loadLanGameInventory().catch(() => {});
-      }
-      if (state.selectedGameId) {
-        await loadSelectedGameSyncStatus();
-      }
-      updateDetailActionStates();
-      if (state.viewMode === "list" || sortBySyncProgressEnabled()) {
-        await refreshCatalogSyncProgress();
-      }
-      updateWelcomeWizardState();
-    } catch (_err) {
-      state.syncRunning = false;
-      state.syncStatus = {
-        provider: "none",
-        running: false,
-        state: "disabled",
-        pid: null,
-        last_error: "",
-      };
-      el.syncState.textContent = `${t("sync.state", "sync")}: ${t("sync.unavailable", "unavailable")}`;
-      const fallbackSample = normalizeTrafficSample({});
-      updateTopTrafficSample(fallbackSample);
-      el.syncSpeed.textContent = trafficSummaryText(fallbackSample);
+      if (providerItems) state.settings.provider_interfaces = providerItems;
       renderTopProviderBadges();
       renderStatusPanel();
-      if (state.activeTab === "status") {
-        loadLanGameInventory().catch(() => {});
-      }
-      if (state.selectedGameId) {
-        await loadSelectedGameSyncStatus();
-      }
-      if (state.viewMode === "list" || sortBySyncProgressEnabled()) {
-        await refreshCatalogSyncProgress();
-      }
-      updateDetailActionStates();
-      updateWelcomeWizardState();
+      if (providerItems && state.activeTab === "providers") refreshProviderPanel(false);
+      if (state.activeTab === "status") loadLanGameInventory().catch(() => {});
+      if (state.selectedGameId) await loadSelectedGameSyncStatus();
+      if (state.viewMode === "list" || sortBySyncProgressEnabled()) await refreshCatalogSyncProgress();
+    } catch (error) {
+      console.error("sync widget refresh failed", error);
     }
+    updateDetailActionStates();
+    updateWelcomeWizardState();
   }
+
+  function applySyncStatusPayload(statusPayload) {
+    const sync = statusPayload?.sync || null;
+    const syncPid = Number(sync?.pid);
+    state.syncRunning = Boolean(sync?.running);
+    state.syncStatus = {
+      provider: String(sync?.provider || "none"),
+      running: Boolean(sync?.running),
+      state: String(sync?.state || "disabled"),
+      pid: Number.isFinite(syncPid) && sync?.pid !== null ? syncPid : null,
+      last_error: String(sync?.last_error || ""),
+    };
+    el.syncState.textContent = `${t("sync.state", "sync")}: ${sync?.state || t("sync.unavailable", "unavailable")}`;
+  }
+
 
   async function onRescan() {
     await apiGet("/catalog/scan?force=true");
@@ -10318,6 +10301,7 @@
       });
     }
     el.lanDiscoveryScan?.addEventListener("click", () => scanLanServers());
+    el.lanDiscoveryCancel?.addEventListener("click", cancelLanServerScan);
     el.lanPairBegin?.addEventListener("click", () => beginLanPairing());
     el.lanPairRenew?.addEventListener("click", () => renewLanPairing());
     el.lanPairConnect?.addEventListener("click", () => connectLanServer());

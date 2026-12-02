@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-import re
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,10 +12,6 @@ from src.core.platform.base import ActionResult
 from src.core.platform.common.firewall import INSTALLER_RULES, FirewallRule, required_rules
 from src.core.platform.linux.adapter import LinuxPlatformAdapter
 from src.core.platform.windows.adapter import WindowsPlatformAdapter
-
-
-def _decode(command: list[str]) -> str:
-    return base64.b64decode(command[command.index("-EncodedCommand") + 1]).decode("utf-16-le")
 
 
 class RequiredRulesTests(unittest.TestCase):
@@ -32,53 +25,71 @@ class RequiredRulesTests(unittest.TestCase):
 
 class WindowsFirewallTests(unittest.TestCase):
     RULES = [FirewallRule("udp", 28384), FirewallRule("tcp", 28385)]
+    VALUES = [
+        "v2.30|Action=Allow|Active=TRUE|Dir=In|Protocol=17|LPort=28384|Name=LANLauncherNG UDP 28384|",
+        "v2.30|Action=Allow|Active=FALSE|Dir=In|Protocol=6|LPort=28385|Name=LANLauncherNG TCP 28385|",
+        "v2.30|Action=Block|Active=TRUE|Dir=In|Name=Other|",
+    ]
 
-    def test_status_parses_found_rules_and_profile_state(self) -> None:
+    def test_registry_rules_are_parsed_without_any_process(self) -> None:
+        from src.core.platform.windows.adapter import parse_firewall_rule_values
+
+        self.assertEqual(parse_firewall_rule_values(self.VALUES + [None, "garbage"]), {"LANLauncherNG UDP 28384"})
         adapter = WindowsPlatformAdapter()
-        outputs = [
-            '{"enabled":3,"found":["LANLauncherNG UDP 28384"]}',
-            '{"enabled":3,"found":"LANLauncherNG TCP 28385"}',
-            '{"enabled":0,"found":[]}',
-            "garbage",
-        ]
-        commands = []
+        with patch("src.core.platform.windows.adapter._read_firewall_registry", return_value=(True, self.VALUES)), patch(
+            "src.core.platform.windows.adapter.subprocess.run"
+        ) as run:
+            status = adapter.firewall_status(self.RULES)
+        run.assert_not_called()
+        # The disabled TCP rule counts as missing.
+        self.assertEqual((status["active"], status["verifiable"], status["missing"]), (True, True, ["28385/tcp"]))
+        with patch("src.core.platform.windows.adapter._read_firewall_registry", return_value=(False, [])):
+            self.assertFalse(adapter.firewall_status(self.RULES)["active"])
 
-        def run(command, **_kwargs):
-            commands.append(command)
-            return SimpleNamespace(stdout=outputs[len(commands) - 1], returncode=0)
-
-        with patch("src.core.platform.windows.adapter.subprocess.run", side_effect=run):
-            first = adapter.firewall_status(self.RULES)
-            second = adapter.firewall_status(self.RULES)
-            off = adapter.firewall_status(self.RULES)
-            broken = adapter.firewall_status(self.RULES)
-        self.assertEqual((first["active"], first["missing"]), (True, ["28385/tcp"]))
-        self.assertEqual(second["missing"], ["28384/udp"])
-        self.assertFalse(off["active"])
-        self.assertFalse(broken["verifiable"])
-        script = _decode(commands[0])
-        self.assertIn("Get-NetFirewallRule -DisplayName $names", script)
-        self.assertIn("'LANLauncherNG UDP 28384', 'LANLauncherNG TCP 28385'", script)
-
-    def test_open_runs_one_elevated_script_and_maps_exit_codes(self) -> None:
+    def test_netsh_fallback_uses_exit_codes(self) -> None:
         adapter = WindowsPlatformAdapter()
-        for code, ok, message in ((0, True, "firewall_rules_added"), (1223, False, "firewall_repair_cancelled"), (5, False, "firewall_repair_failed")):
-            with self.subTest(code=code), patch(
-                "src.core.platform.windows.adapter.subprocess.run",
-                return_value=SimpleNamespace(returncode=code, stdout="", stderr="denied"),
-            ) as run:
-                result = adapter.firewall_open(self.RULES)
-            self.assertEqual((result.ok, result.message), (ok, message))
-        outer = _decode(run.call_args.args[0])
-        self.assertIn("-Verb RunAs", outer)
-        inner = base64.b64decode(re.search(r"'-EncodedCommand','([^']+)'", outer).group(1)).decode("utf-16-le")
-        self.assertIn(
-            "New-NetFirewallRule -DisplayName 'LANLauncherNG TCP 28385' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 28385 -Profile Any",
-            inner,
+        with patch("src.core.platform.windows.adapter._read_firewall_registry", side_effect=OSError("denied")), patch(
+            "src.core.platform.windows.adapter.subprocess.run",
+            side_effect=[SimpleNamespace(returncode=0), SimpleNamespace(returncode=1)],
+        ) as run:
+            status = adapter.firewall_status(self.RULES)
+        self.assertEqual(status["missing"], ["28385/tcp"])
+        self.assertEqual(run.call_args_list[0].args[0], ["netsh", "advfirewall", "firewall", "show", "rule", "name=LANLauncherNG UDP 28384"])
+        self.assertNotIn("powershell", " ".join(map(str, run.call_args_list)).lower())
+
+    def test_open_runs_the_helper_elevated_and_maps_results(self) -> None:
+        adapter = WindowsPlatformAdapter()
+        cancelled = OSError("cancelled")
+        cancelled.winerror = 1223
+        for outcome, message in ((0, "firewall_rules_added"), (1, "firewall_repair_failed"), (cancelled, "firewall_repair_cancelled")):
+            kwargs = {"side_effect": outcome} if isinstance(outcome, Exception) else {"return_value": outcome}
+            with self.subTest(outcome=outcome), patch("src.core.platform.windows.adapter._shell_execute_elevated", **kwargs) as elevated:
+                self.assertEqual(adapter.firewall_open(self.RULES).message, message)
+        executable, parameters, directory = elevated.call_args.args
+        self.assertEqual(parameters, "-m src.core.platform.windows.firewall_helper add udp:28384 tcp:28385")
+        self.assertTrue(Path(directory, "src", "core", "platform").is_dir())
+        self.assertIn("python", Path(executable).name.lower())
+
+
+class WindowsFirewallHelperTests(unittest.TestCase):
+    def test_helper_validates_specs_and_calls_netsh_like_the_installer(self) -> None:
+        from src.core.platform.windows import firewall_helper
+
+        for bad in (["add"], ["remove", "udp:1"], ["add", "udp:0"], ["add", "icmp:5"], ["add", "udp:1;calc"]):
+            with self.subTest(argv=bad):
+                self.assertEqual(firewall_helper.main(bad), 2)
+        with patch("src.core.platform.windows.firewall_helper.subprocess.run", return_value=SimpleNamespace(returncode=0)) as run:
+            self.assertEqual(firewall_helper.main(["add", "udp:20209"]), 0)
+        self.assertEqual(
+            [call.args[0] for call in run.call_args_list],
+            [
+                ["netsh", "advfirewall", "firewall", "delete", "rule", "name=LANLauncherNG UDP 20209"],
+                ["netsh", "advfirewall", "firewall", "add", "rule", "name=LANLauncherNG UDP 20209", "dir=in",
+                 "action=allow", "protocol=UDP", "localport=20209", "profile=any"],
+            ],
         )
-        self.assertIn("Remove-NetFirewallRule -DisplayName 'LANLauncherNG UDP 28384'", inner)
-        with patch("src.core.platform.windows.adapter.subprocess.run", side_effect=subprocess.TimeoutExpired("x", 1)):
-            self.assertEqual(adapter.firewall_open(self.RULES).message, "firewall_repair_failed")
+        with patch("src.core.platform.windows.firewall_helper.subprocess.run", return_value=SimpleNamespace(returncode=1)):
+            self.assertEqual(firewall_helper.main(["add", "tcp:28385"]), 1)
 
 
 class LinuxFirewallTests(unittest.TestCase):

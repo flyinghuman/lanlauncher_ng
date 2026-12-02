@@ -137,7 +137,7 @@ The **Drinks & tab** section of the same tab works like a tally sheet at the bar
 
 The server answers from exactly the address the client asked, also when it has several networks (Docker bridges, VPN, Hyper-V); otherwise a client firewall would drop the reply. On Windows servers, the reply comes from the address Windows picks, so open `28386/udp` on clients there. Clients resend their search request three times within one second and log each search as `lan_discovery_search` (target, reply port, servers found); the server logs `lan_discovery_answered`.
 
-Clients send the broadcast search from UDP port `28386`. Firewalls do not treat the server's reply as an answer to a broadcast, so a client with "deny incoming" needs this rule; a search for a known IPv4 address and pairing work without it. If `28386` is busy, LLNG searches from a random port, and only the manual IP search is reliable.
+Clients send the broadcast search from UDP port `28386`. Firewalls do not treat the server's reply as an answer to a broadcast, so a client with "deny incoming" needs this rule; a search for a known IPv4 address and pairing work without it. While a search runs, **Cancel search** stops waiting so you can enter the server's IPv4 address right away. If `28386` is busy, LLNG searches from a random port, and only the manual IP search is reliable.
 
 Ouisync uses `ouisync_listen_port` from `config/core.json` (or `LLNG_OUISYNC_LISTEN_PORT`), default `20209`. If the port is taken, LLNG falls back to a random port and logs `ouisync_listen_port_unavailable`; the active port is listed under **Provider UIs → Ouisync** in this device's listener addresses. `0` lets Ouisync pick a port, which it then keeps across restarts.
 
@@ -145,6 +145,7 @@ Ouisync uses `ouisync_listen_port` from `config/core.json` (or `LLNG_OUISYNC_LIS
 
 - If rules are provably missing (Windows, or firewalld), a banner appears at the top: **Set up firewall rules** adds them after one administrator confirmation (UAC on Windows, a pkexec password prompt on Linux); **Later** hides the banner until the missing ports change.
 - With ufw, the rules cannot be read without root. LLNG then shows which ports it needs and offers the same button, but no banner. Adding a rule that already exists is harmless.
+- On Windows, LLNG reads the rules from the firewall's registry data (falling back to `netsh … show rule`) and creates them with a small LLNG helper that runs `netsh` after the UAC prompt, the same commands the installer uses. It does not use PowerShell, which antivirus programs such as Avast may block as suspicious.
 - With the firewall turned off, LLNG shows no hint.
 - Without `pkexec` (for example on a server without a desktop), add the rules manually as below.
 

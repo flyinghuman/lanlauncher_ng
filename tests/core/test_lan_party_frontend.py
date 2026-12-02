@@ -473,3 +473,79 @@ globalThis.fetch = (_path, options) => new Promise((_resolve, reject) => {
 '''
         result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_sync_buttons_follow_only_the_status_answer(self) -> None:
+        source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
+        start = source.index("  async function refreshSyncWidgets() {")
+        end = source.index("\n  }\n", source.index("  function applySyncStatusPayload(statusPayload) {")) + 4
+        script = r'''
+const assert = require("assert");
+const t = (_key, fallback) => fallback;
+const state = {settings: {}, activeTab: "settings", selectedGameId: "", viewMode: "grid"};
+const el = {syncState: {}, syncSpeed: {}};
+const rendered = [];
+let statusRunning = true;
+async function apiGet(path) {
+  if (path === "/sync/status") return {sync: {running: statusRunning, state: statusRunning ? "running" : "stopped", provider: "dual", pid: 4}};
+  if (path === "/sync/providers") return {providers: [{provider_type: "ouisync", running: true}, {provider_type: "resilio", running: false}]};
+  return {speed: {}};
+}
+const normalizeTrafficSample = (v) => v; const updateTopTrafficSample = () => {}; const trafficSummaryText = () => "";
+// Rendering the provider cards fails, as it can without Resilio.
+const renderTopProviderBadges = () => { throw new Error("no resilio card"); };
+const renderStatusPanel = () => {};
+const refreshProviderPanel = () => {}; const loadLanGameInventory = async () => {};
+const loadSelectedGameSyncStatus = async () => {}; const refreshCatalogSyncProgress = async () => {};
+const sortBySyncProgressEnabled = () => false;
+const updateDetailActionStates = () => rendered.push(state.syncRunning);
+const updateWelcomeWizardState = () => {};
+const console = {error() {}};
+''' + source[start:end] + r'''
+(async () => {
+  for (let i = 0; i < 3; i += 1) await refreshSyncWidgets();
+  assert.deepEqual(rendered, [true, true, true]);
+  assert.equal(state.syncStatus.pid, 4);
+  statusRunning = false;
+  await refreshSyncWidgets();
+  assert.equal(rendered.at(-1), false);
+})().catch((e) => { process.stderr.write(String(e.stack || e)); process.exit(1); });
+'''
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_server_search_can_be_cancelled_for_a_manual_address(self) -> None:
+        source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
+        start = source.index("  async function scanLanServers() {")
+        end = source.index("\n  }\n", source.index("  function cancelLanServerScan() {")) + 4
+        script = r'''
+const assert = require("assert");
+const t = (_key, fallback) => fallback;
+const state = {settings: {lan_mode: "client"}};
+let lanDiscoveryGeneration = 0; let lanServers = [];
+const currentLanMode = () => "client";
+const node = () => ({hidden: false, disabled: false, textContent: "", value: "", replaceChildren() {}, append() {}, focus() { this.focused = true; }});
+const el = {lanDiscoverySection: node(), lanServerSelect: node(), lanPairConnect: node(), lanDiscoveryScan: node(),
+  lanDiscoveryCancel: node(), lanDiscoveryStatus: node(), lanDiscoveryAddress: node()};
+el.lanDiscoveryCancel.hidden = true;
+let resolveSearch;
+const apiPost = () => new Promise((resolve) => { resolveSearch = resolve; });
+const document = {createElement: () => ({})};
+''' + source[start:end] + r'''
+(async () => {
+  const pending = scanLanServers();
+  assert.equal(el.lanDiscoveryScan.disabled, true);
+  assert.equal(el.lanDiscoveryCancel.hidden, false);
+  cancelLanServerScan();
+  assert.equal(el.lanDiscoveryScan.disabled, false);
+  assert.equal(el.lanDiscoveryCancel.hidden, true);
+  assert.match(el.lanDiscoveryStatus.textContent, /Search cancelled/);
+  assert.equal(el.lanDiscoveryAddress.focused, true);
+  // A late answer of the cancelled search is ignored.
+  resolveSearch({result: {servers: [{name: "Late", address: "10.0.0.9", device_id: "X"}]}});
+  await pending;
+  assert.deepEqual(lanServers, []);
+  assert.match(el.lanDiscoveryStatus.textContent, /Search cancelled/);
+})().catch((e) => { process.stderr.write(String(e.stack || e)); process.exit(1); });
+'''
+        result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)

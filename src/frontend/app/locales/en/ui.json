@@ -1054,5 +1054,7 @@
   "status.error_firewall_action_invalid": "The firewall request is invalid.",
   "status.error_lan_pair_no_reply": "The server did not answer the pairing request. Check the approval code and that UDP 28384 is open on the server.",
   "status.error_lan_pair_catalog_missing": "The server answered but sent no LAN catalog. Check that Ouisync runs on the server.",
-  "status.error_request_timeout": "The request took too long. Check the log for details and try again."
+  "status.error_request_timeout": "The request took too long. Check the log for details and try again.",
+  "settings.lan_discovery_cancel": "Cancel search",
+  "settings.lan_discovery_cancelled": "Search cancelled. Enter the server's IPv4 address and search again."
 }

@@ -1054,5 +1054,7 @@
   "status.error_firewall_action_invalid": "Die Firewall-Anfrage ist ungültig.",
   "status.error_lan_pair_no_reply": "Der Server hat auf die Kopplung nicht geantwortet. Prüfe den Freigabecode und ob auf dem Server UDP 28384 freigegeben ist.",
   "status.error_lan_pair_catalog_missing": "Der Server hat geantwortet, aber keinen LAN-Katalog geschickt. Prüfe, ob Ouisync auf dem Server läuft.",
-  "status.error_request_timeout": "Die Anfrage hat zu lange gedauert. Details stehen im Log; bitte erneut versuchen."
+  "status.error_request_timeout": "Die Anfrage hat zu lange gedauert. Details stehen im Log; bitte erneut versuchen.",
+  "settings.lan_discovery_cancel": "Suche abbrechen",
+  "settings.lan_discovery_cancelled": "Suche abgebrochen. Gib die IPv4-Adresse des Servers ein und suche erneut."
 }

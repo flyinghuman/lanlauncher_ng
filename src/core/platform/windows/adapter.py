@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import base64
 import ctypes
-import json
 import os
 import subprocess
+import sys
 from ctypes import wintypes
 from pathlib import Path
 
@@ -60,71 +59,62 @@ class WindowsPlatformAdapter:
             return ActionResult(ok=False, message=str(exc))
 
     def firewall_status(self, rules: list) -> dict:
-        """Report which rules exist; works without administrator rights."""
-        names = ", ".join(f"'{rule.name}'" for rule in rules)
-        script = (
-            "$ErrorActionPreference = 'SilentlyContinue'\n"
-            "$enabled = @(Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { $_.Enabled -eq $true }).Count\n"
-            f"$names = @({names})\n"
-            "$found = @(Get-NetFirewallRule -DisplayName $names | Where-Object { "
-            "[string]$_.Enabled -eq 'True' -and [string]$_.Direction -eq 'Inbound' -and [string]$_.Action -eq 'Allow' "
-            "} | ForEach-Object { $_.DisplayName })\n"
-            "[pscustomobject]@{ enabled = $enabled; found = $found } | ConvertTo-Json -Compress\n"
-        )
+        """Report which rules exist; reads the firewall's registry data, no admin needed.
+
+        Antivirus heuristics flag hidden PowerShell with encoded commands, so
+        this uses the registry and, as a fallback, plain ``netsh`` queries.
+        """
         try:
-            completed = subprocess.run(  # noqa: S603 - fixed PowerShell script, names built from integers
-                _powershell_command(script),
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=False,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-            payload = json.loads(completed.stdout.strip() or "{}")
-        except (OSError, subprocess.TimeoutExpired, ValueError):
-            return {"backend": "windows", "active": True, "verifiable": False, "missing": []}
-        found = payload.get("found") if isinstance(payload, dict) else None
-        # PowerShell 5.1 may serialize a one-element array as a plain string.
-        found_names = {found} if isinstance(found, str) else set(found or [])
+            enabled, values = _read_firewall_registry()
+        except OSError:
+            return self._firewall_status_via_netsh(rules)
+        found = parse_firewall_rule_values(values)
         return {
             "backend": "windows",
-            "active": int(payload.get("enabled") or 0) > 0,
+            "active": enabled,
             "verifiable": True,
-            "missing": [rule.spec for rule in rules if rule.name not in found_names],
+            "missing": [rule.spec for rule in rules if rule.name not in found],
         }
 
-    def firewall_open(self, rules: list) -> ActionResult:
-        """Create inbound rules after one UAC prompt; replaces rules of the same name."""
-        lines = ["$ErrorActionPreference = 'Stop'"]
+    def _firewall_status_via_netsh(self, rules: list) -> dict:
+        missing = []
         for rule in rules:
-            lines.append(f"Remove-NetFirewallRule -DisplayName '{rule.name}' -ErrorAction SilentlyContinue")
-            lines.append(
-                f"New-NetFirewallRule -DisplayName '{rule.name}' -Direction Inbound -Action Allow "
-                f"-Protocol {rule.protocol.upper()} -LocalPort {int(rule.port)} -Profile Any | Out-Null"
-            )
-        inner = _encode_powershell("\n".join(lines))
-        # Start-Process -Verb RunAs raises the UAC prompt; a declined prompt throws.
-        outer = (
-            "try { $process = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru "
-            "-WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass',"
-            f"'-EncodedCommand','{inner}'; exit $process.ExitCode }} catch {{ exit 1223 }}"
-        )
+            try:
+                completed = subprocess.run(  # noqa: S603 - system tool, name built from integers
+                    ["netsh", "advfirewall", "firewall", "show", "rule", f"name={rule.name}"],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                return {"backend": "windows", "active": True, "verifiable": False, "missing": []}
+            # netsh exits with 1 when no rule matches; its text output is localized.
+            if completed.returncode != 0:
+                missing.append(rule.spec)
+        return {"backend": "windows", "active": True, "verifiable": True, "missing": missing}
+
+    def firewall_open(self, rules: list) -> ActionResult:
+        """Create inbound rules with netsh after one UAC prompt (LLNG helper process)."""
+        specs = " ".join(f"{rule.protocol}:{int(rule.port)}" for rule in rules)
+        executable = Path(sys.executable)
+        windowless = executable.with_name("pythonw.exe")
+        if windowless.is_file():
+            executable = windowless
         try:
-            completed = subprocess.run(  # noqa: S603 - fixed PowerShell script
-                _powershell_command(outer),
-                capture_output=True,
-                text=True,
-                timeout=300,
-                check=False,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            code = _shell_execute_elevated(
+                str(executable),
+                f"-m src.core.platform.windows.firewall_helper add {specs}",
+                str(_PROJECT_ROOT),
             )
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1223:
+                return ActionResult(ok=False, message="firewall_repair_cancelled")
             return ActionResult(ok=False, message="firewall_repair_failed", detail=str(exc))
-        if completed.returncode == 0:
+        if code == 0:
             return ActionResult(ok=True, message="firewall_rules_added")
-        if completed.returncode == 1223:
-            return ActionResult(ok=False, message="firewall_repair_cancelled")
-        return ActionResult(ok=False, message="firewall_repair_failed", detail=completed.stderr.strip()[-500:])
+        return ActionResult(ok=False, message="firewall_repair_failed", detail=f"exit={code}")
 
     def running_process_paths(self) -> list[str]:
         """Return the image paths of processes this user may query."""
@@ -396,17 +386,107 @@ def enumerate_process_images(psapi, kernel32, *, max_processes: int = 65536) -> 
     return paths
 
 
-def _encode_powershell(script: str) -> str:
-    return base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+_PROJECT_ROOT = Path(__file__).resolve().parents[4]
+_FIREWALL_POLICY_KEY = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy"
 
 
-def _powershell_command(script: str) -> list[str]:
-    return [
-        "powershell.exe",
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-EncodedCommand",
-        _encode_powershell(script),
+def parse_firewall_rule_values(values: list[str]) -> set[str]:
+    """Return names of enabled inbound allow rules from FirewallRules registry values.
+
+    Values look like ``v2.30|Action=Allow|Active=TRUE|Dir=In|Protocol=17|LPort=20209|Name=...|``.
+    """
+    names: set[str] = set()
+    for value in values:
+        if not isinstance(value, str):
+            continue
+        fields: dict[str, str] = {}
+        for part in value.split("|"):
+            key, separator, item = part.partition("=")
+            if separator and key not in fields:
+                fields[key] = item
+        if (
+            fields.get("Action", "").lower() == "allow"
+            and fields.get("Active", "").upper() == "TRUE"
+            and fields.get("Dir", "").lower() == "in"
+            and fields.get("Name")
+        ):
+            names.add(fields["Name"])
+    return names
+
+
+def _read_firewall_registry() -> tuple[bool, list[str]]:
+    """Read profile switches and local rules; raises OSError if unavailable."""
+    try:
+        import winreg  # noqa: PLC0415 - Windows only
+    except ImportError as exc:
+        raise OSError("winreg_unavailable") from exc
+    enabled = False
+    for profile in ("DomainProfile", "StandardProfile", "PublicProfile"):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, f"{_FIREWALL_POLICY_KEY}\\{profile}") as key:
+                enabled = enabled or int(winreg.QueryValueEx(key, "EnableFirewall")[0]) == 1
+        except OSError:
+            continue
+    values: list[str] = []
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, f"{_FIREWALL_POLICY_KEY}\\FirewallRules") as key:
+        index = 0
+        while True:
+            try:
+                _name, data, _kind = winreg.EnumValue(key, index)
+            except OSError:
+                break
+            values.append(str(data))
+            index += 1
+    return enabled, values
+
+
+class _ShellExecuteInfo(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("fMask", ctypes.c_ulong),
+        ("hwnd", wintypes.HWND),
+        ("lpVerb", wintypes.LPCWSTR),
+        ("lpFile", wintypes.LPCWSTR),
+        ("lpParameters", wintypes.LPCWSTR),
+        ("lpDirectory", wintypes.LPCWSTR),
+        ("nShow", ctypes.c_int),
+        ("hInstApp", wintypes.HINSTANCE),
+        ("lpIDList", ctypes.c_void_p),
+        ("lpClass", wintypes.LPCWSTR),
+        ("hkeyClass", wintypes.HKEY),
+        ("dwHotKey", wintypes.DWORD),
+        ("hIconOrMonitor", wintypes.HANDLE),
+        ("hProcess", wintypes.HANDLE),
     ]
+
+
+def _shell_execute_elevated(executable: str, parameters: str, directory: str, timeout_ms: int = 300_000) -> int:
+    """Run a program with the "runas" verb (UAC prompt), wait, and return its exit code.
+
+    Raises OSError with winerror 1223 when the user declines the prompt.
+    """
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)  # type: ignore[attr-defined]
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    info = _ShellExecuteInfo()
+    info.cbSize = ctypes.sizeof(info)
+    info.fMask = 0x00000040 | 0x00000100  # SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC
+    info.lpVerb = "runas"
+    info.lpFile = executable
+    info.lpParameters = parameters
+    info.lpDirectory = directory
+    info.nShow = 0  # SW_HIDE
+    shell32.ShellExecuteExW.argtypes = [ctypes.POINTER(_ShellExecuteInfo)]
+    shell32.ShellExecuteExW.restype = wintypes.BOOL
+    if not shell32.ShellExecuteExW(ctypes.byref(info)):
+        error = ctypes.get_last_error()  # type: ignore[attr-defined]
+        raise ctypes.WinError(error)  # type: ignore[attr-defined]
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    try:
+        kernel32.WaitForSingleObject(info.hProcess, timeout_ms)
+        code = wintypes.DWORD(1)
+        kernel32.GetExitCodeProcess(info.hProcess, ctypes.byref(code))
+        return int(code.value)
+    finally:
+        kernel32.CloseHandle(info.hProcess)
