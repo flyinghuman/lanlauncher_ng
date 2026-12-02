@@ -10,7 +10,9 @@ import math
 import os
 import re
 import secrets
+import logging
 import socket
+import struct
 import threading
 import tempfile
 import time
@@ -372,6 +374,27 @@ def pair_server(address: str, server_id: str, client_id: str, code: str, *, port
     return pair_server_capabilities(address, server_id, client_id, code, port=port, timeout=timeout) is not None
 
 
+_IP_PKTINFO = getattr(socket, "IP_PKTINFO", None)
+
+
+def reply_source_address(ancdata: list) -> str:
+    """Pick the local address a reply must come from, from IP_PKTINFO data.
+
+    struct in_pktinfo is (ifindex, spec_dst, addr). For unicast requests the
+    header destination ``addr`` is what the client asked for; for broadcasts
+    ``spec_dst`` is this host's address on the receiving interface.
+    """
+    for level, kind, data in ancdata:
+        if level != socket.IPPROTO_IP or kind != _IP_PKTINFO or len(data) < 12:
+            continue
+        spec_dst = ipaddress.IPv4Address(data[4:8])
+        header_dst = ipaddress.IPv4Address(data[8:12])
+        if header_dst.is_multicast or str(header_dst).endswith(".255") or header_dst.is_unspecified:
+            return "" if spec_dst.is_unspecified else str(spec_dst)
+        return str(header_dst)
+    return ""
+
+
 class LanDiscoveryServer:
     def __init__(
         self,
@@ -390,6 +413,16 @@ class LanDiscoveryServer:
             self._socket.close()
             raise
         self._socket.settimeout(0.25)
+        # A host with several networks (Docker, VPN, Hyper-V) would otherwise
+        # answer from whichever address the route picks; a client firewall then
+        # drops the reply because it does not match the address it asked.
+        self._pktinfo = False
+        if _IP_PKTINFO is not None and hasattr(self._socket, "recvmsg"):
+            try:
+                self._socket.setsockopt(socket.IPPROTO_IP, _IP_PKTINFO, 1)
+                self._pktinfo = True
+            except OSError:
+                self._pktinfo = False
         self.port = int(self._socket.getsockname()[1])
         self._stop = threading.Event()
         self._thread = threading.Thread(
@@ -405,14 +438,42 @@ class LanDiscoveryServer:
             self._thread.join(timeout=2)
         self._socket.close()
 
+    def _receive(self) -> tuple[bytes, tuple, str]:
+        if self._pktinfo:
+            packet, ancdata, _flags, address = self._socket.recvmsg(
+                _MAX_PACKET + 1, socket.CMSG_SPACE(12)
+            )
+            return packet, address, reply_source_address(ancdata)
+        packet, address = self._socket.recvfrom(_MAX_PACKET + 1)
+        return packet, address, ""
+
+    def _reply(self, data: bytes, address: tuple, source: str) -> None:
+        if self._pktinfo and source:
+            info = struct.pack("=I4s4s", 0, socket.inet_aton(source), b"\0\0\0\0")
+            try:
+                self._socket.sendmsg([data], [(socket.IPPROTO_IP, _IP_PKTINFO, info)], 0, address)
+                return
+            except OSError:
+                pass
+        self._socket.sendto(data, address)
+
     def _run(self) -> None:
+        logger = logging.getLogger(__name__)
         while not self._stop.is_set():
             try:
-                packet, address = self._socket.recvfrom(_MAX_PACKET + 1)
+                packet, address, source = self._receive()
             except socket.timeout:
                 continue
+            except ConnectionResetError:
+                # Windows reports an ICMP "port unreachable" from an earlier reply
+                # on the next receive; that must not end discovery for everyone.
+                continue
             except OSError:
-                return
+                if self._stop.is_set():
+                    return
+                logger.warning("lan_discovery_receive_failed", exc_info=True)
+                time.sleep(0.25)
+                continue
             if len(packet) > _MAX_PACKET:
                 continue
             try:
@@ -425,9 +486,7 @@ class LanDiscoveryServer:
                             request, observed_address=address[0]
                         )
                         if response is not None:
-                            self._socket.sendto(
-                                json.dumps(response).encode("utf-8"), address
-                            )
+                            self._reply(json.dumps(response).encode("utf-8"), address, source)
                     continue
                 if request.get("type") != "llng-discover-v1":
                     continue
@@ -454,7 +513,11 @@ class LanDiscoveryServer:
                 }
                 if type(response["tcp_port"]) is not int or not 1 <= response["tcp_port"] <= 65535:
                     continue
-                self._socket.sendto(json.dumps(response).encode("utf-8"), address)
+                self._reply(json.dumps(response).encode("utf-8"), address, source)
+                logger.info(
+                    "lan_discovery_answered client=%s:%s via=%s",
+                    address[0], address[1], source or "-",
+                )
             except (ValueError, UnicodeError, OSError):
                 continue
 
@@ -481,14 +544,26 @@ def discover_servers(
             # Another search or program holds the port; replies still arrive
             # where the firewall allows them (for example manual IP searches).
             sock.bind(("0.0.0.0", 0))
-        sock.sendto(request, (str(address), port))
+        sock_port = sock.getsockname()[1]
         deadline = time.monotonic() + max(0.1, min(timeout, 3.0))
+        # UDP may drop single packets (Wi-Fi, ARP warm-up); resend a few times.
+        resend_every = max(0.05, (deadline - time.monotonic()) / 3)
+        next_send = time.monotonic()
         while time.monotonic() < deadline:
-            sock.settimeout(max(0.01, deadline - time.monotonic()))
+            if time.monotonic() >= next_send:
+                try:
+                    sock.sendto(request, (str(address), port))
+                except OSError as exc:
+                    logging.getLogger(__name__).info("lan_discovery_send_failed target=%s error=%s", address, exc)
+                next_send = time.monotonic() + resend_every
+            sock.settimeout(max(0.01, min(next_send, deadline) - time.monotonic()))
             try:
                 packet, sender = sock.recvfrom(_MAX_PACKET + 1)
             except socket.timeout:
-                break
+                continue
+            except ConnectionResetError:
+                # Windows: ICMP "port unreachable" for an earlier send.
+                continue
             if len(packet) > _MAX_PACKET:
                 continue
             if sender[1] != port:
@@ -521,6 +596,10 @@ def discover_servers(
                 }
             except (ValueError, UnicodeError):
                 continue
+    logging.getLogger(__name__).info(
+        "lan_discovery_search target=%s reply_port=%s servers=%s",
+        address, sock_port, ",".join(f"{item['address']}" for item in found.values()) or "-",
+    )
     return sorted(
         found.values(), key=lambda item: (item["name"].casefold(), item["address"])
     )

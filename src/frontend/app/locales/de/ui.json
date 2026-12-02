@@ -582,7 +582,7 @@
   "settings.lan_discovery_save_first": "Client-Modus vor der Suche speichern.",
   "settings.lan_discovery_searching": "LAN-Server werden gesucht …",
   "settings.lan_discovery_found": "Server auswählen und dessen Freigabecode eingeben.",
-  "settings.lan_discovery_empty": "Keine LAN-Server gefunden. Eine IPv4-Adresse eingeben.",
+  "settings.lan_discovery_empty": "Keine LAN-Server gefunden. Prüfe, ob LLNG dort im Server-Modus läuft und auf dem Server UDP 28384 freigegeben ist (für die Broadcast-Suche auf diesem Gerät auch UDP 28386), oder gib die IPv4-Adresse des Servers ein.",
   "settings.lan_discovery_failed": "Serversuche fehlgeschlagen. IPv4-Adresse und Netzwerk prüfen.",
   "settings.lan_mode": "Launcher-Modus",
   "settings.lan_mode_client": "Client",

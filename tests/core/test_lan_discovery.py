@@ -2,6 +2,7 @@
 
 import json
 import socket
+import struct
 import threading
 import unittest
 from dataclasses import replace
@@ -47,12 +48,18 @@ class DiscoveryTests(unittest.TestCase):
         self.addCleanup(responder.close)
 
         def answer_once():
-            packet, sender = responder.recvfrom(8192)
-            seen_ports.append(sender[1])
-            nonce = json.loads(packet)["nonce"]
-            reply = {"type": "llng-server-v1", "nonce": nonce, "name": "LAN", "device_id": DEVICE,
-                     "catalog_folder_id": "locallansync", "tcp_port": 22000}
-            responder.sendto(json.dumps(reply).encode(), sender)
+            # The client resends its request, so answer everything for a while.
+            responder.settimeout(0.6)
+            while True:
+                try:
+                    packet, sender = responder.recvfrom(8192)
+                except (TimeoutError, OSError):
+                    return
+                seen_ports.append(sender[1])
+                nonce = json.loads(packet)["nonce"]
+                reply = {"type": "llng-server-v1", "nonce": nonce, "name": "LAN", "device_id": DEVICE,
+                         "catalog_folder_id": "locallansync", "tcp_port": 22000}
+                responder.sendto(json.dumps(reply).encode(), sender)
 
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             probe.bind(("127.0.0.1", 0))
@@ -74,6 +81,47 @@ class DiscoveryTests(unittest.TestCase):
             thread.join()
         self.assertEqual(len(found), 1)
         self.assertNotEqual(seen_ports[-1], reply_port)
+
+    def test_reply_source_follows_the_address_the_client_asked(self):
+        from src.core.sync.lan_discovery import _IP_PKTINFO, reply_source_address
+
+        if _IP_PKTINFO is None:
+            self.skipTest("IP_PKTINFO is not available on this platform")
+
+        def pktinfo(spec_dst, header_dst):
+            return [(socket.IPPROTO_IP, _IP_PKTINFO, struct.pack("=I4s4s", 3, socket.inet_aton(spec_dst), socket.inet_aton(header_dst)))]
+
+        self.assertEqual(reply_source_address(pktinfo("172.17.0.1", "10.0.1.40")), "10.0.1.40")
+        self.assertEqual(reply_source_address(pktinfo("10.0.1.40", "255.255.255.255")), "10.0.1.40")
+        self.assertEqual(reply_source_address(pktinfo("10.0.1.40", "10.0.1.255")), "10.0.1.40")
+        self.assertEqual(reply_source_address(pktinfo("0.0.0.0", "255.255.255.255")), "")
+        self.assertEqual(reply_source_address([]), "")
+
+    def test_server_survives_icmp_errors_and_client_resends(self):
+        server = LanDiscoveryServer(
+            lambda: {"name": "Test LAN", "device_id": DEVICE}, host="127.0.0.1", port=0
+        )
+        real_receive = server._receive
+        calls = {"n": 0}
+
+        def flaky_receive():
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise ConnectionResetError(10054, "port unreachable")
+            if calls["n"] == 2:
+                # Swallow the first request: the client must resend.
+                real_receive()
+                raise socket.timeout
+            return real_receive()
+
+        server._receive = flaky_receive
+        server.start()
+        try:
+            found = discover_servers(target="127.0.0.1", port=server.port, timeout=0.6)
+            self.assertEqual([item["name"] for item in found], ["Test LAN"])
+            self.assertTrue(server._thread.is_alive())
+        finally:
+            server.close()
 
     def test_ignores_malformed_and_non_discovery_requests(self):
         server = LanDiscoveryServer(

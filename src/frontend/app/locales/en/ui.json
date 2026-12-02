@@ -582,7 +582,7 @@
   "settings.lan_discovery_save_first": "Save client mode before searching.",
   "settings.lan_discovery_searching": "Searching for LAN servers...",
   "settings.lan_discovery_found": "Select a server and enter its approval code.",
-  "settings.lan_discovery_empty": "No LAN servers found. Try an IPv4 address.",
+  "settings.lan_discovery_empty": "No LAN servers found. Check that LLNG runs in server mode there and that UDP 28384 is open on the server (and UDP 28386 on this device for the broadcast search), or enter the server's IPv4 address.",
   "settings.lan_discovery_failed": "Server search failed. Check the IPv4 address and network.",
   "settings.lan_mode": "Launcher mode",
   "settings.lan_mode_client": "Client",

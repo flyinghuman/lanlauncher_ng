@@ -5200,7 +5200,7 @@
       el.lanPairConnect.disabled = lanServers.length === 0;
       el.lanDiscoveryStatus.textContent = lanServers.length
         ? t("settings.lan_discovery_found", "Select a server and enter its approval code.")
-        : t("settings.lan_discovery_empty", "No LAN servers found. Try an IPv4 address.");
+        : t("settings.lan_discovery_empty", "No LAN servers found. Check that LLNG runs in server mode there and that UDP 28384 is open on the server (and UDP 28386 on this device for the broadcast search), or enter the server's IPv4 address.");
     } catch (_err) {
       if (generation === lanDiscoveryGeneration) {
         el.lanDiscoveryStatus.textContent = t("settings.lan_discovery_failed", "Server search failed. Check the IPv4 address and network.");

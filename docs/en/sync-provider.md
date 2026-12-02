@@ -133,6 +133,8 @@ The **Drinks & tab** section of the same tab works like a tally sheet at the bar
 | `20209` | UDP | server and clients | Ouisync data transfer (catalog, games, peer seeding between clients) |
 | `28386` | UDP | clients | replies to the broadcast server search |
 
+The server answers from exactly the address the client asked, also when it has several networks (Docker bridges, VPN, Hyper-V); otherwise a client firewall would drop the reply. On Windows servers, the reply comes from the address Windows picks, so open `28386/udp` on clients there. Clients resend their search request three times within one second and log each search as `lan_discovery_search` (target, reply port, servers found); the server logs `lan_discovery_answered`.
+
 Clients send the broadcast search from UDP port `28386`. Firewalls do not treat the server's reply as an answer to a broadcast, so a client with "deny incoming" needs this rule; a search for a known IPv4 address and pairing work without it. If `28386` is busy, LLNG searches from a random port, and only the manual IP search is reliable.
 
 Ouisync uses `ouisync_listen_port` from `config/core.json` (or `LLNG_OUISYNC_LISTEN_PORT`), default `20209`. If the port is taken, LLNG falls back to a random port and logs `ouisync_listen_port_unavailable`; the active port is listed under **Provider UIs → Ouisync** in this device's listener addresses. `0` lets Ouisync pick a port, which it then keeps across restarts.
