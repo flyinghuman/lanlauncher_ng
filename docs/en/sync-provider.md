@@ -273,6 +273,21 @@ One player opens a round, others join, and the opener (or an admin) can fill fre
 
 On touch screens buttons for left, boost and right appear under the arena. The view uses WebGL; without it the launcher shows a flat top view. For a duel of two people an admin can press **Enter into tournament**, as with Rowstorm, for a tournament whose game is named `Glowtrail`.
 
+#### Pulseball
+
+![Pulseball, two against two, at the serve](../assets/screenshots/en/party-pulseball.webp)
+
+Volleyball with glowing domes for two teams of one or two players. Keep the ball off the floor on your side and send it over the net; a team may touch it at most three times in a row. Every rally scores (rally point). The first team with 11 points and a lead of two wins, at 15 points at the latest. The team that scored serves next, in turn within the team; the ball hovers above the server until someone touches it, and drops on its own after four seconds.
+
+One player opens a match, others join (the launcher fills the smaller team), and **Switch team** moves you across while there is room. The opener (or an admin) can add **bots** and start. A player who leaves or goes offline mid-match is replaced by a bot until the match is over. **Rematch** keeps the teams and counts the wins.
+
+| Key | Effect |
+|---|---|
+| ← → or A / D | move left / right |
+| ↑, W or space | jump |
+
+On touch screens buttons for left, jump and right appear under the court. The server simulates the match at 60 steps per second and sends a snapshot 30 times a second on the game channel; the launcher only sends which keys are held. Your own dome moves at once on your screen (the launcher predicts it with the same physics as the server and corrects it softly), and the ball and the other domes are carried forward to the present between snapshots. For a duel of two people an admin can press **Enter into tournament** for a tournament whose game is named `Pulseball`.
+
 #### Card games
 
 The **Card games** tab has one table per game. Someone opens it, others sit down, and the opener (or an admin) can fill free seats with **bots** and deal. The server shuffles, checks every move and keeps everyone's hand private; after the deal all hands are shown. The **score sheet** adds up every deal. If a player stands up or stays offline for 30 seconds during a deal, a bot takes over the seat so the others can finish. The dealer moves on with every deal.

@@ -18,6 +18,7 @@ from src.core.party.chat import PartyChat
 from src.core.party.diagnostics import PartyDiagnostics
 from src.core.party.downloads import PartyDownloads, fit_report
 from src.core.party.food import PartyFood, sniff_image_type
+from src.core.party.pulseball import PartyPulseball
 from src.core.party.pages import PartyPages
 from src.core.party.tournament import PartyTournaments
 from src.core.party.events import GAME_BUS_CAPACITY, PartyEventBus
@@ -107,6 +108,9 @@ class PartyHub:
             self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
         )
         self.cards = PartyCards(self.service, playing=self.activity.set_minigame)
+        self.pulseball = PartyPulseball(
+            self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
+        )
         self.diagnostics = PartyDiagnostics(self.service)
         self.seats = PartySeats(self.service, self._state_dir, server_address=self._own_address)
         self.downloads = PartyDownloads(

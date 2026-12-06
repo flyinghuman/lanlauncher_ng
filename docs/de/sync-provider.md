@@ -273,6 +273,21 @@ Einer eröffnet eine Runde, andere machen mit, und wer eröffnet hat (oder ein A
 
 Auf Touchscreens erscheinen unter der Arena Tasten für links, Turbo und rechts. Die Ansicht nutzt WebGL; ohne WebGL zeigt der Launcher eine flache Draufsicht. Für ein Duell zweier Personen kann ein Admin wie bei Rowstorm **Ins Turnier eintragen** drücken, für ein Turnier mit dem Spielnamen `Glowtrail`.
 
+#### Pulseball
+
+![Pulseball, zwei gegen zwei, beim Aufschlag](../assets/screenshots/de/party-pulseball.webp)
+
+Volleyball mit leuchtenden Kuppeln für zwei Teams mit je einem oder zwei Spielern. Halte den Ball auf deiner Seite vom Boden fern und spiel ihn über das Netz; ein Team darf ihn höchstens dreimal hintereinander berühren. Jeder Ballwechsel zählt einen Punkt. Das erste Team mit 11 Punkten und zwei Punkten Vorsprung gewinnt, spätestens bei 15 Punkten. Das Team, das gepunktet hat, schlägt als Nächstes auf, im Team reihum; der Ball schwebt über dem Aufschläger, bis ihn jemand berührt, und fällt nach vier Sekunden von selbst.
+
+Einer eröffnet ein Match, die anderen spielen mit (der Launcher füllt das kleinere Team auf), und **Team wechseln** bringt dich auf die andere Seite, solange dort Platz ist. Wer eröffnet hat (oder ein Admin), kann **Bots** hinzufügen und starten. Wer mitten im Match geht oder offline ist, wird bis zum Ende von einem Bot vertreten. **Revanche** behält die Teams und zählt die Siege.
+
+| Taste | Wirkung |
+|---|---|
+| ← → oder A / D | nach links / rechts |
+| ↑, W oder Leertaste | springen |
+
+Auf Touchscreens erscheinen unter dem Spielfeld Tasten für links, springen und rechts. Der Server rechnet das Match mit 60 Schritten pro Sekunde und sendet 30-mal pro Sekunde einen Zwischenstand über den Spiele-Kanal; der Launcher sendet nur, welche Tasten gedrückt sind. Deine eigene Kuppel bewegt sich auf deinem Bildschirm sofort (der Launcher sagt sie mit derselben Physik wie der Server voraus und korrigiert sanft), und Ball und andere Kuppeln werden zwischen den Zwischenständen bis zur Gegenwart weitergerechnet. Bei einem Duell zweier Personen kann ein Admin **Ins Turnier eintragen** drücken, für ein Turnier mit dem Spiel `Pulseball`.
+
 #### Kartenspiele
 
 Im Tab **Kartenspiele** gibt es je Spiel einen Tisch. Einer eröffnet ihn, andere setzen sich dazu, und wer eröffnet hat (oder ein Admin), kann freie Plätze mit **Bots** auffüllen und geben. Der Server mischt, prüft jeden Zug und hält jede Hand geheim; nach dem Spiel werden alle Hände aufgedeckt. Die **Spielliste** zählt alle Spiele zusammen. Steht jemand während eines Spiels auf oder ist 30 Sekunden offline, übernimmt ein Bot den Platz, damit die anderen weiterspielen können. Der Geber wechselt mit jedem Spiel.

@@ -93,6 +93,19 @@ SHOTS: dict[str, tuple[str, float]] = {
         "await act('glowtrail.start',{round:id});",
         6.5,
     ),
+    # Pulseball 2 against 2: the host and three bots; after the countdown a bot
+    # takes over the host's dome, so the shot shows a real rally.
+    "party-pulseball": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="pulseball") + _ACT +
+        "await act('pulseball.create');"
+        "const id=(await act('pulseball.state')).round.id;"
+        "for(let i=0;i<3;i++) await act('pulseball.add_bot',{round:id});"
+        "await act('pulseball.start',{round:id});"
+        "await new Promise(r=>setTimeout(r,3500));"
+        "await act('pulseball.leave',{round:id});"
+        "await new Promise(r=>setTimeout(r,6000));",
+        0.3,
+    ),
     # Mau-Mau with the host and two bots; the bots move until it is the host's turn.
     "party-maumau": (
         _TAB.format(tab="minigames") + _MINIGAME.format(game="cards") + _ACT +

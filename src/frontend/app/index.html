@@ -1418,6 +1418,7 @@
             <div class="party-toolbar" role="tablist">
                 <button type="button" class="app-tab active" role="tab" aria-selected="true" data-minigame="rowstorm">Rowstorm</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="glowtrail">Glowtrail</button>
+                <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="pulseball">Pulseball</button>
                 <button id="minigame-tab-cards" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="cards">Card games</button>
             </div>
             <div id="minigame-rowstorm" data-minigame-panel="rowstorm">
@@ -1510,6 +1511,35 @@
                         <h4 id="glowtrail-players-label">Riders</h4>
                         <ol id="glowtrail-players" class="glowtrail-players"></ol>
                         <p id="glowtrail-keys" class="settings-hint"></p>
+                    </aside>
+                </div>
+            </div>
+            <div id="minigame-pulseball" data-minigame-panel="pulseball" hidden>
+                <p id="pulseball-rules" class="settings-hint"></p>
+                <div class="party-toolbar">
+                    <button id="pulseball-create" type="button">Open a match</button>
+                    <button id="pulseball-join" type="button" hidden>Join</button>
+                    <button id="pulseball-leave" type="button" hidden>Leave</button>
+                    <button id="pulseball-switch" type="button" hidden>Switch team</button>
+                    <button id="pulseball-add-bot" type="button" hidden>Add bot</button>
+                    <button id="pulseball-start" type="button" hidden>Start</button>
+                    <button id="pulseball-rematch" type="button" hidden>Rematch</button>
+                    <button id="pulseball-record" type="button" hidden>Enter into tournament</button>
+                </div>
+                <p id="pulseball-status" class="settings-hint" role="status"></p>
+                <div class="pulseball-area">
+                    <div id="pulseball-stage" class="pulseball-stage" hidden>
+                        <canvas id="pulseball-canvas" tabindex="0"></canvas>
+                        <div id="pulseball-overlay" class="pulseball-overlay" hidden></div>
+                        <div id="pulseball-pad" class="pulseball-pad" hidden>
+                            <button type="button" data-pb-key="pad-left">◀</button>
+                            <button type="button" data-pb-key="pad-jump">▲</button>
+                            <button type="button" data-pb-key="pad-right">▶</button>
+                        </div>
+                    </div>
+                    <aside class="pulseball-side">
+                        <div id="pulseball-teams" class="pulseball-teams"></div>
+                        <p id="pulseball-keys" class="settings-hint"></p>
                     </aside>
                 </div>
             </div>
@@ -2267,6 +2297,8 @@
         <script src="/app/minigames/rowstorm-ui.js"></script>
         <script src="/app/minigames/glowtrail-gl.js"></script>
         <script src="/app/minigames/glowtrail-ui.js"></script>
+        <script src="/app/minigames/pulseball-physics.js"></script>
+        <script src="/app/minigames/pulseball-ui.js"></script>
         <script src="/app/minigames/cards-ui.js"></script>
         <script src="/app/minigames/skat-ui.js"></script>
         <script src="/app/fx/fx-core.js"></script>

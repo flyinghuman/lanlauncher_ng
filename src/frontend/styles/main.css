@@ -2745,3 +2745,17 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .skat-games { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; flex-basis: 100%; }
 .skat-option { display: inline-flex; align-items: center; gap: 0.25rem; }
 .cards-centre:has(.skat-info) { flex-wrap: wrap; }
+/* Pulseball (LLNG-386) */
+.pulseball-area { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 0.8rem; align-items: start; }
+.pulseball-stage { position: relative; aspect-ratio: 5 / 3; max-height: 68vh; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.35); background: #02040a; overflow: hidden; }
+.pulseball-stage canvas { display: block; width: 100%; height: 100%; outline: none; }
+.pulseball-overlay { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: clamp(2.2rem, 6vw, 4.5rem); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #e9fbff; text-shadow: 0 0 18px var(--hud-accent, #22e5ff), 0 0 42px var(--hud-accent, #22e5ff); }
+.pulseball-pad { position: absolute; left: 50%; bottom: 0.8rem; transform: translateX(-50%); display: flex; gap: 0.6rem; }
+.pulseball-pad button { min-width: 3.4rem; min-height: 3rem; font-size: 1.3rem; background: rgba(3, 6, 13, 0.7); touch-action: none; }
+.pulseball-teams { display: grid; gap: 0.6rem; margin-bottom: 0.6rem; }
+.pulseball-team { padding: 0.35rem 0.5rem; border-left: 3px solid var(--team); background: linear-gradient(90deg, color-mix(in srgb, var(--team) 16%, transparent), transparent); }
+.pulseball-team h4 { margin: 0 0 0.25rem; color: var(--team); text-shadow: 0 0 8px color-mix(in srgb, var(--team) 60%, transparent); }
+.pulseball-team ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.pulseball-team button { padding: 0 0.4rem; min-height: 1.4rem; }
+@media (max-width: 900px) { .pulseball-area { grid-template-columns: 1fr; } }
+.pulseball-overlay[hidden], .pulseball-pad[hidden], .pulseball-stage[hidden] { display: none; }
