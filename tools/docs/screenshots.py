@@ -130,6 +130,21 @@ SHOTS: dict[str, tuple[str, float]] = {
         "await new Promise(r=>setTimeout(r,9000));",
         0.3,
     ),
+    # A Skidfire race on one of the hairpin tracks, camera on the whole track.
+    "party-skidfire-track": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="skidfire") + _ACT +
+        "await act('skidfire.create');"
+        "const id=(await act('skidfire.state')).round.id;"
+        "for(let i=0;i<5;i++) await act('skidfire.add_bot',{round:id});"
+        "await act('skidfire.configure',{round:id,track:'canyon',laps:3});"
+        "await act('skidfire.start',{round:id});"
+        "await new Promise(r=>setTimeout(r,3500));"
+        "await act('skidfire.leave',{round:id});"
+        "await new Promise(r=>setTimeout(r,12000));"
+        "document.getElementById('skidfire-camera').click();"
+        "await new Promise(r=>setTimeout(r,400));",
+        0.3,
+    ),
     # Arcfall: the host against three bots; a bot aims for the host after the
     # start, so the picture shows a charge in flight or its crater.
     "party-arcfall": (

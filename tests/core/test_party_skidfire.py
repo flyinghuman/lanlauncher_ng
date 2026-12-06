@@ -31,6 +31,9 @@ def car(**values) -> dict:
 
 class TrackAndPhysicsTests(unittest.TestCase):
     def test_tracks_are_closed_inside_the_world_and_never_touch_themselves(self) -> None:
+        names = [name for name, _controls in S.TRACKS.values()]
+        self.assertGreaterEqual(len(names), 23)
+        self.assertEqual(len(set(names)), len(names))
         for key, (_name, controls) in S.TRACKS.items():
             points = S.build_track(controls)
             count = len(points)

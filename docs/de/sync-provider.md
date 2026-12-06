@@ -307,7 +307,7 @@ Auf Touchscreens erscheinen unter dem Spielfeld Tasten für links, springen und 
 
 ![Skidfire-Rennen mit Bots, Kamera auf dem Führenden](../assets/screenshots/de/party-skidfire.webp)
 
-Rennspiel mit Waffen in der Draufsicht für zwei bis acht Autos; freie Plätze füllen Bots. Wer das Rennen eröffnet, wählt die Strecke (Neon Loop, Harbor Hook, Delta Run) und die Rundenzahl. Nach drei Sekunden Countdown starten alle aus der Startaufstellung; wer zuerst alle Runden schafft, gewinnt. Neben dem Asphalt wird das Auto stark gebremst, und eine Runde zählt nur, wenn das Auto auch die hintere Hälfte der Strecke gefahren ist.
+Rennspiel mit Waffen in der Draufsicht für zwei bis acht Autos; freie Plätze füllen Bots. Wer das Rennen eröffnet, wählt eine von 23 Strecken und die Rundenzahl: schnelle wie Speedway Oval oder Orbit Ring, kurvige wie Serpent Pass oder Wave Coast und enge voller Spitzkehren wie Canyon Switchback, Hairpin Heights oder Fortress Walls. Nach drei Sekunden Countdown starten alle aus der Startaufstellung; wer zuerst alle Runden schafft, gewinnt. Neben dem Asphalt wird das Auto stark gebremst, und eine Runde zählt nur, wenn das Auto auch die hintere Hälfte der Strecke gefahren ist.
 
 An drei Stellen liegen Item-Boxen auf der Strecke. Wer durchfährt und kein Item hat, bekommt eins; die Box ist nach ein paar Sekunden wieder da. Das Item feuerst du **nach vorn** oder **nach hinten**:
 
@@ -330,6 +330,8 @@ Je weiter hinten ein Auto liegt, desto stärker die Items (Raketen und Turbo sta
 | Leertaste oder E | Item nach vorn feuern |
 | Umschalt oder Q | Item nach hinten feuern |
 | V | Kamera: eigenes Auto oder ganze Strecke |
+
+![Skidfire auf Canyon Switchback, ganze Strecke](../assets/screenshots/de/party-skidfire-track.webp)
 
 Auf Touchscreens erscheinen auf der Strecke Knöpfe für Lenkung, Gas, Bremse und beide Item-Richtungen. Der Server berechnet das Rennen; dein eigenes Auto reagiert sofort auf deine Tasten und wird sanft korrigiert, wenn der Server etwas anderes gesehen hat.
 

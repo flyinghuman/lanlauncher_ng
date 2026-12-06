@@ -535,7 +535,7 @@
         g.fillText(player.name, car.x, car.y - 26);
       }
       g.setTransform(1, 0, 0, 1, 0, 0);
-      drawMinimap(g, cars, canvas.width);
+      if (cameraMode() === "follow") drawMinimap(g, cars, canvas.width); // the whole track is the map already
       drawHud(g, canvas.width, canvas.height);
     }
 

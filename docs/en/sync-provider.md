@@ -307,7 +307,7 @@ On touch screens buttons for left, jump and right appear under the court. The se
 
 ![Skidfire race with bots, camera on the leader](../assets/screenshots/en/party-skidfire.webp)
 
-Top-down combat racing for two to eight cars; free seats are filled with bots. Whoever opened the race picks the track (Neon Loop, Harbor Hook, Delta Run) and the number of laps. After a three-second countdown everyone races from the grid; whoever finishes the laps first wins. Driving off the asphalt slows the car down a lot, and a lap only counts if the car went round the far half of the track.
+Top-down combat racing for two to eight cars; free seats are filled with bots. Whoever opened the race picks one of 23 tracks and the number of laps: fast ones such as Speedway Oval or Orbit Ring, winding ones such as Serpent Pass or Wave Coast, and tight ones full of hairpins such as Canyon Switchback, Hairpin Heights or Fortress Walls. After a three-second countdown everyone races from the grid; whoever finishes the laps first wins. Driving off the asphalt slows the car down a lot, and a lap only counts if the car went round the far half of the track.
 
 Item boxes lie on the track in three places. Driving through one gives you an item if you have none; the box comes back after a few seconds. You fire the item **forwards** or **backwards**:
 
@@ -330,6 +330,8 @@ The further back a car is, the stronger its items (missiles and boosts instead o
 | Space or E | fire item forwards |
 | Shift or Q | fire item backwards |
 | V | camera: own car or whole track |
+
+![Skidfire on Canyon Switchback, whole track](../assets/screenshots/en/party-skidfire-track.webp)
 
 On touch screens buttons for steering, gas, brake and both item directions appear on the track. The server simulates the race; your own car moves immediately on your keys and is corrected softly if the server saw something different.
 
