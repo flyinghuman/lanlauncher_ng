@@ -3,7 +3,10 @@
 // held keys, predicts the own dome right away (so steering feels direct) and
 // extrapolates ball and other domes to the present with the shared physics.
 (() => {
-  const P = (typeof module !== "undefined" && module.exports) ? require("./pulseball-physics.js") : window.PulseballPhysics;
+  const NODE = typeof module !== "undefined" && module.exports;
+  const P = NODE ? require("./pulseball-physics.js") : window.PulseballPhysics;
+  const Controls = NODE ? require("./controls.js") : window.MinigameControls;
+  const playSound = (name) => { if (!NODE) window.MinigameSound?.play(name); };
   const { C } = P;
   const VIEW_HEIGHT = 480;
   const FLOOR = 440; // canvas y of the floor in arena units
@@ -54,10 +57,13 @@
     }
     const score = round.snapshot?.score || [0, 0];
     if (round.status === "finished") {
+      if (round.winner_team < 0) return t(...Controls.TEXT.stopped);
       return fill(t("ui.pulseball_won", "{team} wins {score}."), { team: teamName(t, round.winner_team), score: `${score[0]}:${score[1]}` });
     }
     const serve = fill(t("ui.pulseball_serve", "Serve: {team}"), { team: teamName(t, round.snapshot?.serve ?? 0) });
-    return mine ? `${score[0]}:${score[1]} – ${serve}` : `${t("ui.pulseball_watching", "You are watching.")} ${score[0]}:${score[1]} – ${serve}`;
+    const flow = Controls.flowText(t, round, 0);
+    const line = `${score[0]}:${score[1]} – ${serve}${flow ? ` · ${flow}` : ""}`;
+    return mine ? line : `${t("ui.pulseball_watching", "You are watching.")} ${line}`;
   }
 
   // Pull the own predicted dome towards where the server had it when the
@@ -82,6 +88,8 @@
   }
 
   function create(ctx) {
+    // Sounds only for the game in view.
+    const sound = (name) => { if (ctx.isActive()) playSound(name); };
     const t = ctx.t;
     const node = (id) => document.getElementById(id);
     let shared = { round: null, clientId: "", canManage: false };
@@ -91,11 +99,14 @@
       own: null, ownAt: 0, history: [], sent: null, rtt: 30, trail: [], flash: 0, flashTeam: 0,
       ballOffset: { x: 0, y: 0 }, shown: null, lastToucher: -1,
     };
-    const scene = { ctx2d: null, frame: 0, message: "", countdownEnd: 0 };
+    const scene = { ctx2d: null, frame: 0, message: "", countdownEnd: 0, resumeEnd: 0, shownCount: "" };
+    let controls = null;
 
     const me = () => shared.round?.players.find((player) => player.client_id === shared.clientId) || null;
     const canSteer = () => Boolean(shared.round) && (shared.round.creator_id === shared.clientId || shared.canManage);
     const playing = () => Boolean(me()) && ["countdown", "running"].includes(shared.round?.status);
+    // Paused, or the short wait after a resume: nothing moves on the server either.
+    const frozen = () => Boolean(shared.round?.paused) || performance.now() < scene.resumeEnd;
 
     // ---- input ----
     function sendInput(force = false) {
@@ -128,6 +139,12 @@
       if (data.point !== undefined && data.score) {
         live.flash = now;
         live.flashTeam = data.point;
+        sound("point");
+      } else if (!reset && data.touches && data.touches[0] >= 0
+        && (data.touches[0] !== live.touches[0] || data.touches[1] !== live.touches[1])) {
+        sound("hit");
+      } else if (!reset && live.base && Math.sign(state.ball.vx) !== Math.sign(live.base.ball.vx) && Math.abs(state.ball.vx) > 30) {
+        sound("bounce");
       }
       live.phase = data.phase;
       live.score = data.score || live.score;
@@ -167,7 +184,7 @@
 
     function stepOwn(now) {
       const mine = me();
-      if (!live.own || !mine || shared.round?.status !== "running" || live.phase === "point") {
+      if (!live.own || !mine || shared.round?.status !== "running" || live.phase === "point" || frozen()) {
         live.ownAt = now;
         return;
       }
@@ -264,7 +281,7 @@
 
       const round = shared.round;
       if (!live.base || !round) return;
-      const elapsed = (now - live.baseAt) / 1000 + lead();
+      const elapsed = frozen() ? 0 : (now - live.baseAt) / 1000 + lead();
       // Ball: extrapolated, with the fading correction.
       const ball = P.extrapolateBall(live.base.ball, live.base.ball.frozen || live.phase === "point" ? 0 : elapsed);
       const fade = Math.exp(-(now - live.baseAt) / 90);
@@ -354,13 +371,18 @@
     function renderOverlay() {
       const overlay = node("pulseball-overlay");
       const round = shared.round;
-      let text = "";
-      if (round?.status === "countdown") {
+      let text = Controls.overlayText(t, round, Math.max(0, scene.resumeEnd - performance.now()));
+      if (text) {
+        // pause and resume count take precedence
+      } else if (round?.status === "countdown") {
         const left = Math.ceil(Math.max(0, scene.countdownEnd - performance.now()) / 1000);
         text = left > 0 ? String(left) : t("ui.pulseball_go", "Go!");
+        if (text !== scene.shownCount) sound(left > 0 ? "tick" : "go");
       } else if (round?.status === "finished") {
-        text = fill(t("ui.pulseball_winner", "{team} wins"), { team: teamName(t, round.winner_team) });
+        text = round.winner_team < 0 ? t(...Controls.TEXT.stoppedShort)
+          : fill(t("ui.pulseball_winner", "{team} wins"), { team: teamName(t, round.winner_team) });
       }
+      scene.shownCount = round?.status === "countdown" ? text : "";
       if (overlay.textContent !== text) overlay.textContent = text;
       overlay.hidden = !text;
     }
@@ -437,6 +459,11 @@
       node("pulseball-pad").hidden = !playing();
       node("pulseball-status").textContent = scene.message || statusLine(t, round, shared.clientId);
       node("pulseball-stage").hidden = !round || status === "lobby";
+      const active = ["countdown", "running"].includes(status);
+      controls?.update({
+        pause: active && (Boolean(mine) || canSteer()), paused: Boolean(round?.paused),
+        stop: active && canSteer(), reset: (active || status === "finished") && canSteer(),
+      });
       renderTeams();
       ctx.setBadge(status === "lobby" && !mine ? String(round.players.length) : "");
     }
@@ -444,7 +471,9 @@
     async function load() {
       try {
         const result = await ctx.partyAction("pulseball.state");
+        const previous = shared.round;
         shared = { round: result.round, clientId: result.client_id, canManage: Boolean(result.can_manage) };
+        roundSounds(previous, shared.round);
       } catch (error) {
         scene.message = ctx.partyErrorText(error);
         render();
@@ -452,6 +481,7 @@
       }
       const round = shared.round;
       if (round?.status === "countdown") scene.countdownEnd = performance.now() + (round.countdown_ms || 0);
+      scene.resumeEnd = performance.now() + (round?.resume_ms || 0);
       if (round?.snapshot) {
         setupCanvas();
         applySnapshot(round.snapshot, { reset: true });
@@ -462,6 +492,15 @@
       if (!playing()) live.sent = null;
       render();
       ensureLoop();
+    }
+
+    function roundSounds(previous, round) {
+      const cue = Controls.flowCue(previous, round);
+      if (cue) sound(cue);
+      else if (previous?.id === round?.id && previous?.status !== "finished" && round?.status === "finished" && round.winner_team >= 0) {
+        const mine = round.players.find((player) => player.client_id === shared.clientId);
+        if (mine) sound(mine.team === round.winner_team ? "win" : "lose");
+      }
     }
 
     async function action(name, extra = {}) {
@@ -494,6 +533,7 @@
 
     function applyText() {
       for (const [id, key, fallback] of STATIC_TEXT) if (node(id)) node(id).textContent = t(key, fallback);
+      controls?.applyText();
       node("pulseball-canvas").setAttribute("aria-label", t("ui.pulseball_canvas", "Court"));
       for (const button of document.querySelectorAll("[data-pb-key]")) {
         const [key, fallback] = {
@@ -508,6 +548,10 @@
     const GAME_KEYS = new Set(["arrowleft", "arrowright", "arrowup", "a", "d", "w", " "]);
 
     function bind() {
+      controls = Controls.create({
+        prefix: "pulseball", t, isActive: ctx.isActive,
+        onPause: (paused) => action("pause", { paused }), onStop: () => action("stop"), onReset: () => action("reset"),
+      });
       ctx.onPartyEvent("pulseball.round", () => load().catch(() => {}));
       ctx.onPartyEvent("pulseball.tick", onTick);
       for (const type of ["party.resync", "games.resync"]) ctx.onPartyEvent(type, () => load().catch(() => {}));

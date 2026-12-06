@@ -1,6 +1,9 @@
 // Rowstorm (LLNG-379): the window part of the minigame. Rules are in rowstorm.js,
 // the round lives on the party server; ctx hands in the launcher's helpers.
 (() => {
+  const NODE = typeof module !== "undefined" && module.exports;
+  const Controls = NODE ? require("./controls.js") : window.MinigameControls;
+  const playSound = (name) => { if (!NODE) window.MinigameSound?.play(name); };
   const CELL = 16;
   const MINI = 8;
   const COLOURS = { 1: "#2f8f9d", 2: "#c9762b", 3: "#8a5fbf", 4: "#5a9e4b", 5: "#c04f5c" };
@@ -47,13 +50,17 @@
   }
 
   function create(ctx) {
+    // Sounds only for the game in view.
+    const sound = (name) => { if (ctx.isActive()) playSound(name); };
     const R = window.Rowstorm;
     const node = (id) => document.getElementById(id);
     let shared = { round: null, me: null, clientId: "", canManage: false };
     const run = {
       game: null, roundId: "", timer: 0, last: 0, sentAt: 0, sent: "", rtt: null, reported: false, startedAt: 0,
       queue: [], switchTimer: 0, seen: new Set(), others: {}, log: [], logCount: 0, message: "",
+      localPaused: false, resumeEnd: 0, soundDrawn: 0, soundLines: 0,
     };
+    let controls = null;
     const stored = (key, fallback) => {
       try { return window.localStorage.getItem(`llng.rowstorm.${key}`) || fallback; } catch (_err) { return fallback; }
     };
@@ -74,6 +81,8 @@
     const me = () => shared.round?.players.find((player) => player.client_id === shared.clientId) || null;
     const online = () => run.roundId !== "" && run.roundId !== "practice";
     const playing = () => Boolean(run.game && run.timer && !run.game.over);
+    // Practising pauses only this window; a round pauses for everyone (LLNG-387).
+    const frozen = () => (online() ? Boolean(shared.round?.paused) || Date.now() < run.resumeEnd : run.localPaused);
     const nonce = () => [...window.crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
     // ---- drawing ----
@@ -125,10 +134,26 @@
       for (const [x, y] of cells) block(context, x, y - minY, CELL, R.PIECES[type].colour);
     }
 
+    function drawVeil(canvas, text) {
+      const context = canvas.getContext("2d");
+      context.fillStyle = "rgba(8,10,18,0.68)";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = "#e9fbff";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.font = "bold 22px sans-serif";
+      context.fillText(text, canvas.width / 2, canvas.height / 2);
+    }
+
     function renderOwn() {
       const game = run.game;
       drawField(node("rowstorm-field"), game ? game.grid : R.decode(""), game?.piece,
         game?.piece && node("rowstorm-ghost").checked ? R.ghostY(game) : undefined);
+      if (playing() && frozen()) {
+        const veil = online() ? Controls.overlayText(ctx.t, shared.round, Math.max(0, run.resumeEnd - Date.now()))
+          : ctx.t(...Controls.TEXT.pausedShort);
+        if (veil) drawVeil(node("rowstorm-field"), veil);
+      }
       drawPreview(node("rowstorm-hold"), game?.hold);
       drawPreview(node("rowstorm-next-1"), game?.next[0]);
       drawPreview(node("rowstorm-next-2"), game?.next[1]);
@@ -235,7 +260,10 @@
       let status = ctx.t("ui.rowstorm_no_round", "No round is open.");
       if (lobby) status = fill("ui.rowstorm_waiting", "Waiting for players: {names}", { names: round.players.map((p) => p.name).join(", ") });
       if (round?.status === "running") status = ctx.t("ui.rowstorm_running", "Round running.");
-      if (round?.status === "finished") {
+      const flow = Controls.flowText(ctx.t, round, 0);
+      if (round?.status === "running" && flow) status += ` · ${flow}`;
+      if (round?.status === "finished" && round.stopped) status = flow;
+      else if (round?.status === "finished") {
         const order = [...round.players].sort((a, b) => a.place - b.place);
         status = fill("ui.rowstorm_result", "Result: {order}", { order: order.map((p) => `${p.place}. ${p.name} (${p.score})`).join(", ") });
       }
@@ -243,6 +271,14 @@
         status += ` · ${fill("ui.rowstorm_latency", "delay to opponents about {ms} ms", { ms: round.latency_ms })}`;
       }
       node("rowstorm-status").textContent = run.message ? `${status} · ${run.message}` : status;
+      const running = round?.status === "running";
+      const steering = Boolean(round) && (canManage || round.creator_id === clientId);
+      controls?.update(practising
+        ? { pause: true, paused: run.localPaused, stop: true, reset: true }
+        : {
+          pause: running && (Boolean(mine) || steering), paused: Boolean(round?.paused),
+          stop: running && steering, reset: (running || round?.status === "finished") && steering,
+        });
     }
 
     function render() {
@@ -264,7 +300,7 @@
       window.clearTimeout(run.switchTimer);
       Object.assign(run, {
         game, roundId, last: Date.now(), sentAt: 0, sent: "", rtt: null, reported: false, startedAt: Date.now(),
-        queue: [], message: "",
+        queue: [], message: "", localPaused: false, soundDrawn: game.drawn, soundLines: game.lines,
       });
       run.timer = window.setInterval(loop, 30);
       render();
@@ -277,6 +313,7 @@
       window.clearTimeout(run.switchTimer);
       run.timer = 0;
       run.roundId = "";
+      run.localPaused = false;
       if (practised) ctx.partyAction("rowstorm.practice", { active: false }).catch(() => {});
       render();
     }
@@ -307,12 +344,17 @@
       flushAttacks();
       const game = run.game;
       const now = Date.now();
+      if (game.lines !== run.soundLines) sound("line");
+      else if (game.drawn !== run.soundDrawn) sound("drop");
+      run.soundLines = game.lines;
+      run.soundDrawn = game.drawn;
       // At most five snapshots a second; one every two seconds keeps the latency measured.
       if (online() && !run.reported && ((signature() !== run.sent && now - run.sentAt >= 200) || now - run.sentAt >= 2000)) {
         sendUpdate(now);
       }
       if (game.over && !run.reported) {
         run.reported = true;
+        sound("lose");
         run.message = fill("ui.rowstorm_over", "Your field is full. Score: {score}", { score: game.score });
         if (online()) {
           sendUpdate(now);
@@ -325,6 +367,12 @@
 
     function loop() {
       const now = Date.now();
+      if (frozen()) {
+        // The clock stands still too, so gravity does not catch up after the pause.
+        run.last = now;
+        renderOwn();
+        return;
+      }
       const pieces = run.game.drawn;
       const lines = run.game.lines;
       R.tick(run.game, Math.min(1000, now - run.last));
@@ -335,8 +383,10 @@
     }
 
     function input(command) {
-      if (!playing()) return;
+      if (!playing() || frozen()) return;
       const game = run.game;
+      if (command === "left" || command === "right") sound("move");
+      if (command === "cw" || command === "ccw") sound("rotate");
       if (command === "left") R.move(game, -1);
       if (command === "right") R.move(game, 1);
       if (command === "cw") R.rotate(game, 1);
@@ -371,7 +421,7 @@
     }
 
     async function fire(slot) {
-      if (!playing() || run.game.frozen || !run.game.inv.length) return;
+      if (!playing() || frozen() || run.game.frozen || !run.game.inv.length) return;
       const game = run.game;
       if (!online()) {
         // Practising: the only target is oneself.
@@ -435,12 +485,16 @@
       ctx.onPartyEvent("rowstorm.lines", (data) => {
         if (!fresh("lines", data)) return;
         addLog("lines", data);
-        if (data.from_id !== shared.clientId && targetsMe(data)) applyWhenFree(() => R.addGarbage(run.game, data.count));
+        if (data.from_id !== shared.clientId && targetsMe(data)) {
+          sound("attack");
+          applyWhenFree(() => R.addGarbage(run.game, data.count));
+        }
       });
       ctx.onPartyEvent("rowstorm.special", (data) => {
         if (!fresh("special", data)) return;
         addLog("special", data);
         if (data.to_id === shared.clientId && data.kind !== "s" && targetsMe(data)) {
+          sound("special");
           applyWhenFree(() => R.applySpecial(run.game, data.kind));
         }
       });
@@ -466,6 +520,8 @@
     async function load() {
       try {
         const result = await ctx.partyAction("rowstorm.state");
+        roundSounds(shared.round, result.round, result.client_id);
+        run.resumeEnd = Date.now() + (result.round?.resume_ms || 0);
         if (shared.round?.id !== result.round?.id) {
           run.others = {};
           run.log = [];
@@ -479,6 +535,15 @@
       }
       follow();
       renderChat();
+    }
+
+    function roundSounds(previous, round, clientId) {
+      const cue = Controls.flowCue(previous, round);
+      if (cue) sound(cue);
+      else if (previous?.id === round?.id && previous?.status === "running" && round?.status === "finished") {
+        const mine = round.players.find((player) => player.client_id === clientId);
+        if (mine?.place === 1) sound("win");
+      }
     }
 
     // Start or end the local game according to the shared round.
@@ -497,9 +562,9 @@
       render();
     }
 
-    async function action(name) {
+    async function action(name, extra = {}) {
       try {
-        await ctx.partyAction(`rowstorm.${name}`, shared.round ? { round: shared.round.id } : {});
+        await ctx.partyAction(`rowstorm.${name}`, { ...(shared.round ? { round: shared.round.id } : {}), ...extra });
         run.message = "";
       } catch (error) {
         run.message = ctx.partyErrorText(error);
@@ -516,6 +581,7 @@
 
     function applyText() {
       for (const [id, key, fallback] of STATIC_TEXT) if (node(id)) node(id).textContent = ctx.t(key, fallback);
+      controls?.applyText();
       node("rowstorm-field").setAttribute("aria-label", ctx.t("ui.rowstorm_field", "Your field"));
       node("rowstorm-chat-input").setAttribute("aria-label", ctx.t("ui.rowstorm_chat", "Chat"));
       node("rowstorm-chat-input").placeholder = ctx.t("ui.rowstorm_chat", "Chat");
@@ -535,7 +601,38 @@
       renderLog();
     }
 
+    function startPractice() {
+      run.log = [];
+      run.logCount = 0;
+      renderLog();
+      start(R.createGame(Date.now() % 2147483647), "practice");
+      ctx.partyAction("rowstorm.practice", { active: true }).catch(() => {});
+    }
+
     function bind() {
+      controls = Controls.create({
+        prefix: "rowstorm", t: ctx.t, isActive: ctx.isActive,
+        confirm: () => run.roundId !== "practice",
+        onPause: (paused) => {
+          if (run.roundId !== "practice") {
+            action("pause", { paused });
+            return;
+          }
+          run.localPaused = paused;
+          sound(paused ? "pause" : "resume");
+          renderStatus();
+          renderOwn();
+          if (!paused) focusField();
+        },
+        onStop: () => {
+          if (run.roundId === "practice") stop();
+          else action("stop");
+        },
+        onReset: () => {
+          if (run.roundId === "practice") startPractice();
+          else action("reset");
+        },
+      });
       bindEvents();
       for (const name of ["create", "join", "leave", "start", "record"]) {
         node(`rowstorm-${name}`).addEventListener("click", () => action(name));
@@ -545,11 +642,7 @@
           stop();
           return;
         }
-        run.log = [];
-        run.logCount = 0;
-        renderLog();
-        start(R.createGame(Date.now() % 2147483647), "practice");
-        ctx.partyAction("rowstorm.practice", { active: true }).catch(() => {});
+        startPractice();
       });
       for (const button of document.querySelectorAll("[data-rs-move]")) {
         button.addEventListener("click", () => { input(button.dataset.rsMove); focusField(); });

@@ -16,6 +16,7 @@ import time
 from collections import deque
 from typing import Callable
 
+from src.core.party import gameflow
 from src.core.party.identity import PartyClient
 from src.core.party.service import PartyService
 
@@ -71,6 +72,9 @@ class PartyGlowtrail:
             ("glowtrail.rematch", self._rematch, False),
             ("glowtrail.turn", self._turn, False),
             ("glowtrail.boost", self._boost, False),
+            ("glowtrail.pause", self._pause, False),
+            ("glowtrail.stop", self._stop, False),
+            ("glowtrail.reset", self._reset, False),
             ("glowtrail.record", self._record, True),
         ):
             service.register_game_action(name, handler, manager_only=manager_only)
@@ -88,8 +92,11 @@ class PartyGlowtrail:
             if trails:
                 entry["trail"] = [list(cell) for cell in player["trail"]]
             players.append(entry)
-        countdown = max(0.0, game["start_at"] - self._clock()) if game["status"] == "countdown" else 0.0
+        now = self._clock()
+        held = game["paused_at"] if gameflow.paused(game) else now
+        countdown = max(0.0, game["start_at"] - held) if game["status"] == "countdown" else 0.0
         return {
+            **gameflow.view(game, now),
             "id": game["id"], "status": game["status"], "creator_id": game["creator_id"], "size": game["size"],
             "tick": game["tick"], "tick_ms": round(TICK_SECONDS * 1000), "countdown_ms": round(countdown * 1000),
             "heat": game["heat"], "winner": game["winner"], "recorded": game["recorded"], "players": players,
@@ -138,7 +145,7 @@ class PartyGlowtrail:
             self._round = {
                 "id": secrets.token_hex(8), "status": "lobby", "creator_id": client.client_id, "size": arena_size(2),
                 "tick": 0, "start_at": 0.0, "heat": 0, "winner": "", "recorded": False, "grid": bytearray(),
-                "players": {client.client_id: self._player(client.nickname, 1)},
+                "players": {client.client_id: self._player(client.nickname, 1)}, **gameflow.fresh(),
             }
         self._changed()
         return {"ok": True, "message": "ok"}
@@ -197,12 +204,22 @@ class PartyGlowtrail:
         return {"ok": True, "message": "ok"}
 
     def _rematch(self, client: PartyClient, payload: dict) -> dict:
+        return self._restart(client, payload, ("finished",))
+
+    def _reset(self, client: PartyClient, payload: dict) -> dict:
+        """A new heat with the same riders; the win count starts again too (LLNG-387)."""
+        return self._restart(client, payload, ("countdown", "running", "finished"), reset=True)
+
+    def _restart(self, client: PartyClient, payload: dict, statuses: tuple[str, ...], *, reset: bool = False) -> dict:
         with self._lock:
-            game = self._current_locked(payload, "finished")
+            game = self._current_locked(payload, *statuses)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
             if len(game["players"]) < 2:
                 return {"ok": False, "message": "party_glowtrail_too_few"}
+            if reset:
+                for player in game["players"].values():
+                    player["wins"] = 0
             self._begin_locked(game)
         self._changed()
         self._start_loop(lambda: self._run(game["id"], game["heat"]))
@@ -213,6 +230,7 @@ class PartyGlowtrail:
         players = sorted(game["players"].values(), key=lambda player: player["slot"])
         size = arena_size(len(players))
         centre, radius = (size - 1) / 2, size * 0.33
+        gameflow.clear(game)
         game.update(status="countdown", size=size, tick=0, start_at=self._clock() + COUNTDOWN_SECONDS,
                     heat=game["heat"] + 1, winner="", recorded=False, grid=bytearray(size * size))
         offset = self._rng.random() * math.tau
@@ -253,6 +271,34 @@ class PartyGlowtrail:
             player["boost_left"] = BOOST_TICKS
         return {"ok": True, "message": "ok"}
 
+    # -- pause and stop (LLNG-387) -------------------------------------------
+    def _pause(self, client: PartyClient, payload: dict) -> dict:
+        pause = payload.get("paused")
+        if not isinstance(pause, bool):
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            game = self._current_locked(payload, "countdown", "running")
+            if client.client_id not in game["players"] and not self._may_steer_locked(client, game):
+                return {"ok": False, "message": "party_glowtrail_not_playing"}
+            changed = gameflow.set_paused(game, pause, self._clock(), client.nickname, shift=("start_at",))
+        if changed:
+            self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _stop(self, client: PartyClient, payload: dict) -> dict:
+        """End the heat now: no winner, no win counted."""
+        with self._lock:
+            game = self._current_locked(payload, "countdown", "running")
+            if not self._may_steer_locked(client, game):
+                return {"ok": False, "message": "party_manager_required"}
+            gameflow.clear(game, stopped=True)
+            game.update(status="finished", winner="")
+            for client_id, player in game["players"].items():
+                if not player["bot"]:
+                    self._playing(client_id, "")
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
     # -- simulation ---------------------------------------------------------
     def _run(self, round_id: str, heat: int) -> None:
         next_at = self._clock()
@@ -271,6 +317,8 @@ class PartyGlowtrail:
             game = self._round
             if game is None or game["id"] != round_id or game["heat"] != heat:
                 return False
+            if game["status"] in ("countdown", "running") and gameflow.frozen(game, self._clock()):
+                return True
             if game["status"] == "countdown":
                 if self._clock() < game["start_at"]:
                     return True
@@ -417,6 +465,8 @@ class PartyGlowtrail:
             game = self._current_locked(payload, "finished")
             if game["recorded"]:
                 return {"ok": False, "message": "party_glowtrail_already_recorded"}
+            if game["stopped"]:
+                return {"ok": False, "message": "party_glowtrail_no_match"}
             humans = [key for key, player in game["players"].items() if not player["bot"]]
             order = sorted(humans, key=lambda key: game["players"][key]["place"])
             if (len(game["players"]) != 2 or len(order) != 2 or game["players"][order[0]]["place"] == game["players"][order[1]]["place"]

@@ -16,6 +16,7 @@ import time
 from collections import deque
 from typing import Callable
 
+from src.core.party import gameflow
 from src.core.party.identity import PartyClient
 from src.core.party.maumau import MauMau
 from src.core.party.skat import Skat
@@ -72,7 +73,8 @@ class PartyCards:
             ("cards.state", self._state), ("cards.create", self._create), ("cards.join", self._join),
             ("cards.leave", self._leave), ("cards.add_bot", self._add_bot), ("cards.remove_bot", self._remove_bot),
             ("cards.start", self._start), ("cards.move", self._move), ("cards.next", self._next),
-            ("cards.close", self._close),
+            ("cards.close", self._close), ("cards.pause", self._pause), ("cards.stop", self._stop),
+            ("cards.reset", self._reset),
         ):
             service.register_game_action(name, handler)
         service.add_offline_listener(self._offline)
@@ -101,6 +103,7 @@ class PartyCards:
         engine = table["engine"]
         mine = self._seat_of(table, client_id)
         return {
+            **gameflow.view(table, self._clock()),
             "id": table["id"], "game": table["game"], "title": GAMES[table["game"]].title, "status": table["status"],
             "creator_id": table["creator_id"], "deal": table["deal"], "dealer": table["dealer"],
             "seats": [{"id": seat["id"], "name": seat["name"], "bot": seat["bot"], "score": table["scores"].get(seat["id"], 0)}
@@ -142,7 +145,7 @@ class PartyCards:
                 "id": secrets.token_hex(8), "game": key, "status": "lobby", "creator_id": client.client_id,
                 "seats": [{"id": client.client_id, "name": client.nickname, "bot": False}], "scores": {},
                 "engine": None, "deal": 0, "dealer": -1, "version": 0, "history": deque(maxlen=12),
-                "bot_due": False,
+                "bot_due": False, **gameflow.fresh(),
             }
         self._changed(key)
         return {"ok": True, "message": "ok"}
@@ -232,6 +235,7 @@ class PartyCards:
         table["engine"] = spec.engine(len(table["seats"]), random.Random(self._rng.getrandbits(64)), table["dealer"])
         table["deal"] += 1
         table["status"] = "playing"
+        gameflow.clear(table)
         for seat in table["seats"]:
             if not seat["bot"]:
                 self._playing(seat["id"], spec.title)
@@ -257,6 +261,48 @@ class PartyCards:
         self._changed(table["game"])
         return {"ok": True, "message": "ok"}
 
+    # -- pause, stop and reset (LLNG-387) -------------------------------------
+    def _pause(self, client: PartyClient, payload: dict) -> dict:
+        """Nobody, bots included, moves while the table is paused."""
+        pause = payload.get("paused")
+        if not isinstance(pause, bool):
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            table = self._table_locked(payload, "playing")
+            if self._seat_of(table, client.client_id) is None and not self._may_steer(client, table):
+                return {"ok": False, "message": "party_cards_not_seated"}
+            changed = gameflow.set_paused(table, pause, self._clock(), client.nickname, resume_delay=0.0)
+        if changed:
+            self._changed(table["game"])
+        return {"ok": True, "message": "ok"}
+
+    def _stop(self, client: PartyClient, payload: dict) -> dict:
+        """Break off the deal: it scores nothing; the next deal can follow."""
+        with self._lock:
+            table = self._table_locked(payload, "playing")
+            if not self._may_steer(client, table):
+                return {"ok": False, "message": "party_manager_required"}
+            gameflow.clear(table, stopped=True)
+            table["status"] = "finished"
+            for seat in table["seats"]:
+                if not seat["bot"]:
+                    self._playing(seat["id"], "")
+        self._changed(table["game"])
+        return {"ok": True, "message": "ok"}
+
+    def _reset(self, client: PartyClient, payload: dict) -> dict:
+        """A clean score sheet and a fresh first deal with the same seats."""
+        with self._lock:
+            table = self._table_locked(payload, "playing", "finished")
+            if not self._may_steer(client, table):
+                return {"ok": False, "message": "party_manager_required"}
+            table["scores"].clear()
+            table["history"].clear()
+            table.update(deal=0, dealer=-1)
+            self._deal_locked(table)
+        self._changed(table["game"])
+        return {"ok": True, "message": "ok"}
+
     # -- playing ------------------------------------------------------------
     def _move(self, client: PartyClient, payload: dict) -> dict:
         move = payload.get("move")
@@ -267,6 +313,8 @@ class PartyCards:
             index = self._seat_of(table, client.client_id)
             if index is None:
                 return {"ok": False, "message": "party_cards_not_seated"}
+            if gameflow.paused(table):
+                return {"ok": False, "message": "party_cards_paused"}
             self._apply_locked(table, index, move)
         self._changed(table["game"])
         return {"ok": True, "message": "ok"}
@@ -287,7 +335,7 @@ class PartyCards:
     def _schedule_bot(self, key: str) -> None:
         with self._lock:
             table = self._tables.get(key)
-            if table is None or table["status"] != "playing" or table["bot_due"]:
+            if table is None or table["status"] != "playing" or table["bot_due"] or gameflow.paused(table):
                 return
             turn = table["engine"].current()
             if turn is None or not table["seats"][turn]["bot"]:
@@ -304,7 +352,7 @@ class PartyCards:
             if table is None or table["id"] != table_id:
                 return
             table["bot_due"] = False
-            if table["status"] != "playing":
+            if table["status"] != "playing" or gameflow.paused(table):
                 return
             turn = table["engine"].current()
             if turn is None or not table["seats"][turn]["bot"]:

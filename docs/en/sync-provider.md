@@ -222,6 +222,19 @@ The music comes out of the server machine: press **Play on this device** there. 
 
 The **Minigames** tab holds the built-in multiplayer games. While someone plays, the party lobby shows it ("plays Rowstorm since …"), unless that player has switched off sharing what they play.
 
+#### Pause, stop, reset and sound
+
+![Glowtrail heat paused, with the control bar for pause, stop, reset and sound](../assets/screenshots/en/party-minigame-paused.webp)
+
+Every game has the same control bar above the playing field:
+
+- **Pause** / **Resume** (key **P**) holds the game for everyone. Every player in the round can pause; the status line says who did. After resuming, the game waits 1.5 seconds before it carries on, so nobody is caught off guard. Countdowns and the serve hold continue where they stopped.
+- **Stop** ends the running game for everyone. A stopped game has no winner, adds no win and cannot be entered into a tournament; at the card tables the deal scores nothing and the next deal can follow.
+- **Reset** starts the game again from the beginning with the same players: a new heat or match, fresh fields or a fresh first deal, and the win count or score sheet starts at zero.
+- **Sound on** / **Sound off** (key **M**) switches the game sounds for all minigames in this window. The setting is remembered. Sounds are short synthesized tones and play only for the game that is in view.
+
+Stop and reset ask before they act. Only whoever opened the round, a party manager or the server can stop or reset. When practising Rowstorm alone, pause, stop and reset only affect your own window and do not ask.
+
 #### Rowstorm
 
 Pieces of four blocks fall into a field of 12 × 22; complete rows disappear. **Practise alone** needs no opponent. A round has 2 to 6 players: one opens it, others join, the opener or an admin starts. Everyone gets the same pieces, and the last one standing wins.

@@ -138,6 +138,46 @@ class CardTableTests(unittest.TestCase):
             _delay, callback = self.timers.pop(0)
             callback()
 
+    def test_pause_stop_and_reset(self) -> None:
+        self.act(self.b, "cards.create", game="maumau")
+        tid = self.table()["id"]
+        self.act(self.c, "cards.join", game="maumau", table=tid)
+        self.act(self.b, "cards.add_bot", game="maumau", table=tid)
+        self.assertEqual(self.act(self.b, "cards.pause", game="maumau", table=tid, paused=True)["message"], "party_cards_table_gone")
+        self.act(self.b, "cards.start", game="maumau", table=tid)
+        self.assertEqual(self.act(self.d, "cards.pause", game="maumau", table=tid, paused=True)["message"], "party_cards_not_seated")
+        self.assertTrue(self.act(self.c, "cards.pause", game="maumau", table=tid, paused=True)["ok"])
+        view = self.table()
+        self.assertEqual((view["paused"], view["paused_by"], view["resume_ms"]), (True, self.c.nickname, 0))
+        engine = self.cards._tables["maumau"]["engine"]
+        self.assertEqual(self.act(self.b, "cards.move", game="maumau", table=tid, move={"type": "draw"})["message"],
+                         "party_cards_paused")
+        self.timers.clear()
+        engine.turn = 2  # the bot's turn
+        self.cards._changed("maumau")
+        self.assertEqual(self.timers, [], "bots wait during a pause")
+        self.assertTrue(self.act(self.b, "cards.pause", game="maumau", table=tid, paused=False)["ok"])
+        self.assertEqual(len(self.timers), 1, "and carry on after it")
+
+        self.assertEqual(self.act(self.c, "cards.stop", game="maumau", table=tid)["message"], "party_manager_required")
+        self.assertTrue(self.act(self.b, "cards.stop", game="maumau", table=tid)["ok"])
+        view = self.table()
+        self.assertEqual((view["status"], view["stopped"], view["history"]), ("finished", True, []))
+        self.assertEqual([seat["score"] for seat in view["seats"]], [0, 0, 0], "a stopped deal scores nothing")
+        self.run_bots()
+        self.assertEqual(self.table()["status"], "finished", "a late bot timer does not play on")
+        self.assertTrue(self.act(self.b, "cards.next", game="maumau", table=tid)["ok"])
+        self.assertEqual((self.table()["deal"], self.table()["stopped"]), (2, False))
+
+        table = self.cards._tables["maumau"]
+        table["scores"][self.b.client_id] = 7
+        table["history"].append({"deal": 1, "deltas": [7, 0, 0]})
+        self.assertEqual(self.act(self.c, "cards.reset", game="maumau", table=tid)["message"], "party_manager_required")
+        self.assertTrue(self.act(self.b, "cards.reset", game="maumau", table=tid)["ok"])
+        view = self.table()
+        self.assertEqual((view["status"], view["deal"], view["dealer"], view["history"]), ("playing", 1, 0, []))
+        self.assertEqual([seat["score"] for seat in view["seats"]], [0, 0, 0])
+
     def test_lobby_seats_bots_and_start(self) -> None:
         self.assertEqual(self.act(self.b, "cards.create", game="poker")["message"], "party_cards_game_unknown")
         self.assertTrue(self.act(self.b, "cards.create", game="maumau")["ok"])

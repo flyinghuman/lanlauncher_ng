@@ -3,6 +3,9 @@
 // own hand and the score sheet and sends moves. Each game adds its centre,
 // controls and log texts in GAMES; ctx hands in the launcher's helpers.
 (() => {
+  const NODE = typeof module !== "undefined" && module.exports;
+  const Controls = NODE ? require("./controls.js") : window.MinigameControls;
+  const playSound = (name) => { if (!NODE) window.MinigameSound?.play(name); };
   const SUIT_SYMBOLS = { C: "♣", S: "♠", H: "♥", D: "♦" };
   const SUIT_NAMES = { C: ["ui.cards_suit_C", "Clubs"], S: ["ui.cards_suit_S", "Spades"], H: ["ui.cards_suit_H", "Hearts"], D: ["ui.cards_suit_D", "Diamonds"] };
   const RANK_NAMES = { T: ["ui.cards_rank_T", "10"], J: ["ui.cards_rank_J", "J"], Q: ["ui.cards_rank_Q", "Q"], K: ["ui.cards_rank_K", "K"], A: ["ui.cards_rank_A", "A"] };
@@ -60,11 +63,14 @@
   const GAMES = { maumau: MAUMAU };
 
   function create(ctx) {
+    // Sounds only for the game in view.
+    const sound = (name) => { if (ctx.isActive()) playSound(name); };
     const node = (id) => document.getElementById(id);
     const t = (key, fallback) => ctx.t(key, fallback);
     let game = "maumau";
     let shared = { table: null, clientId: "", canManage: false };
     const ui = { mau: false, wishFor: "", message: "", busy: false, selected: [] };
+    let controls = null;
     const element = (tag, text, className) => {
       const result = document.createElement(tag);
       if (text !== undefined && text !== null) result.textContent = text;
@@ -82,6 +88,7 @@
     const seated = () => mySeat() !== null && mySeat() !== undefined;
     const canSteer = () => Boolean(table()) && (table().creator_id === shared.clientId || shared.canManage);
     const nameOf = (index) => table()?.seats[index]?.name || "?";
+    const paused = () => Boolean(table()?.paused);
 
     function cardNode(card, { playable = false, onClick = null, small = false, selected = false } = {}) {
       const result = element("span", null, `playing-card suit-${card[0]}`);
@@ -108,7 +115,7 @@
     };
 
     async function move(payload) {
-      if (ui.busy) return;
+      if (ui.busy || paused()) return;
       ui.busy = true;
       try {
         await ctx.partyAction("cards.move", { game, table: table().id, move: payload });
@@ -215,7 +222,11 @@
       hand.replaceChildren();
       const mine = table()?.mine;
       if (!mine) return;
-      const playable = new Set(mine.playable || []);
+      const playable = new Set(paused() ? [] : mine.playable || []);
+      if (paused()) {
+        for (const card of mine.hand) hand.append(cardNode(card));
+        return;
+      }
       for (const card of mine.hand) {
         const handler = GAMES[game].handClick
           ? () => GAMES[game].handClick(card, helpers())
@@ -231,7 +242,7 @@
       const controls = node("cards-controls");
       controls.replaceChildren();
       const current = table();
-      if (!current?.public) return;
+      if (!current?.public || paused()) return;
       if (game === "maumau") maumauControls(controls, current.public, current.mine);
       else GAMES[game].controls?.(controls, current.public, current.mine, helpers());
     }
@@ -282,6 +293,8 @@
           n: current.seats.length, min: current.min_players, max: current.max_players, names: current.seats.map((seat) => seat.name).join(", "),
         });
       }
+      const flow = Controls.flowText(t, current, 0);
+      if (current.paused || (current.status === "finished" && current.stopped)) return flow;
       const special = GAMES[game].status?.(current, helpers());
       if (special) return special;
       if (current.status === "finished") return t("ui.cards_deal_over", "The deal is over.");
@@ -302,6 +315,10 @@
       show("cards-start", status === "lobby" && canSteer());
       show("cards-next", status === "finished" && (seated() || shared.canManage));
       show("cards-close", Boolean(current) && canSteer());
+      controls?.update({
+        pause: status === "playing" && (seated() || canSteer()), paused: paused(),
+        stop: status === "playing" && canSteer(), reset: ["playing", "finished"].includes(status) && canSteer(),
+      });
       node("cards-rules").textContent = t(...GAMES[game].rules);
       node("cards-status").textContent = statusText();
       node("cards-table").hidden = !current;
@@ -322,6 +339,7 @@
         const result = await ctx.partyAction("cards.state", { game });
         const previous = shared.table;
         shared = { table: result.table, clientId: result.client_id, canManage: Boolean(result.can_manage) };
+        tableSounds(previous, shared.table);
         // A new deal or a changed hand clears what was half chosen.
         if (!previous || previous.deal !== shared.table?.deal || previous.status !== shared.table?.status) {
           Object.assign(ui, { mau: false, wishFor: "", selected: [], ouvert: false, schneider: false, schwarz: false });
@@ -330,6 +348,19 @@
         ui.message = ctx.partyErrorText(error);
       }
       render();
+    }
+
+    function tableSounds(previous, current) {
+      const cue = Controls.flowCue(previous, current);
+      if (cue) {
+        sound(cue);
+        return;
+      }
+      if (!previous || !current || previous.id !== current.id) return;
+      if (previous.deal !== current.deal) sound("card");
+      else if (previous.status === "playing" && current.status === "finished") sound("point");
+      else if (current.status === "playing" && current.public?.turn === current.my_seat && previous.public?.turn !== current.my_seat) sound("turn");
+      else if ((current.public?.log || []).length !== (previous.public?.log || []).length) sound("card");
     }
 
     async function action(name, extra = {}) {
@@ -356,10 +387,15 @@
 
     function applyText() {
       for (const [id, key, fallback] of STATIC_TEXT) if (node(id)) node(id).textContent = t(key, fallback);
+      controls?.applyText();
       render();
     }
 
     function bind() {
+      controls = Controls.create({
+        prefix: "cards", boxId: "cards-flow", t, isActive: ctx.isActive,
+        onPause: (pause) => action("pause", { paused: pause }), onStop: () => action("stop"), onReset: () => action("reset"),
+      });
       ctx.onPartyEvent("cards.changed", (data) => {
         if (data.game === game && ctx.isActive()) load().catch(() => {});
       });

@@ -132,6 +132,54 @@ class PulseballTests(unittest.TestCase):
                 break
         return running
 
+    def test_pause_freezes_the_match_and_resume_waits_a_moment(self) -> None:
+        match_id = self.open_match(self.c)
+        heat = self.start(match_id)
+        self.tick(match_id, heat, 3)
+        game = self.game._match
+        tick, phase_until = game["tick"], game["phase_until"]
+        self.assertEqual(self.act(self.d, "pulseball.pause", round=match_id, paused=True)["message"], "party_pulseball_not_playing")
+        self.assertEqual(self.act(self.c, "pulseball.pause", round=match_id, paused="yes")["message"], "party_action_invalid")
+        self.assertTrue(self.act(self.c, "pulseball.pause", round=match_id, paused=True)["ok"])
+        view = self.match()
+        self.assertEqual((view["paused"], view["paused_by"]), (True, self.c.nickname))
+        self.assertTrue(self.tick(match_id, heat, 120), "the loop waits while paused")
+        self.assertEqual(game["tick"], tick)
+        self.assertTrue(self.act(self.b, "pulseball.pause", round=match_id, paused=False)["ok"])
+        view = self.match()
+        self.assertFalse(view["paused"])
+        self.assertEqual(view["resume_ms"], 1500)
+        self.assertAlmostEqual(game["phase_until"] - phase_until, 2.0 + 1.5, places=6, msg="the serve hold continues")
+        self.tick(match_id, heat, 60)
+        self.assertEqual(game["tick"], tick, "still in the resume delay")
+        self.tick(match_id, heat, 60)
+        self.assertGreater(game["tick"], tick)
+        rounds = [event.data["round"] for event in self.bus.wait(0, 0) if event.type == "pulseball.round"]
+        self.assertTrue(any(view and view["paused"] for view in rounds), "everyone hears about the pause")
+
+    def test_stop_ends_without_winner_and_reset_starts_from_zero(self) -> None:
+        match_id = self.open_match(self.c)
+        self.assertEqual(self.act(self.b, "pulseball.pause", round=match_id, paused=True)["message"], "party_pulseball_round_gone")
+        self.assertEqual(self.act(self.b, "pulseball.reset", round=match_id)["message"], "party_pulseball_round_gone")
+        heat = self.start(match_id)
+        self.game._match.update(score=[5, 3], wins=[2, 1])
+        self.assertEqual(self.act(self.c, "pulseball.stop", round=match_id)["message"], "party_manager_required")
+        self.assertTrue(self.act(self.b, "pulseball.stop", round=match_id)["ok"])
+        view = self.match()
+        self.assertEqual((view["status"], view["stopped"], view["winner_team"], view["wins"]), ("finished", True, -1, [2, 1]))
+        self.assertFalse(self.tick(match_id, heat), "the loop ends")
+        self.assertEqual(self.act(_server(), "pulseball.record", round=match_id)["message"], "party_pulseball_no_match")
+        self.assertEqual(self.act(self.c, "pulseball.reset", round=match_id)["message"], "party_manager_required")
+        self.assertTrue(self.act(self.b, "pulseball.reset", round=match_id)["ok"])
+        view = self.match()
+        self.assertEqual((view["status"], view["stopped"], view["wins"], view["heat"]), ("countdown", False, [0, 0], heat + 1))
+        self.assertEqual(view["snapshot"]["score"], [0, 0])
+        self.assertEqual(len(self.loops), 2)
+        self.now += P.COUNTDOWN_SECONDS
+        self.act(self.c, "pulseball.pause", round=match_id, paused=True)
+        self.assertTrue(self.act(self.b, "pulseball.reset", round=match_id)["ok"], "a paused match can be reset")
+        self.assertFalse(self.match()["paused"])
+
     def test_lobby_balances_teams_and_needs_both(self) -> None:
         match_id = self.open_match(self.c, self.d)
         teams = {player["name"]: player["team"] for player in self.match()["players"]}

@@ -1440,6 +1440,7 @@
                     </label>
                     <label class="rowstorm-check"><input id="rowstorm-ghost" type="checkbox" /> <span id="rowstorm-ghost-label">Show landing place</span></label>
                 </div>
+                <div id="rowstorm-controls" class="party-toolbar"></div>
                 <p id="rowstorm-status" class="settings-hint" role="status"></p>
                 <div class="rowstorm-area">
                     <div class="rowstorm-own-column">
@@ -1496,6 +1497,7 @@
                     <button id="glowtrail-camera" type="button">Chase camera</button>
                     <button id="glowtrail-follow" type="button">Follow next</button>
                 </div>
+                <div id="glowtrail-controls" class="party-toolbar"></div>
                 <p id="glowtrail-status" class="settings-hint" role="status"></p>
                 <div class="glowtrail-area">
                     <div id="glowtrail-stage" class="glowtrail-stage" hidden>
@@ -1526,6 +1528,7 @@
                     <button id="pulseball-rematch" type="button" hidden>Rematch</button>
                     <button id="pulseball-record" type="button" hidden>Enter into tournament</button>
                 </div>
+                <div id="pulseball-controls" class="party-toolbar"></div>
                 <p id="pulseball-status" class="settings-hint" role="status"></p>
                 <div class="pulseball-area">
                     <div id="pulseball-stage" class="pulseball-stage" hidden>
@@ -1558,6 +1561,7 @@
                     <button id="cards-next" type="button" hidden>Next deal</button>
                     <button id="cards-close" type="button" hidden>Close table</button>
                 </div>
+                <div id="cards-flow" class="party-toolbar"></div>
                 <p id="cards-status" class="settings-hint" role="status"></p>
                 <div class="cards-layout">
                     <div id="cards-table" class="cards-table" hidden>
@@ -2293,6 +2297,8 @@
             role="menu"
             hidden
         ></div>
+        <script src="/app/minigames/sound.js"></script>
+        <script src="/app/minigames/controls.js"></script>
         <script src="/app/minigames/rowstorm.js"></script>
         <script src="/app/minigames/rowstorm-ui.js"></script>
         <script src="/app/minigames/glowtrail-gl.js"></script>

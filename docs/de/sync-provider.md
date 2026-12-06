@@ -222,6 +222,19 @@ Die Musik kommt aus dem Server-Rechner: Dort **Hier abspielen** drücken. Das La
 
 Im Tab **Minispiele** liegen die eingebauten Mehrspielerspiele. Solange jemand spielt, zeigt die Teilnehmerliste das an („spielt Rowstorm seit …“), außer der Spieler hat das Teilen seiner Spiele abgeschaltet.
 
+#### Pause, Stopp, Zurücksetzen und Ton
+
+![Pausierter Glowtrail-Lauf mit der Steuerleiste für Pause, Stopp, Zurücksetzen und Ton](../assets/screenshots/de/party-minigame-paused.webp)
+
+Jedes Spiel hat über dem Spielfeld dieselbe Steuerleiste:
+
+- **Pause** / **Weiter** (Taste **P**) hält das Spiel für alle an. Jeder Mitspieler der Runde darf pausieren; die Statuszeile zeigt, wer es war. Nach dem Fortsetzen wartet das Spiel noch 1,5 Sekunden, damit niemand überrascht wird. Countdowns und die Aufschlagzeit laufen dort weiter, wo sie standen.
+- **Stopp** beendet das laufende Spiel für alle. Ein gestopptes Spiel hat keinen Sieger, zählt keinen Sieg und kann nicht ins Turnier eingetragen werden; an den Kartentischen wird das Spiel nicht gewertet, das nächste kann direkt folgen.
+- **Zurücksetzen** beginnt das Spiel mit denselben Spielern von vorn: neuer Durchgang oder neues Match, leere Felder oder ein neues erstes Spiel, und Siegzähler oder Punkteliste beginnen bei null.
+- **Ton an** / **Ton aus** (Taste **M**) schaltet die Spielgeräusche aller Minispiele in diesem Fenster. Die Einstellung bleibt gespeichert. Die Geräusche sind kurze erzeugte Töne und erklingen nur für das Spiel, das gerade zu sehen ist.
+
+Stopp und Zurücksetzen fragen vorher nach. Stoppen und zurücksetzen darf nur, wer die Runde eröffnet hat, ein Party-Manager oder der Server. Beim Üben in Rowstorm wirken Pause, Stopp und Zurücksetzen nur im eigenen Fenster und fragen nicht nach.
+
 #### Rowstorm
 
 Steine aus vier Blöcken fallen in ein Feld von 12 × 22; volle Reihen verschwinden. **Allein üben** braucht keine Gegner. Eine Runde hat 2 bis 6 Spieler: Einer eröffnet sie, andere steigen ein, der Eröffner oder ein Admin startet. Alle bekommen dieselben Steine, und wer als Letzter übrig ist, gewinnt.

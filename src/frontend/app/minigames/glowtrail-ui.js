@@ -3,6 +3,9 @@
 // them in 3D with plain WebGL (a 2D top view when WebGL is missing) and sends
 // turns and boosts. ctx hands in the launcher's helpers.
 (() => {
+  const NODE = typeof module !== "undefined" && module.exports;
+  const Controls = NODE ? require("./controls.js") : window.MinigameControls;
+  const playSound = (name) => { if (!NODE) window.MinigameSound?.play(name); };
   const STATIC_TEXT = [
     ["glowtrail-rules", "ui.glowtrail_rules", "Your bike leaves a wall of light. Whoever hits a wall or a trail is out; the last one riding wins."],
     ["glowtrail-create", "ui.glowtrail_create", "Open a round"], ["glowtrail-join", "ui.glowtrail_join", "Join"],
@@ -86,17 +89,22 @@
     if (!round) return t("ui.glowtrail_no_round", "No round is open.");
     const names = round.players.map((player) => player.name).join(", ");
     if (round.status === "lobby") return t("ui.glowtrail_waiting", "Waiting for riders: {names}").replace("{names}", names);
-    if (round.status === "countdown") return t("ui.glowtrail_countdown", "Get ready…");
+    const flow = Controls.flowText(t, round, 0);
+    if (round.status === "countdown") return flow || t("ui.glowtrail_countdown", "Get ready…");
     if (round.status === "running") {
       const mine = round.players.find((player) => player.client_id === selfId);
+      if (flow) return flow;
       if (mine && !mine.alive) return t("ui.glowtrail_out", "You are out – place {place}.").replace("{place}", String(mine.place));
       return t("ui.glowtrail_running", "Heat {heat} running.").replace("{heat}", String(round.heat));
     }
+    if (round.stopped) return flow;
     if (!round.winner) return t("ui.glowtrail_draw", "Draw – nobody survived.");
     return t("ui.glowtrail_winner", "{name} wins heat {heat}.").replace("{name}", round.winner).replace("{heat}", String(round.heat));
   }
 
   function create(ctx) {
+    // Sounds only for the game in view.
+    const sound = (name) => { if (ctx.isActive()) playSound(name); };
     const G = window.GlowtrailGL;
     const node = (id) => document.getElementById(id);
     let shared = { round: null, clientId: "", canManage: false };
@@ -104,12 +112,14 @@
     const scene = {
       gl: null, ctx2d: null, frame: 0, camera: "chase", follow: 0, yaw: 0, lastFrame: 0, particles: [],
       programs: null, staticBuffer: null, staticVertices: 0, staticCapacity: 0, borderBuffer: null, borderVertices: 0,
-      dynamicBuffer: null, bikeBuffers: new Map(), floorBuffer: null, message: "",
+      dynamicBuffer: null, bikeBuffers: new Map(), floorBuffer: null, message: "", resumeEnd: 0, shownCount: "",
     };
+    let controls = null;
     const t = (key, fallback) => ctx.t(key, fallback);
     const me = () => shared.round?.players.find((player) => player.client_id === shared.clientId) || null;
     const canSteer = () => Boolean(shared.round) && (shared.round.creator_id === shared.clientId || shared.canManage);
     const riding = () => ["countdown", "running"].includes(shared.round?.status) && Boolean(me()?.alive);
+    const frozen = () => Boolean(shared.round?.paused) || performance.now() < scene.resumeEnd;
 
     // ---- WebGL setup ----
     function compile(gl, vertex, fragment) {
@@ -374,13 +384,17 @@
     function renderOverlay() {
       const overlay = node("glowtrail-overlay");
       const round = shared.round;
-      let text = "";
-      if (round?.status === "countdown") {
+      let text = Controls.overlayText(t, round, Math.max(0, scene.resumeEnd - performance.now()));
+      if (text) {
+        // pause and resume count take precedence
+      } else if (round?.status === "countdown") {
         const left = Math.ceil(Math.max(0, scene.countdownEnd - performance.now()) / 1000);
         text = left > 0 ? String(left) : t("ui.glowtrail_go", "Go!");
+        if (text !== scene.shownCount) sound(left > 0 ? "tick" : "go");
       } else if (round?.status === "finished") {
-        text = round.winner || t("ui.glowtrail_draw_short", "Draw");
+        text = round.stopped ? t(...Controls.TEXT.stoppedShort) : round.winner || t("ui.glowtrail_draw_short", "Draw");
       }
+      scene.shownCount = round?.status === "countdown" ? text : "";
       if (overlay.textContent !== text) overlay.textContent = text;
       overlay.hidden = !text;
     }
@@ -437,6 +451,11 @@
       node("glowtrail-pad").hidden = !riding();
       node("glowtrail-status").textContent = scene.message || statusLine(t, round, shared.clientId);
       node("glowtrail-stage").hidden = !round || status === "lobby";
+      const active = ["countdown", "running"].includes(status);
+      controls?.update({
+        pause: active && (Boolean(mine) || canSteer()), paused: Boolean(round?.paused),
+        stop: active && canSteer(), reset: (active || status === "finished") && canSteer(),
+      });
       renderPlayers();
       ctx.setBadge(status === "lobby" && !mine ? String(round.players.length) : "");
     }
@@ -445,7 +464,9 @@
     async function load() {
       try {
         const result = await ctx.partyAction("glowtrail.state");
+        const previous = shared.round;
         shared = { round: result.round, clientId: result.client_id, canManage: Boolean(result.can_manage) };
+        roundSounds(previous, shared.round);
       } catch (error) {
         scene.message = ctx.partyErrorText(error);
         render();
@@ -460,6 +481,7 @@
       view.tickAt = performance.now();
       view.heat = round?.heat || 0;
       if (round?.status === "countdown") scene.countdownEnd = performance.now() + (round.countdown_ms || 0);
+      scene.resumeEnd = performance.now() + (round?.resume_ms || 0);
       if (round && round.status !== "lobby") {
         setupCanvas();
         resetGeometry();
@@ -469,6 +491,15 @@
       }
       render();
       ensureLoop();
+    }
+
+    function roundSounds(previous, round) {
+      const cue = Controls.flowCue(previous, round);
+      if (cue) sound(cue);
+      else if (previous?.id === round?.id && previous?.status !== "finished" && round?.status === "finished") {
+        const mine = round.players.find((player) => player.client_id === shared.clientId);
+        if (mine) sound(mine.place === 1 ? "win" : "lose");
+      }
     }
 
     async function action(name, extra = {}) {
@@ -482,7 +513,8 @@
     }
 
     function steer(name, extra = {}) {
-      if (!riding()) return;
+      if (!riding() || frozen()) return;
+      sound(name === "boost" ? "boost" : "move");
       ctx.partyAction(`glowtrail.${name}`, { round: shared.round.id, ...extra }).catch(() => {});
     }
 
@@ -502,6 +534,7 @@
         if (player && player.alive && !rider.alive) {
           player.alive = false;
           spawnExplosion(rider);
+          sound("crash");
           render();
         }
       }
@@ -511,6 +544,7 @@
 
     function applyText() {
       for (const [id, key, fallback] of STATIC_TEXT) if (node(id)) node(id).textContent = t(key, fallback);
+      controls?.applyText();
       node("glowtrail-canvas").setAttribute("aria-label", t("ui.glowtrail_canvas", "Arena"));
       node("glowtrail-follow").textContent = t("ui.glowtrail_follow", "Follow next");
       for (const button of document.querySelectorAll("[data-gt-move]")) {
@@ -524,6 +558,10 @@
     }
 
     function bind() {
+      controls = Controls.create({
+        prefix: "glowtrail", t, isActive: ctx.isActive,
+        onPause: (paused) => action("pause", { paused }), onStop: () => action("stop"), onReset: () => action("reset"),
+      });
       ctx.onPartyEvent("glowtrail.round", () => load().catch(() => {}));
       ctx.onPartyEvent("glowtrail.tick", onTick);
       for (const type of ["party.resync", "games.resync"]) ctx.onPartyEvent(type, () => load().catch(() => {}));

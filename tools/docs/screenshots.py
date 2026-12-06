@@ -106,6 +106,18 @@ SHOTS: dict[str, tuple[str, float]] = {
         "await new Promise(r=>setTimeout(r,6000));",
         0.3,
     ),
+    # The control bar (LLNG-387): a Glowtrail heat of bots, paused by the host.
+    "party-minigame-paused": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="glowtrail") + _ACT +
+        "await act('glowtrail.create');"
+        "const id=(await act('glowtrail.state')).round.id;"
+        "for(let i=0;i<4;i++) await act('glowtrail.add_bot',{round:id});"
+        "await act('glowtrail.leave',{round:id});"
+        "await act('glowtrail.start',{round:id});"
+        "await new Promise(r=>setTimeout(r,4500));"
+        "await act('glowtrail.pause',{round:id,paused:true});",
+        1.5,
+    ),
     # Mau-Mau with the host and two bots; the bots move until it is the host's turn.
     "party-maumau": (
         _TAB.format(tab="minigames") + _MINIGAME.format(game="cards") + _ACT +

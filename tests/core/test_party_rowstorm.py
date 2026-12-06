@@ -65,6 +65,36 @@ class RowstormTests(unittest.TestCase):
     def lobby_entry(self, client) -> dict:
         return next(item for item in self.service.online_clients() if item["client_id"] == client.client_id)["activity"]
 
+    def test_pause_stop_and_reset(self) -> None:
+        self.act(self.b, "rowstorm.create")
+        lobby = self.round()["id"]
+        self.assertEqual(self.act(self.b, "rowstorm.pause", round=lobby, paused=True)["message"], "party_rowstorm_round_gone")
+        self.act(self.b, "rowstorm.leave", round=lobby)
+        game = self.start(self.c)
+        self.assertEqual(self.act(self.d, "rowstorm.pause", round=game, paused=True)["message"], "party_rowstorm_not_playing")
+        self.assertTrue(self.act(self.c, "rowstorm.pause", round=game, paused=True)["ok"])
+        self.assertEqual((self.round()["paused"], self.round()["paused_by"]), (True, self.c.nickname))
+        self.assertTrue(self.update(self.b, game)["ok"], "a snapshot sent just before the pause still arrives")
+        self.now += 4
+        self.assertTrue(self.act(self.b, "rowstorm.pause", round=game, paused=False)["ok"])
+        self.assertEqual((self.round()["paused"], self.round()["resume_ms"]), (False, 1500))
+
+        self.assertEqual(self.act(self.c, "rowstorm.stop", round=game)["message"], "party_manager_required")
+        self.assertTrue(self.act(self.b, "rowstorm.stop", round=game)["ok"])
+        view = self.round()
+        self.assertEqual((view["status"], view["stopped"]), ("finished", True))
+        self.assertEqual(self.lobby_entry(self.b).get("minigame", ""), "")
+        self.assertEqual(self.act(_server(), "rowstorm.record", round=game)["message"], "party_rowstorm_no_match")
+
+        self.assertEqual(self.act(self.c, "rowstorm.reset", round=game)["message"], "party_manager_required")
+        self.assertTrue(self.act(self.b, "rowstorm.reset", round=game)["ok"])
+        view = self.round()
+        self.assertNotEqual(view["id"], game, "a new round id, so every window starts a new game")
+        self.assertEqual((view["status"], view["stopped"]), ("running", False))
+        self.assertTrue(all(p["alive"] and p["field"] == "" and p["score"] == 0 for p in view["players"]))
+        self.assertEqual(len(self.timers), 2, "players who are not online drop out after the grace time")
+        self.assertEqual(self.update(self.b, game)["message"], "party_rowstorm_round_gone")
+
     def test_six_slots_that_stay_put(self) -> None:
         self.act(self.b, "rowstorm.create")
         game = self.round()["id"]

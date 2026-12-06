@@ -71,6 +71,41 @@ class GlowtrailTests(unittest.TestCase):
         self.now += G.COUNTDOWN_SECONDS
         return round_id
 
+    def test_pause_stop_and_reset(self) -> None:
+        round_id = self.started(self.c)
+        heat = self.arena._round["heat"]
+        self.arena.step(round_id, heat)
+        tick = self.arena._round["tick"]
+        self.assertEqual(self.act(self.e, "glowtrail.pause", round=round_id, paused=True)["message"], "party_glowtrail_not_playing")
+        self.assertTrue(self.act(self.c, "glowtrail.pause", round=round_id, paused=True)["ok"])
+        self.assertTrue(self.round()["paused"])
+        self.assertTrue(self.arena.step(round_id, heat), "the loop waits")
+        self.assertEqual(self.arena._round["tick"], tick)
+        self.now += 5
+        self.assertTrue(self.act(self.c, "glowtrail.pause", round=round_id, paused=False)["ok"])
+        self.assertEqual(self.round()["resume_ms"], 1500)
+        self.arena.step(round_id, heat)
+        self.assertEqual(self.arena._round["tick"], tick, "still in the resume delay")
+        self.now += 1.5
+        self.arena.step(round_id, heat)
+        self.assertEqual(self.arena._round["tick"], tick + 1)
+
+        self.assertEqual(self.act(self.c, "glowtrail.stop", round=round_id)["message"], "party_manager_required")
+        self.assertTrue(self.act(self.b, "glowtrail.stop", round=round_id)["ok"])
+        view = self.round()
+        self.assertEqual((view["status"], view["stopped"], view["winner"]), ("finished", True, ""))
+        self.assertEqual([p["wins"] for p in view["players"]], [0, 0], "a stopped heat counts no win")
+        self.assertFalse(self.arena.step(round_id, heat))
+        self.assertEqual(self.act(_server(), "glowtrail.record", round=round_id)["message"], "party_glowtrail_no_match")
+
+        next(iter(self.arena._round["players"].values()))["wins"] = 3
+        self.assertEqual(self.act(self.c, "glowtrail.reset", round=round_id)["message"], "party_manager_required")
+        self.assertTrue(self.act(self.b, "glowtrail.reset", round=round_id)["ok"])
+        view = self.round()
+        self.assertEqual((view["status"], view["stopped"], view["heat"]), ("countdown", False, heat + 1))
+        self.assertEqual([p["wins"] for p in view["players"]], [0, 0])
+        self.assertEqual(len(self.loops), 2)
+
     def test_lobby_needs_two_and_only_creator_or_manager_starts(self) -> None:
         round_id = self.open_round()
         self.assertEqual(self.act(self.b, "glowtrail.start", round=round_id)["message"], "party_glowtrail_too_few")

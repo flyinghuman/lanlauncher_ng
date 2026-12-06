@@ -22,6 +22,7 @@ import threading
 import time
 from typing import Callable
 
+from src.core.party import gameflow
 from src.core.party.identity import PartyClient
 from src.core.party.service import PartyService
 
@@ -195,6 +196,9 @@ class PartyPulseball:
             ("pulseball.start", self._start, False),
             ("pulseball.rematch", self._rematch, False),
             ("pulseball.input", self._input, False),
+            ("pulseball.pause", self._pause, False),
+            ("pulseball.stop", self._stop, False),
+            ("pulseball.reset", self._reset, False),
             ("pulseball.record", self._record, True),
         ):
             service.register_game_action(name, handler, manager_only=manager_only)
@@ -221,8 +225,11 @@ class PartyPulseball:
             entry = {key: player[key] for key in ("name", "slot", "team", "bot", "auto")}
             entry["client_id"] = client_id
             players.append(entry)
-        countdown = max(0.0, game["start_at"] - self._clock()) if game["status"] == "countdown" else 0.0
+        now = self._clock()
+        held = game["paused_at"] if gameflow.paused(game) else now
+        countdown = max(0.0, game["start_at"] - held) if game["status"] == "countdown" else 0.0
         return {
+            **gameflow.view(game, now),
             "id": game["id"], "status": game["status"], "creator_id": game["creator_id"], "heat": game["heat"],
             "wins": list(game["wins"]), "winner_team": game["winner_team"], "recorded": game["recorded"],
             "countdown_ms": round(countdown * 1000), "tick_ms": round(TICK_SECONDS * 1000), "players": players,
@@ -283,7 +290,7 @@ class PartyPulseball:
                 "start_at": 0.0, "tick": 0, "phase": "serve", "phase_until": 0.0, "score": [0, 0],
                 "touches": [-1, 0], "serve_team": 0, "serve_turn": [0, 0], "server_slot": 0, "wins": [0, 0],
                 "winner_team": -1, "recorded": False, "ball": self._ball(0.0),
-                "players": {client.client_id: self._player(client.nickname, 1, 0)},
+                "players": {client.client_id: self._player(client.nickname, 1, 0)}, **gameflow.fresh(),
             }
         self._changed()
         return {"ok": True, "message": "ok"}
@@ -344,18 +351,25 @@ class PartyPulseball:
         return {"ok": True, "message": "ok"}
 
     def _start(self, client: PartyClient, payload: dict) -> dict:
-        return self._begin(client, payload, "lobby")
+        return self._begin(client, payload, ("lobby",))
 
     def _rematch(self, client: PartyClient, payload: dict) -> dict:
-        return self._begin(client, payload, "finished")
+        return self._begin(client, payload, ("finished",))
 
-    def _begin(self, client: PartyClient, payload: dict, status: str) -> dict:
+    def _reset(self, client: PartyClient, payload: dict) -> dict:
+        """The match from the start with the same teams; the win count starts again too (LLNG-387)."""
+        return self._begin(client, payload, ("countdown", "running", "finished"), reset=True)
+
+    def _begin(self, client: PartyClient, payload: dict, statuses: tuple[str, ...], *, reset: bool = False) -> dict:
         with self._lock:
-            game = self._current_locked(payload, status)
+            game = self._current_locked(payload, *statuses)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
             if 0 in self._team_sizes_locked(game):
                 return {"ok": False, "message": "party_pulseball_too_few"}
+            if reset:
+                game["wins"] = [0, 0]
+            gameflow.clear(game)
             game.update(status="countdown", start_at=self._clock() + COUNTDOWN_SECONDS, heat=game["heat"] + 1,
                         tick=0, score=[0, 0], winner_team=-1, recorded=False, serve_turn=[0, 0],
                         serve_team=self._rng.randrange(2))
@@ -427,6 +441,34 @@ class PartyPulseball:
             player["auto"] = False
         return {"ok": True, "message": "ok"}
 
+    # -- pause and stop (LLNG-387) -------------------------------------------
+    def _pause(self, client: PartyClient, payload: dict) -> dict:
+        pause = payload.get("paused")
+        if not isinstance(pause, bool):
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            game = self._current_locked(payload, "countdown", "running")
+            if client.client_id not in game["players"] and not self._may_steer_locked(client, game):
+                return {"ok": False, "message": "party_pulseball_not_playing"}
+            changed = gameflow.set_paused(game, pause, self._clock(), client.nickname, shift=("start_at", "phase_until"))
+        if changed:
+            self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _stop(self, client: PartyClient, payload: dict) -> dict:
+        """End the match now: no winner, nothing counts."""
+        with self._lock:
+            game = self._current_locked(payload, "countdown", "running")
+            if not self._may_steer_locked(client, game):
+                return {"ok": False, "message": "party_manager_required"}
+            gameflow.clear(game, stopped=True)
+            game.update(status="finished", winner_team=-1)
+            for client_id, player in game["players"].items():
+                if not player["bot"]:
+                    self._playing(client_id, "")
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
     # -- simulation ---------------------------------------------------------
     def _run(self, round_id: str, heat: int) -> None:
         next_at = self._clock()
@@ -448,6 +490,8 @@ class PartyPulseball:
             game = self._match
             if game is None or game["id"] != round_id or game["heat"] != heat:
                 return False
+            if game["status"] in ("countdown", "running") and gameflow.frozen(game, self._clock()):
+                return True
             changed = False
             if game["status"] == "countdown":
                 if self._clock() < game["start_at"]:
