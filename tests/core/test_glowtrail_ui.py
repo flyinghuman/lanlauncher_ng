@@ -54,6 +54,19 @@ assert.equal(G.slotColour(9), G.slotColour(1));
 const overview = G.camera("overview", null, 0, 40);
 assert.deepEqual(overview.target.map(Math.round), [20, 0, 22]);
 const chase = G.camera("chase", [10, 10], G.yawOf(1), 40);
+// Top-down: straight above the centre, north up, and every arena corner on screen.
+for (const size of [48, 80]) {
+  const top = G.camera("top", null, 0, size);
+  assert.deepEqual([top.eye[0], top.eye[2], top.target[1]], [size / 2, size / 2, 0]);
+  assert.deepEqual(top.up, [0, 0, -1]);
+  const m = G.multiply(G.perspective(top.fov, 4 / 3, 0.1, size * 4), G.lookAt(top.eye, top.target, top.up));
+  for (const [x, z] of [[0, 0], [size, 0], [0, size], [size, size]]) {
+    const [px, py] = G.transformPoint(m, [x, 1, z]);
+    assert.ok(Math.abs(px) < 1 && Math.abs(py) < 1, `corner ${x},${z} of ${size} visible`);
+  }
+  const [, north] = G.transformPoint(m, [size / 2, 0, 0]);
+  assert.ok(north > 0, "north is at the top of the screen");
+}
 assert.ok(chase.eye[0] < 10 && chase.target[0] > 10);
 """
 

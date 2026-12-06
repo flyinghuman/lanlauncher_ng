@@ -93,6 +93,17 @@ SHOTS: dict[str, tuple[str, float]] = {
         "await act('glowtrail.start',{round:id});",
         6.5,
     ),
+    # The same kind of heat from the top-down camera (V twice from the chase camera).
+    "party-glowtrail-top": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="glowtrail") + _ACT +
+        "await act('glowtrail.create');"
+        "const id=(await act('glowtrail.state')).round.id;"
+        "for(let i=0;i<5;i++) await act('glowtrail.add_bot',{round:id});"
+        "await act('glowtrail.leave',{round:id});"
+        "await act('glowtrail.start',{round:id});"
+        "for(let i=0;i<2;i++) document.getElementById('glowtrail-camera').click();",
+        8.0,
+    ),
     # Pulseball 2 against 2: the host and three bots; after the countdown a bot
     # takes over the host's dome, so the shot shows a real rally.
     "party-pulseball": (

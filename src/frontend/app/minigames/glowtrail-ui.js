@@ -13,9 +13,13 @@
     ["glowtrail-start", "ui.glowtrail_start", "Start"], ["glowtrail-rematch", "ui.glowtrail_rematch", "Rematch"],
     ["glowtrail-record", "ui.glowtrail_record", "Enter into tournament"],
     ["glowtrail-players-label", "ui.glowtrail_players", "Riders"],
-    ["glowtrail-keys", "ui.glowtrail_keys", "Left/right or A/D turn, space or up boosts, V switches the camera, F follows another rider."],
+    ["glowtrail-keys", "ui.glowtrail_keys", "Left/right or A/D turn, space or up boosts, V switches the camera (chase, overview, top-down), F follows another rider."],
   ];
-  const CAMERA_TEXT = { chase: ["ui.glowtrail_camera_chase", "Chase camera"], overview: ["ui.glowtrail_camera_overview", "Overview"] };
+  const CAMERA_TEXT = {
+    chase: ["ui.glowtrail_camera_chase", "Chase camera"], overview: ["ui.glowtrail_camera_overview", "Overview"],
+    top: ["ui.glowtrail_camera_top", "Top-down view"],
+  };
+  const CAMERAS = Object.keys(CAMERA_TEXT);
 
   const VERTEX = `
     attribute vec3 aPos; attribute vec4 aColour;
@@ -228,7 +232,8 @@
       const { colour, floor } = scene.programs;
       const progress = (now - view.tickAt) / view.tickMs;
       const target = focusRider();
-      const mode = target ? scene.camera : "overview";
+      // Without a rider to follow only the arena views make sense.
+      const mode = target || scene.camera === "top" ? scene.camera : "overview";
       const head = target ? headOf(target, progress) : null;
       if (target) {
         const step = Math.min(1, (now - scene.lastFrame) / 1000) * 7;
@@ -236,9 +241,9 @@
       }
       scene.lastFrame = now;
       const cam = G.camera(mode, head, scene.yaw, view.size);
-      const projection = G.perspective(mode === "overview" ? 0.9 : 1.05, canvas.width / canvas.height, 0.1, view.size * 4);
-      const viewProj = G.multiply(projection, G.lookAt(cam.eye, cam.target, [0, 1, 0]));
-      const fog = mode === "overview" ? view.size * 2.2 : 46;
+      const projection = G.perspective(cam.fov || (mode === "overview" ? 0.9 : 1.05), canvas.width / canvas.height, 0.1, view.size * 4);
+      const viewProj = G.multiply(projection, G.lookAt(cam.eye, cam.target, cam.up || [0, 1, 0]));
+      const fog = { overview: view.size * 2.2, top: view.size * 3 }[mode] || 46;
 
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(0.01, 0.015, 0.03, 1);
@@ -570,7 +575,7 @@
       }
       node("glowtrail-add-bot").addEventListener("click", () => action("add_bot"));
       node("glowtrail-camera").addEventListener("click", () => {
-        scene.camera = scene.camera === "chase" ? "overview" : "chase";
+        scene.camera = CAMERAS[(CAMERAS.indexOf(scene.camera) + 1) % CAMERAS.length];
         render();
       });
       node("glowtrail-follow").addEventListener("click", () => { scene.follow += 1; });

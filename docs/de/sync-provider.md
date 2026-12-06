@@ -273,6 +273,8 @@ Ein kurzer Verbindungsabbruch wird verziehen; nach 10 Sekunden ist der Spieler r
 
 ![Glowtrail-Lauf mit Bots in der Verfolgerkamera](../assets/screenshots/de/party-glowtrail.webp)
 
+![Glowtrail-Lauf in der Draufsicht](../assets/screenshots/de/party-glowtrail-top.webp)
+
 Lichtrenner in 3D für 2 bis 8 Fahrer. Jedes Bike zieht eine Lichtwand hinter sich her; wer in die Arenawand, in eine Spur oder frontal in ein anderes Bike fährt, scheidet aus, und wer zuletzt noch fährt, gewinnt den Lauf. Bikes, die im selben Takt crashen, teilen sich den Platz.
 
 Einer eröffnet eine Runde, andere machen mit, und wer eröffnet hat (oder ein Admin), kann freie Plätze mit **Bots** auffüllen und starten. Nach drei Sekunden Countdown bewegt der Server jedes Bike pro Takt (12 pro Sekunde) um ein Feld und schickt die Bewegungen an alle; der Launcher zeichnet sie nur, sodass niemand mit gefälschten Positionen schummeln kann. Die Arena wächst mit der Zahl der Fahrer. **Revanche** startet den nächsten Lauf mit denselben Fahrern und behält die Siege. Wer die Runde eröffnet hat, kann sie verlassen und den Bots zuschauen.
@@ -281,7 +283,7 @@ Einer eröffnet eine Runde, andere machen mit, und wer eröffnet hat (oder ein A
 |---|---|
 | ← → oder A / D | links / rechts abbiegen (aus Sicht des Bikes) |
 | Leertaste, ↑ oder W | Turbo: 1,5 Sekunden lang zwei Felder pro Takt, danach 6 Sekunden Aufladen |
-| V | Verfolgerkamera oder Übersicht |
+| V | Kamera: Verfolger, Übersicht oder Draufsicht (senkrecht von oben auf die ganze Arena, Norden oben) |
 | F | beim Zuschauen dem nächsten Fahrer folgen |
 
 Auf Touchscreens erscheinen unter der Arena Tasten für links, Turbo und rechts. Die Ansicht nutzt WebGL; ohne WebGL zeigt der Launcher eine flache Draufsicht. Für ein Duell zweier Personen kann ein Admin wie bei Rowstorm **Ins Turnier eintragen** drücken, für ein Turnier mit dem Spielnamen `Glowtrail`.

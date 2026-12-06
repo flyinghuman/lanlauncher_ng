@@ -146,7 +146,16 @@
   }
 
   // Chase camera behind the bike, or a tilted view of the whole arena.
+  // Top-down looks straight down on the whole arena with north up; looking
+  // straight down needs another up vector than the other modes.
+  const TOP_FOV = 0.9;
+
   function camera(mode, head, yaw, size) {
+    if (mode === "top") {
+      const centre = size / 2;
+      const height = (size / 2) / Math.tan(TOP_FOV / 2) * 1.1;
+      return { eye: [centre, height, centre], target: [centre, 0, centre], up: [0, 0, -1], fov: TOP_FOV };
+    }
     if (mode === "overview" || !head) {
       const centre = size / 2;
       return { eye: [centre, size * 0.92, centre + size * 0.62], target: [centre, 0, centre + size * 0.06] };

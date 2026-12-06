@@ -273,6 +273,8 @@ A short disconnect is forgiven; after 10 seconds the player is out. For a duel, 
 
 ![Glowtrail heat with bots in the chase camera](../assets/screenshots/en/party-glowtrail.webp)
 
+![Glowtrail heat from the top-down camera](../assets/screenshots/en/party-glowtrail-top.webp)
+
 Light cycles in 3D for 2 to 8 riders. Every bike drags a wall of light behind it; whoever drives into the arena wall, into a trail or head-on into another bike is out, and the last one riding wins the heat. Bikes that crash in the same tick share the place.
 
 One player opens a round, others join, and the opener (or an admin) can fill free seats with **bots** and start. After a three-second countdown the server moves every bike one cell per tick (12 per second) and sends the moves to all; the launcher only draws them, so nobody can cheat by sending positions. The arena grows with the number of riders. **Rematch** starts the next heat with the same riders and keeps the wins. Whoever opened the round can leave it and watch the bots.
@@ -281,7 +283,7 @@ One player opens a round, others join, and the opener (or an admin) can fill fre
 |---|---|
 | ← → or A / D | turn left / right (as seen from the bike) |
 | Space, ↑ or W | boost: two cells per tick for 1.5 seconds, then 6 seconds to recharge |
-| V | chase camera or overview |
+| V | camera: chase, overview or top-down (straight down on the whole arena, north up) |
 | F | follow the next rider while watching |
 
 On touch screens buttons for left, boost and right appear under the arena. The view uses WebGL; without it the launcher shows a flat top view. For a duel of two people an admin can press **Enter into tournament**, as with Rowstorm, for a tournament whose game is named `Glowtrail`.
