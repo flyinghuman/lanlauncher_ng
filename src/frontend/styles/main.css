@@ -2685,6 +2685,22 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 @media (max-width: 900px) { .glowtrail-area { grid-template-columns: 1fr; } }
 .glowtrail-overlay[hidden], .glowtrail-pad[hidden], .glowtrail-stage[hidden] { display: none; }
 
+/* Skidfire (LLNG-389) */
+.skidfire-area { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 0.8rem; align-items: start; }
+.skidfire-stage { position: relative; aspect-ratio: 5 / 3; max-height: 70vh; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.35); background: #03060d; overflow: hidden; }
+.skidfire-stage canvas { display: block; width: 100%; height: 100%; outline: none; }
+.skidfire-overlay { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: clamp(2.2rem, 6vw, 4.5rem); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #e9fbff; text-shadow: 0 0 18px var(--hud-accent, #22e5ff), 0 0 42px var(--hud-accent, #22e5ff); }
+.skidfire-pad { position: absolute; left: 50%; bottom: 0.8rem; transform: translateX(-50%); display: flex; gap: 0.5rem; }
+.skidfire-pad button { min-width: 3.2rem; min-height: 3rem; font-size: 1.25rem; background: rgba(3, 6, 13, 0.7); touch-action: none; }
+.skidfire-settings { display: inline-flex; gap: 0.6rem; align-items: center; }
+.skidfire-players { list-style: none; margin: 0 0 0.6rem; padding: 0; display: grid; gap: 0.3rem; }
+.skidfire-driver { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; padding: 0.3rem 0.45rem; border-left: 3px solid var(--driver); background: linear-gradient(90deg, color-mix(in srgb, var(--driver) 18%, transparent), transparent); font-size: 0.9rem; }
+.skidfire-driver-name { flex: 1; color: var(--driver); font-weight: 600; }
+.skidfire-driver-wins { font-size: 0.8rem; opacity: 0.85; }
+.skidfire-driver button { padding: 0 0.4rem; min-height: 1.4rem; }
+@media (max-width: 900px) { .skidfire-area { grid-template-columns: 1fr; } }
+.skidfire-overlay[hidden], .skidfire-pad[hidden], .skidfire-stage[hidden], .skidfire-settings[hidden] { display: none; }
+
 /* Minigame control bar (LLNG-387) */
 .minigame-controls { align-items: center; }
 .minigame-controls button[aria-pressed="true"][data-mg-control="pause"] { border-color: var(--hud-accent, #22e5ff); box-shadow: 0 0 10px rgba(var(--hud-accent-rgb, 34, 229, 255), 0.45); }

@@ -117,6 +117,19 @@ SHOTS: dict[str, tuple[str, float]] = {
         "await new Promise(r=>setTimeout(r,6000));",
         0.3,
     ),
+    # Skidfire with the host and five bots; after the start a bot takes the
+    # host's car and the camera follows it.
+    "party-skidfire": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="skidfire") + _ACT +
+        "await act('skidfire.create');"
+        "const id=(await act('skidfire.state')).round.id;"
+        "for(let i=0;i<5;i++) await act('skidfire.add_bot',{round:id});"
+        "await act('skidfire.start',{round:id});"
+        "await new Promise(r=>setTimeout(r,3500));"
+        "await act('skidfire.leave',{round:id});"
+        "await new Promise(r=>setTimeout(r,9000));",
+        0.3,
+    ),
     # The control bar (LLNG-387): a Glowtrail heat of bots, paused by the host.
     "party-minigame-paused": (
         _TAB.format(tab="minigames") + _MINIGAME.format(game="glowtrail") + _ACT +

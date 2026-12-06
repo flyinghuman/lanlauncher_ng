@@ -5488,6 +5488,7 @@
       if (window.RowstormUI) minigames.rowstorm = window.RowstormUI.create(minigameContext("rowstorm"));
       if (window.GlowtrailUI && window.GlowtrailGL) minigames.glowtrail = window.GlowtrailUI.create(minigameContext("glowtrail"));
       if (window.PulseballUI && window.PulseballPhysics) minigames.pulseball = window.PulseballUI.create(minigameContext("pulseball"));
+      if (window.SkidfireUI && window.SkidfirePhysics) minigames.skidfire = window.SkidfireUI.create(minigameContext("skidfire"));
       if (window.CardsUI) minigames.cards = window.CardsUI.create(minigameContext("cards"));
     }
     return minigames;

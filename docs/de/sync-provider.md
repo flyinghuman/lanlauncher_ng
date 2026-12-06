@@ -303,6 +303,36 @@ Einer eröffnet ein Match, die anderen spielen mit (der Launcher füllt das klei
 
 Auf Touchscreens erscheinen unter dem Spielfeld Tasten für links, springen und rechts. Der Server rechnet das Match mit 60 Schritten pro Sekunde und sendet 30-mal pro Sekunde einen Zwischenstand über den Spiele-Kanal; der Launcher sendet nur, welche Tasten gedrückt sind. Deine eigene Kuppel bewegt sich auf deinem Bildschirm sofort (der Launcher sagt sie mit derselben Physik wie der Server voraus und korrigiert sanft), und Ball und andere Kuppeln werden zwischen den Zwischenständen bis zur Gegenwart weitergerechnet. Bei einem Duell zweier Personen kann ein Admin **Ins Turnier eintragen** drücken, für ein Turnier mit dem Spiel `Pulseball`.
 
+#### Skidfire
+
+![Skidfire-Rennen mit Bots, Kamera auf dem Führenden](../assets/screenshots/de/party-skidfire.webp)
+
+Rennspiel mit Waffen in der Draufsicht für zwei bis acht Autos; freie Plätze füllen Bots. Wer das Rennen eröffnet, wählt die Strecke (Neon Loop, Harbor Hook, Delta Run) und die Rundenzahl. Nach drei Sekunden Countdown starten alle aus der Startaufstellung; wer zuerst alle Runden schafft, gewinnt. Neben dem Asphalt wird das Auto stark gebremst, und eine Runde zählt nur, wenn das Auto auch die hintere Hälfte der Strecke gefahren ist.
+
+An drei Stellen liegen Item-Boxen auf der Strecke. Wer durchfährt und kein Item hat, bekommt eins; die Box ist nach ein paar Sekunden wieder da. Das Item feuerst du **nach vorn** oder **nach hinten**:
+
+| Item | Nach vorn | Nach hinten |
+| --- | --- | --- |
+| Ölfleck | vor das Auto geworfen | hinter dem Auto abgelegt; wer durchfährt, dreht sich |
+| Mine | nach vorn geworfen | hinten abgelegt; sie ist nach einer halben Sekunde scharf und stoppt das Auto, das sie trifft |
+| Laser | gerader Strahl nach vorn, trifft das erste Auto in der Linie | dasselbe nach hinten |
+| Lenkrakete | steuert auf das nächste Auto vor dir im Rennen zu | auf das nächste hinter dir |
+| Turbo | kurzer Geschwindigkeitsschub | ebenso |
+| Schild | fängt den nächsten Treffer ab | ebenso |
+
+Je weiter hinten ein Auto liegt, desto stärker die Items (Raketen und Turbo statt Öl und Minen). Bots fahren die Strecke auf ihrer eigenen Spur, setzen zurück, wenn sie feststecken, und setzen Items ein, wenn ein Ziel in Reichweite ist. Verlässt jemand das laufende Rennen, übernimmt ein Bot das Auto. Das Rennen endet, wenn alle menschlichen Fahrer im Ziel sind, spätestens 25 Sekunden nach dem Sieger. Jedes Rennen zählt einen Sieg für den Gewinner; Revanchen behalten den Zähler. Ein Duell zweier Spieler ohne Bots kann in ein wartendes Turnierspiel eingetragen werden.
+
+| Taste | Aktion |
+| --- | --- |
+| Hoch / W | Gas geben |
+| Runter / S | bremsen, dann rückwärts |
+| Links/rechts oder A/D | lenken |
+| Leertaste oder E | Item nach vorn feuern |
+| Umschalt oder Q | Item nach hinten feuern |
+| V | Kamera: eigenes Auto oder ganze Strecke |
+
+Auf Touchscreens erscheinen auf der Strecke Knöpfe für Lenkung, Gas, Bremse und beide Item-Richtungen. Der Server berechnet das Rennen; dein eigenes Auto reagiert sofort auf deine Tasten und wird sanft korrigiert, wenn der Server etwas anderes gesehen hat.
+
 #### Kartenspiele
 
 Im Tab **Kartenspiele** gibt es je Spiel einen Tisch. Einer eröffnet ihn, andere setzen sich dazu, und wer eröffnet hat (oder ein Admin), kann freie Plätze mit **Bots** auffüllen und geben. Der Server mischt, prüft jeden Zug und hält jede Hand geheim; nach dem Spiel werden alle Hände aufgedeckt. Die **Spielliste** zählt alle Spiele zusammen. Steht jemand während eines Spiels auf oder ist 30 Sekunden offline, übernimmt ein Bot den Platz, damit die anderen weiterspielen können. Der Geber wechselt mit jedem Spiel.

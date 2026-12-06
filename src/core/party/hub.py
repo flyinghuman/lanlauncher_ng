@@ -30,6 +30,7 @@ from src.core.party.relay import PartyAccess, PartyRelay
 from src.core.party.server import GAME_EVENTS_PATH, PARTY_PORT, PartyLanServer
 from src.core.party.glowtrail import PartyGlowtrail
 from src.core.party.rowstorm import PartyRowstorm
+from src.core.party.skidfire import PartySkidfire
 from src.core.party.seats import PartySeats
 from src.core.party.service import PartyService
 from src.core.party.tally import PartyTally
@@ -109,6 +110,9 @@ class PartyHub:
         )
         self.cards = PartyCards(self.service, playing=self.activity.set_minigame)
         self.pulseball = PartyPulseball(
+            self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
+        )
+        self.skidfire = PartySkidfire(
             self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
         )
         self.diagnostics = PartyDiagnostics(self.service)

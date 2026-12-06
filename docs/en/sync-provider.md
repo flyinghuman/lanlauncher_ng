@@ -303,6 +303,36 @@ One player opens a match, others join (the launcher fills the smaller team), and
 
 On touch screens buttons for left, jump and right appear under the court. The server simulates the match at 60 steps per second and sends a snapshot 30 times a second on the game channel; the launcher only sends which keys are held. Your own dome moves at once on your screen (the launcher predicts it with the same physics as the server and corrects it softly), and the ball and the other domes are carried forward to the present between snapshots. For a duel of two people an admin can press **Enter into tournament** for a tournament whose game is named `Pulseball`.
 
+#### Skidfire
+
+![Skidfire race with bots, camera on the leader](../assets/screenshots/en/party-skidfire.webp)
+
+Top-down combat racing for two to eight cars; free seats are filled with bots. Whoever opened the race picks the track (Neon Loop, Harbor Hook, Delta Run) and the number of laps. After a three-second countdown everyone races from the grid; whoever finishes the laps first wins. Driving off the asphalt slows the car down a lot, and a lap only counts if the car went round the far half of the track.
+
+Item boxes lie on the track in three places. Driving through one gives you an item if you have none; the box comes back after a few seconds. You fire the item **forwards** or **backwards**:
+
+| Item | Forwards | Backwards |
+| --- | --- | --- |
+| Oil slick | thrown ahead onto the track | dropped behind the car; cars driving through spin |
+| Mine | thrown ahead | dropped behind; it arms after half a second and stops the car that hits it |
+| Laser | straight beam ahead, hits the first car in line | the same towards the back |
+| Homing missile | steers towards the next car ahead in the race | towards the next car behind |
+| Boost | a short burst of speed | the same |
+| Shield | absorbs the next hit | the same |
+
+The further back a car is, the stronger its items (missiles and boosts instead of oil and mines). Bots follow the track on their own lane, back out when they get stuck and use items when a target is in reach. If a player leaves during a race, a bot takes over the car. The race ends when all human drivers are home, or 25 seconds after the winner. Each race counts a win for the winner; rematches keep the count. A duel between two players without bots can be entered into a waiting tournament match.
+
+| Key | Action |
+| --- | --- |
+| Up / W | accelerate |
+| Down / S | brake, then reverse |
+| Left/right or A/D | steer |
+| Space or E | fire item forwards |
+| Shift or Q | fire item backwards |
+| V | camera: own car or whole track |
+
+On touch screens buttons for steering, gas, brake and both item directions appear on the track. The server simulates the race; your own car moves immediately on your keys and is corrected softly if the server saw something different.
+
 #### Card games
 
 The **Card games** tab has one table per game. Someone opens it, others sit down, and the opener (or an admin) can fill free seats with **bots** and deal. The server shuffles, checks every move and keeps everyone's hand private; after the deal all hands are shown. The **score sheet** adds up every deal. If a player stands up or stays offline for 30 seconds during a deal, a bot takes over the seat so the others can finish. The dealer moves on with every deal.

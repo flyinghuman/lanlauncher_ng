@@ -1419,6 +1419,7 @@
                 <button type="button" class="app-tab active" role="tab" aria-selected="true" data-minigame="rowstorm">Rowstorm</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="glowtrail">Glowtrail</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="pulseball">Pulseball</button>
+                <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="skidfire">Skidfire</button>
                 <button id="minigame-tab-cards" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="cards">Card games</button>
             </div>
             <div id="minigame-rowstorm" data-minigame-panel="rowstorm">
@@ -1543,6 +1544,44 @@
                     <aside class="pulseball-side">
                         <div id="pulseball-teams" class="pulseball-teams"></div>
                         <p id="pulseball-keys" class="settings-hint"></p>
+                    </aside>
+                </div>
+            </div>
+            <div id="minigame-skidfire" data-minigame-panel="skidfire" hidden>
+                <p id="skidfire-rules" class="settings-hint"></p>
+                <div class="party-toolbar">
+                    <button id="skidfire-create" type="button">Open a race</button>
+                    <button id="skidfire-join" type="button" hidden>Join</button>
+                    <button id="skidfire-leave" type="button" hidden>Leave</button>
+                    <button id="skidfire-add-bot" type="button" hidden>Add bot</button>
+                    <button id="skidfire-start" type="button" hidden>Start</button>
+                    <button id="skidfire-rematch" type="button" hidden>Rematch</button>
+                    <button id="skidfire-record" type="button" hidden>Enter into tournament</button>
+                    <span id="skidfire-settings" class="skidfire-settings" hidden>
+                        <label><span id="skidfire-track-label">Track</span> <select id="skidfire-track"></select></label>
+                        <label><span id="skidfire-laps-label">Laps</span> <select id="skidfire-laps"></select></label>
+                    </span>
+                    <button id="skidfire-camera" type="button">Follow car</button>
+                </div>
+                <div id="skidfire-controls" class="party-toolbar"></div>
+                <p id="skidfire-status" class="settings-hint" role="status"></p>
+                <div class="skidfire-area">
+                    <div id="skidfire-stage" class="skidfire-stage" hidden>
+                        <canvas id="skidfire-canvas" tabindex="0"></canvas>
+                        <div id="skidfire-overlay" class="skidfire-overlay" hidden></div>
+                        <div id="skidfire-pad" class="skidfire-pad" hidden>
+                            <button type="button" data-sf-key="pad-left">◀</button>
+                            <button type="button" data-sf-key="pad-right">▶</button>
+                            <button type="button" data-sf-use="back">⤓</button>
+                            <button type="button" data-sf-use="front">⤒</button>
+                            <button type="button" data-sf-key="pad-brake">▼</button>
+                            <button type="button" data-sf-key="pad-gas">▲</button>
+                        </div>
+                    </div>
+                    <aside class="skidfire-side">
+                        <h4 id="skidfire-players-label">Drivers</h4>
+                        <ol id="skidfire-players" class="skidfire-players"></ol>
+                        <p id="skidfire-keys" class="settings-hint"></p>
                     </aside>
                 </div>
             </div>
@@ -2305,6 +2344,8 @@
         <script src="/app/minigames/glowtrail-ui.js"></script>
         <script src="/app/minigames/pulseball-physics.js"></script>
         <script src="/app/minigames/pulseball-ui.js"></script>
+        <script src="/app/minigames/skidfire-physics.js"></script>
+        <script src="/app/minigames/skidfire-ui.js"></script>
         <script src="/app/minigames/cards-ui.js"></script>
         <script src="/app/minigames/skat-ui.js"></script>
         <script src="/app/fx/fx-core.js"></script>

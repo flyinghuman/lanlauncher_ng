@@ -14,8 +14,10 @@ from src.core.party import gameflow
 MINIGAMES = Path("src/frontend/app/minigames")
 INDEX = Path("src/frontend/app/index.html")
 GAMES = ("rowstorm", "glowtrail", "pulseball", "cards")
-UI_FILES = {"rowstorm": "rowstorm-ui.js", "glowtrail": "glowtrail-ui.js", "pulseball": "pulseball-ui.js", "cards": "cards-ui.js"}
-BACKENDS = {"rowstorm": "rowstorm.py", "glowtrail": "glowtrail.py", "pulseball": "pulseball.py", "cards": "cards.py"}
+UI_FILES = {"rowstorm": "rowstorm-ui.js", "glowtrail": "glowtrail-ui.js", "pulseball": "pulseball-ui.js", "cards": "cards-ui.js",
+            "skidfire": "skidfire-ui.js"}
+BACKENDS = {"rowstorm": "rowstorm.py", "glowtrail": "glowtrail.py", "pulseball": "pulseball.py", "cards": "cards.py",
+            "skidfire": "skidfire.py"}
 
 
 class GameflowTests(unittest.TestCase):
@@ -139,8 +141,8 @@ class MarkupAndTextTests(unittest.TestCase):
         scripts = re.findall(r'<script src="/app/minigames/([\w.-]+)"', html)
         self.assertLess(scripts.index("controls.js"), scripts.index("rowstorm-ui.js"))
         self.assertLess(scripts.index("sound.js"), scripts.index("controls.js"))
-        boxes = {"rowstorm": "rowstorm-controls", "glowtrail": "glowtrail-controls", "pulseball": "pulseball-controls",
-                 "cards": "cards-flow"}  # cards-controls already holds the moves at the table
+        boxes = {game: f"{game}-controls" for game in UI_FILES}
+        boxes["cards"] = "cards-flow"  # cards-controls already holds the moves at the table
         ids = re.findall(r'\bid="([^"]+)"', html)
         self.assertEqual(len(ids), len(set(ids)), "element ids are unique")
         for game, name in UI_FILES.items():
