@@ -288,17 +288,18 @@ class PartyTournaments:
             self._changed_locked(item["id"])
         return {"ok": True, "message": "ok"}
 
-    def record_game_win(self, winner_client: str, loser_client: str) -> str | None:
-        """Enter a Rowstorm duel into the waiting match of these two, if there is one.
+    def record_game_win(self, winner_client: str, loser_client: str, game: str = "Rowstorm") -> str | None:
+        """Enter a minigame duel into the waiting match of these two, if there is one.
 
-        Only single-player tournaments whose game is named Rowstorm
-        count. Returns the tournament id, or None when no match is waiting.
+        Only single-player tournaments whose game is named like the minigame
+        (Rowstorm, Glowtrail) count. Returns the tournament id, or None when no
+        match is waiting.
         """
         with self._lock:
             for item in self._tournaments:
                 if item["status"] != "running" or item["team_size"] != 1:
                     continue
-                if item["game"].casefold() != "rowstorm":
+                if item["game"].casefold() != game.casefold():
                     continue
                 winner, loser = (self._entrant_of(item, client) for client in (winner_client, loser_client))
                 if winner is None or loser is None:

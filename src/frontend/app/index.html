@@ -1417,6 +1417,7 @@
         >
             <div class="party-toolbar" role="tablist">
                 <button type="button" class="app-tab active" role="tab" aria-selected="true" data-minigame="rowstorm">Rowstorm</button>
+                <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="glowtrail">Glowtrail</button>
             </div>
             <div id="minigame-rowstorm" data-minigame-panel="rowstorm">
                 <p id="rowstorm-rules" class="settings-hint"></p>
@@ -1479,6 +1480,37 @@
                     <summary id="rowstorm-legend-label">Special blocks</summary>
                     <ul id="rowstorm-legend" class="rowstorm-legend"></ul>
                 </details>
+            </div>
+            <div id="minigame-glowtrail" data-minigame-panel="glowtrail" hidden>
+                <p id="glowtrail-rules" class="settings-hint"></p>
+                <div class="party-toolbar glowtrail-toolbar">
+                    <button id="glowtrail-create" type="button">Open a round</button>
+                    <button id="glowtrail-join" type="button" hidden>Join</button>
+                    <button id="glowtrail-leave" type="button" hidden>Leave</button>
+                    <button id="glowtrail-add-bot" type="button" hidden>Add bot</button>
+                    <button id="glowtrail-start" type="button" hidden>Start</button>
+                    <button id="glowtrail-rematch" type="button" hidden>Rematch</button>
+                    <button id="glowtrail-record" type="button" hidden>Enter into tournament</button>
+                    <button id="glowtrail-camera" type="button">Chase camera</button>
+                    <button id="glowtrail-follow" type="button">Follow next</button>
+                </div>
+                <p id="glowtrail-status" class="settings-hint" role="status"></p>
+                <div class="glowtrail-area">
+                    <div id="glowtrail-stage" class="glowtrail-stage" hidden>
+                        <canvas id="glowtrail-canvas" tabindex="0"></canvas>
+                        <div id="glowtrail-overlay" class="glowtrail-overlay" hidden></div>
+                        <div id="glowtrail-pad" class="glowtrail-pad" hidden>
+                            <button type="button" data-gt-move="left">◀</button>
+                            <button type="button" data-gt-move="boost">⚡</button>
+                            <button type="button" data-gt-move="right">▶</button>
+                        </div>
+                    </div>
+                    <aside class="glowtrail-side">
+                        <h4 id="glowtrail-players-label">Riders</h4>
+                        <ol id="glowtrail-players" class="glowtrail-players"></ol>
+                        <p id="glowtrail-keys" class="settings-hint"></p>
+                    </aside>
+                </div>
             </div>
         </section>
 
@@ -2201,6 +2233,8 @@
         ></div>
         <script src="/app/minigames/rowstorm.js"></script>
         <script src="/app/minigames/rowstorm-ui.js"></script>
+        <script src="/app/minigames/glowtrail-gl.js"></script>
+        <script src="/app/minigames/glowtrail-ui.js"></script>
         <script src="/app/fx/fx-core.js"></script>
         <script src="/app/fx/fx-engine.js"></script>
         <script src="/app/fx/fx-ui.js"></script>

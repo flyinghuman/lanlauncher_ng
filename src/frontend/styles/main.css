@@ -2668,3 +2668,19 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .rowstorm-check { display: flex; gap: 0.35rem; align-items: center; }
 .rowstorm-legend { list-style: none; padding-left: 0; font-size: 0.85rem; }
 @media (max-width: 760px) { .rowstorm-opponents { grid-template-columns: repeat(3, 1fr); width: 100%; } .rowstorm-opponent canvas { width: 100%; height: auto; } }
+
+/* Glowtrail (LLNG-382) */
+.glowtrail-area { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 0.8rem; align-items: start; }
+.glowtrail-stage { position: relative; height: min(68vh, 640px); min-height: 320px; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.35); background: #03060d; overflow: hidden; }
+.glowtrail-stage canvas { display: block; width: 100%; height: 100%; outline: none; }
+.glowtrail-overlay { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: clamp(2.5rem, 7vw, 5rem); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #e9fbff; text-shadow: 0 0 18px var(--hud-accent, #22e5ff), 0 0 42px var(--hud-accent, #22e5ff); }
+.glowtrail-pad { position: absolute; left: 50%; bottom: 0.8rem; transform: translateX(-50%); display: flex; gap: 0.6rem; }
+.glowtrail-pad button { min-width: 3.4rem; min-height: 3rem; font-size: 1.3rem; background: rgba(3, 6, 13, 0.7); }
+.glowtrail-players { list-style: none; margin: 0 0 0.6rem; padding: 0; display: grid; gap: 0.3rem; }
+.glowtrail-rider { display: flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.45rem; border-left: 3px solid var(--rider); background: linear-gradient(90deg, color-mix(in srgb, var(--rider) 18%, transparent), transparent); }
+.glowtrail-rider.is-out { opacity: 0.5; }
+.glowtrail-rider-name { flex: 1; color: var(--rider); font-weight: 600; text-shadow: 0 0 8px color-mix(in srgb, var(--rider) 60%, transparent); }
+.glowtrail-rider-wins, .glowtrail-rider-place { font-size: 0.8rem; opacity: 0.85; }
+.glowtrail-rider button { padding: 0 0.4rem; min-height: 1.4rem; }
+@media (max-width: 900px) { .glowtrail-area { grid-template-columns: 1fr; } }
+.glowtrail-overlay[hidden], .glowtrail-pad[hidden], .glowtrail-stage[hidden] { display: none; }

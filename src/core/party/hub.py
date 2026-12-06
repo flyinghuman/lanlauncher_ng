@@ -26,6 +26,7 @@ from src.core.party.jukebox import PartyJukebox
 from src.core.party.identity import PartyClient, PartyClientRegistry, default_nickname
 from src.core.party.relay import PartyAccess, PartyRelay
 from src.core.party.server import PARTY_PORT, PartyLanServer
+from src.core.party.glowtrail import PartyGlowtrail
 from src.core.party.rowstorm import PartyRowstorm
 from src.core.party.seats import PartySeats
 from src.core.party.service import PartyService
@@ -98,6 +99,9 @@ class PartyHub:
         self.pages = PartyPages(self.service, self._state_dir)
         self.tournaments = PartyTournaments(self.service, self._state_dir)
         self.rowstorm = PartyRowstorm(
+            self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
+        )
+        self.glowtrail = PartyGlowtrail(
             self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
         )
         self.diagnostics = PartyDiagnostics(self.service)

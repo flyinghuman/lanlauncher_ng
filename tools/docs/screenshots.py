@@ -53,6 +53,12 @@ SOURCE_GLOBS = (
 )
 
 _TAB = "document.querySelector('[data-tab=\"{tab}\"]').click();"
+_MINIGAME = "document.querySelector('[data-minigame=\"{game}\"]').click();"
+# Party actions straight against the local API, for shots that need a live round.
+_ACT = (
+    "const act=(type,payload={})=>fetch('/party/action',{method:'POST',headers:{'Content-Type':'application/json'},"
+    "body:JSON.stringify({type,payload})}).then(r=>r.json()).then(j=>j.result);"
+)
 _SETTINGS = _TAB.format(tab="settings") + "document.getElementById('settings-nav-{category}').click();"
 
 # name -> (JavaScript run before the shot, settle time in seconds)
@@ -76,7 +82,17 @@ SHOTS: dict[str, tuple[str, float]] = {
         "if(b)b.click();",
         1.5,
     ),
-    "party-minigames": (_TAB.format(tab="minigames"), 1.5),
+    "party-minigames": (_TAB.format(tab="minigames") + _MINIGAME.format(game="rowstorm"), 1.5),
+    # A heat of bots, watched by the host from the chase camera of one rider.
+    "party-glowtrail": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="glowtrail") + _ACT +
+        "await act('glowtrail.create');"
+        "const id=(await act('glowtrail.state')).round.id;"
+        "for(let i=0;i<5;i++) await act('glowtrail.add_bot',{round:id});"
+        "await act('glowtrail.leave',{round:id});"
+        "await act('glowtrail.start',{round:id});",
+        6.5,
+    ),
     "party-food": (_TAB.format(tab="food"), 1.5),
     "party-jukebox": (_TAB.format(tab="jukebox"), 1.5),
     "party-seats": (_TAB.format(tab="seats"), 1.5),
@@ -222,7 +238,9 @@ def _open_browser(browser: str, profile: Path) -> tuple[subprocess.Popen, DevToo
     process = subprocess.Popen(
         [browser, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={profile}",
          f"--window-size={VIEWPORT[0]},{VIEWPORT[1]}", "--hide-scrollbars", "--mute-audio",
-         "--no-first-run", "--no-default-browser-check", "--disable-extensions", "about:blank"],
+         "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+         # Software WebGL, so the 3D minigame renders without a GPU.
+         "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "about:blank"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     port_file = profile / "DevToolsActivePort"
@@ -255,7 +273,7 @@ def _render_locale(browser: str, locale: str, names: list[str]) -> list[Path]:
         for name in names:
             script, settle = SHOTS[name]
             tools.evaluate(f"(()=>{{{_CLOSE_DOCK}}})()" if name != "party-dock" else "0")
-            tools.evaluate(f"(()=>{{{script}}})()")
+            tools.evaluate(f"(async()=>{{{script}}})()")
             time.sleep(settle)
             shot = tools.call("Page.captureScreenshot", format="webp", quality=82)
             path = target / f"{name}.webp"

@@ -5456,24 +5456,33 @@
   // Each entry brings its own window code; add further games here and in index.html.
   let minigames = null;
 
+  const minigameBadges = {};
+
+  function minigameContext(name) {
+    return {
+      t, partyAction, partyErrorText, onPartyEvent,
+      isActive: () => state.activeTab === "minigames" && state.minigame === name,
+      // Every game reports its own lobby count; the tab shows the first one.
+      setBadge: (text) => {
+        minigameBadges[name] = text;
+        const badge = document.getElementById("tab-minigames-badge");
+        if (!badge) return;
+        const shown = Object.values(minigameBadges).find(Boolean) || "";
+        badge.hidden = !shown;
+        badge.textContent = shown;
+      },
+      chatMessages: () => state.partyChat.messages,
+      chatPosted: onPartyChatMessage,
+    };
+  }
+
   function minigameList() {
-    if (!minigames && window.RowstormUI) {
-      minigames = {
-        rowstorm: window.RowstormUI.create({
-          t, partyAction, partyErrorText, onPartyEvent,
-          isActive: () => state.activeTab === "minigames" && state.minigame === "rowstorm",
-          setBadge: (text) => {
-            const badge = document.getElementById("tab-minigames-badge");
-            if (!badge) return;
-            badge.hidden = !text;
-            badge.textContent = text;
-          },
-          chatMessages: () => state.partyChat.messages,
-          chatPosted: onPartyChatMessage,
-        }),
-      };
+    if (!minigames) {
+      minigames = {};
+      if (window.RowstormUI) minigames.rowstorm = window.RowstormUI.create(minigameContext("rowstorm"));
+      if (window.GlowtrailUI && window.GlowtrailGL) minigames.glowtrail = window.GlowtrailUI.create(minigameContext("glowtrail"));
     }
-    return minigames || {};
+    return minigames;
   }
 
   function applyMinigamesText() {
