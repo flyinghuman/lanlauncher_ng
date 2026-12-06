@@ -92,6 +92,18 @@ class ArcfallMarkupTests(unittest.TestCase):
         app = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
         self.assertIn("add(\"arcfall\", (ctx) => window.ArcfallUI.create(ctx))", app)
 
+    def test_frames_stay_cheap(self) -> None:
+        # LLNG-394: the glowing ridge comes from a cached layer, round events need no extra request,
+        # the canvas has a size limit and the overlay is only written when its text changes.
+        script = UI.read_text(encoding="utf-8")
+        draw = script[script.index("function draw(now)"):script.index("function pivotOf")]
+        self.assertIn("g.drawImage(layers.ridge, 0, 0)", draw)
+        self.assertNotIn("shadowBlur = 14", draw)
+        self.assertIn("apply({ round: data.round", script)
+        self.assertIn("Math.min(1600", script)
+        self.assertIn("if (scene.overlayText === text) return;", script)
+        self.assertIn("view.terrainVersion += 1", script)
+
 
 if __name__ == "__main__":
     unittest.main()

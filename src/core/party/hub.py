@@ -31,6 +31,7 @@ from src.core.party.server import GAME_EVENTS_PATH, PARTY_PORT, PartyLanServer
 from src.core.party.glowtrail import PartyGlowtrail
 from src.core.party.arcfall import PartyArcfall
 from src.core.party import arcfall, glowtrail, pulseball, rowstorm, skidfire
+from src.core.party.hosting import GameHosting, GameSpec, PartyGameHosts
 from src.core.party.rooms import PartyGameRooms
 from src.core.party.rowstorm import PartyRowstorm
 from src.core.party.skidfire import PartySkidfire
@@ -40,6 +41,23 @@ from src.core.party.tally import PartyTally
 from src.core.party.vote import PartyVote
 
 SERVER_RETRY_SECONDS = 30.0
+
+# Every minigame with its engine and room options; the same list runs on the
+# server and, for games a player hosts (ADR-0005), on that player's machine.
+GAME_SPECS = (
+    GameSpec("rowstorm", lambda view, record, playing: PartyRowstorm(view, record_win=record, playing=playing),
+             {"max_players": rowstorm.MAX_PLAYERS}),
+    GameSpec("glowtrail", lambda view, record, playing: PartyGlowtrail(view, record_win=record, playing=playing),
+             {"max_players": glowtrail.MAX_PLAYERS}),
+    GameSpec("cards", lambda view, _record, playing: PartyCards(view, playing=playing),
+             {"max_players": 4, "view_key": "table", "variant_key": "game", "change_types": ("cards.changed",)}),
+    GameSpec("pulseball", lambda view, record, playing: PartyPulseball(view, record_win=record, playing=playing),
+             {"max_players": pulseball.MAX_PER_TEAM * 2}),
+    GameSpec("skidfire", lambda view, record, playing: PartySkidfire(view, record_win=record, playing=playing),
+             {"max_players": skidfire.MAX_PLAYERS}),
+    GameSpec("arcfall", lambda view, record, playing: PartyArcfall(view, record_win=record, playing=playing),
+             {"max_players": arcfall.MAX_PLAYERS}),
+)
 
 
 class PartyHub:
@@ -105,32 +123,16 @@ class PartyHub:
         self.jukebox = PartyJukebox(self.service, shared_name=self.files.name_of)
         self.pages = PartyPages(self.service, self._state_dir)
         self.tournaments = PartyTournaments(self.service, self._state_dir)
-        # Many games of each kind at once (LLNG-392): one engine per room.
+        # Many games of each kind at once (LLNG-392): one engine per room. Rooms that
+        # players' machines run are listed and reached through game_hosts (ADR-0005).
         record, playing = self.tournaments.record_game_win, self.activity.set_minigame
-        self.rowstorm = PartyGameRooms(
-            self.service, "rowstorm", lambda view: PartyRowstorm(view, record_win=record, playing=playing),
-            max_players=rowstorm.MAX_PLAYERS,
-        )
-        self.glowtrail = PartyGameRooms(
-            self.service, "glowtrail", lambda view: PartyGlowtrail(view, record_win=record, playing=playing),
-            max_players=glowtrail.MAX_PLAYERS,
-        )
-        self.cards = PartyGameRooms(
-            self.service, "cards", lambda view: PartyCards(view, playing=playing), max_players=4, view_key="table",
-            variant_key="game", change_types=("cards.changed",),
-        )
-        self.pulseball = PartyGameRooms(
-            self.service, "pulseball", lambda view: PartyPulseball(view, record_win=record, playing=playing),
-            max_players=pulseball.MAX_PER_TEAM * 2,
-        )
-        self.skidfire = PartyGameRooms(
-            self.service, "skidfire", lambda view: PartySkidfire(view, record_win=record, playing=playing),
-            max_players=skidfire.MAX_PLAYERS,
-        )
-        self.arcfall = PartyGameRooms(
-            self.service, "arcfall", lambda view: PartyArcfall(view, record_win=record, playing=playing),
-            max_players=arcfall.MAX_PLAYERS,
-        )
+        self.game_hosts = PartyGameHosts(self.service, record_win=record, playing=playing)
+        for spec in GAME_SPECS:
+            rooms = PartyGameRooms(
+                self.service, spec.prefix,
+                lambda view, spec=spec: spec.factory(view, record, playing), hosts=self.game_hosts, **spec.options,
+            )
+            setattr(self, spec.prefix, rooms)
         self.diagnostics = PartyDiagnostics(self.service)
         self.seats = PartySeats(self.service, self._state_dir, server_address=self._own_address)
         self.downloads = PartyDownloads(
@@ -139,11 +141,17 @@ class PartyHub:
         self._file_cache: dict[tuple[str, str], tuple[bytes, str]] = {}
         self.local_bus = PartyEventBus()
         self.relay = relay_factory(
-            self.local_bus, nickname=self._nickname, on_connected=self._forget_reported_activity
+            self.local_bus, nickname=self._nickname, on_connected=self._server_connected
         )
         # Minigames stream on their own channel (see events.GAME_BUS_CAPACITY).
         self.local_game_bus = PartyEventBus(GAME_BUS_CAPACITY)
-        self.game_relay = relay_factory(self.local_game_bus, path=GAME_EVENTS_PATH, primary=False)
+        # Games this player hosts, and the direct way to other players' games (ADR-0005).
+        self._host_games = self._read_prefs().get("host_games", True) is not False
+        self.hosting = GameHosting(
+            identity=self._player_identity, specs=GAME_SPECS, server_action=self.relay.post_action,
+            local_bus=self.local_game_bus, host=host, port=port, server_factory=server_factory,
+        )
+        self.game_relay = relay_factory(self.hosting.server_tap(), path=GAME_EVENTS_PATH, primary=False)
         for bus, role in ((self.service.bus, "server"), (self.local_bus, "client")):
             threading.Thread(
                 target=self._watch_events, args=(bus, role), daemon=True, name=f"party-{role}-events"
@@ -154,6 +162,15 @@ class PartyHub:
         client_id = self._device_id()
         nickname = str(self._nickname() or "").strip() or default_nickname(client_id)
         return PartyClient(client_id=client_id, nickname=nickname[:32], admin=True)
+
+    def _player_identity(self) -> PartyClient:
+        """This machine as a player in the games it hosts (the server knows it by its device id)."""
+        client = self.admin_identity()
+        return PartyClient(client_id=client.client_id, nickname=client.nickname, admin=False)
+
+    def _server_connected(self) -> None:
+        self._forget_reported_activity()
+        self.hosting.server_reconnected()
 
     @property
     def role(self) -> str:
@@ -181,6 +198,7 @@ class PartyHub:
         access = self.read_access() if role == "client" else None
         self.relay.configure(access)
         self.game_relay.configure(access)
+        self.hosting.set_active(role == "client" and self.host_games)
         if role == "client":
             self.relay.sync_nickname()
 
@@ -194,6 +212,8 @@ class PartyHub:
         with self._lock:
             self._stop_server_locked()
             self._role = "off"
+        self.hosting.close()
+        self.game_hosts.close()
         self.relay.close()
         self.game_relay.close()
         self.vote.close()
@@ -274,18 +294,33 @@ class PartyHub:
         with self._prefs_lock:
             return self._share_activity
 
+    @property
+    def host_games(self) -> bool:
+        with self._prefs_lock:
+            return self._host_games
+
+    def _write_prefs_locked(self) -> None:
+        path = self._prefs_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(prefix=".party-prefs-", dir=path.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump({"share_activity": self._share_activity, "host_games": self._host_games}, handle)
+            os.replace(name, path)
+        finally:
+            Path(name).unlink(missing_ok=True)
+
     def set_share_activity(self, enabled: bool) -> None:
         with self._prefs_lock:
             self._share_activity = bool(enabled)
-            path = self._prefs_path()
-            path.parent.mkdir(parents=True, exist_ok=True)
-            fd, name = tempfile.mkstemp(prefix=".party-prefs-", dir=path.parent)
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                    json.dump({"share_activity": self._share_activity}, handle)
-                os.replace(name, path)
-            finally:
-                Path(name).unlink(missing_ok=True)
+            self._write_prefs_locked()
+
+    def set_host_games(self, enabled: bool) -> None:
+        """Host own minigames on this machine (ADR-0005); off opens them on the server."""
+        with self._prefs_lock:
+            self._host_games = bool(enabled)
+            self._write_prefs_locked()
+        self.hosting.set_active(self.role == "client" and bool(enabled))
 
     def _forget_reported_activity(self) -> None:
         # After a reconnect the server has dropped our activity; report it again.
@@ -441,6 +476,12 @@ class PartyHub:
             self.set_share_activity(enabled)
             self._last_activity = None
             return {"ok": True, "message": "ok", "share_activity": enabled}
+        if name == "local.host_games":
+            enabled = payload.get("enabled")
+            if not isinstance(enabled, bool):
+                return {"ok": False, "message": "party_action_invalid"}
+            self.set_host_games(enabled)
+            return {"ok": True, "message": "ok", "host_games": enabled}
         if name == "local.diag_check":
             return self._diag_collect()
         if name == "local.join":
@@ -559,7 +600,8 @@ class PartyHub:
             }
         if role == "client":
             relay = self.relay.status()
-            return {"ok": True, "message": "ok", "role": "client", **relay, "share_activity": self.share_activity}
+            return {"ok": True, "message": "ok", "role": "client", **relay, "share_activity": self.share_activity,
+                    "host_games": self.host_games, "hosting": self.hosting.status()}
         return {"ok": True, "message": "ok", "role": "off", "state": "disabled", "last_error": ""}
 
     def stream_source(self) -> tuple[PartyEventBus, str, Callable[[], None], Callable[[], None]] | None:
@@ -603,5 +645,10 @@ class PartyHub:
             payload = body.get("payload")
             if not isinstance(name, str) or (payload is not None and not isinstance(payload, dict)):
                 return {"ok": False, "message": "party_action_invalid"}
-            return self.relay.post_action(name, payload)
+            handled = self.hosting.handle(name, payload or {})
+            if handled is not None:
+                return handled
+            result = self.relay.post_action(name, payload)
+            self.hosting.learn(name, payload or {}, result)
+            return result
         return {"ok": False, "message": "party_disabled"}

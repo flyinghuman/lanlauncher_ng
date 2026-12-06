@@ -71,7 +71,7 @@ Der Code kann für mehrere Clients verwendet werden, bleibt über Launcher-Neust
 
 Die LAN-Party-Verbindung ist die Grundlage für die geplanten Party-Funktionen, etwa Chat, Essensbestellung und die gemeinsame Dateiablage (siehe [ADR-0004](../shared/adr/ADR-0004.md)). Sie ist standardmäßig ausgeschaltet. Zum Einschalten `"lan_party": true` in `config/feature-flags.json` eintragen oder die Umgebungsvariable `LLNG_FF_LAN_PARTY=1` setzen. Das gilt für den Server und für jeden Client.
 
-- **Server:** Im Server-Modus lauscht LLNG auf TCP-Port `28385` auf allen IPv4-Schnittstellen. Erlaube eingehendes TCP `28385` in der Firewall des Server-Rechners; siehe [Firewall-Ports](#firewall-ports). Clients brauchen für die Party-Verbindung keine eingehende Regel.
+- **Server:** Im Server-Modus lauscht LLNG auf TCP-Port `28385` auf allen IPv4-Schnittstellen. Erlaube eingehendes TCP `28385` in der Firewall des Server-Rechners; siehe [Firewall-Ports](#firewall-ports). Clients brauchen für die Party-Verbindung keine eingehende Regel; nur ein Client, der Minispiele hostet, lauscht auf diesem Port (siehe [Spiele auf den Rechnern der Spieler](#spiele-auf-den-rechnern-der-spieler)).
 - **Koppeln:** Solange der Listener läuft, enthält jede Kopplungsantwort zusätzlich einen Zugangstoken für diesen Client. Clients, die vor dem Einschalten gekoppelt wurden, müssen sich einmal neu koppeln. Der Server speichert nur SHA-256-Hashes der Tokens in `lan/party-clients.json`. Die drei neuesten Tokens eines Clients bleiben gültig, weil eine UDP-Wiederholung eine ältere Antwort zustellen kann. Der Client speichert seinen Token in `lan/party-access.json`.
 - **Nickname:** Der Party-Nickname eines Clients ist sein Launcher-Nickname. Nicknames haben 1 bis 32 sichtbare Zeichen und sind ohne Beachtung der Groß- und Kleinschreibung eindeutig. Der Nickname des Servers ist reserviert. Ist ein Nickname vergeben, zeigt die Statuszeile das an, und der Client bleibt unter einem Standardnamen wie `Player-ABCD` verbunden.
 - **Status:** **Einstellungen → LAN-Modus** zeigt den Verbindungszustand: Server läuft mit Anzahl der Teilnehmer online, verbunden als Nickname, Verbindung wird aufgebaut, nicht gekoppelt oder Zugang entzogen.
@@ -227,6 +227,17 @@ Im Tab **Minispiele** liegen die eingebauten Mehrspielerspiele. Solange jemand s
 ![Spieleliste von Skidfire mit dem eigenen Rennen und dem eines anderen Spielers](../assets/screenshots/de/party-minigame-rooms.webp)
 
 Jedes Minispiel kann mehrere Spiele gleichzeitig laufen lassen. Über jedem Spiel listet **Offene Spiele** sie auf, etwa „Spiel von Pixelfox · wartet auf Mitspieler · 3/8 Spieler“; die eigenen Spiele stehen oben, danach die, die noch Mitspieler suchen. **Anzeigen** holt ein Spiel in den Bereich darunter; dort trittst du mit dem Knopf des Spiels bei (Mitfahren, Hinsetzen) oder schaust einfach zu. Wer ein Spiel eröffnet, ist sein Host: er stellt es ein und startet es, wie bisher. Jeder Spieler hostet pro Minispiel (pro Kartenspiel) höchstens ein offenes Spiel; erneutes Eröffnen zeigt dieses Spiel an. Ein Spiel verschwindet aus der Liste, wenn der letzte Spieler gegangen ist, oder 15 Minuten nach seinem Ende. Höchstens 16 Spiele eines Minispiels können gleichzeitig offen sein. Zeigt dein Fenster gerade kein Spiel, während eines deiner eigenen offen ist (etwa nach einem Neuladen), zeigt es dieses.
+
+#### Spiele auf den Rechnern der Spieler
+
+Ein Client führt die Spiele, die er eröffnet, selbst aus, und die anderen Spieler verbinden sich direkt mit diesem Rechner; der Party-Server listet das Spiel nur, vergibt den Zugang und bleibt die Ausweichroute ([ADR-0005](../shared/adr/ADR-0005.md)). So verteilt sich die Last vieler gleichzeitiger Echtzeitspiele auf die Rechner der Hosts, und die Spieler sparen einen Umweg. Die Liste zeigt, wo ein Spiel läuft („läuft bei Pixelfox“); gespielt wird in beiden Fällen gleich.
+
+- **Einstellung:** **Meine Minispiele auf diesem Rechner hosten** in der Lobby (standardmäßig an, nur auf Clients). Aus: deine Spiele laufen wie bisher auf dem Server. Ausschalten beendet die Spiele, die gerade auf deinem Rechner laufen. Die Zeile unter dem Schalter zeigt, ob deine Spiele auf deinem Rechner laufen und wie viele Hosts du direkt oder über den Server erreichst.
+- **Port:** Solange du ein Spiel hostest, lauscht LLNG auf TCP `28385`, nur für Spielaktionen und den Spiel-Stream. Die Installer geben diesen Port bereits frei; portable oder selbst gebaute Installationen brauchen die Regel aus [Firewall-Ports](#firewall-ports). Eine Minute nach dem Ende deines letzten Spiels schließt LLNG den Port wieder. Solange er offen ist, kann ein Netzwerktest diesen Rechner nicht als Empfänger nutzen.
+- **Prüfung:** Bevor ein Spiel auf deinem Rechner startet, verbindet sich der Server mit ihm und prüft, dass dort wirklich dein LLNG antwortet. Klappt das nicht (gesperrter Port, anderes Subnetz), startet das Spiel auf dem Server, und die Zeile unter dem Schalter sagt es.
+- **Zugang:** Jeder Spieler bekommt vom Server ein Ticket, zehn Minuten gültig und im Hintergrund erneuert; dein Rechner nimmt nur diese Tickets an. Eine Kopplung mit den anderen Spielern ist nicht nötig.
+- **Ausweichroute:** Erreicht ein Spieler deinen Rechner nicht direkt, laufen seine Aktionen und die Updates deines Spiels über den Server. Niemand muss etwas tun; der Spieler hat nur einen Umweg mehr.
+- **Gehen:** Schließt du LLNG oder gehst offline, enden deine Spiele wie ein Spiel, das alle verlassen haben. Spieler, die offline gehen, meldet der Server deinem Rechner; die Spiele geben ihre Plätze wie gewohnt an Bots. Turniereinträge und der Hinweis „spielt gerade“ in der Lobby laufen wie bisher über den Server.
 
 #### Pause, Stopp, Zurücksetzen und Ton
 
@@ -406,7 +417,7 @@ Der Tab **Sitzplan** zeigt, wer wo sitzt. Ein Admin setzt den Haken **Plan zeich
 | Port | Protokoll | Nötig auf | Zweck |
 | --- | --- | --- | --- |
 | `28384` | UDP | Server | Suche nach LAN-Servern und Kopplung |
-| `28385` | TCP | Server, nur mit `lan_party` | LAN-Party (Lobby, Chat, Abstimmungen, Essen & Getränke, Flyer) |
+| `28385` | TCP | Server, nur mit `lan_party`; Clients, solange sie ein Minispiel hosten | LAN-Party (Lobby, Chat, Abstimmungen, Essen & Getränke, Flyer); Minispiele auf dem Rechner eines Spielers |
 | `20209` | UDP | Server und Clients | Ouisync-Datenübertragung (Katalog, Spiele, Weitergabe zwischen Clients) |
 | `28386` | UDP | Clients | Antworten auf die Broadcast-Suche nach Servern |
 

@@ -152,3 +152,15 @@ class GameRoomTests(unittest.TestCase):
                 lambda client_id, original=original, room_id=room_id: (seen.append(room_id), original(client_id))]
         self.rooms["skidfire"]._offline(self.b.client_id)
         self.assertEqual(sorted(seen), sorted([first, second]))
+
+
+class RoomCloseTests(GameRoomTests):
+    def test_closing_all_rooms_ends_their_engines(self) -> None:
+        room = self.act(self.b, "skidfire.create")["room"]
+        engine = self.rooms["skidfire"].engine(room)
+        self.assertFalse(engine._service.game_bus.closed)
+        self.rooms["skidfire"].close_all()
+        self.assertTrue(engine._service.game_bus.closed)  # loops and timers stop at this check
+        self.assertEqual(self.listing("skidfire"), [])
+        with self.assertRaises(RuntimeError):
+            engine._service.game_bus.publish("skidfire.round", {})

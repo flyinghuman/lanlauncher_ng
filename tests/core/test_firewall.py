@@ -20,6 +20,10 @@ class RequiredRulesTests(unittest.TestCase):
         self.assertEqual(specs(required_rules("server", party_enabled=True, ouisync_port=20209)), ["28384/udp", "28385/tcp", "20209/udp"])
         self.assertEqual(specs(required_rules("server", party_enabled=False, ouisync_port=31000)), ["28384/udp", "31000/udp"])
         self.assertEqual(specs(required_rules("client", party_enabled=True, ouisync_port=0)), ["28386/udp"])
+        # A client that hosts its minigames listens on the party port (ADR-0005).
+        self.assertEqual(specs(required_rules("client", party_enabled=True, ouisync_port=0, host_games=True)),
+                         ["28386/udp", "28385/tcp"])
+        self.assertEqual(specs(required_rules("client", party_enabled=False, ouisync_port=0, host_games=True)), ["28386/udp"])
         self.assertEqual(FirewallRule("udp", 20209).name, "LANLauncherNG UDP 20209")
 
 

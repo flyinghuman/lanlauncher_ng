@@ -191,7 +191,7 @@ class HubActivityTests(unittest.TestCase):
         admin = next(item for item in self.hub.service.online_clients() if item["admin"])
         self.assertEqual(admin["activity"], {})
         prefs = json.loads((Path(self.temp.name) / "party-prefs.json").read_text(encoding="utf-8"))
-        self.assertEqual(prefs, {"share_activity": False})
+        self.assertEqual(prefs, {"share_activity": False, "host_games": True})
         self.assertEqual(
             self.hub.action({"type": "local.share_activity", "payload": {"enabled": "no"}})["message"],
             "party_action_invalid",

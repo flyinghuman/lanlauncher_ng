@@ -361,11 +361,32 @@ class DemoBackend:
         duel_id = self._act(players["Nova"], "arcfall.state", {"room": duel})["round"]["id"]
         self._act(players["Kestrel"], "arcfall.join", {"room": duel, "round": duel_id})
         self._act(players["Quill"], "cards.create", {"game": "skat"})
+        # Lumen's race runs on Lumen's own computer (ADR-0005), registered the normal way.
+        self._host_on_player(players["Lumen"], "skidfire")
         # A game vote with a few ballots.
         vote = self._act(players["Lumen"], "vote.start", {"options": [{"game_id": g, "title": t} for g, t in (
             ("xonotic", "Xonotic"), ("supertuxkart", "SuperTuxKart"), ("0ad", "0 A.D."))], "duration_seconds": 300})
         for client, index in zip(list(players.values()), (0, 0, 1, 0, 2)):
             self._act(client, "vote.cast", {"poll_id": vote["poll"]["id"], "game_id": ("xonotic", "supertuxkart", "0ad")[index]})
+
+    def _host_on_player(self, player, game: str) -> None:
+        from src.core.party.events import PartyEventBus
+        from src.core.party.hosting import GameHosting
+        from src.core.party.hub import GAME_SPECS
+
+        self.hub.service.note_address(player.client_id, "127.0.0.1")
+        hosting = GameHosting(
+            identity=lambda: player, specs=GAME_SPECS, local_bus=PartyEventBus(), host="127.0.0.1", port=0,
+            server_action=lambda name, payload: self.hub.service.perform(player, name, payload),
+        )
+        hosting.set_active(True)
+        self._player_hosting = hosting
+        room = hosting.handle(f"{game}.create", {})["room"]
+        race_id = hosting.handle(f"{game}.state", {"room": room})["round"]["id"]
+        hosting.handle(f"{game}.add_bot", {"room": room, "round": race_id})
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not self.hub.game_hosts.rooms(game):
+            time.sleep(0.05)
 
     # -- api -----------------------------------------------------------------
     def _create_server(self, port: int):

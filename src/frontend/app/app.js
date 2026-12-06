@@ -483,6 +483,10 @@
     partyLobbyList: document.getElementById("party-lobby-list"),
     partyShareActivity: document.getElementById("party-share-activity"),
     partyShareActivityLabel: document.getElementById("party-share-activity-label"),
+    partyHostGamesRow: document.getElementById("party-host-games-row"),
+    partyHostGames: document.getElementById("party-host-games"),
+    partyHostGamesLabel: document.getElementById("party-host-games-label"),
+    partyHostGamesState: document.getElementById("party-host-games-state"),
     partyLobbyStatus: document.getElementById("party-lobby-status"),
     partyChatTitle: document.getElementById("party-chat-title"),
     partyVoteTitle: document.getElementById("party-vote-title"),
@@ -3752,6 +3756,7 @@
     el.partyDockUnread.textContent = String(Math.min(99, state.partyChat.unread));
     el.partyAnnounceSection.hidden = !isPartyAdmin();
     if (el.partyShareActivity) el.partyShareActivity.checked = state.party?.share_activity !== false;
+    renderPartyHosting();
     const muted = state.partyChat.selfMuted && !isPartyAdmin();
     el.partyChatInput.disabled = muted;
     el.partyChatSend.disabled = muted;
@@ -3858,6 +3863,42 @@
     }
     member.activity = data.activity && typeof data.activity === "object" ? data.activity : {};
     renderPartyLobby();
+  }
+
+  // Minigames this machine hosts (ADR-0005): only clients host, the server runs its games anyway.
+  function partyHostingText(hosting) {
+    if (!hosting) return "";
+    const parts = [];
+    if (hosting.state === "hosting") {
+      parts.push(t("ui.party_host_games_hosting", "Your games run on this computer ({count} open).").replace("{count}", String(hosting.rooms || 0)));
+    } else if (hosting.state === "unreachable") {
+      parts.push(t("ui.party_host_games_unreachable", "The server cannot reach this computer (TCP 28385); your games run on the server."));
+    } else if (hosting.state === "port_busy") {
+      parts.push(t("ui.party_host_games_port_busy", "Port 28385 is in use; your games run on the server."));
+    }
+    if (hosting.direct) parts.push(t("ui.party_host_games_direct", "Direct to {count} host(s).").replace("{count}", String(hosting.direct)));
+    if (hosting.via_server) parts.push(t("ui.party_host_games_via_server", "{count} host(s) through the server.").replace("{count}", String(hosting.via_server)));
+    return parts.join(" ");
+  }
+
+  function renderPartyHosting() {
+    if (!el.partyHostGamesRow) return;
+    const client = state.party?.role === "client";
+    el.partyHostGamesRow.hidden = !client;
+    el.partyHostGames.checked = state.party?.host_games !== false;
+    const text = client ? partyHostingText(state.party?.hosting) : "";
+    el.partyHostGamesState.hidden = !text;
+    el.partyHostGamesState.textContent = text;
+  }
+
+  async function setPartyHostGames(enabled) {
+    try {
+      await partyAction("local.host_games", { enabled });
+      state.party.host_games = enabled;
+    } catch (error) {
+      el.partyLobbyStatus.textContent = partyErrorText(error);
+      el.partyHostGames.checked = !enabled;
+    }
   }
 
   async function setPartyShareActivity(enabled) {
@@ -7389,6 +7430,8 @@
       }
     }
     set(el.partyShareActivityLabel, "ui.party_share_activity", "Show what I am playing");
+    set(el.partyHostGamesLabel, "ui.party_host_games", "Host my minigames on this computer");
+    if (el.partyHostGamesRow) el.partyHostGamesRow.title = t("ui.party_host_games_hint", "Games you open run on this computer and the others connect to it directly; the server stays the fallback.");
     set(el.partyChatTitle, "ui.party_chat_title", "Chat");
     set(el.partyChatSend, "ui.party_chat_send", "Send");
     set(el.partyAnnounceTitle, "ui.party_announce_title", "Announcement to everyone");
@@ -7441,6 +7484,7 @@
       renderPartyVote();
     });
     el.partyShareActivity?.addEventListener("change", (event) => setPartyShareActivity(Boolean(event.currentTarget.checked)));
+    el.partyHostGames?.addEventListener("change", (event) => setPartyHostGames(Boolean(event.currentTarget.checked)));
     for (const type of ["presence.joined", "presence.left", "identity.updated", "identity.revoked"]) {
       onPartyEvent(type, scheduleLobbyRefresh);
     }

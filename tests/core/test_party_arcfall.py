@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import random
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -229,6 +230,49 @@ class ArcfallTests(unittest.TestCase):
             self.assertEqual(places, [1, 2, 3, 4])
             winner = next(player for player in view["players"] if player["place"] == 1)
             self.assertEqual((winner["name"], winner["wins"], winner["alive"]), (view["winner"], 1, True))
+
+    def test_the_bot_aims_without_holding_the_game(self) -> None:
+        # LLNG-394: the search for angle and power runs on a copy, other actions go on meanwhile.
+        round_id = self.open_duel()
+        self.act(self.b, "arcfall.add_bot", round=round_id)
+        self.act(self.b, "arcfall.start", round=round_id)
+        if self.active()[0] == self.b.client_id:
+            self.act(self.b, "arcfall.fire", round=round_id, angle=90, power=5)
+            self.run_timers(10)
+        free = []
+        original = self.game.aim_for
+
+        def aim_for(game, shooter, target):
+            outside = threading.Thread(target=lambda: free.append(self.game._lock.acquire(timeout=1) and
+                                                                   (self.game._lock.release() or True)))
+            outside.start()
+            outside.join()
+            self.assertIsNot(game["terrain"], self.game._round["terrain"])
+            return original(game, shooter, target)
+
+        self.game.aim_for = aim_for
+        before = len(self.shots())
+        self.run_timers(A.BOT_DELAY_SECONDS + 0.1)
+        self.assertEqual(free, [True])
+        self.assertEqual(len(self.shots()), before + 1)
+
+    def test_a_returning_player_keeps_the_turn_the_bot_was_aiming_for(self) -> None:
+        round_id = self.open_duel(self.c)
+        self.act(self.b, "arcfall.start", round=round_id)
+        key, _player = self.active()
+        client = self.client_for(key)
+        self.act(client, "arcfall.leave", round=round_id)
+        original = self.game.aim_for
+
+        def aim_for(game, shooter, target):
+            self.game._round["players"][key]["auto"] = False  # back while the bot searched
+            return original(game, shooter, target)
+
+        self.game.aim_for = aim_for
+        before = len(self.shots())
+        self.run_timers(A.BOT_DELAY_SECONDS + 0.1)
+        self.assertEqual(len(self.shots()), before)
+        self.assertEqual(self.view()["phase"], "aim")
 
     def test_fall_damage_and_death(self) -> None:
         round_id = self.open_duel(self.c)

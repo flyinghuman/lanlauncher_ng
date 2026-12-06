@@ -71,7 +71,7 @@ The code is reusable by multiple clients, persists across launcher restarts, and
 
 The LAN party connection is the base for the planned party features, such as chat, food orders and the shared file storage (see [ADR-0004](../shared/adr/ADR-0004.md)). It is off by default. To turn it on, set `"lan_party": true` in `config/feature-flags.json` or set the environment variable `LLNG_FF_LAN_PARTY=1`. Do this on the server and on every client.
 
-- **Server:** In server mode, LLNG listens on TCP port `28385` on all IPv4 interfaces. Allow incoming TCP `28385` in the firewall of the server machine; see [Firewall ports](#firewall-ports). Clients need no inbound rule for the party connection.
+- **Server:** In server mode, LLNG listens on TCP port `28385` on all IPv4 interfaces. Allow incoming TCP `28385` in the firewall of the server machine; see [Firewall ports](#firewall-ports). Clients need no inbound rule for the party connection; only a client that hosts minigames listens on this port (see [Games on the players' computers](#games-on-the-players-computers)).
 - **Pairing:** While the listener runs, each pairing reply also contains an access token for that client. Clients that paired before the feature was turned on must pair again once. The server keeps only SHA-256 hashes of the tokens, in `lan/party-clients.json`. The three newest tokens of each client stay valid, because a UDP retry can deliver an older reply. The client stores its token in `lan/party-access.json`.
 - **Nickname:** The client's party nickname is its launcher nickname. Nicknames have 1 to 32 visible characters and are unique, ignoring case. The server's nickname is reserved. If a nickname is taken, the status line shows this and the client stays connected under a default name such as `Player-ABCD`.
 - **Status:** **Settings → LAN mode** shows the connection state: hosting with the number of online participants, connected as a nickname, connecting, not paired, or access revoked.
@@ -227,6 +227,17 @@ The **Minigames** tab holds the built-in multiplayer games. While someone plays,
 ![Game list of Skidfire with the own race and another player's race](../assets/screenshots/en/party-minigame-rooms.webp)
 
 Every minigame can run several games at the same time. Above each game, **Open games** lists them, for example "Pixelfox's game · waiting for players · 3/8 players", with your own games first, then the ones still waiting for players. **Show** puts a game into the panel below; there you join it with the game's own button (Join, Sit down) or just watch. Opening a game makes you its host: you set it up and start it, as before. Each player hosts at most one open game per minigame (per card game); opening again shows that game. A game leaves the list when its last player has left, or 15 minutes after it finished. At most 16 games of one minigame can be open at once. If your window shows no game while one of your own games is open (for example after a reload), it shows that one.
+
+#### Games on the players' computers
+
+A client runs the games it opens itself, and the other players connect to that computer directly; the party server only lists the game, hands out access and stays the fallback ([ADR-0005](../shared/adr/ADR-0005.md)). This spreads the load of many parallel real-time games over the hosts' computers and saves a hop for the players. The list says where a game runs ("runs on Pixelfox's computer"); playing works the same either way.
+
+- **Setting:** **Host my minigames on this computer** in the lobby (on by default, clients only). Off: your games run on the server as before. Turning it off ends the games running on your computer. The line below the switch shows whether your games run on your computer and how many hosts you reach directly or through the server.
+- **Port:** while you host a game, LLNG listens on TCP `28385`, only for game actions and the game stream. The installers already open this port; portable or self-built installs need the rule from [Firewall ports](#firewall-ports). The listener closes again one minute after your last game ended. While it is open, a network test that wants this computer as the receiving side cannot start.
+- **Check:** before a game opens on your computer, the server connects to it and checks that it really is your LLNG. If that fails (blocked port, other subnet), the game opens on the server and the line below the switch says so.
+- **Access:** every player gets a ticket from the server, valid for ten minutes and renewed in the background; your computer accepts only these tickets. It needs no pairing with the other players.
+- **Fallback:** if a player cannot reach your computer directly, their actions and your game's updates go through the server. Nobody has to do anything; the player only has one hop more.
+- **Leaving:** if you close LLNG or go offline, your games end like a game everyone has left. Players who go offline are reported to your computer by the server; the games give their seats to bots as usual. Tournament entries and the "playing" note in the lobby go through the server as before.
 
 #### Pause, stop, reset and sound
 
@@ -406,7 +417,7 @@ The **Seats** tab shows who sits where. An admin ticks **Draw the plan**, sets c
 | Port | Protocol | Needed on | Purpose |
 | --- | --- | --- | --- |
 | `28384` | UDP | server | LAN server search and pairing |
-| `28385` | TCP | server, only with `lan_party` on | LAN party (lobby, chat, votes, food & drinks, flyers) |
+| `28385` | TCP | server, only with `lan_party` on; clients while they host a minigame | LAN party (lobby, chat, votes, food & drinks, flyers); minigames on a player's computer |
 | `20209` | UDP | server and clients | Ouisync data transfer (catalog, games, peer seeding between clients) |
 | `28386` | UDP | clients | replies to the broadcast server search |
 

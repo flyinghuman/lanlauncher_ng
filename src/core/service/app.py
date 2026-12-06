@@ -1651,6 +1651,7 @@ class Application:
             self._lan_mode(),
             party_enabled=self._feature_flags.is_enabled("lan_party"),
             ouisync_port=int(getattr(self._config, "ouisync_listen_port", 20209)),
+            host_games=self._party.host_games,
         )
 
     def _firewall_status(self) -> dict:

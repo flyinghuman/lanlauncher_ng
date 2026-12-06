@@ -126,8 +126,8 @@
     let shared = { round: null, clientId: "", canManage: false };
     let controls = null;
     // terrain/turrets are what the window shows: during a flight they stay as before the shot.
-    const view = { terrain: null, hp: {}, ys: {}, shot: null, shotAt: 0, heldMs: 0, flightPaused: false, trace: null, effects: [] };
-    const scene = { ctx2d: null, frame: 0, message: "", turnSeen: 0, tickSecond: 0, loadedAt: 0, aim: null, aimTimer: 0, turnShown: 0, windDots: [], windAt: 0, dragging: false, pointer: null };
+    const view = { terrain: null, terrainVersion: 0, hp: {}, ys: {}, shot: null, shotAt: 0, heldMs: 0, flightPaused: false, trace: null, effects: [], lastShot: "" };
+    const scene = { ctx2d: null, layers: null, overlayText: null, frame: 0, message: "", turnSeen: 0, tickSecond: 0, loadedAt: 0, aim: null, aimTimer: 0, turnShown: 0, windDots: [], windAt: 0, dragging: false, pointer: null };
 
     const me = () => shared.round?.players.find((player) => player.client_id === shared.clientId) || null;
     const canSteer = () => Boolean(shared.round) && (shared.round.creator_id === shared.clientId || shared.canManage);
@@ -171,7 +171,7 @@
       const canvas = node("arcfall-canvas");
       const box = canvas.parentElement.getBoundingClientRect();
       const ratio = Math.min(2, window.devicePixelRatio || 1);
-      const width = Math.max(320, Math.round(box.width * ratio));
+      const width = Math.max(320, Math.min(1600, Math.round(box.width * ratio)));
       const height = Math.round(width * 7 / 12);
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
@@ -191,6 +191,7 @@
       if (shot.crater) {
         const [x, y, radius] = shot.crater;
         carve(view.terrain, shared.round.column, x, y, radius);
+        view.terrainVersion += 1;
         view.effects.push({ x, y, radius, at: performance.now() });
         sound("explode");
       }
@@ -201,6 +202,57 @@
       if (mine && shot.slot === mine.slot) view.trace = shot.path;
     }
 
+    // Sky grid and ridge as offscreen layers, redrawn only when the ground or the size changes.
+    function staticLayers(canvas, round, terrain, scale) {
+      const cache = scene.layers;
+      const key = `${canvas.width}x${canvas.height}`;
+      if (cache && cache.key === key && cache.terrain === terrain && cache.version === view.terrainVersion) return cache;
+      const make = () => {
+        const layer = document.createElement("canvas");
+        layer.width = canvas.width;
+        layer.height = canvas.height;
+        return layer;
+      };
+      const sky = cache?.key === key ? cache.sky : make();
+      const ridge = cache?.key === key ? cache.ridge : make();
+      const [worldW, worldH] = round.world;
+      const sx = (x) => x * scale;
+      const sy = (y) => canvas.height - y * scale;
+      if (cache?.key !== key) {
+        const g = sky.getContext("2d");
+        g.fillStyle = "#03060d";
+        g.fillRect(0, 0, sky.width, sky.height);
+        g.strokeStyle = "rgba(34, 229, 255, 0.07)";
+        g.lineWidth = 1;
+        g.beginPath();
+        for (let x = 0; x <= worldW; x += 100) { g.moveTo(sx(x), 0); g.lineTo(sx(x), sky.height); }
+        for (let y = 0; y <= worldH; y += 100) { g.moveTo(0, sy(y)); g.lineTo(sky.width, sy(y)); }
+        g.stroke();
+      }
+      const g = ridge.getContext("2d");
+      g.clearRect(0, 0, ridge.width, ridge.height);
+      const column = round.column;
+      g.beginPath();
+      g.moveTo(0, ridge.height);
+      terrain.forEach((height, index) => g.lineTo(sx(index * column), sy(height)));
+      g.lineTo(ridge.width, ridge.height);
+      g.closePath();
+      const fillGradient = g.createLinearGradient(0, sy(460), 0, ridge.height);
+      fillGradient.addColorStop(0, "#1a0f3a");
+      fillGradient.addColorStop(1, "#070414");
+      g.fillStyle = fillGradient;
+      g.fill();
+      g.shadowColor = "#a07bff";
+      g.shadowBlur = 14 * scale;
+      g.strokeStyle = "#c59bff";
+      g.lineWidth = Math.max(1.5, 2.5 * scale);
+      g.beginPath();
+      terrain.forEach((height, index) => (index ? g.lineTo : g.moveTo).call(g, sx(index * column), sy(height)));
+      g.stroke();
+      scene.layers = { key, terrain, version: view.terrainVersion, sky, ridge };
+      return scene.layers;
+    }
+
     function draw(now) {
       const g = scene.ctx2d;
       const canvas = g.canvas;
@@ -209,13 +261,11 @@
       const scale = canvas.width / worldW;
       const sx = (x) => x * scale;
       const sy = (y) => canvas.height - y * scale;
-      g.fillStyle = "#03060d";
-      g.fillRect(0, 0, canvas.width, canvas.height);
-      // Grid in the sky.
-      g.strokeStyle = "rgba(34, 229, 255, 0.07)";
-      g.lineWidth = 1;
-      for (let x = 0; x <= worldW; x += 100) { g.beginPath(); g.moveTo(sx(x), 0); g.lineTo(sx(x), canvas.height); g.stroke(); }
-      for (let y = 0; y <= worldH; y += 100) { g.beginPath(); g.moveTo(0, sy(y)); g.lineTo(canvas.width, sy(y)); g.stroke(); }
+      // Sky and ridge come from cached layers (LLNG-394): blurring the whole ridge every
+      // frame was the most expensive part of a frame and made slower machines stutter.
+      const terrain = view.terrain || round.terrain;
+      const layers = staticLayers(canvas, round, terrain, scale);
+      g.drawImage(layers.sky, 0, 0);
       // Wind streaks behind the ridge.
       const dt = scene.windAt ? Math.min(0.1, (now - scene.windAt) / 1000) : 0;
       scene.windAt = now;
@@ -225,40 +275,22 @@
       g.lineWidth = Math.max(1, 1.4 * scale);
       g.lineCap = "round";
       const direction = Math.sign(round.wind) || 1;
+      g.beginPath();
       for (const dot of scene.windDots) {
         const y = dot.y + Math.sin(dot.phase) * 6;
-        g.beginPath();
         g.moveTo(sx(dot.x), sy(y));
         g.lineTo(sx(dot.x - direction * dot.length * (0.4 + Math.abs(round.wind) / round.wind_max)), sy(y));
-        g.stroke();
       }
-      g.restore();
-      // The ridge.
-      const terrain = view.terrain || round.terrain;
-      const column = round.column;
-      g.beginPath();
-      g.moveTo(0, canvas.height);
-      terrain.forEach((height, index) => g.lineTo(sx(index * column), sy(height)));
-      g.lineTo(canvas.width, canvas.height);
-      g.closePath();
-      const fillGradient = g.createLinearGradient(0, sy(460), 0, canvas.height);
-      fillGradient.addColorStop(0, "#1a0f3a");
-      fillGradient.addColorStop(1, "#070414");
-      g.fillStyle = fillGradient;
-      g.fill();
-      g.save();
-      g.shadowColor = "#a07bff";
-      g.shadowBlur = 14 * scale;
-      g.strokeStyle = "#c59bff";
-      g.lineWidth = Math.max(1.5, 2.5 * scale);
-      g.beginPath();
-      terrain.forEach((height, index) => (index ? g.lineTo : g.moveTo).call(g, sx(index * column), sy(height)));
       g.stroke();
       g.restore();
+      g.drawImage(layers.ridge, 0, 0);
       // The last own shot as a dotted trace.
       if (view.trace) {
         g.fillStyle = "rgba(233, 251, 255, 0.35)";
-        for (const [x, y] of view.trace) { g.beginPath(); g.arc(sx(x), sy(y), Math.max(1, 1.5 * scale), 0, Math.PI * 2); g.fill(); }
+        const dot = Math.max(1, 1.5 * scale);
+        g.beginPath();
+        for (const [x, y] of view.trace) { g.moveTo(sx(x) + dot, sy(y)); g.arc(sx(x), sy(y), dot, 0, Math.PI * 2); }
+        g.fill();
       }
       // Turrets.
       for (const player of round.players) {
@@ -501,6 +533,8 @@
           : round.winner ? fill(t("ui.arcfall_winner", "{name} wins"), { name: round.winner }) : t("ui.arcfall_draw_short", "Draw");
       }
       if (!text && myTurn() && !me().auto && scene.turnSeen === round.turn_id && performance.now() - scene.turnShown < 1200) text = t("ui.arcfall_your_turn_short", "Your turn");
+      if (scene.overlayText === text) return;
+      scene.overlayText = text;
       overlay.hidden = !text;
       overlay.textContent = text;
     }
@@ -606,6 +640,11 @@
         render();
         return;
       }
+      apply(result);
+    }
+
+    // A state answer or a round event (which carries the same view for everyone).
+    function apply(result) {
       const previous = shared.round;
       shared = { round: result.round, clientId: result.client_id, canManage: Boolean(result.can_manage) };
       scene.loadedAt = performance.now();
@@ -649,6 +688,10 @@
     function onShot(data) {
       const round = shared.round;
       if (!round || data.round !== round.id || data.heat !== round.heat) return;
+      // The same shot can arrive twice while the way to a hosted game changes (ADR-0005).
+      const key = `${data.round}:${data.heat}:${data.turn_id}`;
+      if (view.lastShot === key) return;
+      view.lastShot = key;
       if (view.shot) finishShot();
       view.shot = data;
       view.shotAt = performance.now();
@@ -678,6 +721,11 @@
       } else if (view.shot && next && view.flightPaused && !next.paused) {
         view.shotAt = performance.now();
         view.flightPaused = false;
+      }
+      // The event has the whole round: no extra request (it used to cost a round trip per change).
+      if (data && "round" in data && shared.clientId) {
+        apply({ round: data.round, client_id: shared.clientId, can_manage: shared.canManage });
+        return;
       }
       load().catch(() => {});
     }

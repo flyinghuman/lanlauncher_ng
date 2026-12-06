@@ -7,6 +7,9 @@ to the engine of the room named in the payload (``room``). Each engine gets a
 small service view whose game channel tags every event with its room, so
 windows can ignore the rooms they do not show. A room ends when its engine has
 no round left, or some minutes after its round finished.
+
+On the party server, rooms that a player's machine runs (ADR-0005) are listed
+next to the server's own; actions for them are passed on to that machine.
 """
 
 from __future__ import annotations
@@ -26,18 +29,28 @@ IDLE_FINISHED_SECONDS = 15 * 60
 class _RoomBus:
     """The game channel as one room sees it: every event names the room."""
 
-    def __init__(self, bus, room_id: str, on_change: Callable[[], None], change_types: set[str]) -> None:
+    def __init__(self, bus, room_id: str, on_change: Callable[[], None], change_types: set[str],
+                 tags: Callable[[], dict] | None = None) -> None:
         self._bus = bus
         self._room_id = room_id
         self._on_change = on_change
         self._change_types = change_types
+        self._tags = tags
+        self._closed = False
 
     @property
     def closed(self) -> bool:
-        return self._bus.closed
+        # A closed room ends its engine's loops and timers like a closed channel does.
+        return self._closed or self._bus.closed
+
+    def close(self) -> None:
+        self._closed = True
 
     def publish(self, event_type: str, data: dict | None = None):
-        result = self._bus.publish(event_type, {**(data or {}), "room": self._room_id})
+        if self._closed:
+            raise RuntimeError("party_event_bus_closed")
+        extra = self._tags() if self._tags else {}
+        result = self._bus.publish(event_type, {**(data or {}), **extra, "room": self._room_id})
         if event_type in self._change_types:
             self._on_change()
         return result
@@ -46,11 +59,12 @@ class _RoomBus:
 class _RoomService:
     """What an engine sees of the party service: its own actions and offline listeners."""
 
-    def __init__(self, service: PartyService, room_id: str, on_change: Callable[[], None], change_types: set[str]) -> None:
+    def __init__(self, service: PartyService, room_id: str, on_change: Callable[[], None], change_types: set[str],
+                 bus=None, tags: Callable[[], dict] | None = None) -> None:
         self._service = service
         self.actions: dict[str, tuple[Callable, bool]] = {}
         self.offline: list[Callable[[str], None]] = []
-        self.game_bus = _RoomBus(service.game_bus, room_id, on_change, change_types)
+        self.game_bus = _RoomBus(bus or service.game_bus, room_id, on_change, change_types, tags)
 
     def register_game_action(self, name: str, handler, *, manager_only: bool = False) -> None:
         self.actions[name] = (handler, manager_only)
@@ -76,8 +90,19 @@ class PartyGameRooms:
         variant_key: str = "",
         change_types: tuple[str, ...] = (),
         clock: Callable[[], float] = time.monotonic,
+        game_bus=None,
+        tags: Callable[[], dict] | None = None,
+        hosts=None,
+        on_rooms_changed: Callable[[str], None] | None = None,
     ) -> None:
+        # game_bus/tags: where the engines publish and what every event carries (a
+        # player's machine tags its rooms with its id); hosts: the server's list of
+        # rooms on players' machines (hosting.PartyGameHosts).
         self._service = service
+        self._bus = game_bus or service.game_bus
+        self._tags = tags
+        self._hosts = hosts
+        self._on_rooms_changed = on_rooms_changed
         self._prefix = prefix
         self._factory = factory
         self._max_players = max_players
@@ -93,10 +118,12 @@ class PartyGameRooms:
             service.register_game_action(name, self._dispatcher(name), manager_only=manager_only)
         service.register_game_action(f"{prefix}.rooms", self._list)
         service.add_offline_listener(self._offline)
+        if hosts is not None:
+            hosts.attach(prefix)
 
     # -- rooms ------------------------------------------------------------------
     def _new_engine(self, room_id: str) -> dict:
-        view = _RoomService(self._service, room_id, lambda: self._touched(room_id), self._change_types)
+        view = _RoomService(self._service, room_id, lambda: self._touched(room_id), self._change_types, self._bus, self._tags)
         engine = self._factory(view)
         return {"id": room_id, "engine": engine, "service": view, "variant": "", "host": "", "since": self._clock(),
                 "active": self._clock()}
@@ -110,8 +137,10 @@ class PartyGameRooms:
         self._announce()
 
     def _announce(self) -> None:
-        if not self._service.game_bus.closed:
-            self._service.game_bus.publish("games.rooms", {"game": self._prefix})
+        if not self._bus.closed:
+            self._bus.publish("games.rooms", {"game": self._prefix, **(self._tags() if self._tags else {})})
+        if self._on_rooms_changed is not None:
+            self._on_rooms_changed(self._prefix)
 
     def _state_of(self, room: dict, client: PartyClient | None = None) -> dict:
         handler = room["service"].actions[f"{self._prefix}.state"][0]
@@ -145,6 +174,7 @@ class PartyGameRooms:
             summary = self._summary(room)
             if summary is None or (summary["status"] == "finished" and now - room["active"] > IDLE_FINISHED_SECONDS):
                 del self._rooms[room_id]
+                room["service"].game_bus.close()
                 continue
             summaries.append(summary)
         return summaries
@@ -152,10 +182,21 @@ class PartyGameRooms:
     def _list(self, client: PartyClient, _payload: dict) -> dict:
         with self._lock:
             summaries = self._sweep_locked()
+        if self._hosts is not None:
+            summaries += self._hosts.rooms(self._prefix)
         rooms = [{key: value for key, value in summary.items() if key != "members"}
                  | {"mine": client.client_id in summary["members"] or summary["host_id"] == client.client_id}
                  for summary in sorted(summaries, key=lambda item: item["room"])]
         return {"ok": True, "message": "ok", "rooms": rooms}
+
+    def summaries(self) -> list[dict]:
+        """The rooms as the list shows them, with their members (a host sends these to the server)."""
+        with self._lock:
+            return self._sweep_locked()
+
+    def has_room_for(self, client: PartyClient, payload: dict) -> bool:
+        with self._lock:
+            return self._room_for(client, payload) is not None
 
     def _room_for(self, client: PartyClient, payload: dict) -> dict | None:
         """The room the payload names, else the newest room the client plays in."""
@@ -179,6 +220,10 @@ class PartyGameRooms:
                 return self._create(client, payload)
             with self._lock:
                 room = self._room_for(client, payload)
+            if room is None and self._hosts is not None:
+                host_id = self._hosts.room_for(self._prefix, client, payload)
+                if host_id:
+                    return self._hosts.forward(host_id, client, name, payload)
             if room is None:
                 if name == f"{self._prefix}.state":
                     return {**self._call(self._blank, name, client, payload), "room": ""}
@@ -229,6 +274,15 @@ class PartyGameRooms:
             listeners = [listener for room in self._rooms.values() for listener in room["service"].offline]
         for listener in listeners:
             listener(client_id)
+
+    def close_all(self) -> None:
+        """End every room (a host stops hosting): loops and timers stop, the list empties."""
+        with self._lock:
+            rooms, self._rooms = list(self._rooms.values()), {}
+        for room in rooms:
+            room["service"].game_bus.close()
+        if rooms:
+            self._announce()
 
     # -- tests and tools ---------------------------------------------------------------
     def engine(self, room_id: str):

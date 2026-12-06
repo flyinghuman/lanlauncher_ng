@@ -7,6 +7,7 @@ import logging
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Callable
 from urllib.parse import parse_qs, quote, urlparse
 
 from src.core.party.events import GAME_RESYNC_EVENT, RESYNC_EVENT
@@ -24,6 +25,8 @@ MAX_TRANSFERS = 16
 FILE_NAME_HEADER = "X-LLNG-File-Name"
 API_PREFIX = "/party/v1"
 GAME_EVENTS_PATH = f"{API_PREFIX}/games"
+# A player's machine that runs minigames proves its key here (ADR-0005).
+HOST_HELLO_PATH = f"{API_PREFIX}/host/hello"
 # Game input (key changes, card moves) has its own budget next to the core actions.
 GAME_RATE_PER_SECOND = 40.0
 GAME_BURST = 80.0
@@ -42,8 +45,14 @@ class PartyLanServer:
         heartbeat_seconds: float = HEARTBEAT_SECONDS,
         rate_limiter: RateLimiter | None = None,
         game_rate_limiter: RateLimiter | None = None,
+        games_only: bool = False,
+        hello: Callable[[str], dict] | None = None,
     ) -> None:
+        # games_only: the listener of a player who hosts minigames (ADR-0005) serves
+        # the game stream, game actions and the key proof, nothing else.
         self.service = service
+        self._games_only = bool(games_only)
+        self._hello = hello
         self._stop = threading.Event()
         self._streams = threading.BoundedSemaphore(max(1, int(max_streams)))
         self._game_streams = threading.BoundedSemaphore(max(1, int(max_streams)))
@@ -109,10 +118,18 @@ class PartyLanServer:
                 return client
 
             def do_GET(self) -> None:  # noqa: N802 - stdlib API signature
-                route = urlparse(self.path).path
+                parsed = urlparse(self.path)
+                route = parsed.path
+                if route == HOST_HELLO_PATH and owner._hello is not None:
+                    nonce = parse_qs(parsed.query).get("nonce", [""])[0]
+                    self._send(owner._hello(nonce) if 16 <= len(nonce) <= 128 else {"ok": False, "message": "party_action_invalid"})
+                    return
                 client = self._client()
                 if client is None:
                     self._send({"ok": False, "message": "party_unauthorized"}, HTTPStatus.UNAUTHORIZED)
+                    return
+                if owner._games_only and route != GAME_EVENTS_PATH:
+                    self._send({"ok": False, "message": "party_not_found"}, HTTPStatus.NOT_FOUND)
                     return
                 if route == f"{API_PREFIX}/hello":
                     admin = owner.service.admin()
@@ -277,6 +294,10 @@ class PartyLanServer:
                 if client is None:
                     self._send({"ok": False, "message": "party_unauthorized"}, HTTPStatus.UNAUTHORIZED)
                     return
+                if owner._games_only and route != f"{API_PREFIX}/actions":
+                    self.close_connection = True
+                    self._send({"ok": False, "message": "party_not_found"}, HTTPStatus.NOT_FOUND)
+                    return
                 if route == f"{API_PREFIX}/shared":
                     self._receive_shared(client)
                     return
@@ -305,6 +326,9 @@ class PartyLanServer:
                     self._send({"ok": False, "message": "party_action_invalid"}, HTTPStatus.BAD_REQUEST)
                     return
                 game = owner.service.is_game_action(body.get("type"))
+                if owner._games_only and not game:
+                    self._send({"ok": False, "message": "party_action_unknown"}, HTTPStatus.NOT_FOUND)
+                    return
                 limiter = owner._game_limiter if game else owner._limiter
                 if not limiter.allow(client.client_id):
                     self._send({"ok": False, "message": "party_rate_limited"}, HTTPStatus.TOO_MANY_REQUESTS)

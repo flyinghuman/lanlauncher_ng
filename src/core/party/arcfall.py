@@ -542,10 +542,25 @@ class PartyArcfall:
             shooter = game["players"][client_id]
             if not (shooter["bot"] or shooter["auto"]):
                 return
-            enemies = [other for key, other in game["players"].items() if other["alive"] and key != client_id]
+            enemies = [key for key, other in game["players"].items() if other["alive"] and key != client_id]
             # Nearer turrets are likelier targets.
-            target = self._rng.choices(enemies, weights=[1 / (1 + abs(other["x"] - shooter["x"])) for other in enemies])[0]
-            angle, power = self.aim_for(game, shooter, target)
+            target_id = self._rng.choices(enemies, weights=[1 / (1 + abs(game["players"][key]["x"] - shooter["x"]))
+                                                             for key in enemies])[0]
+            # The search runs on a copy without the lock (LLNG-394): it takes a few hundred
+            # simulated flights, and holding the lock meanwhile stalled every other action.
+            snapshot = {"terrain": list(game["terrain"]), "wind": game["wind"],
+                        "players": {key: dict(player) for key, player in game["players"].items()}}
+        angle, power = self.aim_for(snapshot, snapshot["players"][client_id], snapshot["players"][target_id])
+        with self._lock:
+            game = self._same_turn_locked(round_id, turn_id)
+            if game is None or game["phase"] != "aim":
+                return
+            if gameflow.paused(game):
+                self._later(0.5, lambda: self._bot_turn(round_id, turn_id))
+                return
+            shooter = game["players"].get(client_id)
+            if shooter is None or not (shooter["bot"] or shooter["auto"]):
+                return  # the player came back while the bot was aiming
             angle = min(180, max(0, round(angle + self._rng.gauss(0, BOT_SPREAD[0]))))
             power = min(100, max(5, round(power + self._rng.gauss(0, BOT_SPREAD[1]))))
             data, follow_up = self._shoot_locked(game, client_id, angle, power)

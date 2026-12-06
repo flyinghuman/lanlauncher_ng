@@ -34,8 +34,11 @@ INSTALLER_RULES = (
 )
 
 
-def required_rules(role: str, *, party_enabled: bool, ouisync_port: int) -> list[FirewallRule]:
-    """Return the inbound rules this device needs for its LAN role."""
+def required_rules(role: str, *, party_enabled: bool, ouisync_port: int, host_games: bool = False) -> list[FirewallRule]:
+    """Return the inbound rules this device needs for its LAN role.
+
+    A client that hosts its minigames (ADR-0005) listens on the party port too.
+    """
     rules: list[FirewallRule] = []
     if role == "server":
         rules.append(FirewallRule("udp", DISCOVERY_PORT))
@@ -43,6 +46,8 @@ def required_rules(role: str, *, party_enabled: bool, ouisync_port: int) -> list
             rules.append(FirewallRule("tcp", PARTY_PORT))
     else:
         rules.append(FirewallRule("udp", DISCOVERY_REPLY_PORT))
+        if role == "client" and party_enabled and host_games:
+            rules.append(FirewallRule("tcp", PARTY_PORT))
     # Port 0 means Ouisync picks one; it cannot be named in a rule in advance.
     if 0 < int(ouisync_port) <= 65535:
         rules.append(FirewallRule("udp", int(ouisync_port)))

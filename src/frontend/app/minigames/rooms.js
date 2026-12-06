@@ -16,6 +16,7 @@
     show: ["ui.minigame_room_show", "Show"],
     shown: ["ui.minigame_room_shown", "shown"],
     mine: ["ui.minigame_room_mine", "you play here"],
+    remote: ["ui.minigame_room_remote", "runs on {name}'s computer"],
   };
 
   const fill = (text, params) => Object.entries(params || {}).reduce((out, [key, value]) => out.split(`{${key}}`).join(String(value)), text);
@@ -79,6 +80,13 @@
           const tag = document.createElement("span");
           tag.className = "minigame-room-tag";
           tag.textContent = t(...TEXT.mine);
+          item.append(tag);
+        }
+        if (room.remote) {
+          // The game runs on a player's machine (ADR-0005), not on the party server.
+          const tag = document.createElement("span");
+          tag.className = "minigame-room-tag minigame-room-remote";
+          tag.textContent = fill(t(...TEXT.remote), { name: room.runs_on || room.host });
           item.append(tag);
         }
         if (current) {
