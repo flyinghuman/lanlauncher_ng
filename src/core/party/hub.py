@@ -1,0 +1,559 @@
+"""Own the party foundation per LAN role and expose it to the local API."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Callable
+
+from src.core.party.activity import PartyActivity, valid_join_address
+from src.core.party.admin import PartyAdmin
+from src.core.party.chat import PartyChat
+from src.core.party.diagnostics import PartyDiagnostics
+from src.core.party.downloads import PartyDownloads, fit_report
+from src.core.party.food import PartyFood, sniff_image_type
+from src.core.party.pages import PartyPages
+from src.core.party.tournament import PartyTournaments
+from src.core.party.events import PartyEventBus
+from src.core.party.files import FILE_ID_PATTERN, PartyFiles, clean_file_name
+from src.core.party.netprobe import ProbeListener, run_probe
+from src.core.party.jukebox import PartyJukebox
+from src.core.party.identity import PartyClient, PartyClientRegistry, default_nickname
+from src.core.party.relay import PartyAccess, PartyRelay
+from src.core.party.server import PARTY_PORT, PartyLanServer
+from src.core.party.rowstorm import PartyRowstorm
+from src.core.party.seats import PartySeats
+from src.core.party.service import PartyService
+from src.core.party.tally import PartyTally
+from src.core.party.vote import PartyVote
+
+SERVER_RETRY_SECONDS = 30.0
+
+
+class PartyHub:
+    """Run the LAN listener in server mode or the relay in client mode.
+
+    The local frontend always talks to this hub over the loopback API: on the
+    server it acts as the admin client directly on the server bus, on a client
+    it reads the relay's local bus and forwards actions with the stored token.
+    """
+
+    def __init__(
+        self,
+        state_dir: Path,
+        *,
+        device_id: Callable[[], str],
+        nickname: Callable[[], str],
+        host: str = "0.0.0.0",
+        port: int = PARTY_PORT,
+        join_game: Callable[[str, str], dict] | None = None,
+        game_install_state: Callable[[str], str] | None = None,
+        route_info: Callable[[str], dict] | None = None,
+        game_title: Callable[[str], str] | None = None,
+        game_size: Callable[[str], float] | None = None,
+        probe_port: int = PARTY_PORT,
+        server_factory: Callable[..., PartyLanServer] = PartyLanServer,
+        relay_factory: Callable[..., PartyRelay] = PartyRelay,
+    ) -> None:
+        self._state_dir = Path(state_dir)
+        self._device_id = device_id
+        self._nickname = nickname
+        self._host = host
+        self._port = port
+        self._server_factory = server_factory
+        self._join_game = join_game
+        self._game_install_state = game_install_state
+        self._route_info = route_info
+        self._probe_port = probe_port
+        self._handled_events: dict[str, float] = {}
+        self._last_activity: tuple[str, str] | None = None
+        self._last_downloads: tuple[str, str] | None = None
+        self._prefs_lock = threading.Lock()
+        self._share_activity = self._read_prefs().get("share_activity", True) is not False
+        self._lock = threading.RLock()
+        self._role = "off"
+        self._server: PartyLanServer | None = None
+        self._server_retry_at = 0.0
+        self._server_error = ""
+        self.stop_event = threading.Event()
+        self.registry = PartyClientRegistry(
+            self._state_dir / "party-clients.json", admin_identity=self.admin_identity
+        )
+        self.service = PartyService(
+            self.registry, PartyEventBus(), admin_identity=self.admin_identity
+        )
+        self.admin_rights = PartyAdmin(self.service, self._state_dir)
+        self.chat = PartyChat(self.service, self._state_dir / "party-chat.json")
+        self.activity = PartyActivity(self.service)
+        self.vote = PartyVote(self.service)
+        self.food = PartyFood(self.service, self._state_dir)
+        self.tally = PartyTally(self.service, self.food, self._state_dir)
+        self.files = PartyFiles(self.service, self._state_dir)
+        self.jukebox = PartyJukebox(self.service, shared_name=self.files.name_of)
+        self.pages = PartyPages(self.service, self._state_dir)
+        self.tournaments = PartyTournaments(self.service, self._state_dir)
+        self.rowstorm = PartyRowstorm(
+            self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
+        )
+        self.diagnostics = PartyDiagnostics(self.service)
+        self.seats = PartySeats(self.service, self._state_dir, server_address=self._own_address)
+        self.downloads = PartyDownloads(
+            self.service, title_of=game_title or (lambda game_id: game_id), size_of=game_size or (lambda _game_id: 0.0)
+        )
+        self._file_cache: dict[tuple[str, str], tuple[bytes, str]] = {}
+        self.local_bus = PartyEventBus()
+        self.relay = relay_factory(
+            self.local_bus, nickname=self._nickname, on_connected=self._forget_reported_activity
+        )
+        for bus, role in ((self.service.bus, "server"), (self.local_bus, "client")):
+            threading.Thread(
+                target=self._watch_events, args=(bus, role), daemon=True, name=f"party-{role}-events"
+            ).start()
+
+    # -- identity -----------------------------------------------------------
+    def admin_identity(self) -> PartyClient:
+        client_id = self._device_id()
+        nickname = str(self._nickname() or "").strip() or default_nickname(client_id)
+        return PartyClient(client_id=client_id, nickname=nickname[:32], admin=True)
+
+    @property
+    def role(self) -> str:
+        with self._lock:
+            return self._role
+
+    # -- lifecycle ----------------------------------------------------------
+    def refresh(self, role: str) -> None:
+        """Apply the LAN role ("server", "client" or "off"); safe to call repeatedly."""
+        role = role if role in {"server", "client"} else "off"
+        with self._lock:
+            self._role = role
+            if role != "server":
+                self._stop_server_locked()
+            elif self._server is None and time.monotonic() >= self._server_retry_at:
+                try:
+                    server = self._server_factory(self.service, host=self._host, port=self._port)
+                    server.start()
+                    self._server = server
+                    self._server_error = ""
+                except OSError as exc:
+                    self._server_retry_at = time.monotonic() + SERVER_RETRY_SECONDS
+                    self._server_error = "party_listener_unavailable"
+                    logging.getLogger(__name__).warning("party_listener_start_failed error=%s", exc)
+        self.relay.configure(self.read_access() if role == "client" else None)
+        if role == "client":
+            self.relay.sync_nickname()
+
+    def _stop_server_locked(self) -> None:
+        if self._server is not None:
+            self._server.close()
+            self._server = None
+
+    def close(self) -> None:
+        self.stop_event.set()
+        with self._lock:
+            self._stop_server_locked()
+            self._role = "off"
+        self.relay.close()
+        self.vote.close()
+        self.local_bus.close()
+        self.service.bus.close()
+
+    # -- pairing ------------------------------------------------------------
+    def issue_capability(self, client_id: str) -> dict | None:
+        """Return the party part of a pairing reply, or None when not serving."""
+        with self._lock:
+            server = self._server
+        if server is None:
+            return None
+        try:
+            token = self.registry.issue(client_id)
+        except (OSError, ValueError):
+            return None
+        return {"port": server.port, "token": token}
+
+    def _access_path(self) -> Path:
+        return self._state_dir / "party-access.json"
+
+    def read_access(self) -> PartyAccess | None:
+        try:
+            data = json.loads(self._access_path().read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            return None
+        return PartyAccess.parse(data)
+
+    def save_access(self, server_id: str, address: str, capability: object) -> bool:
+        """Store the token a server issued during pairing; ignore servers without party support."""
+        if not isinstance(capability, dict):
+            return False
+        access = PartyAccess.parse(
+            {
+                "server_id": server_id,
+                "address": str(address or "").strip(),
+                "port": capability.get("port"),
+                "token": capability.get("token"),
+            }
+        )
+        if access is None:
+            return False
+        path = self._access_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(prefix=".party-access-", dir=path.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(access.to_dict(), handle, separators=(",", ":"))
+                handle.flush()
+                os.fsync(handle.fileno())
+            try:
+                os.chmod(name, 0o600)
+            except OSError:
+                pass
+            os.replace(name, path)
+        finally:
+            Path(name).unlink(missing_ok=True)
+        if self.role == "client":
+            self.relay.configure(access)
+        return True
+
+    # -- who plays what (LLNG-344) ------------------------------------------
+    def _prefs_path(self) -> Path:
+        return self._state_dir / "party-prefs.json"
+
+    def _read_prefs(self) -> dict:
+        try:
+            data = json.loads(self._prefs_path().read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    @property
+    def share_activity(self) -> bool:
+        with self._prefs_lock:
+            return self._share_activity
+
+    def set_share_activity(self, enabled: bool) -> None:
+        with self._prefs_lock:
+            self._share_activity = bool(enabled)
+            path = self._prefs_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, name = tempfile.mkstemp(prefix=".party-prefs-", dir=path.parent)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    json.dump({"share_activity": self._share_activity}, handle)
+                os.replace(name, path)
+            finally:
+                Path(name).unlink(missing_ok=True)
+
+    def _forget_reported_activity(self) -> None:
+        # After a reconnect the server has dropped our activity; report it again.
+        self._last_activity = None
+        self._last_downloads = None
+
+    def report_activity(self, game_id: str, title: str) -> None:
+        """Send the running game (or none) to the server when it changed."""
+        hidden = not self.share_activity
+        if hidden:
+            game_id, title = "", ""
+        role = self.role
+        key = (role, game_id, hidden)
+        if key == self._last_activity:
+            return
+        # "hidden" also keeps running minigames out of the lobby.
+        payload = {"game_id": game_id, "title": title, **({"hidden": True} if hidden else {})}
+        if role == "server":
+            result = self.service.perform(self.admin_identity(), "activity.set", payload)
+        elif role == "client" and self.relay.status().get("state") == "connected":
+            result = self.relay.post_action("activity.set", payload)
+        else:
+            return
+        if result.get("ok"):
+            self._last_activity = key
+
+    def report_downloads(self, installed: list[str], update: list[str], downloading: dict[str, int]) -> None:
+        """Send this device's library (or the opt-out) when it changed (LLNG-348)."""
+        payload = fit_report(installed, update, downloading) if self.share_activity else {"shared": False}
+        role = self.role
+        key = (role, json.dumps(payload, sort_keys=True))
+        if key == self._last_downloads:
+            return
+        if role == "server":
+            result = self.service.perform(self.admin_identity(), "downloads.report", payload)
+        elif role == "client" and self.relay.status().get("state") == "connected":
+            result = self.relay.post_action("downloads.report", payload)
+        else:
+            return
+        if result.get("ok"):
+            self._last_downloads = key
+
+    def _join(self, payload: dict) -> dict:
+        target_id = payload.get("client_id")
+        role = self.role
+        if not isinstance(target_id, str) or not target_id:
+            return {"ok": False, "message": "party_action_invalid"}
+        if target_id == self._device_id():
+            return {"ok": False, "message": "party_join_self"}
+        if role == "server":
+            members = self.service.online_clients()
+        else:
+            presence = self.relay.post_action("presence.list")
+            if not presence.get("ok"):
+                return presence
+            members = presence.get("clients") if isinstance(presence.get("clients"), list) else []
+        member = next((item for item in members if isinstance(item, dict) and item.get("client_id") == target_id), None)
+        activity = member.get("activity") if isinstance(member, dict) else None
+        if not isinstance(activity, dict) or not activity.get("game_id"):
+            return {"ok": False, "message": "party_join_not_playing"}
+        if activity.get("minigame"):
+            return {"ok": False, "message": "party_join_unavailable"}
+        address = valid_join_address(activity.get("address"))
+        if not address and member.get("admin") and role == "client":
+            # The server reports no address for itself; clients reach it at the paired address.
+            access = self.read_access()
+            address = access.address if access is not None else ""
+        if self._join_game is None:
+            return {"ok": False, "message": "party_join_unavailable"}
+        return self._join_game(str(activity["game_id"]), address)
+
+    def _ready_respond(self, payload: dict) -> dict:
+        """Answer a ready check, adding this device's install state for the game."""
+        game_id = payload.get("game_id")
+        ready = payload.get("ready")
+        if not isinstance(game_id, str) or (ready is not None and not isinstance(ready, bool)):
+            return {"ok": False, "message": "party_action_invalid"}
+        install = "unknown"
+        if self._game_install_state is not None:
+            try:
+                install = self._game_install_state(game_id)
+            except Exception:  # noqa: BLE001 - an unreadable catalog is reported as unknown
+                install = "unknown"
+        forwarded = {"check_id": payload.get("check_id"), "ready": ready, "install": install}
+        if self.role == "server":
+            return self.service.perform(self.admin_identity(), "ready.respond", forwarded)
+        return self.relay.post_action("ready.respond", forwarded)
+
+    # -- binary files (flyers) ------------------------------------------------
+    def upload(self, kind: str, data: bytes, params: dict) -> dict:
+        role = self.role
+        if role == "server":
+            return self.service.upload(self.admin_identity(), kind, data, params)
+        if role == "client":
+            return self.relay.upload(kind, data, params)
+        return {"ok": False, "message": "party_disabled"}
+
+    def download(self, kind: str, item_id: str) -> tuple[bytes, str] | None:
+        role = self.role
+        if role == "server":
+            return self.service.download(self.admin_identity(), kind, item_id)
+        if role != "client":
+            return None
+        key = (kind, item_id)
+        cached = self._file_cache.get(key)
+        if cached is not None:
+            return cached
+        found = self.relay.download(kind, item_id)
+        if found is None:
+            return None
+        data, _header_type = found
+        # Re-derive the type locally instead of trusting the server's header.
+        content_type = sniff_image_type(data)
+        if not content_type:
+            return None
+        if len(self._file_cache) >= 32:
+            self._file_cache.pop(next(iter(self._file_cache)))
+        self._file_cache[key] = (data, content_type)
+        return data, content_type
+
+    # -- shared files (LLNG-342) --------------------------------------------
+    def upload_shared(self, name: str, size: int, source, folder: str = "") -> dict:
+        role = self.role
+        if role == "server":
+            return self.files.receive(self.admin_identity(), name, size, source, folder)
+        if role == "client":
+            return self.relay.upload_shared(name, size, source, folder)
+        return {"ok": False, "message": "party_disabled"}
+
+    def open_shared(self, file_id: str):
+        """Return (reader, size, safe name) or None; the caller closes the reader."""
+        role = self.role
+        if role not in {"server", "client"} or not FILE_ID_PATTERN.fullmatch(file_id or ""):
+            return None
+        if role == "server":
+            return self.files.open_file(file_id)
+        found = self.relay.open_shared(file_id)
+        if found is None:
+            return None
+        reader, size, name = found
+        # The name ends up in a response header; do not trust the server's value.
+        try:
+            name = clean_file_name(name)
+        except ValueError:
+            name = file_id
+        return reader, size, name
+
+    def _local_action(self, name: str, payload: dict) -> dict:
+        if name == "local.share_activity":
+            enabled = payload.get("enabled")
+            if not isinstance(enabled, bool):
+                return {"ok": False, "message": "party_action_invalid"}
+            self.set_share_activity(enabled)
+            self._last_activity = None
+            return {"ok": True, "message": "ok", "share_activity": enabled}
+        if name == "local.diag_check":
+            return self._diag_collect()
+        if name == "local.join":
+            return self._join(payload)
+        if name == "local.ready_respond":
+            return self._ready_respond(payload)
+        return {"ok": False, "message": "party_action_unknown"}
+
+    # -- requests the server makes of this device (LLNG-347) ----------------
+    def _watch_events(self, bus: PartyEventBus, role: str) -> None:
+        seq = bus.head
+        while not bus.closed and not self.stop_event.is_set():
+            for event in bus.wait(seq, 1.0):
+                seq = event.seq
+                if self.role != role or not event.type.startswith("diag."):
+                    continue
+                handler = {"diag.listen": self._diag_listen, "diag.connect": self._diag_connect,
+                           "diag.collect": self._diag_collect}.get(event.type)
+                if handler is None:
+                    continue
+                data = event.data
+                if event.type != "diag.collect" and data.get("for") != self._device_id():
+                    continue
+                # A reconnect may replay events; each request is carried out once.
+                key = f"{event.type}:{data.get('id')}"
+                if key in self._handled_events:
+                    continue
+                self._handled_events[key] = time.monotonic()
+                while len(self._handled_events) > 200:
+                    self._handled_events.pop(next(iter(self._handled_events)))
+                threading.Thread(target=handler, args=(dict(data),), daemon=True, name="party-diag").start()
+
+    def _server_action(self, name: str, payload: dict) -> dict:
+        if self.role == "server":
+            return self.service.perform(self.admin_identity(), name, payload)
+        return self.relay.post_action(name, payload)
+
+    def _server_address(self) -> str:
+        access = self.read_access()
+        return access.address if access is not None and self.role == "client" else ""
+
+    def _own_address(self) -> str:
+        """This machine's LAN address, as shown on the seat plan for the server."""
+        if self._route_info is None:
+            return ""
+        try:
+            return str(self._route_info("10.255.255.255").get("local_address") or "")
+        except Exception:  # noqa: BLE001 - the plan works without the address
+            logging.getLogger(__name__).warning("party_diag_route_info_failed")
+            return ""
+
+    def _diag_listen(self, data: dict) -> None:
+        peer = valid_join_address(data.get("peer")) or self._server_address()
+        try:
+            listener = ProbeListener(self._probe_port)
+        except OSError as exc:
+            logging.getLogger(__name__).warning("party_diag_listen_failed error=%s", exc)
+            self._server_action("diag.failed", {"id": data.get("id"), "reason": "listen_failed"})
+            return
+        if not self._server_action("diag.ready", {"id": data.get("id")}).get("ok"):
+            listener.close()
+            return
+        listener.serve(peer, str(data.get("token") or ""))
+
+    def _diag_connect(self, data: dict) -> None:
+        address = valid_join_address(data.get("address"))
+        try:
+            if not address:
+                raise ConnectionError("party_diag_address_invalid")
+            result = run_probe(address, self._probe_port, str(data.get("token") or ""), float(data.get("seconds") or 0))
+        except (OSError, ValueError, TypeError) as exc:
+            logging.getLogger(__name__).info("party_diag_connect_failed error=%s", exc)
+            self._server_action("diag.failed", {"id": data.get("id"), "reason": "connect_failed"})
+            return
+        self._server_action("diag.result", {"id": data.get("id"), **result})
+
+    def _diag_collect(self, _data: dict | None = None) -> dict:
+        """Report this device's latency to the server and its route."""
+        report: dict = {}
+        target = self._server_address()
+        if self.role == "client":
+            samples = []
+            for _ in range(5):
+                started = time.monotonic()
+                if self.relay.post_action("party.ping").get("ok"):
+                    samples.append((time.monotonic() - started) * 1000)
+            if not samples:
+                return {"ok": False, "message": "party_server_unreachable"}
+            report["server_ms"] = round(sorted(samples)[len(samples) // 2], 2)
+        if self._route_info is not None:
+            try:
+                # The server has no peer to ask about; any private address shows its LAN route.
+                report.update(self._route_info(target or "10.255.255.255"))
+            except Exception:  # noqa: BLE001 - the latency is still worth reporting
+                logging.getLogger(__name__).warning("party_diag_route_info_failed")
+        return self._server_action("diag.report", report)
+
+    # -- local API ----------------------------------------------------------
+    def status(self) -> dict:
+        role = self.role
+        if role == "server":
+            with self._lock:
+                running = self._server is not None
+                port = self._server.port if self._server is not None else self._port
+                error = self._server_error
+            return {
+                "ok": True,
+                "message": "ok",
+                "role": "server",
+                "state": "serving" if running else "failed",
+                "port": port,
+                "last_error": "" if running else error,
+                "client": self.admin_identity().public(),
+                "clients": self.service.online_clients(),
+                "share_activity": self.share_activity,
+            }
+        if role == "client":
+            relay = self.relay.status()
+            return {"ok": True, "message": "ok", "role": "client", **relay, "share_activity": self.share_activity}
+        return {"ok": True, "message": "ok", "role": "off", "state": "disabled", "last_error": ""}
+
+    def stream_source(self) -> tuple[PartyEventBus, str, Callable[[], None], Callable[[], None]] | None:
+        """Return (bus, client_id, on_open, on_close) for the local frontend stream."""
+        role = self.role
+        if role == "server":
+            admin = self.admin_identity()
+            return (
+                self.service.bus,
+                admin.client_id,
+                lambda: self.service.stream_opened(admin),
+                lambda: self.service.stream_closed(admin),
+            )
+        if role == "client":
+            return self.local_bus, self._device_id(), lambda: None, lambda: None
+        return None
+
+    def action(self, body: object) -> dict:
+        if not isinstance(body, dict):
+            return {"ok": False, "message": "party_action_invalid"}
+        role = self.role
+        name = body.get("type")
+        if isinstance(name, str) and name.startswith("local.") and role != "off":
+            payload = body.get("payload") if body.get("payload") is not None else {}
+            if not isinstance(payload, dict):
+                return {"ok": False, "message": "party_action_invalid"}
+            return self._local_action(name, payload)
+        if role == "server":
+            return self.service.perform(self.admin_identity(), body.get("type"), body.get("payload"))
+        if role == "client":
+            name = body.get("type")
+            payload = body.get("payload")
+            if not isinstance(name, str) or (payload is not None and not isinstance(payload, dict)):
+                return {"ok": False, "message": "party_action_invalid"}
+            return self.relay.post_action(name, payload)
+        return {"ok": False, "message": "party_disabled"}

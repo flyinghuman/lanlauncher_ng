@@ -1,0 +1,1712 @@
+/* LANLauncherNG HUD interface (LLNG-380).
+   Loaded after main.css: main.css keeps component layout, this layer gives the
+   launcher its in-game HUD look (glass panels, side navigation, effect layers).
+   Colours follow --hud-accent*, which fx-ui.js sets from the chosen accent. */
+
+@property --hud-angle {
+    syntax: "<angle>";
+    initial-value: 0deg;
+    inherits: false;
+}
+
+:root,
+body[data-theme="dark"] {
+    --hud-accent: #22e6ff;
+    --hud-accent-2: #7c5cff;
+    --hud-accent-rgb: 34, 230, 255;
+    --hud-font: "Bahnschrift", "Segoe UI Variable Display", "DejaVu Sans Condensed", "Noto Sans", "Segoe UI", sans-serif;
+    --hud-mono: "Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Noto Sans Mono", monospace;
+    --hud-sidebar-w: 232px;
+    --hud-top-h: 58px;
+    --hud-glass: rgba(10, 17, 30, 0.58);
+    --hud-glass-2: rgba(5, 9, 18, 0.7);
+    --hud-line: rgba(var(--hud-accent-rgb), 0.18);
+    --bg: #04060c;
+    --panel: rgba(12, 19, 33, 0.66);
+    --panel-2: rgba(6, 10, 20, 0.74);
+    --text: #e6f4ff;
+    --muted: #8ea4bc;
+    --accent: var(--hud-accent);
+    --accent-2: var(--hud-accent-2);
+    --ring: rgba(var(--hud-accent-rgb), 0.42);
+    --border: rgba(var(--hud-accent-rgb), 0.2);
+    --scrollbar-track: rgba(4, 8, 16, 0.6);
+    --scrollbar-thumb: rgba(var(--hud-accent-rgb), 0.35);
+    --scrollbar-thumb-hover: rgba(var(--hud-accent-rgb), 0.6);
+}
+
+body[data-theme="light"] {
+    --hud-glass: rgba(255, 255, 255, 0.7);
+    --hud-glass-2: rgba(240, 246, 255, 0.82);
+    --hud-line: rgba(20, 60, 110, 0.18);
+    --bg: #e9f0fa;
+    --panel: rgba(255, 255, 255, 0.72);
+    --panel-2: rgba(238, 244, 252, 0.82);
+    --text: #0f1b2d;
+    --muted: #4c5d76;
+    --scrollbar-track: rgba(230, 238, 248, 0.9);
+}
+
+body.hud-sidebar-collapsed {
+    --hud-sidebar-w: 68px;
+}
+
+/* ---- page and effect layers ---- */
+body {
+    padding-left: var(--hud-sidebar-w);
+    background:
+        radial-gradient(1200px 700px at 85% -10%, rgba(var(--hud-accent-rgb), 0.12), transparent 60%),
+        radial-gradient(900px 600px at -10% 110%, color-mix(in srgb, var(--hud-accent-2) 18%, transparent), transparent 60%),
+        linear-gradient(180deg, #060a14 0%, var(--bg) 60%, #020306 100%) fixed;
+    font-family: var(--hud-font);
+    transition: padding-left 0.25s ease;
+}
+
+body[data-theme="light"] {
+    background:
+        radial-gradient(1200px 700px at 85% -10%, rgba(var(--hud-accent-rgb), 0.16), transparent 60%),
+        linear-gradient(180deg, #f4f8ff 0%, var(--bg) 100%) fixed;
+}
+
+.bg-orb {
+    display: none;
+}
+
+.fx-layer {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+}
+
+/* Behind everything, the background grid, streams and network graph. */
+.fx-bg {
+    z-index: -1;
+}
+
+/* Above the panels: snow, fireworks, bursts and the cursor trail. */
+.fx-overlay {
+    z-index: 25;
+}
+
+/* Behind the glass panels so the bars glow through the blur. */
+.fx-spectrum {
+    position: fixed;
+    left: var(--hud-sidebar-w);
+    right: 0;
+    bottom: 0;
+    width: calc(100vw - var(--hud-sidebar-w));
+    height: 72px;
+    z-index: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.8s ease, left 0.25s ease, width 0.25s ease;
+    -webkit-mask-image: linear-gradient(to top, #000 30%, transparent);
+    mask-image: linear-gradient(to top, #000 30%, transparent);
+}
+
+.fx-spectrum.is-visible {
+    opacity: 0.85;
+}
+
+.fx-spectrum-title {
+    position: fixed;
+    left: calc(var(--hud-sidebar-w) + 1rem);
+    bottom: 0.4rem;
+    z-index: 26;
+    margin: 0;
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    color: var(--hud-accent);
+    text-shadow: 0 0 8px rgba(var(--hud-accent-rgb), 0.8);
+    pointer-events: none;
+}
+
+body.fx-off .fx-layer,
+body.fx-off .fx-spectrum {
+    display: none;
+}
+
+/* ---- side navigation ---- */
+.hud-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--hud-sidebar-w);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.8rem 0.55rem 0.6rem;
+    background: linear-gradient(180deg, rgba(8, 14, 27, 0.8), rgba(3, 6, 13, 0.88));
+    backdrop-filter: blur(16px) saturate(150%);
+    border-right: 1px solid var(--hud-line);
+    box-shadow: 10px 0 30px rgba(0, 0, 0, 0.35);
+    transition: width 0.25s ease;
+    overflow: hidden;
+}
+
+body[data-theme="light"] .hud-sidebar {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.82), rgba(236, 243, 252, 0.9));
+    box-shadow: 10px 0 30px rgba(20, 40, 80, 0.08);
+}
+
+/* A light point running down the sidebar edge. */
+.hud-sidebar::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: -1px;
+    width: 1px;
+    height: 120px;
+    background: linear-gradient(to bottom, transparent, var(--hud-accent), transparent);
+    animation: hud-edge-run 7s linear infinite;
+    pointer-events: none;
+}
+
+@keyframes hud-edge-run {
+    from { transform: translateY(-140px); }
+    to { transform: translateY(100vh); }
+}
+
+.hud-sidebar .brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.2rem 0.35rem 0.6rem;
+    border-bottom: 1px solid var(--hud-line);
+    min-height: 52px;
+}
+
+.brand-logo {
+    width: 34px;
+    height: 34px;
+    flex: none;
+    filter: drop-shadow(0 0 8px rgba(var(--hud-accent-rgb), 0.6));
+}
+
+.brand-text {
+    min-width: 0;
+}
+
+.hud-sidebar .brand-wrap h1 {
+    margin: 0;
+    font-size: 1.02rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    background: linear-gradient(90deg, var(--text), var(--hud-accent));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.hud-sidebar .brand-wrap p {
+    margin: 0.1rem 0 0;
+    font-size: 0.7rem;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.hud-sidebar .app-tabs {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0;
+    padding: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+}
+
+.nav-group:not(:has(.app-tab:not([hidden]))) {
+    display: none;
+}
+
+.nav-group-title {
+    margin: 0.75rem 0.6rem 0.25rem;
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: rgba(var(--hud-accent-rgb), 0.72);
+    white-space: nowrap;
+}
+
+.hud-sidebar .app-tab {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    width: 100%;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.92rem;
+    letter-spacing: 0.02em;
+    text-align: left;
+    white-space: nowrap;
+    box-shadow: none;
+    transition: color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+
+.hud-sidebar .app-tab:hover,
+.hud-sidebar .app-tab:focus-visible {
+    color: var(--text);
+    background: rgba(var(--hud-accent-rgb), 0.08);
+    box-shadow: none;
+    transform: translateX(3px);
+}
+
+.hud-sidebar .app-tab.is-active {
+    color: var(--text);
+    border-color: transparent;
+    box-shadow: none;
+    background: transparent;
+}
+
+.app-tab-icon {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: stroke 0.2s ease, filter 0.2s ease;
+}
+
+.app-tab.is-active .app-tab-icon {
+    stroke: var(--hud-accent);
+    filter: drop-shadow(0 0 6px rgba(var(--hud-accent-rgb), 0.85));
+}
+
+.app-tab-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.hud-sidebar .app-tab .party-badge {
+    margin-left: auto;
+}
+
+/* The active marker slides between tabs and leaves a short trail. */
+.hud-nav-indicator {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 0;
+    height: 38px;
+    border-left: 3px solid var(--hud-accent);
+    border-radius: 7px;
+    background: linear-gradient(90deg, rgba(var(--hud-accent-rgb), 0.3), rgba(var(--hud-accent-rgb), 0.04));
+    box-shadow: 0 0 18px rgba(var(--hud-accent-rgb), 0.22), inset 0 0 12px rgba(var(--hud-accent-rgb), 0.12);
+    transition: transform 0.4s cubic-bezier(0.2, 0.9, 0.25, 1.15), height 0.2s ease;
+    pointer-events: none;
+}
+
+.hud-nav-indicator::before {
+    content: "";
+    position: absolute;
+    left: -3px;
+    width: 3px;
+    height: var(--trail, 0px);
+    bottom: 100%;
+    background: linear-gradient(to top, var(--hud-accent), transparent);
+    opacity: 0;
+}
+
+.hud-nav-indicator.is-up::before {
+    bottom: auto;
+    top: 100%;
+    background: linear-gradient(to bottom, var(--hud-accent), transparent);
+}
+
+.hud-nav-indicator.is-moving::before {
+    animation: hud-trail-fade 0.55s ease-out;
+}
+
+@keyframes hud-trail-fade {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+.hud-countdown {
+    display: grid;
+    gap: 0.1rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid rgba(255, 220, 120, 0.4);
+    border-radius: 8px;
+    background: linear-gradient(135deg, rgba(255, 200, 80, 0.12), rgba(var(--hud-accent-rgb), 0.08));
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #ffe7a8;
+}
+
+.hud-countdown strong {
+    font-family: var(--hud-mono);
+    font-size: 1.15rem;
+    letter-spacing: 0.08em;
+    color: #fff4d0;
+    text-shadow: 0 0 10px rgba(255, 210, 100, 0.8);
+}
+
+.hud-countdown.is-final strong {
+    animation: hud-pulse 1s ease-in-out infinite;
+}
+
+@keyframes hud-pulse {
+    50% { transform: scale(1.08); text-shadow: 0 0 22px rgba(255, 220, 120, 1); }
+}
+
+.hud-stats {
+    display: grid;
+    gap: 0.3rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--hud-line);
+    border-radius: 8px;
+    background: rgba(var(--hud-accent-rgb), 0.04);
+    font-size: 0.74rem;
+    color: var(--muted);
+}
+
+.hud-stats-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.4rem;
+    white-space: nowrap;
+}
+
+#hud-stats-party {
+    flex-wrap: wrap;
+}
+
+/* The shared size gets its own line below online/playing. */
+.hud-stat-wide {
+    flex-basis: 100%;
+}
+
+.hud-stat b {
+    font-family: var(--hud-mono);
+    font-weight: 600;
+    color: var(--text);
+}
+
+.hud-stat-down b {
+    color: var(--hud-accent);
+}
+
+.hud-stat-up b {
+    color: var(--hud-accent-2);
+}
+
+.hud-sidebar-toggle {
+    align-self: flex-end;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 6px;
+}
+
+.hud-sidebar-toggle svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    transition: transform 0.25s ease;
+}
+
+body.hud-sidebar-collapsed .hud-sidebar-toggle {
+    align-self: center;
+}
+
+body.hud-sidebar-collapsed .hud-sidebar-toggle svg {
+    transform: rotate(180deg);
+}
+
+body.hud-sidebar-collapsed .brand-text,
+body.hud-sidebar-collapsed .app-tab-label,
+body.hud-sidebar-collapsed .hud-stats,
+body.hud-sidebar-collapsed #hud-countdown-label {
+    display: none;
+}
+
+body.hud-sidebar-collapsed .nav-group-title {
+    height: 1px;
+    margin: 0.55rem 0.5rem;
+    overflow: hidden;
+    color: transparent;
+    background: var(--hud-line);
+}
+
+body.hud-sidebar-collapsed .hud-sidebar .app-tab {
+    justify-content: center;
+    padding: 0.55rem 0;
+}
+
+body.hud-sidebar-collapsed .hud-sidebar .app-tab .party-badge {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+}
+
+body.hud-sidebar-collapsed .hud-countdown strong {
+    font-size: 0.62rem;
+}
+
+/* ---- top bar ---- */
+.topbar {
+    z-index: 10;
+    min-height: var(--hud-top-h);
+    padding: 0.5rem 1rem;
+    background: linear-gradient(90deg, rgba(5, 9, 18, 0.78), rgba(5, 9, 18, 0.5));
+    backdrop-filter: blur(14px) saturate(140%);
+    border-bottom: 1px solid var(--hud-line);
+}
+
+body[data-theme="light"] .topbar {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.6));
+}
+
+.topbar::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--hud-accent), transparent);
+    background-size: 40% 100%;
+    background-repeat: no-repeat;
+    animation: hud-line-run 6s ease-in-out infinite;
+    pointer-events: none;
+}
+
+@keyframes hud-line-run {
+    0% { background-position: -40% 0; }
+    100% { background-position: 140% 0; }
+}
+
+/* Traffic history across the whole bar (LLNG-380): semi-transparent, behind the controls. */
+.topbar > :not(.top-traffic-backdrop) {
+    position: relative;
+    z-index: 1;
+}
+
+.top-traffic-backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.5;
+    /* Fade out at the left so the view title stays readable. */
+    -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.15) 0, rgba(0, 0, 0, 0.5) 12%, #000 26%);
+    mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.15) 0, rgba(0, 0, 0, 0.5) 12%, #000 26%);
+}
+
+body[data-theme="light"] .top-traffic-backdrop {
+    opacity: 0.32;
+}
+
+.top-traffic-backdrop .top-traffic-grid {
+    stroke: rgba(var(--hud-accent-rgb), 0.18);
+    stroke-width: 1;
+    stroke-dasharray: 2 6;
+    vector-effect: non-scaling-stroke;
+}
+
+.top-traffic-backdrop .top-traffic-line {
+    fill: none;
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.top-traffic-backdrop .top-traffic-line-0,
+.top-traffic-backdrop .top-traffic-line-1 {
+    stroke-width: 2;
+}
+
+.top-traffic-backdrop .top-traffic-line-2,
+.top-traffic-backdrop .top-traffic-line-3 {
+    stroke-dasharray: 4 3;
+    opacity: 0.8;
+}
+
+.top-traffic-backdrop .top-traffic-bar {
+    rx: 1;
+    ry: 1;
+    stroke-width: 1;
+    stroke-opacity: 0.55;
+    vector-effect: non-scaling-stroke;
+}
+
+/* Compact HUD readout in place of the old pill chart. */
+.top-traffic-toggle {
+    height: 2.35rem;
+    padding: 0.2rem 0.65rem 0.2rem 0.55rem;
+    gap: 0.5rem;
+    align-items: center;
+    justify-content: space-between;
+    border: 1px solid rgba(var(--hud-accent-rgb), 0.35);
+    border-radius: 2px;
+    /* HUD corner brackets top-left and bottom-right. */
+    background:
+        linear-gradient(var(--hud-accent), var(--hud-accent)) left top / 9px 2px no-repeat,
+        linear-gradient(var(--hud-accent), var(--hud-accent)) left top / 2px 9px no-repeat,
+        linear-gradient(var(--hud-accent), var(--hud-accent)) right bottom / 9px 2px no-repeat,
+        linear-gradient(var(--hud-accent), var(--hud-accent)) right bottom / 2px 9px no-repeat,
+        linear-gradient(180deg, rgba(var(--hud-accent-rgb), 0.12), rgba(var(--hud-accent-rgb), 0.03)),
+        rgba(5, 9, 18, 0.6);
+    box-shadow: inset 0 0 12px rgba(var(--hud-accent-rgb), 0.08);
+}
+
+body[data-theme="light"] .top-traffic-toggle {
+    background-color: rgba(255, 255, 255, 0.7);
+}
+
+.top-traffic-toggle:hover,
+.top-traffic-toggle:focus-visible {
+    border-color: var(--hud-accent);
+    box-shadow: inset 0 0 16px rgba(var(--hud-accent-rgb), 0.22);
+}
+
+.top-traffic-readout {
+    display: grid;
+    gap: 0.05rem;
+    font-family: var(--hud-mono);
+    font-size: 0.72rem;
+    line-height: 1.15;
+    white-space: nowrap;
+}
+
+.top-traffic-readout-row b {
+    font-weight: 600;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+}
+
+.top-traffic-readout-down .top-traffic-readout-arrow {
+    color: var(--accent);
+    text-shadow: 0 0 6px var(--accent);
+}
+
+.top-traffic-readout-up .top-traffic-readout-arrow {
+    color: var(--accent-2);
+    text-shadow: 0 0 6px var(--accent-2);
+}
+
+.top-traffic-readout-mode {
+    width: 1rem;
+    height: 0.9rem;
+    opacity: 0.75;
+    background: currentColor;
+    color: var(--hud-accent);
+    -webkit-mask: var(--top-traffic-mode-icon) center / contain no-repeat;
+    mask: var(--top-traffic-mode-icon) center / contain no-repeat;
+    --top-traffic-mode-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M1 11 5 6l3 3 6-7' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.top-traffic-toggle[data-mode="bar"] .top-traffic-readout-mode {
+    --top-traffic-mode-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M2 14V8h3v6zM6.5 14V3h3v11zM11 14V6h3v8z' fill='%23000'/%3E%3C/svg%3E");
+}
+
+.top-traffic-info {
+    border-radius: 0;
+    border: 1px solid rgba(var(--hud-accent-rgb), 0.35);
+    background: rgba(5, 9, 18, 0.82);
+}
+
+.hud-topbar-title {
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--hud-accent);
+    text-shadow: 0 0 10px rgba(var(--hud-accent-rgb), 0.6);
+    white-space: nowrap;
+}
+
+.hud-topbar-title::before {
+    content: "// ";
+    opacity: 0.6;
+}
+
+/* ---- tab panels and glass ---- */
+#providers-panel.tab-panel,
+#settings-panel.tab-panel,
+#logs-panel.tab-panel,
+main.layout,
+.tab-panel {
+    width: auto;
+    margin: 1rem;
+    box-sizing: border-box;
+}
+
+main.layout {
+    padding: 0;
+    height: calc(100vh - var(--hud-top-h) - 2rem);
+}
+
+#logs-panel.tab-panel {
+    height: calc(100vh - var(--hud-top-h) - 2rem);
+}
+
+/* Leave a strip at the bottom for the jukebox spectrum. */
+body.fx-spectrum-on main.layout,
+body.fx-spectrum-on #logs-panel.tab-panel {
+    height: calc(100vh - var(--hud-top-h) - 2rem - 44px);
+    transition: height 0.4s ease;
+}
+
+.panel {
+    position: relative;
+    background: linear-gradient(160deg, var(--hud-glass), var(--hud-glass-2));
+    border: 1px solid var(--hud-line);
+    border-radius: 10px;
+    /* Light frosting: the HUD background (grid, network graph) stays readable behind. */
+    backdrop-filter: blur(6px) saturate(150%);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Corner brackets of a HUD frame. */
+.panel::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+        linear-gradient(var(--hud-accent), var(--hud-accent)) top left / 18px 2px no-repeat,
+        linear-gradient(var(--hud-accent), var(--hud-accent)) top left / 2px 18px no-repeat,
+        linear-gradient(var(--hud-accent), var(--hud-accent)) bottom right / 18px 2px no-repeat,
+        linear-gradient(var(--hud-accent), var(--hud-accent)) bottom right / 2px 18px no-repeat;
+    opacity: 0.7;
+}
+
+/* Tab change: a light runs once around the panel border. */
+.tab-panel.hud-enter.panel::after,
+.tab-panel.hud-enter .panel::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    padding: 1.5px;
+    border-radius: inherit;
+    background: conic-gradient(from var(--hud-angle), transparent 0 62%, rgba(var(--hud-accent-rgb), 0.15) 72%, var(--hud-accent) 90%, #ffffff 93%, transparent 94%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: hud-trail 1.25s cubic-bezier(0.3, 0.6, 0.3, 1) forwards;
+    pointer-events: none;
+}
+
+.tab-panel.hud-enter.panel,
+.tab-panel.hud-enter .panel {
+    animation: hud-panel-in 0.45s ease-out;
+}
+
+@keyframes hud-trail {
+    0% { --hud-angle: 0deg; opacity: 1; }
+    80% { opacity: 1; }
+    100% { --hud-angle: 360deg; opacity: 0; }
+}
+
+@keyframes hud-panel-in {
+    from { opacity: 0.4; transform: translateY(6px); filter: blur(2px); }
+    to { opacity: 1; transform: none; filter: none; }
+}
+
+body[data-fx="off"] .panel,
+body[data-fx="off"] .hud-sidebar,
+body[data-fx="off"] .topbar {
+    backdrop-filter: none;
+}
+
+body[data-fx="off"] .panel {
+    background: linear-gradient(160deg, #0c1322, #070b15);
+}
+
+body[data-theme="light"][data-fx="off"] .panel {
+    background: linear-gradient(160deg, #ffffff, #f1f5fb);
+}
+
+.panel h2,
+.tab-panel h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-family: var(--hud-font);
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.panel h2::before,
+.tab-panel h2::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    flex: none;
+    background: var(--hud-accent);
+    transform: rotate(45deg);
+    box-shadow: 0 0 10px var(--hud-accent);
+}
+
+.panel h3,
+.panel h4 {
+    letter-spacing: 0.06em;
+}
+
+.panel-description,
+.settings-hint {
+    color: var(--muted);
+}
+
+/* ---- controls ---- */
+input,
+select,
+textarea,
+button {
+    border-radius: 3px;
+    font-family: inherit;
+}
+
+input,
+select,
+textarea {
+    border: 1px solid rgba(var(--hud-accent-rgb), 0.2);
+    background: rgba(0, 4, 12, 0.42);
+    color: var(--text);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+body[data-theme="light"] input,
+body[data-theme="light"] textarea {
+    background: rgba(255, 255, 255, 0.85);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+    outline: none;
+    border-color: var(--hud-accent);
+    box-shadow: 0 0 0 1px rgba(var(--hud-accent-rgb), 0.45), 0 0 14px rgba(var(--hud-accent-rgb), 0.25);
+}
+
+button {
+    border: 1px solid rgba(var(--hud-accent-rgb), 0.3);
+    background: linear-gradient(180deg, rgba(var(--hud-accent-rgb), 0.13), rgba(var(--hud-accent-rgb), 0.04));
+    color: var(--text);
+    letter-spacing: 0.03em;
+    transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+
+button:hover,
+button:focus-visible {
+    border-color: var(--hud-accent);
+    background: rgba(var(--hud-accent-rgb), 0.2);
+    box-shadow: 0 0 0 1px rgba(var(--hud-accent-rgb), 0.45), 0 0 16px rgba(var(--hud-accent-rgb), 0.3);
+}
+
+button:active {
+    transform: translateY(0) scale(0.98);
+}
+
+#stop-app-btn {
+    background: linear-gradient(180deg, rgba(255, 60, 70, 0.4), rgba(150, 20, 30, 0.45));
+    border-color: rgba(255, 90, 100, 0.6);
+}
+
+#stop-app-btn:hover,
+#stop-app-btn:focus-visible {
+    background: rgba(255, 60, 70, 0.55);
+    box-shadow: 0 0 16px rgba(255, 60, 70, 0.5);
+}
+
+/* Switch-style checkboxes in the interface settings. */
+.hud-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    cursor: pointer;
+}
+
+.hud-toggle input[type="checkbox"] {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 36px;
+    height: 19px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid rgba(var(--hud-accent-rgb), 0.35);
+    background: rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.hud-toggle input[type="checkbox"]::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.hud-toggle input[type="checkbox"]:checked {
+    background: rgba(var(--hud-accent-rgb), 0.35);
+}
+
+.hud-toggle input[type="checkbox"]:checked::after {
+    transform: translateX(17px);
+    background: var(--hud-accent);
+    box-shadow: 0 0 8px var(--hud-accent);
+}
+
+.hud-accent-picker {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.hud-accent-swatch {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid transparent;
+}
+
+.hud-accent-swatch[data-accent="cyan"] { background: linear-gradient(135deg, #22e6ff, #7c5cff); }
+.hud-accent-swatch[data-accent="magenta"] { background: linear-gradient(135deg, #ff3df2, #3dd6ff); }
+.hud-accent-swatch[data-accent="amber"] { background: linear-gradient(135deg, #ffb02e, #ff5a36); }
+.hud-accent-swatch[data-accent="lime"] { background: linear-gradient(135deg, #9dff3a, #22e6c8); }
+.hud-accent-swatch[data-accent="violet"] { background: linear-gradient(135deg, #a77bff, #ff4fa3); }
+
+.hud-accent-swatch.is-selected {
+    border-color: #ffffff;
+    box-shadow: 0 0 14px rgba(var(--hud-accent-rgb), 0.8);
+}
+
+/* ---- tables ---- */
+.panel table th {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(var(--hud-accent-rgb), 0.85);
+    border-bottom: 1px solid var(--hud-line);
+}
+
+.panel table tr:hover td {
+    background: rgba(var(--hud-accent-rgb), 0.05);
+}
+
+/* ---- energy bars for downloads and installs ---- */
+.list-sync-progress-track,
+.detail-download-progress-track {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgba(var(--hud-accent-rgb), 0.3);
+    border-radius: 2px;
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.list-sync-progress-fill,
+.detail-download-progress-fill {
+    position: relative;
+    overflow: hidden;
+    border-radius: 0;
+    background:
+        repeating-linear-gradient(90deg, transparent 0 7px, rgba(0, 0, 0, 0.45) 7px 9px),
+        linear-gradient(90deg, var(--hud-accent-2), var(--hud-accent));
+    box-shadow: 0 0 12px rgba(var(--hud-accent-rgb), 0.6);
+}
+
+.list-sync-progress-fill::after,
+.detail-download-progress-fill::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+    transform: translateX(-100%);
+    animation: hud-energy 1.6s ease-in-out infinite;
+}
+
+@keyframes hud-energy {
+    to { transform: translateX(100%); }
+}
+
+progress {
+    accent-color: var(--hud-accent);
+}
+
+/* ---- game covers: 3D tilt, cover-coloured glow, completion flash ---- */
+.game-card {
+    --cover-rgb: var(--hud-accent-rgb);
+    border-radius: 10px;
+    transform: perspective(800px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    transition: transform 0.18s ease-out, box-shadow 0.25s ease, border-color 0.25s ease;
+    will-change: transform;
+}
+
+.game-card-btn {
+    border-radius: 9px;
+}
+
+.game-card-btn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at var(--shine-x, 50%) var(--shine-y, 0%), rgba(255, 255, 255, 0.22), transparent 45%);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    pointer-events: none;
+}
+
+/* Titles sit on the darkened cover in both themes. */
+.game-card-overlay {
+    color: #ffffff;
+}
+
+.game-card:hover {
+    border-color: rgba(var(--cover-rgb), 0.85);
+    box-shadow: 0 0 22px rgba(var(--cover-rgb), 0.45), 0 14px 30px rgba(0, 0, 0, 0.45);
+}
+
+.game-card:hover .game-card-btn::after {
+    opacity: 1;
+}
+
+.game-card.is-selected {
+    border-color: var(--hud-accent);
+    box-shadow: 0 0 0 1px var(--hud-accent), 0 0 24px rgba(var(--hud-accent-rgb), 0.45);
+}
+
+.hud-flash {
+    animation: hud-flash 1.5s ease-out;
+}
+
+@keyframes hud-flash {
+    0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.9), 0 0 60px rgba(var(--hud-accent-rgb), 1); }
+    100% { box-shadow: 0 0 0 18px rgba(255, 255, 255, 0), 0 0 0 rgba(var(--hud-accent-rgb), 0); }
+}
+
+/* ---- sync & providers ---- */
+.hud-status-strip .status-card {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--hud-line);
+    background: linear-gradient(160deg, rgba(var(--hud-accent-rgb), 0.08), rgba(0, 0, 0, 0.25));
+}
+
+.hud-status-strip .status-card-value {
+    font-family: var(--hud-mono);
+    color: var(--hud-accent);
+    text-shadow: 0 0 10px rgba(var(--hud-accent-rgb), 0.5);
+}
+
+.status-provider-card {
+    border: 1px solid var(--hud-line);
+    background: rgba(0, 0, 0, 0.22);
+    cursor: default;
+}
+
+.status-provider-card.is-selected {
+    border-color: var(--hud-accent);
+    box-shadow: 0 0 0 1px rgba(var(--hud-accent-rgb), 0.4), 0 0 18px rgba(var(--hud-accent-rgb), 0.2);
+}
+
+.provider-console-title {
+    margin: 0.5rem 0 0;
+    font-size: 0.85rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+#providers-panel.tab-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+/* ---- settings: category navigation, search and sticky save bar ---- */
+.hud-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+}
+
+#settings-panel .settings-head {
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+#settings-panel .settings-head h2 {
+    margin: 0;
+}
+
+.settings-search {
+    flex: 0 1 340px;
+    margin-left: auto;
+}
+
+.settings-layout {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.settings-nav {
+    position: sticky;
+    top: calc(var(--hud-top-h) + 0.5rem);
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.settings-nav-btn {
+    border: 1px solid transparent;
+    border-left: 2px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    text-align: left;
+}
+
+.settings-nav-btn.is-active {
+    color: var(--text);
+    border-left-color: var(--hud-accent);
+    background: linear-gradient(90deg, rgba(var(--hud-accent-rgb), 0.22), transparent);
+}
+
+#settings-body {
+    display: block;
+    grid-template-areas: none;
+}
+
+.settings-category {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+    gap: 0.8rem;
+    align-items: start;
+}
+
+.settings-category.is-searching + .settings-category.is-searching {
+    margin-top: 0.8rem;
+}
+
+.settings-category[hidden] {
+    display: none;
+}
+
+/* main.css places the old sections by ID (grid-area: general, ...); the
+   categories flow freely instead. */
+#settings-body .settings-category > * {
+    grid-area: auto;
+}
+
+.settings-category .settings-group {
+    border: 1px solid var(--hud-line);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.18);
+}
+
+.settings-category .settings-group > h4 {
+    font-size: 0.78rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--hud-accent);
+}
+
+.settings-category .extra-sync,
+#status-lan-games-section,
+#lan-server-settings-section {
+    grid-column: 1 / -1;
+}
+
+.is-search-hidden {
+    display: none !important;
+}
+
+.settings-label {
+    display: block;
+}
+
+.settings-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin: 0 -1rem -1rem;
+    padding: 0.7rem 1rem;
+    border-top: 1px solid var(--hud-line);
+    border-radius: 0 0 10px 10px;
+    background: rgba(3, 6, 13, 0.82);
+    backdrop-filter: blur(10px);
+}
+
+body[data-theme="light"] .settings-footer {
+    background: rgba(255, 255, 255, 0.86);
+}
+
+.settings-footer .settings-status {
+    margin: 0;
+}
+
+@media (max-width: 900px) {
+    .settings-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .settings-nav {
+        position: static;
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+}
+
+/* ---- boot sequence ---- */
+.hud-boot {
+    position: relative;
+    width: min(560px, 100%);
+    overflow: hidden;
+    border: 1px solid rgba(var(--hud-accent-rgb), 0.45);
+    background: linear-gradient(160deg, rgba(8, 14, 26, 0.92), rgba(3, 6, 12, 0.95));
+    box-shadow: 0 0 40px rgba(var(--hud-accent-rgb), 0.18);
+}
+
+.hud-boot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px);
+    pointer-events: none;
+}
+
+.hud-boot h3 {
+    font-size: 1.1rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--hud-accent);
+    text-shadow: 0 0 10px rgba(var(--hud-accent-rgb), 0.7);
+    animation: hud-glitch 2.8s steps(1) infinite;
+}
+
+@keyframes hud-glitch {
+    0%, 92%, 100% { transform: none; text-shadow: 0 0 10px rgba(var(--hud-accent-rgb), 0.7); }
+    93% { transform: translateX(2px); text-shadow: -2px 0 #ff3df2, 2px 0 var(--hud-accent); }
+    95% { transform: translateX(-2px); text-shadow: 2px 0 #ff3df2, -2px 0 var(--hud-accent); }
+}
+
+.startup-log {
+    min-height: 1.2rem;
+    font-family: var(--hud-mono);
+    font-size: 0.78rem;
+    color: var(--muted);
+}
+
+.boot-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    animation: hud-type 0.35s steps(12) both;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.boot-line b {
+    color: #46f59a;
+}
+
+.boot-line.boot-wait b {
+    color: #ffd166;
+}
+
+.boot-line.boot-fail b {
+    color: #ff5a6a;
+}
+
+@keyframes hud-type {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0 0 0 0); }
+}
+
+.startup-bar {
+    height: 3px;
+    overflow: hidden;
+    background: rgba(var(--hud-accent-rgb), 0.12);
+}
+
+.startup-bar span {
+    display: block;
+    width: 30%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, var(--hud-accent), transparent);
+    animation: hud-bar 1.4s ease-in-out infinite;
+}
+
+@keyframes hud-bar {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(340%); }
+}
+
+#startup-screen {
+    background: radial-gradient(circle at 50% 40%, rgba(var(--hud-accent-rgb), 0.08), rgba(2, 4, 9, 0.92) 65%);
+    backdrop-filter: blur(6px);
+}
+
+#startup-screen.is-leaving {
+    animation: hud-boot-out 0.6s ease-in forwards;
+}
+
+#startup-screen.is-leaving .hud-boot {
+    animation: hud-boot-collapse 0.6s ease-in forwards;
+}
+
+@keyframes hud-boot-out {
+    to { opacity: 0; backdrop-filter: blur(0); }
+}
+
+@keyframes hud-boot-collapse {
+    40% { transform: scaleY(0.04) scaleX(1.05); filter: brightness(2); }
+    100% { transform: scaleY(0.01) scaleX(0); filter: brightness(3); }
+}
+
+.wizard-modal {
+    border-color: rgba(var(--hud-accent-rgb), 0.45);
+    border-radius: 10px;
+    background: linear-gradient(160deg, rgba(10, 17, 30, 0.94), rgba(4, 8, 16, 0.96));
+    box-shadow: 0 0 40px rgba(var(--hud-accent-rgb), 0.15), 0 22px 40px rgba(0, 0, 0, 0.45);
+}
+
+body[data-theme="light"] .wizard-modal {
+    background: linear-gradient(160deg, #ffffff, #eef4fb);
+}
+
+/* ---- toasts and announcements: incoming transmission ---- */
+.hud-toasts {
+    position: fixed;
+    top: calc(var(--hud-top-h) + 0.8rem);
+    right: 1rem;
+    z-index: 950;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: min(340px, calc(100vw - 2rem));
+    pointer-events: none;
+}
+
+.hud-toast {
+    position: relative;
+    overflow: hidden;
+    padding: 0.6rem 0.8rem 0.65rem;
+    border: 1px solid rgba(var(--hud-accent-rgb), 0.5);
+    border-left: 3px solid var(--hud-accent);
+    border-radius: 6px;
+    background: linear-gradient(120deg, rgba(8, 16, 30, 0.92), rgba(4, 8, 16, 0.88));
+    backdrop-filter: blur(10px);
+    box-shadow: 0 0 22px rgba(var(--hud-accent-rgb), 0.25);
+    pointer-events: auto;
+    cursor: pointer;
+    animation: hud-toast-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.hud-toast::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px);
+    pointer-events: none;
+}
+
+.hud-toast-success {
+    border-left-color: #46f59a;
+}
+
+.hud-toast-chat {
+    border-left-color: var(--hud-accent-2);
+}
+
+.hud-toast-label {
+    display: block;
+    font-size: 0.62rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--hud-accent);
+    animation: hud-blink 1s steps(2) 3;
+}
+
+.hud-toast strong {
+    display: block;
+    margin-top: 0.15rem;
+    color: #fff;
+}
+
+.hud-toast p {
+    margin: 0.15rem 0 0;
+    font-size: 0.85rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.hud-toast.is-leaving {
+    animation: hud-toast-out 0.4s ease-in forwards;
+}
+
+@keyframes hud-toast-in {
+    0% { opacity: 0; transform: translateX(40px) skewX(-8deg); filter: blur(4px); }
+    60% { opacity: 1; transform: translateX(-4px) skewX(2deg); filter: none; }
+    100% { transform: none; }
+}
+
+@keyframes hud-toast-out {
+    to { opacity: 0; transform: translateX(30px); }
+}
+
+@keyframes hud-blink {
+    50% { opacity: 0.2; }
+}
+
+.party-announcement-popup {
+    overflow: hidden;
+    border: 1px solid rgba(var(--hud-accent-rgb), 0.7);
+    border-radius: 8px;
+    background: linear-gradient(160deg, rgba(8, 16, 30, 0.95), rgba(3, 6, 12, 0.96));
+    box-shadow: 0 0 50px rgba(var(--hud-accent-rgb), 0.35), 0 20px 50px rgba(0, 0, 0, 0.6);
+    animation: hud-transmission-in 0.6s steps(1, end), hud-panel-in 0.6s ease-out;
+}
+
+.party-announcement-popup::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 3px);
+    pointer-events: none;
+}
+
+.party-announcement-popup.is-important {
+    border-color: rgba(255, 90, 100, 0.8);
+    box-shadow: 0 0 50px rgba(255, 60, 70, 0.4), 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+
+@keyframes hud-transmission-in {
+    0% { clip-path: inset(48% 0 48% 0); }
+    20% { clip-path: inset(30% 0 30% 0); }
+    40% { clip-path: inset(10% 0 60% 0); }
+    60% { clip-path: inset(0 0 0 0); }
+}
+
+/* ---- party dock and other floating panels ---- */
+.party-dock {
+    border-color: var(--hud-line);
+    border-radius: 10px;
+    background: linear-gradient(160deg, var(--hud-glass), var(--hud-glass-2));
+    backdrop-filter: blur(14px) saturate(140%);
+}
+
+body.fx-spectrum-on .party-dock {
+    bottom: 5rem;
+}
+
+.catalog-context-menu {
+    border: 1px solid var(--hud-line);
+    background: linear-gradient(160deg, rgba(10, 17, 30, 0.95), rgba(4, 8, 16, 0.96));
+    backdrop-filter: blur(12px);
+}
+
+/* ---- keyboard and gamepad focus ---- */
+body.gamepad-active :focus {
+    outline: 2px solid var(--hud-accent);
+    outline-offset: 2px;
+    box-shadow: 0 0 18px rgba(var(--hud-accent-rgb), 0.6);
+}
+
+/* ---- seasons ---- */
+body.season-winter .topbar {
+    border-bottom-color: rgba(220, 240, 255, 0.4);
+}
+
+body.season-halloween {
+    --hud-glass: rgba(26, 12, 30, 0.64);
+}
+
+body.season-halloween .hud-sidebar .brand-wrap h1 {
+    background: linear-gradient(90deg, #ffb347, #a855f7);
+    -webkit-background-clip: text;
+    background-clip: text;
+}
+
+body.season-easter .hud-sidebar .brand-wrap h1 {
+    background: linear-gradient(90deg, #ffd1e8, #c9f7ff, #fff3b0);
+    -webkit-background-clip: text;
+    background-clip: text;
+}
+
+/* ---- reduced motion: still image, no CSS animation ---- */
+body.fx-reduced *,
+body.fx-reduced *::before,
+body.fx-reduced *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+}
+
+body.fx-reduced .game-card {
+    transform: none;
+}
+
+@media (max-width: 760px) {
+    body {
+        --hud-sidebar-w: 68px;
+    }
+
+    .brand-text,
+    .app-tab-label,
+    .hud-stats {
+        display: none;
+    }
+}
+
+/* Rarely used settings fold away under "More" (LLNG-380). */
+.settings-group > .settings-more {
+    grid-column: 1 / -1;
+}
+
+.settings-more {
+    display: grid;
+    gap: 0.5rem;
+    border-top: 1px dashed rgba(var(--hud-accent-rgb), 0.22);
+    padding-top: 0.4rem;
+}
+
+.settings-more:not([open]) {
+    display: block;
+}
+
+.settings-more-summary {
+    cursor: pointer;
+    list-style: none;
+    width: fit-content;
+    font-family: var(--hud-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--hud-accent);
+}
+
+.settings-more-summary::-webkit-details-marker {
+    display: none;
+}
+
+.settings-more-summary::before {
+    content: "▸ ";
+    display: inline-block;
+    transition: transform 0.2s ease;
+}
+
+.settings-more[open] > .settings-more-summary::before {
+    content: "▾ ";
+}
+
+.settings-more > .sync-mode-actions,
+.settings-more > .sync-service-actions {
+    flex-wrap: wrap;
+}
+
+.settings-more > button {
+    justify-self: start;
+}
+
+/* ---- angular HUD controls (LLNG-380): no pill shapes left ---- */
+.top-help-docs,
+.top-update-hint,
+.provider-tab,
+.party-toolbar .app-tab,
+.meta-badge,
+.update-badge,
+.up-to-date-badge,
+.downloading-badge,
+.installing-badge,
+.download-overlay,
+.detail-link,
+.provider-detail-badge,
+.party-badge,
+.party-dock-unread,
+.party-lobby-item,
+.food-status-badge,
+.files-exec-badge,
+.list-sync-progress-track,
+.list-sync-progress-fill,
+.detail-download-progress-track,
+.detail-download-progress-fill {
+    border-radius: 2px;
+}
+
+/* Status chips in the top bar: dark plate, state colour as a glowing edge on the left. */
+.provider-badge {
+    --chip-rgb: 150, 165, 185;
+    position: relative;
+    min-width: 7.6rem;
+    padding: 0.32rem 0.7rem 0.32rem 0.85rem;
+    border-radius: 2px;
+    border: 1px solid rgba(var(--chip-rgb), 0.35);
+    background: linear-gradient(90deg, rgba(var(--chip-rgb), 0.16), rgba(5, 9, 18, 0.55) 70%);
+    font-family: var(--hud-mono);
+}
+
+.provider-badge::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 3px;
+    bottom: 3px;
+    width: 3px;
+    background: rgb(var(--chip-rgb));
+    box-shadow: 0 0 8px rgb(var(--chip-rgb));
+}
+
+.provider-badge.is-running {
+    --chip-rgb: 0, 220, 190;
+    border-color: rgba(var(--chip-rgb), 0.45);
+    background: linear-gradient(90deg, rgba(var(--chip-rgb), 0.16), rgba(5, 9, 18, 0.55) 70%);
+}
+
+.provider-badge.is-starting {
+    --chip-rgb: 255, 195, 0;
+    border-color: rgba(var(--chip-rgb), 0.45);
+    background: linear-gradient(90deg, rgba(var(--chip-rgb), 0.16), rgba(5, 9, 18, 0.55) 70%);
+}
+
+.provider-badge.is-starting::before {
+    animation: hud-blink 1s steps(2) infinite;
+}
+
+.provider-badge.is-blocked,
+.provider-badge.is-failed {
+    --chip-rgb: 255, 70, 80;
+    border-color: rgba(var(--chip-rgb), 0.45);
+    background: linear-gradient(90deg, rgba(var(--chip-rgb), 0.16), rgba(5, 9, 18, 0.55) 70%);
+}
+
+.provider-badge:hover,
+.provider-badge:focus-visible {
+    border-color: rgb(var(--chip-rgb));
+    box-shadow: 0 0 12px rgba(var(--chip-rgb), 0.35);
+}
+
+.provider-badge-title {
+    font-size: 0.74rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.provider-badge-state {
+    font-size: 0.66rem;
+}
+
+body[data-theme="light"] .provider-badge {
+    background: linear-gradient(90deg, rgba(var(--chip-rgb), 0.18), rgba(255, 255, 255, 0.7) 70%);
+}
+
+/* Help button as a square key. */
+.top-help-docs {
+    width: 2.1rem;
+    min-width: 2.1rem;
+    height: 2.1rem;
+    font-family: var(--hud-mono);
+    font-weight: 700;
+    color: var(--hud-accent);
+}
+
+/* Dropdowns in the top bar: same plate as the chips, with an accent chevron. */
+.topbar select {
+    appearance: none;
+    height: 2.1rem;
+    padding: 0 1.9rem 0 0.7rem;
+    border-radius: 2px;
+    border: 1px solid rgba(var(--hud-accent-rgb), 0.3);
+    background:
+        linear-gradient(45deg, transparent 50%, var(--hud-accent) 50%) right 0.85rem center / 5px 5px no-repeat,
+        linear-gradient(135deg, var(--hud-accent) 50%, transparent 50%) right 0.55rem center / 5px 5px no-repeat,
+        rgba(5, 9, 18, 0.55);
+    font-size: 0.8rem;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+}
+
+body[data-theme="light"] .topbar select {
+    background-color: rgba(255, 255, 255, 0.75);
+}
+
+.topbar select option {
+    background: #0b1222;
+    color: var(--text);
+}
+
+body[data-theme="light"] .topbar select option {
+    background: #fff;
+}
+
+/* Stop button: angular warning plate. */
+#stop-app-btn {
+    height: 2.1rem;
+    padding: 0 0.9rem;
+    border-radius: 2px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+/* Sub-tabs inside a view (Rowstorm, provider consoles) as HUD tabs with an underline. */
+.party-toolbar .app-tab,
+.provider-tab {
+    padding: 0.45rem 0.95rem;
+    border: 1px solid rgba(var(--hud-accent-rgb), 0.25);
+    background: rgba(var(--hud-accent-rgb), 0.05);
+    color: var(--muted);
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    box-shadow: none;
+}
+
+.party-toolbar .app-tab.active,
+.provider-tab.is-active {
+    color: var(--hud-accent);
+    border-color: rgba(var(--hud-accent-rgb), 0.6);
+    background: rgba(var(--hud-accent-rgb), 0.14);
+    box-shadow: inset 0 -2px 0 var(--hud-accent), 0 0 12px rgba(var(--hud-accent-rgb), 0.2);
+}

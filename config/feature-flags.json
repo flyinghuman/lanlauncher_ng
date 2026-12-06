@@ -1,0 +1,6 @@
+{
+  "flags": {
+    "shutdown_update_recovery": true,
+    "lan_party": true
+  }
+}

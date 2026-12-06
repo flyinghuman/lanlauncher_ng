@@ -1,0 +1,293 @@
+"""LAN-facing party listener: authenticated SSE stream and JSON actions (ADR-0004)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, quote, urlparse
+
+from src.core.party.files import CHUNK_BYTES, FILE_ID_PATTERN
+from src.core.party.identity import PartyClient
+from src.core.party.service import HEARTBEAT_SECONDS, PartyService, RateLimiter, stream_events
+
+PARTY_PORT = 28385
+MAX_REQUEST_BYTES = 16 * 1024
+# Admins save whole info pages; 20,000 escaped characters need up to 240 KiB.
+MAX_MANAGER_REQUEST_BYTES = 256 * 1024
+MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+MAX_STREAMS = 128
+MAX_TRANSFERS = 16
+FILE_NAME_HEADER = "X-LLNG-File-Name"
+API_PREFIX = "/party/v1"
+
+
+class PartyLanServer:
+    """Serve the party API to paired clients; only runs in LAN server mode."""
+
+    def __init__(
+        self,
+        service: PartyService,
+        *,
+        host: str = "0.0.0.0",
+        port: int = PARTY_PORT,
+        max_streams: int = MAX_STREAMS,
+        heartbeat_seconds: float = HEARTBEAT_SECONDS,
+        rate_limiter: RateLimiter | None = None,
+    ) -> None:
+        self.service = service
+        self._stop = threading.Event()
+        self._streams = threading.BoundedSemaphore(max(1, int(max_streams)))
+        self._heartbeat = float(heartbeat_seconds)
+        self._transfers = threading.BoundedSemaphore(MAX_TRANSFERS)
+        self._limiter = rate_limiter or RateLimiter()
+        self._httpd = ThreadingHTTPServer((host, port), self._handler_class())
+        self._httpd.daemon_threads = True
+        self.port = int(self._httpd.server_address[1])
+        self._thread = threading.Thread(
+            target=self._httpd.serve_forever,
+            kwargs={"poll_interval": 0.5},
+            daemon=True,
+            name="party-lan-server",
+        )
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def close(self) -> None:
+        self._stop.set()
+        # Wake streams blocked in bus.wait() so they see the stop flag right away.
+        self.service.bus.wake()
+        if self._thread.is_alive():
+            self._httpd.shutdown()
+        self._httpd.server_close()
+        if self._thread.is_alive():
+            self._thread.join(timeout=2)
+
+    def _handler_class(self) -> type[BaseHTTPRequestHandler]:
+        owner = self
+
+        class PartyHandler(BaseHTTPRequestHandler):
+            server_version = "LLNG-Party/1"
+            # Socket timeout for reads and each write; longer than the heartbeat.
+            timeout = HEARTBEAT_SECONDS * 2 + 5
+
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                logging.getLogger(__name__).debug("party_http " + format, *args)
+
+            def _send(self, payload: dict, status: int = HTTPStatus.OK) -> None:
+                encoded = json.dumps(payload).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(encoded)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                try:
+                    self.wfile.write(encoded)
+                except OSError:
+                    pass
+
+            def _client(self) -> PartyClient | None:
+                header = self.headers.get("Authorization", "")
+                scheme, _, token = header.partition(" ")
+                if scheme.lower() != "bearer":
+                    return None
+                client = owner.service.registry.authenticate(token.strip())
+                if client is not None:
+                    owner.service.note_address(client.client_id, self.client_address[0])
+                return client
+
+            def do_GET(self) -> None:  # noqa: N802 - stdlib API signature
+                route = urlparse(self.path).path
+                client = self._client()
+                if client is None:
+                    self._send({"ok": False, "message": "party_unauthorized"}, HTTPStatus.UNAUTHORIZED)
+                    return
+                if route == f"{API_PREFIX}/hello":
+                    admin = owner.service.admin()
+                    self._send(
+                        {
+                            "ok": True,
+                            "message": "ok",
+                            "client": client.public(),
+                            "server": {"client_id": admin.client_id, "nickname": admin.nickname},
+                            "epoch": owner.service.bus.epoch,
+                        }
+                    )
+                    return
+                if route == f"{API_PREFIX}/events":
+                    self._stream(client)
+                    return
+                if route.startswith(f"{API_PREFIX}/shared/"):
+                    self._send_shared(route[len(f"{API_PREFIX}/shared/") :])
+                    return
+                prefix, _, item_id = route.rpartition("/")
+                if prefix.startswith(f"{API_PREFIX}/files/"):
+                    kind = prefix[len(f"{API_PREFIX}/files/") :]
+                    found = owner.service.download(client, kind, item_id)
+                    if found is None:
+                        self._send({"ok": False, "message": "party_not_found"}, HTTPStatus.NOT_FOUND)
+                        return
+                    data, content_type = found
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", content_type)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.send_header("Cache-Control", "private, max-age=86400, immutable")
+                    self.end_headers()
+                    try:
+                        self.wfile.write(data)
+                    except OSError:
+                        pass
+                    return
+                self._send({"ok": False, "message": "party_not_found"}, HTTPStatus.NOT_FOUND)
+
+            def _stream(self, client: PartyClient) -> None:
+                if not owner._streams.acquire(blocking=False):
+                    self._send({"ok": False, "message": "party_stream_limit"}, HTTPStatus.SERVICE_UNAVAILABLE)
+                    return
+                self.close_connection = True
+                try:
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    owner.service.stream_opened(client)
+                    logger = logging.getLogger(__name__)
+                    logger.info(
+                        "party_stream_opened client=%s last_event_id=%s",
+                        client.client_id[:7], self.headers.get("Last-Event-ID") or "-",
+                    )
+                    try:
+                        stream_events(
+                            self._write,
+                            owner.service.bus,
+                            client_id=client.client_id,
+                            last_event_id=self.headers.get("Last-Event-ID"),
+                            stop=owner._stop,
+                            # Revoked clients lose their open stream at the next event or heartbeat.
+                            authorized=lambda: owner.service.registry.get(client.client_id) is not None,
+                            heartbeat_seconds=owner._heartbeat,
+                        )
+                    except OSError:
+                        pass
+                    finally:
+                        owner.service.stream_closed(client)
+                        logger.info("party_stream_closed client=%s", client.client_id[:7])
+                finally:
+                    owner._streams.release()
+
+            def _write(self, data: bytes) -> None:
+                self.wfile.write(data)
+                self.wfile.flush()
+
+            def _upload(self, client: PartyClient, kind: str) -> None:
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    length = -1
+                if length <= 0 or length > MAX_UPLOAD_BYTES:
+                    self.close_connection = True
+                    self._send({"ok": False, "message": "party_food_flyer_too_large"}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+                    return
+                if not owner._limiter.allow(client.client_id):
+                    self._send({"ok": False, "message": "party_rate_limited"}, HTTPStatus.TOO_MANY_REQUESTS)
+                    return
+                data = self.rfile.read(length)
+                params = {key: values[0] for key, values in parse_qs(urlparse(self.path).query).items()}
+                self._send(owner.service.upload(client, kind, data, params))
+
+            def _send_shared(self, file_id: str) -> None:
+                files = owner.service.shared_files
+                if not owner._transfers.acquire(blocking=False):
+                    self._send({"ok": False, "message": "party_files_busy"}, HTTPStatus.SERVICE_UNAVAILABLE)
+                    return
+                try:
+                    found = (
+                        files.open_file(file_id)
+                        if files is not None and FILE_ID_PATTERN.fullmatch(file_id)
+                        else None
+                    )
+                    if found is None:
+                        self._send({"ok": False, "message": "party_not_found"}, HTTPStatus.NOT_FOUND)
+                        return
+                    handle, size, name = found
+                    with handle:
+                        self.send_response(HTTPStatus.OK)
+                        self.send_header("Content-Type", "application/octet-stream")
+                        self.send_header("Content-Length", str(size))
+                        self.send_header("X-Content-Type-Options", "nosniff")
+                        self.send_header(FILE_NAME_HEADER, quote(name, safe=""))
+                        self.end_headers()
+                        try:
+                            while chunk := handle.read(CHUNK_BYTES):
+                                self.wfile.write(chunk)
+                        except OSError:
+                            self.close_connection = True
+                finally:
+                    owner._transfers.release()
+
+            def _receive_shared(self, client: PartyClient) -> None:
+                # Rejections close the connection because the body stays unread.
+                self.close_connection = True
+                try:
+                    length = int(self.headers.get("Content-Length", "-1"))
+                except ValueError:
+                    length = -1
+                files = owner.service.shared_files
+                if files is None or length < 0:
+                    self._send({"ok": False, "message": "party_action_invalid"}, HTTPStatus.BAD_REQUEST)
+                    return
+                # No rate limit here: a refusal would arrive while the body is still
+                # being sent. Concurrency, quota and file count bound uploads instead.
+                if not owner._transfers.acquire(blocking=False):
+                    self._send({"ok": False, "message": "party_files_busy"}, HTTPStatus.SERVICE_UNAVAILABLE)
+                    return
+                try:
+                    query = parse_qs(urlparse(self.path).query)
+                    name = query.get("name", [""])[0]
+                    folder = query.get("folder", [""])[0]
+                    self._send(files.receive(client, name, length, self.rfile, folder))
+                finally:
+                    owner._transfers.release()
+
+            def do_POST(self) -> None:  # noqa: N802 - stdlib API signature
+                route = urlparse(self.path).path
+                client = self._client()
+                if client is None:
+                    self._send({"ok": False, "message": "party_unauthorized"}, HTTPStatus.UNAUTHORIZED)
+                    return
+                if route == f"{API_PREFIX}/shared":
+                    self._receive_shared(client)
+                    return
+                if route.startswith(f"{API_PREFIX}/upload/"):
+                    self._upload(client, route[len(f"{API_PREFIX}/upload/") :])
+                    return
+                if route != f"{API_PREFIX}/actions":
+                    self._send({"ok": False, "message": "party_not_found"}, HTTPStatus.NOT_FOUND)
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    length = -1
+                limit = MAX_MANAGER_REQUEST_BYTES if owner.service.is_manager(client) else MAX_REQUEST_BYTES
+                if length < 0 or length > limit:
+                    self.close_connection = True
+                    self._send({"ok": False, "message": "party_request_too_large"}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+                    return
+                if not owner._limiter.allow(client.client_id):
+                    self._send({"ok": False, "message": "party_rate_limited"}, HTTPStatus.TOO_MANY_REQUESTS)
+                    return
+                try:
+                    body = json.loads(self.rfile.read(length).decode("utf-8") if length else "{}")
+                except (UnicodeError, json.JSONDecodeError):
+                    self._send({"ok": False, "message": "party_action_invalid"}, HTTPStatus.BAD_REQUEST)
+                    return
+                if not isinstance(body, dict):
+                    self._send({"ok": False, "message": "party_action_invalid"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._send(owner.service.perform(client, body.get("type"), body.get("payload")))
+
+        return PartyHandler

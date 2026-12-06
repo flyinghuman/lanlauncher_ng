@@ -1,0 +1,384 @@
+"""Server side of the minigame Rowstorm (LLNG-379).
+
+Every client simulates its own field. The server holds the round: who sits in
+which slot, who is still in, and it forwards field snapshots, row attacks,
+special blocks and the exchange of two fields.
+"""
+
+from __future__ import annotations
+
+import re
+import secrets
+import statistics
+import threading
+import time
+from collections import deque
+from typing import Callable
+
+from src.core.party.identity import PartyClient
+from src.core.party.service import PartyService
+
+TITLE = "Rowstorm"
+MAX_PLAYERS = 6
+SPECIAL_CODES = "abcglnopqrsz"
+FIELD_PATTERN = re.compile(rf"[0-5{SPECIAL_CODES}]{{264}}")
+INVENTORY_PATTERN = re.compile(rf"[{SPECIAL_CODES}]{{0,18}}")
+PIECE_PATTERN = re.compile(r"(?:[IOTSZJL],[0-3],-?\d{1,2},-?\d{1,2})?")
+HOLD_PATTERN = re.compile(r"[IOTSZJL]?")
+NONCE_PATTERN = re.compile(r"[0-9a-f]{12}")
+ATTACK_ROWS = (1, 2, 4)
+SPECIAL_PAUSE_SECONDS = 0.25
+# A short Wi-Fi drop must not cost the round.
+OFFLINE_GRACE_SECONDS = 10.0
+SWITCH_EXPIRES_SECONDS = 5.0
+LIMITS = {"score": (0, 10_000_000), "lines": (0, 100_000), "level": (1, 10_001), "pieces": (0, 100_000)}
+# Visible to the whole round; "inv" and "hold" go back to their owner only.
+PUBLIC_FIELDS = ("name", "slot", "alive", "place", "field", "piece", "score", "lines", "level", "pieces")
+
+
+def _start_timer(delay: float, callback: Callable[[], None]) -> None:
+    timer = threading.Timer(delay, callback)
+    timer.daemon = True
+    timer.start()
+
+
+def _matches(pattern: re.Pattern, value: object) -> bool:
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+class PartyRowstorm:
+    """One round at a time, kept in memory."""
+
+    def __init__(
+        self,
+        service: PartyService,
+        *,
+        record_win: Callable[[str, str], str | None] = lambda _winner, _loser: None,
+        playing: Callable[[str, str], None] = lambda _client_id, _title: None,
+        clock: Callable[[], float] = time.monotonic,
+        later: Callable[[float, Callable[[], None]], None] = _start_timer,
+    ) -> None:
+        self._service = service
+        self._record_win = record_win
+        self._playing = playing
+        self._clock = clock
+        self._later = later
+        self._lock = threading.RLock()
+        self._round: dict | None = None
+        for name, handler, manager_only in (
+            ("rowstorm.state", self._state, False),
+            ("rowstorm.create", self._create, False),
+            ("rowstorm.join", self._join, False),
+            ("rowstorm.leave", self._leave, False),
+            ("rowstorm.start", self._start, False),
+            ("rowstorm.update", self._update, False),
+            ("rowstorm.lines", self._lines, False),
+            ("rowstorm.special", self._special, False),
+            ("rowstorm.switch_back", self._switch_back, False),
+            ("rowstorm.topout", self._topout, False),
+            ("rowstorm.practice", self._practice, False),
+            ("rowstorm.record", self._record, True),
+        ):
+            service.register_action(name, handler, manager_only=manager_only)
+        service.add_offline_listener(self._offline)
+
+    # -- views --------------------------------------------------------------
+    def _view_locked(self, *, fields: bool = True) -> dict | None:
+        game = self._round
+        if game is None:
+            return None
+        samples = game["latency"]
+        keys = PUBLIC_FIELDS if fields else tuple(key for key in PUBLIC_FIELDS if key not in ("field", "piece"))
+        return {
+            "id": game["id"],
+            "status": game["status"],
+            "creator_id": game["creator_id"],
+            # The seed decides the pieces; it is only given out once the round runs.
+            "seed": game["seed"] if game["status"] != "lobby" else 0,
+            "players": [
+                {"client_id": client_id, **{key: player[key] for key in keys}}
+                for client_id, player in sorted(game["players"].items(), key=lambda item: item[1]["slot"])
+            ],
+            "latency_ms": round(statistics.median(samples)) if samples else None,
+            "recorded": game["recorded"],
+        }
+
+    def _changed(self) -> None:
+        # Without the fields, so the event stays small.
+        with self._lock:
+            view = self._view_locked(fields=False)
+        self._service.bus.publish("rowstorm.round", {"round": view})
+
+    def _state(self, client: PartyClient, _payload: dict) -> dict:
+        with self._lock:
+            player = self._round["players"].get(client.client_id) if self._round else None
+            return {
+                "ok": True,
+                "message": "ok",
+                "round": self._view_locked(),
+                # What this client needs to continue after its window was reloaded.
+                "me": {key: player[key] for key in ("inv", "hold")} if player else None,
+                "client_id": client.client_id,
+                "can_manage": self._service.is_manager(client),
+            }
+
+    # -- lobby --------------------------------------------------------------
+    def _current_locked(self, payload: dict, status: str) -> dict:
+        game = self._round
+        if game is None or game["id"] != payload.get("round") or game["status"] != status:
+            raise ValueError("party_rowstorm_round_gone")
+        return game
+
+    @staticmethod
+    def _player(name: str, slot: int) -> dict:
+        return {
+            "name": name, "slot": slot, "alive": True, "place": 0, "field": "", "piece": "", "inv": "", "hold": "",
+            "score": 0, "lines": 0, "level": 1, "pieces": 0, "special_at": float("-inf"), "nonces": deque(maxlen=64),
+        }
+
+    def _create(self, client: PartyClient, _payload: dict) -> dict:
+        with self._lock:
+            if self._round is not None and self._round["status"] != "finished":
+                return {"ok": False, "message": "party_rowstorm_busy"}
+            self._round = {
+                "id": secrets.token_hex(8),
+                "status": "lobby",
+                "creator_id": client.client_id,
+                "seed": 0,
+                "players": {client.client_id: self._player(client.nickname, 1)},
+                "latency": deque(maxlen=200),
+                "switches": {},
+                "recorded": False,
+            }
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _join(self, client: PartyClient, payload: dict) -> dict:
+        with self._lock:
+            game = self._current_locked(payload, "lobby")
+            if client.client_id not in game["players"]:
+                taken = {player["slot"] for player in game["players"].values()}
+                free = [slot for slot in range(1, MAX_PLAYERS + 1) if slot not in taken]
+                if not free:
+                    return {"ok": False, "message": "party_rowstorm_full"}
+                game["players"][client.client_id] = self._player(client.nickname, free[0])
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _leave(self, client: PartyClient, payload: dict) -> dict:
+        with self._lock:
+            if self._round is None or self._round["id"] != payload.get("round"):
+                return {"ok": False, "message": "party_rowstorm_round_gone"}
+            self._drop_locked(client.client_id)
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _start(self, client: PartyClient, payload: dict) -> dict:
+        with self._lock:
+            game = self._current_locked(payload, "lobby")
+            if client.client_id != game["creator_id"] and not self._service.is_manager(client):
+                return {"ok": False, "message": "party_manager_required"}
+            if len(game["players"]) < 2:
+                return {"ok": False, "message": "party_rowstorm_too_few"}
+            game.update(status="running", seed=secrets.randbelow(2**31))
+            players = list(game["players"])
+        for client_id in players:
+            self._playing(client_id, TITLE)
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _practice(self, client: PartyClient, payload: dict) -> dict:
+        """A game alone happens on the client; this only shows it in the lobby."""
+        active = payload.get("active")
+        if not isinstance(active, bool):
+            return {"ok": False, "message": "party_action_invalid"}
+        self._playing(client.client_id, TITLE if active else "")
+        return {"ok": True, "message": "ok"}
+
+    # -- playing ------------------------------------------------------------
+    def _alive_locked(self, client: PartyClient, payload: dict) -> tuple[dict, dict]:
+        game = self._current_locked(payload, "running")
+        player = game["players"].get(client.client_id)
+        if player is None or not player["alive"]:
+            raise ValueError("party_rowstorm_not_playing")
+        return game, player
+
+    def _update(self, client: PartyClient, payload: dict) -> dict:
+        texts = {"field": FIELD_PATTERN, "piece": PIECE_PATTERN, "inv": INVENTORY_PATTERN, "hold": HOLD_PATTERN}
+        if not all(_matches(pattern, payload.get(key)) for key, pattern in texts.items()) or not all(
+            type(payload.get(key)) is int and low <= payload[key] <= high for key, (low, high) in LIMITS.items()
+        ):
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            game, player = self._alive_locked(client, payload)
+            player.update({key: payload[key] for key in (*texts, *LIMITS)})
+            rtt = payload.get("rtt")
+            if type(rtt) is int and 0 <= rtt < 60_000:
+                game["latency"].append(rtt)
+            audience = set(game["players"])
+            data = {"round": game["id"], "client_id": client.client_id}
+            data.update({key: payload[key] for key in ("field", "piece", *LIMITS)})
+        if type(payload.get("sent")) is int:
+            # Returned to the sender, who measures client -> server -> client with it.
+            data["sent"] = payload["sent"]
+        self._service.bus.publish("rowstorm.field", data, audience=audience)
+        # Restores the lobby entry after a short disconnect.
+        self._playing(client.client_id, TITLE)
+        return {"ok": True, "message": "ok"}
+
+    def _repeated(self, player: dict, payload: dict) -> bool:
+        """True for a request that was already carried out (retry after a timeout)."""
+        nonce = payload.get("nonce")
+        if not _matches(NONCE_PATTERN, nonce):
+            raise ValueError("party_action_invalid")
+        return nonce in player["nonces"]
+
+    def _lines(self, client: PartyClient, payload: dict) -> dict:
+        count = payload.get("count")
+        if count not in ATTACK_ROWS or type(count) is not int:
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            game, player = self._alive_locked(client, payload)
+            if self._repeated(player, payload):
+                return {"ok": True, "message": "ok"}
+            player["nonces"].append(payload["nonce"])
+            data = {"round": game["id"], "id": secrets.token_hex(6), "count": count,
+                    "from": player["name"], "from_id": client.client_id}
+            audience = set(game["players"])
+        self._service.bus.publish("rowstorm.lines", data, audience=audience)
+        return {"ok": True, "message": "ok"}
+
+    def _special(self, client: PartyClient, payload: dict) -> dict:
+        kind, slot = payload.get("kind"), payload.get("target")
+        if not isinstance(kind, str) or len(kind) != 1 or kind not in SPECIAL_CODES or type(slot) is not int:
+            return {"ok": False, "message": "party_action_invalid"}
+        field = payload.get("field")
+        if kind == "s" and not _matches(FIELD_PATTERN, field):
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            game, player = self._alive_locked(client, payload)
+            if self._repeated(player, payload):
+                return {"ok": True, "message": "ok"}
+            if self._clock() - player["special_at"] < SPECIAL_PAUSE_SECONDS:
+                return {"ok": False, "message": "party_rate_limited"}
+            found = next(((key, other) for key, other in game["players"].items()
+                          if other["slot"] == slot and other["alive"]), None)
+            if found is None:
+                return {"ok": False, "message": "party_rowstorm_not_playing"}
+            target_id, target = found
+            event_id = secrets.token_hex(6)
+            switching = kind == "s" and target_id != client.client_id
+            if switching:
+                if self._switch_busy_locked(game, client.client_id, target_id):
+                    return {"ok": False, "message": "party_rowstorm_switch_busy"}
+                game["switches"][target_id] = {"from": client.client_id, "id": event_id, "at": self._clock()}
+            player["special_at"] = self._clock()
+            player["nonces"].append(payload["nonce"])
+            data = {"round": game["id"], "id": event_id, "kind": kind,
+                    "from": player["name"], "from_id": client.client_id,
+                    "to": target["name"], "to_id": target_id}
+            audience = set(game["players"])
+        # Everyone sees who did what; only the target acts on it.
+        self._service.bus.publish("rowstorm.special", data, audience=audience)
+        if switching:
+            self._service.bus.publish(
+                "rowstorm.switch", {"round": data["round"], "id": event_id, "field": field}, audience={target_id}
+            )
+        return {"ok": True, "message": "ok", "id": event_id}
+
+    def _switch_busy_locked(self, game: dict, sender: str, target: str) -> bool:
+        now = self._clock()
+        for key, pending in list(game["switches"].items()):
+            if now - pending["at"] > SWITCH_EXPIRES_SECONDS:
+                del game["switches"][key]
+        involved = {key for key in game["switches"]} | {pending["from"] for pending in game["switches"].values()}
+        return sender in involved or target in involved
+
+    def _switch_back(self, client: PartyClient, payload: dict) -> dict:
+        field = payload.get("field")
+        if not _matches(FIELD_PATTERN, field):
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            game = self._current_locked(payload, "running")
+            pending = game["switches"].get(client.client_id)
+            if pending is None or pending["id"] != payload.get("id"):
+                return {"ok": False, "message": "party_rowstorm_round_gone"}
+            del game["switches"][client.client_id]
+            data = {"round": game["id"], "id": pending["id"], "field": field}
+        self._service.bus.publish("rowstorm.switch_back", data, audience={pending["from"]})
+        return {"ok": True, "message": "ok"}
+
+    # -- end ----------------------------------------------------------------
+    def _cancel_switches_locked(self, game: dict, client_id: str) -> None:
+        for target, pending in list(game["switches"].items()):
+            if client_id in (target, pending["from"]):
+                del game["switches"][target]
+                self._service.bus.publish(
+                    "rowstorm.switch_cancel", {"round": game["id"], "id": pending["id"]}, audience={pending["from"]}
+                )
+
+    def _drop_locked(self, client_id: str) -> None:
+        game = self._round
+        if game is None or client_id not in game["players"]:
+            return
+        if game["status"] == "lobby":
+            del game["players"][client_id]
+            if not game["players"]:
+                self._round = None
+            elif game["creator_id"] == client_id:
+                game["creator_id"] = next(iter(game["players"]))
+            return
+        player = game["players"][client_id]
+        if game["status"] != "running" or not player["alive"]:
+            return
+        alive = [key for key, other in game["players"].items() if other["alive"]]
+        # Places count from the bottom: who drops out first is last.
+        player.update(alive=False, place=len(alive))
+        self._playing(client_id, "")
+        self._cancel_switches_locked(game, client_id)
+        remaining = [key for key in alive if key != client_id]
+        if len(remaining) <= 1:
+            for key in remaining:
+                game["players"][key]["place"] = 1
+                self._playing(key, "")
+            game["status"] = "finished"
+
+    def _topout(self, client: PartyClient, payload: dict) -> dict:
+        with self._lock:
+            _game, player = self._alive_locked(client, payload)
+            score = payload.get("score")
+            if type(score) is int and 0 <= score <= LIMITS["score"][1]:
+                player["score"] = score
+            self._drop_locked(client.client_id)
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _offline(self, client_id: str) -> None:
+        with self._lock:
+            if self._round is None or client_id not in self._round["players"]:
+                return
+            game_id = self._round["id"]
+        self._later(OFFLINE_GRACE_SECONDS, lambda: self._drop_if_still_offline(client_id, game_id))
+
+    def _drop_if_still_offline(self, client_id: str, game_id: str) -> None:
+        if self._service.bus.closed or self._service.is_online(client_id):
+            return
+        with self._lock:
+            if self._round is None or self._round["id"] != game_id or client_id not in self._round["players"]:
+                return
+            self._drop_locked(client_id)
+        self._changed()
+
+    # -- tournaments (LLNG-346) ----------------------------------------------
+    def _record(self, _client: PartyClient, payload: dict) -> dict:
+        """Enter a finished duel into the waiting tournament match of both players."""
+        with self._lock:
+            game = self._current_locked(payload, "finished")
+            if game["recorded"]:
+                return {"ok": False, "message": "party_rowstorm_already_recorded"}
+            order = sorted(game["players"], key=lambda key: game["players"][key]["place"])
+            if len(order) != 2 or self._record_win(order[0], order[1]) is None:
+                return {"ok": False, "message": "party_rowstorm_no_match"}
+            game["recorded"] = True
+        self._changed()
+        return {"ok": True, "message": "ok"}

@@ -1,0 +1,2209 @@
+<!doctype html>
+<html lang="de">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>LANLauncherNG</title>
+        <link
+            rel="icon"
+            type="image/x-icon"
+            href="/assets/icons/lanlauncherng.ico"
+        />
+        <link
+            rel="icon"
+            type="image/png"
+            href="/assets/icons/lanlauncherng.png"
+        />
+        <link rel="apple-touch-icon" href="/assets/icons/lanlauncherng.png" />
+        <link rel="manifest" href="/app/manifest.webmanifest" />
+        <link rel="stylesheet" href="/styles/main.css" />
+        <link rel="stylesheet" href="/styles/hud.css" />
+    </head>
+    <body>
+        <canvas id="fx-bg" class="fx-layer fx-bg" aria-hidden="true"></canvas>
+        <canvas id="fx-overlay" class="fx-layer fx-overlay" aria-hidden="true"></canvas>
+        <canvas id="fx-spectrum" class="fx-spectrum" aria-hidden="true"></canvas>
+        <p id="fx-spectrum-title" class="fx-spectrum-title" hidden></p>
+        <div id="hud-toasts" class="hud-toasts" aria-live="polite"></div>
+
+        <header class="topbar">
+            <!-- Traffic history drawn across the whole bar, behind its controls. -->
+            <svg
+                id="top-traffic-chart"
+                class="top-traffic-backdrop"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+            ></svg>
+            <div id="hud-topbar-title" class="hud-topbar-title" aria-hidden="true"></div>
+            <div class="top-actions">
+                <button
+                    id="top-traffic-toggle"
+                    type="button"
+                    class="top-traffic-toggle"
+                >
+                    <span class="top-traffic-readout" aria-hidden="true">
+                        <span class="top-traffic-readout-row top-traffic-readout-down">
+                            <span class="top-traffic-readout-arrow">↓</span>
+                            <b id="top-traffic-readout-down">0 KB/s</b>
+                        </span>
+                        <span class="top-traffic-readout-row top-traffic-readout-up">
+                            <span class="top-traffic-readout-arrow">↑</span>
+                            <b id="top-traffic-readout-up">0 KB/s</b>
+                        </span>
+                    </span>
+                    <span id="top-traffic-readout-mode" class="top-traffic-readout-mode" aria-hidden="true"></span>
+                    <div
+                        id="top-traffic-info"
+                        class="top-traffic-info"
+                        aria-hidden="true"
+                    >
+                        <span
+                            id="top-traffic-info-hint"
+                            class="top-traffic-info-hint"
+                        ></span>
+                        <span class="top-traffic-info-row">
+                            <span
+                                class="top-traffic-info-swatch top-traffic-info-swatch-download"
+                            ></span>
+                            <span
+                                id="top-traffic-info-download-label"
+                                class="top-traffic-info-label"
+                            ></span>
+                            <strong
+                                id="top-traffic-info-download-value"
+                                class="top-traffic-info-value"
+                            ></strong>
+                        </span>
+                        <span class="top-traffic-info-row">
+                            <span
+                                class="top-traffic-info-swatch top-traffic-info-swatch-upload"
+                            ></span>
+                            <span
+                                id="top-traffic-info-upload-label"
+                                class="top-traffic-info-label"
+                            ></span>
+                            <strong
+                                id="top-traffic-info-upload-value"
+                                class="top-traffic-info-value"
+                            ></strong>
+                        </span>
+                        <span class="top-traffic-info-row">
+                            <span
+                                class="top-traffic-info-swatch top-traffic-info-swatch-disk-read"
+                            ></span>
+                            <span
+                                id="top-traffic-info-disk-read-label"
+                                class="top-traffic-info-label"
+                            ></span>
+                            <strong
+                                id="top-traffic-info-disk-read-value"
+                                class="top-traffic-info-value"
+                            ></strong>
+                        </span>
+                        <span class="top-traffic-info-row">
+                            <span
+                                class="top-traffic-info-swatch top-traffic-info-swatch-disk-write"
+                            ></span>
+                            <span
+                                id="top-traffic-info-disk-write-label"
+                                class="top-traffic-info-label"
+                            ></span>
+                            <strong
+                                id="top-traffic-info-disk-write-value"
+                                class="top-traffic-info-value"
+                            ></strong>
+                        </span>
+                    </div>
+                </button>
+                <div
+                    id="top-provider-badges"
+                    class="top-provider-badges"
+                    aria-label="Sync provider status"
+                ></div>
+                <button
+                    id="top-help-docs"
+                    type="button"
+                    class="top-help-docs"
+                    aria-label="Open local documentation"
+                    title="Open local documentation"
+                >
+                    ?
+                </button>
+                <select id="top-links-select" aria-label="LAN links">
+                    <option value="">LAN Links</option>
+                </select>
+                <select id="locale-select" aria-label="Language" title="Language">
+                    <option value="en">English</option>
+                    <option value="de">Deutsch</option>
+                </select>
+                <span id="top-update-hint" class="top-update-hint" hidden>
+                    Restart to install update
+                </span>
+                <button id="stop-app-btn" type="button">Stop App</button>
+            </div>
+        </header>
+
+        <div id="firewall-banner" class="firewall-banner" role="alert" hidden>
+            <span id="firewall-banner-text"></span>
+            <button id="firewall-banner-repair" type="button">Set up firewall rules</button>
+            <button id="firewall-banner-dismiss" type="button">Later</button>
+        </div>
+
+        <aside class="hud-sidebar" aria-label="Primary sections">
+            <div class="brand-wrap">
+                <img class="brand-logo" src="/assets/icons/lanlauncherng.svg" alt="" aria-hidden="true" />
+                <div class="brand-text">
+                    <h1 id="app-title">LANLauncherNG</h1>
+                    <p id="app-subtitle">Cross-platform LAN game launcher</p>
+                </div>
+            </div>
+            <nav class="app-tabs" aria-label="Primary sections">
+            <span id="hud-nav-indicator" class="hud-nav-indicator" aria-hidden="true" hidden></span>
+            <div class="nav-group" data-nav-group="play">
+                <p id="nav-group-play-title" class="nav-group-title">Play</p>
+                <button
+                    id="tab-home-btn"
+                    type="button"
+                    class="app-tab is-active"
+                    data-tab="home"
+                    title="Home"
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                    <span id="tab-home-label" class="app-tab-label">Home</span>
+                </button>
+                <button
+                    id="tab-downloads-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="downloads"
+                    title="Who has what"
+                    hidden
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 8.5 4.5 4.5 0 0 1 17.5 18"/><path d="M12 11v9m-3-3 3 3 3-3"/></svg>
+                    <span id="tab-downloads-label" class="app-tab-label">Who has what</span>
+                    <span id="tab-downloads-badge" class="party-badge" hidden></span>
+                </button>
+                <button
+                    id="tab-tournament-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="tournament"
+                    title="Tournaments"
+                    hidden
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8m-4-4v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4m10-4h3a3 3 0 0 1-3 4"/></svg>
+                    <span id="tab-tournament-label" class="app-tab-label">Tournaments</span>
+                    <span id="tab-tournament-badge" class="party-badge" hidden></span>
+                </button>
+                <button
+                    id="tab-minigames-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="minigames"
+                    title="Minigames"
+                    hidden
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10v4m-2-2h4"/><circle cx="16" cy="11" r="1"/><circle cx="18" cy="14" r="1"/></svg>
+                    <span id="tab-minigames-label" class="app-tab-label">Minigames</span>
+                    <span id="tab-minigames-badge" class="party-badge" hidden></span>
+                </button>
+            </div>
+            <div class="nav-group" data-nav-group="party">
+                <p id="nav-group-party-title" class="nav-group-title">Party</p>
+                <button
+                    id="tab-food-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="food"
+                    title="Food &amp; drinks"
+                    hidden
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h12v6a6 6 0 0 1-12 0z"/><path d="M17 9h1a3 3 0 0 1 0 6h-1M8 2v3m4-3v3"/></svg>
+                    <span id="tab-food-label" class="app-tab-label">Food &amp; drinks</span>
+                </button>
+                <button
+                    id="tab-jukebox-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="jukebox"
+                    title="Jukebox"
+                    hidden
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+                    <span id="tab-jukebox-label" class="app-tab-label">Jukebox</span>
+                    <span id="tab-jukebox-badge" class="party-badge" hidden></span>
+                </button>
+                <button
+                    id="tab-seats-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="seats"
+                    title="Seats"
+                    hidden
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="5" rx="1"/><rect x="10" y="4" width="5" height="5" rx="1"/><rect x="17" y="4" width="4" height="5" rx="1"/><rect x="3" y="14" width="5" height="5" rx="1"/><rect x="10" y="14" width="5" height="5" rx="1"/></svg>
+                    <span id="tab-seats-label" class="app-tab-label">Seats</span>
+                    <span id="tab-seats-badge" class="party-badge" hidden></span>
+                </button>
+                <button
+                    id="tab-files-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="files"
+                    title="Files"
+                    hidden
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                    <span id="tab-files-label" class="app-tab-label">Files</span>
+                </button>
+                <button
+                    id="tab-info-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="info"
+                    title="Info"
+                    hidden
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.5"/></svg>
+                    <span id="tab-info-label" class="app-tab-label">Info</span>
+                    <span id="tab-info-badge" class="party-badge" hidden>●</span>
+                </button>
+            </div>
+            <div class="nav-group" data-nav-group="system">
+                <p id="nav-group-system-title" class="nav-group-title">System</p>
+                <button
+                    id="tab-providers-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="providers"
+                    title="Sync &amp; providers"
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18 3v4.5h-4.5M6 21v-4.5h4.5"/></svg>
+                    <span id="tab-providers-label" class="app-tab-label">Sync &amp; providers</span>
+                </button>
+                <button
+                    id="tab-diag-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="diag"
+                    title="Network"
+                    hidden
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M11 7.3 6.2 16.8M13 7.3l4.8 9.5M7.5 19h9"/></svg>
+                    <span id="tab-diag-label" class="app-tab-label">Network</span>
+                    <span id="tab-diag-badge" class="party-badge" hidden></span>
+                </button>
+                <button
+                    id="tab-settings-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="settings"
+                    title="Settings"
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M4.9 4.9l2.1 2.1m10 10 2.1 2.1M2 12h3m14 0h3M4.9 19.1 7 17m10-10 2.1-2.1"/></svg>
+                    <span id="tab-settings-label" class="app-tab-label">Settings</span>
+                </button>
+                <button
+                    id="tab-logs-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="logs"
+                    title="Logs"
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m5 0h5"/></svg>
+                    <span id="tab-logs-label" class="app-tab-label">Logs</span>
+                </button>
+            </div>
+            </nav>
+            <div id="hud-countdown" class="hud-countdown" hidden>
+                <span id="hud-countdown-label">New Year in</span>
+                <strong id="hud-countdown-value">00:00:00</strong>
+            </div>
+            <div id="hud-stats" class="hud-stats" aria-live="off">
+                <div id="hud-stats-party" class="hud-stats-row" hidden>
+                    <span class="hud-stat"><b id="hud-stat-online">0</b> <span id="hud-stat-online-label">online</span></span>
+                    <span class="hud-stat"><b id="hud-stat-playing">0</b> <span id="hud-stat-playing-label">playing</span></span>
+                    <span class="hud-stat hud-stat-wide"><b id="hud-stat-shared">0.0 GB</b> <span id="hud-stat-shared-label">shared</span></span>
+                </div>
+                <div class="hud-stats-row">
+                    <span class="hud-stat hud-stat-down" title="Download">↓ <b id="hud-stat-down">0 B/s</b></span>
+                    <span class="hud-stat hud-stat-up" title="Upload">↑ <b id="hud-stat-up">0 B/s</b></span>
+                </div>
+            </div>
+            <button id="hud-sidebar-toggle" class="hud-sidebar-toggle" type="button" aria-expanded="true" aria-label="Collapse navigation" title="Collapse navigation">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+            </button>
+        </aside>
+
+        <main id="home-panel" class="layout tab-panel" data-tab-panel="home">
+            <section
+                class="panel panel-catalog"
+                aria-labelledby="catalog-title"
+            >
+                <div class="panel-head">
+                    <h2 id="catalog-title">Catalog</h2>
+                    <div class="sync-block" aria-live="polite">
+                        <span id="sync-state">sync: unknown</span>
+                        <span id="sync-speed">dl 0 KB/s | ul 0 KB/s | disk 0 KB/s</span>
+                    </div>
+                </div>
+
+                <div class="filters" role="search">
+                    <input
+                        id="search-input"
+                        type="search"
+                        placeholder="Search games"
+                        aria-label="Search games"
+                    />
+
+                    <select id="sort-select" aria-label="Sort games">
+                        <option value="title:asc">Title A-Z</option>
+                        <option value="title:desc">Title Z-A</option>
+                        <option value="version:desc">Newest update date</option>
+                        <option value="size:desc">Largest first</option>
+                        <option value="players:desc">Most players</option>
+                        <option value="sync_progress:asc">
+                            Sync Progress 0-100%
+                        </option>
+                        <option value="sync_progress:desc">
+                            Sync Progress 100-0%
+                        </option>
+                    </select>
+
+                    <select
+                        id="installed-select"
+                        aria-label="Filter by installation state"
+                    >
+                        <option value="all">All</option>
+                        <option value="installed">Installed</option>
+                        <option value="missing">Missing</option>
+                        <option value="downloading">Downloading</option>
+                        <option value="updates">Updates Available</option>
+                        <option value="hidden">Hidden</option>
+                    </select>
+                    <select id="genre-select" aria-label="Filter by genre">
+                        <option value="all">All genres</option>
+                    </select>
+
+                    <button id="rescan-btn" type="button">Rescan</button>
+                    <label
+                        class="label-inline"
+                        for="grid-size-select"
+                        id="label-grid-size"
+                        >Tile size</label
+                    >
+                    <select
+                        id="grid-size-select"
+                        aria-label="Tile size"
+                    >
+                        <option value="very_small">Very small</option>
+                        <option value="small">Small</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="big">Big</option>
+                        <option value="very_big">Very big</option>
+                    </select>
+                    <div
+                        class="view-toggle"
+                        role="group"
+                        aria-label="View mode"
+                    >
+                        <button id="view-list-btn" type="button">List</button>
+                        <button id="view-grid-btn" type="button">Grid</button>
+                    </div>
+                </div>
+
+                <ul
+                    id="game-list"
+                    class="game-list"
+                    aria-label="Game list"
+                ></ul>
+            </section>
+
+            <aside class="panel panel-detail" aria-labelledby="detail-title">
+                <h2 id="detail-title">Game Detail</h2>
+
+                <div id="detail-empty" class="empty-state">
+                    Select a game to view details.
+                </div>
+
+                <article id="detail-card" class="detail-card" hidden>
+                    <div class="detail-split">
+                        <div class="detail-media">
+                            <video
+                                id="detail-video"
+                                class="detail-image"
+                                controls
+                                autoplay
+                                muted
+                                loop
+                                playsinline
+                                preload="metadata"
+                                hidden
+                            ></video>
+                            <img
+                                id="detail-image"
+                                class="detail-image"
+                                alt="Game artwork"
+                            />
+                        </div>
+                        <div class="detail-text">
+                            <div class="detail-title-row">
+                                <h3 id="detail-game-title"></h3>
+                                <span
+                                    id="detail-installing-badge"
+                                    class="installing-badge"
+                                    hidden
+                                >
+                                    <span
+                                        class="inline-spinner"
+                                        aria-hidden="true"
+                                    ></span>
+                                    <span class="installing-label"
+                                        >Installing</span
+                                    >
+                                </span>
+                            </div>
+                            <span
+                                id="detail-downloading-badge"
+                                class="downloading-badge"
+                                hidden
+                                >Downloading</span
+                            >
+                            <span
+                                id="detail-syncing-badge"
+                                class="downloading-badge"
+                                hidden
+                                >Syncing</span
+                            >
+                            <span
+                                id="detail-fully-synced-badge"
+                                class="up-to-date-badge"
+                                hidden
+                                >Fully synced</span
+                            >
+                            <span
+                                id="detail-update-badge"
+                                class="update-badge"
+                                hidden
+                                >Update available</span
+                            >
+                            <span
+                                id="detail-up-to-date-badge"
+                                class="up-to-date-badge"
+                                hidden
+                                >Up to date</span
+                            >
+                            <span
+                                id="detail-provider-badge"
+                                class="provider-detail-badge"
+                                hidden
+                                >Provider: Resilio</span
+                            >
+                            <p id="detail-genre"></p>
+                            <div
+                                id="detail-meta"
+                                class="detail-meta-badges"
+                            ></div>
+                            <div
+                                id="detail-download-progress"
+                                class="detail-download-progress"
+                                hidden
+                            >
+                                <div class="detail-download-progress-row">
+                                    <span id="detail-download-progress-label"
+                                        >Sync progress</span
+                                    >
+                                    <strong id="detail-download-progress-value"
+                                        >0%</strong
+                                    >
+                                </div>
+                                <div
+                                    id="detail-download-progress-track"
+                                    class="detail-download-progress-track"
+                                    role="progressbar"
+                                    aria-label="Sync progress"
+                                    aria-valuemin="0"
+                                    aria-valuemax="100"
+                                    aria-valuenow="0"
+                                >
+                                    <div
+                                        id="detail-download-progress-fill"
+                                        class="detail-download-progress-fill"
+                                    ></div>
+                                </div>
+                            </div>
+                            <div id="detail-links" class="detail-links" hidden>
+                                <h4 id="detail-links-title">Links</h4>
+                                <div
+                                    id="detail-links-list"
+                                    class="detail-links-list"
+                                ></div>
+                            </div>
+                            <p id="detail-readme"></p>
+                        </div>
+                    </div>
+
+                    <div class="detail-actions">
+                        <button id="sync-start" type="button">
+                            Start Sync
+                        </button>
+                        <button id="sync-stop" type="button">Stop Sync</button>
+                        <button id="sync-remove-data" type="button" hidden>
+                            Remove downloaded data
+                        </button>
+                        <button id="open-library" type="button">
+                            Open Library Folder
+                        </button>
+                        <button id="open-game-folder" type="button">
+                            Open Game Folder
+                        </button>
+                        <button id="install-anyway-btn" type="button" hidden>
+                            Install Anyway
+                        </button>
+                        <button id="edit-local-game-btn" type="button" hidden>
+                            Edit Local Game
+                        </button>
+                        <button id="start-game-btn" type="button">
+                            Start Game
+                        </button>
+                        <button id="start-server-btn" type="button" hidden>
+                            Start Server
+                        </button>
+                        <button id="delete-game-btn" type="button">
+                            Delete Game
+                        </button>
+                        <div class="detail-runtime-row">
+                            <label
+                                id="label-detail-linux-runtime"
+                                for="detail-linux-runtime-select"
+                                hidden
+                            >
+                                Runtime for this game
+                            </label>
+                            <select id="detail-linux-runtime-select" hidden>
+                                <option value="">Use global runtime</option>
+                                <option value="native">Native preferred</option>
+                                <option value="wine">Wine</option>
+                                <option value="proton">Proton</option>
+                                <option value="proton-ge">Proton GE</option>
+                            </select>
+                            <label
+                                id="label-detail-linux-leave-terminal-open"
+                                class="checkbox-inline"
+                                hidden
+                            >
+                                <input
+                                    id="detail-linux-leave-terminal-open-checkbox"
+                                    type="checkbox"
+                                />
+                                <span
+                                    id="label-detail-linux-leave-terminal-open-inline"
+                                >
+                                    Leave terminal open after start
+                                </span>
+                            </label>
+                            <button
+                                id="install-proton-common-deps-btn"
+                                type="button"
+                                hidden
+                            >
+                                Install Common Proton Dependencies
+                            </button>
+                            <div
+                                id="detail-winetricks-panel"
+                                class="detail-winetricks-panel"
+                                hidden
+                            >
+                                <div class="detail-winetricks-head">
+                                    <strong id="detail-winetricks-title"
+                                        >Prefix Dependencies</strong
+                                    >
+                                    <span id="detail-winetricks-note"
+                                        >Select packages to install into this
+                                        game prefix. Removal opens the prefix
+                                        uninstaller.</span
+                                    >
+                                </div>
+                                <div class="detail-winetricks-toolbar">
+                                    <button
+                                        id="detail-winetricks-select-common"
+                                        type="button"
+                                    >
+                                        Select Common
+                                    </button>
+                                    <button
+                                        id="detail-winetricks-select-all"
+                                        type="button"
+                                    >
+                                        Select All
+                                    </button>
+                                    <button
+                                        id="detail-winetricks-select-none"
+                                        type="button"
+                                    >
+                                        Clear
+                                    </button>
+                                </div>
+                                <div
+                                    id="detail-winetricks-packages"
+                                    class="detail-winetricks-packages"
+                                ></div>
+                                <div class="detail-winetricks-actions">
+                                    <button
+                                        id="detail-winetricks-save-btn"
+                                        type="button"
+                                    >
+                                        Save current dependency config
+                                    </button>
+                                    <button
+                                        id="detail-winetricks-install-btn"
+                                        type="button"
+                                    >
+                                        Install Selected
+                                    </button>
+                                    <button
+                                        id="detail-winetricks-remove-btn"
+                                        type="button"
+                                    >
+                                        Open Prefix Uninstaller
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <p
+                            id="detail-local-note"
+                            class="detail-local-note"
+                            hidden
+                        ></p>
+                    </div>
+                    <pre id="start-game-console" class="launch-console"></pre>
+                </article>
+            </aside>
+        </main>
+
+
+        <section
+            id="providers-panel"
+            class="panel tab-panel provider-panel"
+            data-tab-panel="providers"
+            hidden
+            aria-labelledby="providers-title"
+        >
+            <div class="provider-panel-head">
+                <div>
+                    <h2 id="providers-title">Sync &amp; providers</h2>
+                    <p id="providers-description" class="panel-description">
+                        Sync health, live metrics and the console of each provider.
+                    </p>
+                </div>
+                <div class="provider-panel-actions">
+                    <button id="provider-open-external-btn" type="button">
+                        Open Provider Externally
+                    </button>
+                </div>
+            </div>
+            <div id="status-overview" class="status-overview hud-status-strip"></div>
+            <div class="status-provider-section">
+                <div class="status-provider-head">
+                    <h3 id="status-providers-title">Providers</h3>
+                    <p id="status-providers-description" class="panel-description">
+                        Select a provider to show its console below.
+                    </p>
+                </div>
+                <div
+                    id="status-provider-list"
+                    class="status-provider-list"
+                    aria-live="polite"
+                ></div>
+            </div>
+            <h3 id="provider-console-title" class="provider-console-title">Provider console</h3>
+            <div class="provider-tabs" role="tablist" aria-label="Providers">
+                <button
+                    id="provider-tab-ouisync-btn"
+                    type="button"
+                    class="provider-tab is-active"
+                    data-provider-tab="ouisync"
+                >
+                    Ouisync
+                </button>
+                <button
+                    id="provider-tab-resilio-btn"
+                    type="button"
+                    class="provider-tab"
+                    data-provider-tab="resilio"
+                >
+                    Resilio
+                </button>
+            </div>
+            <div class="provider-frame-shell">
+                <section id="ouisync-native-panel" class="ouisync-native-panel" hidden>
+                    <p id="ouisync-inventory-status" class="provider-frame-status" aria-live="polite"></p>
+                    <section class="ouisync-health-card" aria-labelledby="ouisync-health-title">
+                        <h3 id="ouisync-health-title">Ouisync status</h3>
+                        <div id="ouisync-health-summary" class="ouisync-health-summary" aria-live="polite"></div>
+                        <div class="ouisync-debug-actions">
+                            <button id="ouisync-debug-health" type="button">Check Ouisync</button>
+                            <button id="ouisync-debug-seed" type="button">Check ng_provider</button>
+                            <button id="ouisync-reset-seed" type="button">Reset and reconnect ng_provider</button>
+                        </div>
+                    </section>
+                    <div class="ouisync-inventory-grid">
+                        <section class="ouisync-inventory-card" aria-labelledby="ouisync-catalog-title">
+                            <h3 id="ouisync-catalog-title">Open Source Game Index</h3>
+                            <ul id="ouisync-catalog-list" class="ouisync-catalog-list"></ul>
+                        </section>
+                        <section class="ouisync-inventory-card" aria-labelledby="ouisync-repositories-title">
+                            <h3 id="ouisync-repositories-title">Repositories</h3>
+                            <div class="ouisync-table-wrap">
+                                <table class="ouisync-repository-table">
+                                    <thead><tr>
+                                        <th id="ouisync-th-repository">Repository</th><th id="ouisync-th-peers">Peers</th><th id="ouisync-th-local">Local</th><th id="ouisync-th-size">Repo size</th><th id="ouisync-th-download">Download</th><th id="ouisync-th-upload">Upload</th>
+                                    </tr></thead>
+                                    <tbody id="ouisync-repository-list"></tbody>
+                                </table>
+                            </div>
+                        </section>
+                        <section class="ouisync-inventory-card ouisync-settings-card" aria-labelledby="ouisync-settings-title">
+                            <h3 id="ouisync-settings-title">Repository settings</h3>
+                            <p id="ouisync-settings-repository" class="ouisync-settings-repository"></p>
+                            <label class="ouisync-setting-row"><input id="ouisync-setting-dht" type="checkbox" disabled><span id="ouisync-setting-dht-label">DHT</span></label>
+                            <label class="ouisync-setting-row"><input id="ouisync-setting-pex" type="checkbox" disabled><span id="ouisync-setting-pex-label">Peer Exchange</span></label>
+                            <label class="ouisync-setting-row"><input id="ouisync-setting-cache" type="checkbox" disabled><span id="ouisync-setting-cache-label">Use Cache Servers</span></label>
+                            <p id="ouisync-settings-hint" class="ouisync-settings-hint" aria-live="polite"></p>
+                            <div class="ouisync-mount-actions">
+                                <button id="ouisync-nudge-sync" type="button" disabled>Nudge sync</button>
+                            </div>
+                            <p id="ouisync-nudge-status" class="ouisync-settings-hint" aria-live="polite"></p>
+                            <hr>
+                            <h4 id="ouisync-mount-title">Read-only mount</h4>
+                            <p id="ouisync-mount-status" class="ouisync-settings-hint" aria-live="polite"></p>
+                            <div class="ouisync-mount-actions">
+                                <button id="ouisync-mount-start" type="button" disabled>Mount</button>
+                                <button id="ouisync-mount-stop" type="button" disabled>Unmount</button>
+                                <button id="ouisync-mount-force-stop" type="button" disabled>Force unmount</button>
+                            </div>
+                            <hr>
+                            <label class="ouisync-copy-target-label" for="ouisync-copy-target">Copy destination directory</label>
+                            <input id="ouisync-copy-target" type="text" value="." spellcheck="false">
+                            <p id="ouisync-copy-status" class="ouisync-settings-hint" aria-live="polite"></p>
+                        </section>
+                        <section id="ouisync-peers-card" class="ouisync-inventory-card ouisync-peers-card" aria-labelledby="ouisync-peers-title" hidden>
+                            <h3 id="ouisync-peers-title">Peers</h3>
+                            <p id="ouisync-peers-hint" class="ouisync-settings-hint"></p>
+                            <div class="ouisync-table-wrap">
+                                <table class="ouisync-repository-table ouisync-peer-table">
+                                    <thead><tr>
+                                        <th id="ouisync-peer-th-address">Address</th><th id="ouisync-peer-th-source">Source</th><th id="ouisync-peer-th-state">State</th><th id="ouisync-peer-th-download">Download</th><th id="ouisync-peer-th-upload">Upload</th><th id="ouisync-peer-th-received">Received</th><th id="ouisync-peer-th-sent">Sent</th><th></th>
+                                    </tr></thead>
+                                    <tbody id="ouisync-peer-list"></tbody>
+                                </table>
+                            </div>
+                            <p id="ouisync-peer-listeners" class="ouisync-settings-hint"></p>
+                            <form id="ouisync-peer-add-form" class="ouisync-peer-add">
+                                <label id="ouisync-peer-add-label" for="ouisync-peer-add-input">Add peer manually</label>
+                                <div class="ouisync-peer-add-row">
+                                    <input id="ouisync-peer-add-input" type="text" spellcheck="false" autocomplete="off" placeholder="192.168.1.20:20209">
+                                    <button id="ouisync-peer-add-button" type="submit">Add</button>
+                                </div>
+                            </form>
+                            <p id="ouisync-peer-status" class="ouisync-settings-hint" aria-live="polite"></p>
+                        </section>
+                        <section class="ouisync-inventory-card ouisync-directory-card" aria-labelledby="ouisync-directory-title">
+                            <div class="ouisync-directory-head">
+                                <button id="ouisync-directory-up" class="ouisync-directory-up" type="button" disabled aria-label="Up" title="Up">↑</button>
+                                <h3 id="ouisync-directory-title">Repository contents</h3>
+                            </div>
+                            <p id="ouisync-directory-path" class="ouisync-directory-path">/</p>
+                            <ul id="ouisync-directory-list" class="ouisync-directory-list"></ul>
+                        </section>
+                    </div>
+                </section>
+                <div id="provider-frame-status" class="provider-frame-status">
+                    Embedded view below. If the provider blocks iframe
+                    embedding, use the external open button.
+                </div>
+                <iframe
+                    id="provider-iframe"
+                    class="provider-iframe"
+                    title="Sync provider interface"
+                    loading="lazy"
+                    referrerpolicy="no-referrer"
+                ></iframe>
+            </div>
+        </section>
+        <dialog id="ouisync-debug-modal" class="ouisync-debug-modal" aria-labelledby="ouisync-debug-modal-title">
+            <div class="ouisync-debug-modal-head">
+                <h2 id="ouisync-debug-modal-title">Ouisync diagnostics</h2>
+                <button id="ouisync-debug-modal-close" type="button" aria-label="Close">×</button>
+            </div>
+            <pre id="ouisync-debug-log" class="ouisync-debug-log" aria-live="polite"></pre>
+        </dialog>
+
+        <section
+            id="settings-panel"
+            class="panel settings-panel settings tab-panel hud-settings"
+            data-tab-panel="settings"
+            hidden
+            aria-labelledby="settings-title"
+        >
+            <div class="settings-head">
+                <h2 id="settings-title">Settings</h2>
+                <input id="settings-search" class="settings-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search settings" aria-label="Search settings" />
+            </div>
+            <p id="settings-search-empty" class="settings-hint" hidden>No setting matches the search.</p>
+            <div class="settings-layout">
+            <nav id="settings-nav" class="settings-nav" role="tablist" aria-label="Settings categories">
+                <button id="settings-nav-profile" type="button" class="settings-nav-btn is-active" role="tab" aria-selected="true" data-settings-nav="profile">Profile &amp; look</button>
+                <button id="settings-nav-library" type="button" class="settings-nav-btn" role="tab" aria-selected="false" data-settings-nav="library">Library</button>
+                <button id="settings-nav-network" type="button" class="settings-nav-btn" role="tab" aria-selected="false" data-settings-nav="network">Network &amp; LAN</button>
+                <button id="settings-nav-providers" type="button" class="settings-nav-btn" role="tab" aria-selected="false" data-settings-nav="providers">Sync providers</button>
+                <button id="settings-nav-server" type="button" class="settings-nav-btn" role="tab" aria-selected="false" data-settings-nav="server">LAN server</button>
+                <button id="settings-nav-advanced" type="button" class="settings-nav-btn" role="tab" aria-selected="false" data-settings-nav="advanced">Advanced</button>
+            </nav>
+            <div id="settings-body">
+                <div class="settings-category" data-settings-category="profile" role="tabpanel" aria-labelledby="settings-nav-profile">
+                    <section id="settings-section-general" class="settings-group" aria-labelledby="settings-section-general-title">
+                        <h4 id="settings-section-general-title">Profile</h4>
+                        <div class="settings-field">
+                            <label for="nickname-input" id="label-nickname"
+                                >Nickname</label
+                            >
+                            <input
+                                id="nickname-input"
+                                type="text"
+                                maxlength="32"
+                                placeholder="Player name"
+                            />
+                        </div>
+
+                        <div class="settings-field">
+                            <label for="theme-select" id="label-theme"
+                                >Theme</label
+                            >
+                            <select
+                                id="theme-select"
+                                aria-label="Theme selector"
+                            >
+                                <option value="dark">Dark</option>
+                                <option value="light">Light</option>
+                            </select>
+                        </div>
+
+                    </section>
+                    <section id="settings-section-appearance" class="settings-group" aria-labelledby="settings-section-appearance-title">
+                        <h4 id="settings-section-appearance-title">Interface &amp; effects</h4>
+                        <div class="settings-field">
+                            <label for="ui-effects-select" id="label-ui-effects">Effect quality</label>
+                            <select id="ui-effects-select">
+                                <option value="high">High</option>
+                                <option value="low">Low (saves power)</option>
+                                <option value="off">Off</option>
+                            </select>
+                        </div>
+                        <div class="settings-field">
+                            <span id="label-ui-accent" class="settings-label">Accent colour</span>
+                            <div id="ui-accent-picker" class="hud-accent-picker" role="radiogroup" aria-labelledby="label-ui-accent"><button type="button" class="hud-accent-swatch" data-accent="cyan" role="radio" aria-checked="false" aria-label="cyan" title="cyan"></button><button type="button" class="hud-accent-swatch" data-accent="magenta" role="radio" aria-checked="false" aria-label="magenta" title="magenta"></button><button type="button" class="hud-accent-swatch" data-accent="amber" role="radio" aria-checked="false" aria-label="amber" title="amber"></button><button type="button" class="hud-accent-swatch" data-accent="lime" role="radio" aria-checked="false" aria-label="lime" title="lime"></button><button type="button" class="hud-accent-swatch" data-accent="violet" role="radio" aria-checked="false" aria-label="violet" title="violet"></button></div>
+                        </div>
+                        <label class="inline-check hud-toggle settings-field" for="ui-pref-seasonal">
+                            <input id="ui-pref-seasonal" type="checkbox" data-ui-pref="seasonal" />
+                            <span id="label-ui-pref-seasonal">Seasonal effects (snow in December, New Year, Halloween, Easter)</span>
+                        </label>
+                        <label class="inline-check hud-toggle settings-field" for="ui-pref-sounds">
+                            <input id="ui-pref-sounds" type="checkbox" data-ui-pref="sounds" />
+                            <span id="label-ui-pref-sounds">Interface sounds</span>
+                        </label>
+                        <label class="inline-check hud-toggle settings-field" for="ui-pref-spectrum">
+                            <input id="ui-pref-spectrum" type="checkbox" data-ui-pref="spectrum" />
+                            <span id="label-ui-pref-spectrum">Spectrum at the bottom while the jukebox plays</span>
+                        </label>
+                        <label class="inline-check hud-toggle settings-field" for="ui-pref-network-graph">
+                            <input id="ui-pref-network-graph" type="checkbox" data-ui-pref="network_graph" />
+                            <span id="label-ui-pref-network-graph">Live network graph in the background</span>
+                        </label>
+                        <label class="inline-check hud-toggle settings-field" for="ui-pref-cursor-trail">
+                            <input id="ui-pref-cursor-trail" type="checkbox" data-ui-pref="cursor_trail" />
+                            <span id="label-ui-pref-cursor-trail">Cursor trail</span>
+                        </label>
+                        <label class="inline-check hud-toggle settings-field" for="ui-pref-gamepad">
+                            <input id="ui-pref-gamepad" type="checkbox" data-ui-pref="gamepad" />
+                            <span id="label-ui-pref-gamepad">Gamepad control</span>
+                        </label>
+                        <label class="inline-check hud-toggle settings-field" for="ui-pref-boot-sequence">
+                            <input id="ui-pref-boot-sequence" type="checkbox" data-ui-pref="boot_sequence" />
+                            <span id="label-ui-pref-boot-sequence">Boot sequence at startup</span>
+                        </label>
+                        <label class="inline-check hud-toggle settings-field" for="ui-pref-reduced-motion">
+                            <input id="ui-pref-reduced-motion" type="checkbox" data-ui-pref="reduced_motion" />
+                            <span id="label-ui-pref-reduced-motion">Reduce motion (still image instead of animation)</span>
+                        </label>
+                        <p id="ui-preferences-hint" class="settings-hint">Applies at once on this device. Animations pause while the window is in the background, for example while a game runs.</p>
+                        <p id="ui-preferences-status" class="settings-hint" role="status"></p>
+                    </section>
+                </div>
+                <div class="settings-category" data-settings-category="library" role="tabpanel" aria-labelledby="settings-nav-library" hidden>
+                    <section id="settings-section-storage" class="settings-group" aria-labelledby="settings-section-storage-title">
+                        <h4 id="settings-section-storage-title">Storage and runtime</h4>
+                        <div class="settings-field">
+                            <label for="storage-input" id="label-storage"
+                                >Install path</label
+                            >
+                            <input
+                                id="storage-input"
+                                type="text"
+                                placeholder="/media/library"
+                            />
+                            <select
+                                id="storage-select"
+                                aria-label="Windows drive selector"
+                                hidden
+                            ></select>
+                        </div>
+                        <div class="settings-field">
+                            <label
+                                for="linux-runtime-select"
+                                id="label-linux-runtime"
+                                hidden
+                                >Linux Windows Runtime</label
+                            >
+                            <select
+                                id="linux-runtime-select"
+                                aria-label="Linux Windows runtime selector"
+                                hidden
+                            >
+                                <option value="native">Native preferred</option>
+                                <option value="wine">Wine</option>
+                                <option value="proton">Proton</option>
+                                <option value="proton-ge">Proton GE</option>
+                            </select>
+                        </div>
+                        <details class="settings-more" data-settings-more="storage">
+                            <summary class="settings-more-summary">More</summary>
+                            <div class="settings-field">
+                                <label for="ouisync-storage-input" id="label-ouisync-storage"
+                                    >Ouisync repository storage (optional)</label
+                                >
+                                <input
+                                    id="ouisync-storage-input"
+                                    type="text"
+                                    placeholder="Use install path"
+                                />
+                            </div>
+                            <div class="settings-field">
+                                <label class="inline-check" for="sync-only-mode-checkbox">
+                                    <input
+                                        id="sync-only-mode-checkbox"
+                                        type="checkbox"
+                                    />
+                                    <span id="label-sync-only-mode"
+                                        >Sync archives only</span
+                                    >
+                                </label>
+                            </div>
+                            <div class="settings-field">
+                                <label
+                                    for="linux-proton-path-input"
+                                    id="label-linux-proton-path"
+                                    hidden
+                                    >Proton path</label
+                                >
+                                <input
+                                    id="linux-proton-path-input"
+                                    type="text"
+                                    placeholder="proton"
+                                    hidden
+                                />
+                            </div>
+                            <div class="settings-field">
+                                <label
+                                    for="linux-proton-ge-path-input"
+                                    id="label-linux-proton-ge-path"
+                                    hidden
+                                    >Proton GE path</label
+                                >
+                                <input
+                                    id="linux-proton-ge-path-input"
+                                    type="text"
+                                    placeholder="/opt/proton-ge/proton"
+                                    hidden
+                                />
+                            </div>
+                        </details>
+                    </section>
+                    <section id="settings-section-library" class="settings-group" aria-labelledby="settings-section-library-title">
+                        <h4 id="settings-section-library-title">Library and Scan</h4>
+                        <button id="install-check-btn" type="button">
+                            Re-Add Games to Sync
+                        </button>
+                        <details class="settings-more" data-settings-more="library">
+                            <summary class="settings-more-summary">More</summary>
+                            <button id="install-prereq-btn" type="button">
+                                Install the Pre-Requirements Bundle
+                            </button>
+                            <button id="install-wine-common-deps-btn" type="button">
+                                Install Common Wine Dependencies
+                            </button>
+                        </details>
+                    </section>
+                </div>
+                <div class="settings-category" data-settings-category="network" role="tabpanel" aria-labelledby="settings-nav-network" hidden>
+                    <section id="settings-section-lan" class="settings-group" aria-labelledby="settings-section-lan-title">
+                        <h4 id="settings-section-lan-title">LAN mode</h4>
+                        <div class="settings-field">
+                            <label
+                                for="lan-mode-select"
+                                id="label-lan-mode"
+                                >Launcher mode</label
+                            >
+                            <select
+                                id="lan-mode-select"
+                            >
+                                <option value="client">Client</option>
+                                <option value="server">Server</option>
+                            </select>
+                            <p id="lan-mode-hint" class="settings-hint">
+                                Client mode manages game downloads on request. Server mode
+                                shares selected folders; new devices require explicit approval.
+                            </p>
+                            <p id="lan-party-status" class="settings-hint" role="status" hidden></p>
+                            <div id="party-admin-box" class="files-settings" hidden>
+                                <strong id="party-admin-title">LAN party admin</strong>
+                                <p id="party-admin-state" class="settings-hint"></p>
+                                <div id="party-admin-login" class="food-inline-form">
+                                    <label for="party-admin-password" id="party-admin-password-label">Admin password</label>
+                                    <input id="party-admin-password" type="password" maxlength="64" autocomplete="off" />
+                                    <button id="party-admin-submit" type="button">Log in</button>
+                                </div>
+                                <button id="party-admin-logout" type="button">Log out</button>
+                                <p id="party-admin-status" class="settings-hint" role="status"></p>
+                                <div id="party-manage" class="files-settings" hidden>
+                                    <div id="party-limits" class="files-settings">
+                                        <strong id="party-limits-title">Shared file limits</strong>
+                                        <label><span id="party-limits-quota-label">Total space (GB)</span><input id="party-limits-quota" type="text" inputmode="decimal" maxlength="8" /></label>
+                                        <label><span id="party-limits-max-label">Largest single file (GB)</span><input id="party-limits-max" type="text" inputmode="decimal" maxlength="8" /></label>
+                                        <button id="party-limits-save" type="button">Save file sharing settings</button>
+                                        <p id="party-limits-status" class="settings-hint" role="status"></p>
+                                    </div>
+                                    <strong id="party-devices-title">Devices</strong>
+                                    <ul id="party-devices" class="files-upload-list"></ul>
+                                    <p id="party-devices-status" class="settings-hint" role="status"></p>
+                                </div>
+                            </div>
+                            <div id="firewall-status-row" class="firewall-status-row" hidden>
+                                <p id="firewall-status" class="settings-hint" role="status"></p>
+                                <button id="firewall-repair" type="button" hidden>Set up firewall rules</button>
+                            </div>
+                        </div>
+                        <div id="lan-discovery-section" class="settings-field" hidden>
+                            <label id="lan-discovery-address-label" for="lan-discovery-address">Server IPv4 address (optional)</label>
+                            <input id="lan-discovery-address" type="text" inputmode="decimal" placeholder="192.168.1.10" />
+                            <button id="lan-discovery-scan" type="button">Find LAN servers</button>
+                            <button id="lan-discovery-cancel" type="button" hidden>Cancel search</button>
+                            <p id="lan-discovery-status" class="settings-hint" role="status"></p>
+                            <label id="lan-server-label" for="lan-server-select">Available servers</label>
+                            <select id="lan-server-select" disabled></select>
+                            <label id="lan-pair-code-label" for="lan-pair-code">Approval code</label>
+                            <input id="lan-pair-code" type="text" inputmode="numeric" maxlength="4" autocomplete="off" />
+                            <button id="lan-pair-connect" type="button" disabled>Connect to server</button>
+                            <p id="lan-pair-status" class="settings-hint" role="status"></p>
+                        </div>
+                    </section>
+                    <section id="lan-pair-server-section" class="settings-group" aria-labelledby="lan-pair-server-title" hidden>
+                        <h4 id="lan-pair-server-title">Approval code for new devices</h4>
+                        <div class="settings-actions settings-field">
+                            <button id="lan-pair-begin" type="button">Show approval code</button>
+                            <button id="lan-pair-renew" type="button">Renew approval code</button>
+                        </div>
+                        <p id="lan-pair-server-status" class="settings-hint" role="status"></p>
+                    </section>
+                    <section id="settings-section-network" class="settings-group" aria-labelledby="settings-section-network-title">
+                        <h4 id="settings-section-network-title">Network and Service</h4>
+                        <div class="settings-field">
+                            <label class="inline-check" for="auto-sync-checkbox">
+                                <input id="auto-sync-checkbox" type="checkbox" />
+                                <span id="label-auto-sync"
+                                    >Auto-start sync on launch</span
+                                >
+                            </label>
+                        </div>
+                        <details class="settings-more" data-settings-more="network">
+                            <summary class="settings-more-summary">More</summary>
+                            <div class="sync-mode-actions">
+                                <button id="sync-mode-lan-btn" type="button">
+                                    Resilio LAN Mode
+                                </button>
+                                <button id="sync-mode-internet-btn" type="button">
+                                    Resilio Internet Mode
+                                </button>
+                                <button id="set-network-private-btn" type="button">
+                                    Set Local Network To Private
+                                </button>
+                            </div>
+                            <div class="sync-service-actions">
+                                <button id="service-sync-start" type="button">
+                                    Start Sync Service
+                                </button>
+                                <button id="service-sync-stop" type="button">
+                                    Stop Sync Service
+                                </button>
+                                <button id="service-sync-webui" type="button">
+                                    Open Status Details
+                                </button>
+                            </div>
+                        </details>
+                    </section>
+                </div>
+                <div class="settings-category" data-settings-category="providers" role="tabpanel" aria-labelledby="settings-nav-providers" hidden>
+                <section
+                    class="extra-sync settings-group"
+                    aria-labelledby="extra-sync-title"
+                >
+                    <div class="extra-sync-head">
+                        <h4 id="extra-sync-title">
+                            Provider
+                        </h4>
+                        <button id="extra-sync-add-btn" type="button">
+                            Add Provider
+                        </button>
+                        <button id="extra-sync-import-btn" type="button">
+                            Import bootstrap.json
+                        </button>
+                        <input
+                            id="extra-sync-import-file"
+                            type="file"
+                            accept=".json,application/json"
+                            hidden
+                        />
+                    </div>
+                    <ul id="extra-sync-list" class="extra-sync-list"></ul>
+                </section>
+                </div>
+                <div class="settings-category" data-settings-category="server" role="tabpanel" aria-labelledby="settings-nav-server" hidden>
+                <section
+                    id="status-lan-games-section"
+                    class="settings-group"
+                    aria-labelledby="status-lan-games-title"
+                >
+                    <div class="settings-lan-games-head">
+                        <h4 id="status-lan-games-title">LAN games</h4>
+                        <p
+                            id="status-lan-games-description"
+                            class="panel-description"
+                        >
+                            Choose which local game folders to publish for this LAN event.
+                        </p>
+                    </div>
+                    <div class="settings-field">
+                        <label id="status-lan-games-root">Root folder: -</label>
+                        <p
+                            id="status-lan-games-status"
+                            class="settings-hint"
+                            aria-live="polite"
+                        ></p>
+                    </div>
+                    <div class="settings-actions settings-lan-games-actions">
+                        <button id="status-lan-games-refresh-btn" type="button">
+                            Refresh game list
+                        </button>
+                    </div>
+                    <div
+                        id="status-lan-games-folder-list"
+                        class="status-lan-games-folder-list settings-lan-games-folder-list"
+                        aria-live="polite"
+                    ></div>
+                </section>
+                <section id="lan-server-settings-section" class="settings-group lan-server-settings" hidden>
+                    <h4 id="lan-server-settings-title">LAN server settings</h4>
+                    <p id="lan-server-settings-hint" class="settings-hint lan-server-full-width">These settings are shared with every connected client.</p>
+                    <div class="lan-server-fields lan-server-full-width">
+                        <div class="lan-server-field">
+                            <label for="lan-server-title" id="lan-server-title-label">LAN title</label>
+                            <input id="lan-server-title" type="text" maxlength="256" />
+                        </div>
+                        <div class="lan-server-field">
+                            <label for="lan-server-url" id="lan-server-url-label">LAN page URL</label>
+                            <input id="lan-server-url" type="url" maxlength="2048" />
+                        </div>
+                        <div class="lan-server-field">
+                            <label for="lan-server-stats-url" id="lan-server-stats-url-label">Statistics URL</label>
+                            <input id="lan-server-stats-url" type="url" maxlength="2048" />
+                        </div>
+                        <div class="lan-server-field">
+                            <label for="lan-server-discord-url" id="lan-server-discord-url-label">Discord URL</label>
+                            <input id="lan-server-discord-url" type="url" maxlength="2048" />
+                        </div>
+                        <div class="lan-server-field">
+                            <label for="lan-server-ts3-server" id="lan-server-ts3-label">TeamSpeak address</label>
+                            <input id="lan-server-ts3-server" type="text" maxlength="2048" />
+                        </div>
+                    </div>
+                    <h5 id="lan-server-links-title" class="lan-server-full-width">LAN links</h5>
+                    <div id="lan-server-links-list" class="lan-server-links-list lan-server-full-width"></div>
+                    <h5 id="lan-server-assets-title" class="lan-server-full-width">Available games</h5>
+                    <p id="lan-server-assets-hint" class="settings-hint lan-server-full-width">Unchecked games are hidden on clients until already installed there.</p>
+                    <div id="lan-server-assets-list" class="lan-server-assets-list lan-server-full-width"></div>
+                    <button id="lan-server-settings-save" class="lan-server-full-width" type="button">Save server settings</button>
+                    <p id="lan-server-settings-status" class="settings-hint lan-server-full-width" role="status"></p>
+                    <h5 id="lan-party-settings-title" class="lan-server-full-width">LAN party</h5>
+                    <div class="lan-server-field lan-server-full-width">
+                        <label for="lan-party-admin-password" id="lan-party-admin-password-label">New admin password (at least 6 characters)</label>
+                        <input id="lan-party-admin-password" type="password" minlength="6" maxlength="64" autocomplete="new-password" />
+                    </div>
+                    <button id="lan-party-admin-save" class="lan-server-full-width" type="button">Set admin password</button>
+                    <button id="lan-party-admin-remove" class="lan-server-full-width" type="button">Remove admin password</button>
+                    <p id="lan-party-admin-status" class="settings-hint lan-server-full-width" role="status"></p>
+                    <div class="lan-server-field lan-server-full-width">
+                        <label for="lan-party-food-password" id="lan-party-food-password-label">New food admin password</label>
+                        <input id="lan-party-food-password" type="password" minlength="4" maxlength="64" autocomplete="new-password" />
+                    </div>
+                    <button id="lan-party-food-password-save" class="lan-server-full-width" type="button">Change food admin password</button>
+                    <p id="lan-party-food-password-status" class="settings-hint lan-server-full-width" role="status"></p>
+                    <div id="lan-party-files-settings" class="lan-server-full-width files-settings">
+                        <label><span id="lan-party-files-dir-label">Folder for shared files</span><input id="lan-party-files-dir" type="text" maxlength="500" /></label>
+                        <label><span id="lan-party-files-quota-label">Total space (GB)</span><input id="lan-party-files-quota" type="text" inputmode="decimal" maxlength="8" /></label>
+                        <label><span id="lan-party-files-max-label">Largest single file (GB)</span><input id="lan-party-files-max" type="text" inputmode="decimal" maxlength="8" /></label>
+                        <button id="lan-party-files-save" type="button">Save file sharing settings</button>
+                        <p id="lan-party-files-status" class="settings-hint" role="status"></p>
+                    </div>
+                </section>
+                </div>
+                <div class="settings-category" data-settings-category="advanced" role="tabpanel" aria-labelledby="settings-nav-advanced" hidden>
+                    <section id="settings-section-advanced" class="settings-group" aria-labelledby="settings-section-advanced-title">
+                        <h4 id="settings-section-advanced-title">Advanced</h4>
+                        <p class="settings-version">
+                            <strong id="label-app-version">Version</strong>:
+                            <span id="app-version-value">-</span>
+                        </p>
+
+                        <div class="settings-field">
+                            <label for="log-level-select" id="label-log-level"
+                                >Log level</label
+                            >
+                            <select
+                                id="log-level-select"
+                                aria-label="Log level selector"
+                            >
+                                <option value="WARNING">Warning</option>
+                                <option value="ERROR">Error</option>
+                                <option value="INFO">Info</option>
+                                <option value="DEBUG">Debug</option>
+                                <option value="CRITICAL">Critical</option>
+                            </select>
+                        </div>
+
+                        <div class="settings-actions settings-field">
+                            <button id="update-rollback-btn" type="button">
+                                Rollback Last Update
+                            </button>
+                        </div>
+                    </section>
+                </div>
+            </div>
+            </div>
+            <div class="settings-footer">
+                <button id="save-settings-btn" type="button">
+                    Save Settings
+                </button>
+                <p
+                    id="settings-status"
+                    class="settings-status"
+                    aria-live="polite"
+                ></p>
+            </div>
+        </section>
+
+        <section
+            id="tournament-panel"
+            class="panel info-panel tab-panel"
+            data-tab-panel="tournament"
+            hidden
+            aria-labelledby="tab-tournament-label"
+        >
+            <nav class="info-nav">
+                <ul id="tournament-list" class="info-list"></ul>
+                <form id="tournament-form" class="tournament-form" hidden>
+                    <strong id="tournament-new-title">New tournament</strong>
+                    <label><span id="tournament-title-label">Name</span><input id="tournament-title-input" type="text" maxlength="60" required /></label>
+                    <label><span id="tournament-game-label">Game</span><input id="tournament-game" type="text" maxlength="60" /></label>
+                    <label><span id="tournament-format-label">Mode</span><select id="tournament-format"></select></label>
+                    <label><span id="tournament-team-size-label">Players per team</span><input id="tournament-team-size" type="number" min="1" max="16" value="1" /></label>
+                    <button id="tournament-create" type="submit">Create</button>
+                </form>
+            </nav>
+            <div class="info-main">
+                <p id="tournament-status" class="settings-hint" role="status"></p>
+                <p id="tournament-empty" class="settings-hint">No tournament yet.</p>
+                <div id="tournament-view" class="tournament-view"></div>
+            </div>
+        </section>
+
+        <section
+            id="diag-panel"
+            class="panel tab-panel"
+            data-tab-panel="diag"
+            hidden
+            aria-labelledby="tab-diag-label"
+        >
+            <div class="party-toolbar">
+                <button id="diag-check" type="button">Check this device</button>
+                <button id="diag-collect" type="button" hidden>Check all devices</button>
+            </div>
+            <p id="diag-status" class="settings-hint" role="status"></p>
+            <ul id="diag-hints" class="diag-hints"></ul>
+            <h3 id="diag-devices-title">Devices</h3>
+            <div class="food-table-wrap"><table id="diag-devices" class="food-table"></table></div>
+            <h3 id="diag-test-title">Connection test</h3>
+            <form id="diag-test-form" class="party-toolbar">
+                <label id="diag-source-wrap" hidden><span id="diag-source-label">From</span> <select id="diag-source"></select></label>
+                <label><span id="diag-target-label">To</span> <select id="diag-target"></select></label>
+                <label><input id="diag-throughput" type="checkbox" checked /> <span id="diag-throughput-label">Measure throughput</span></label>
+                <button id="diag-start" type="submit">Start test</button>
+            </form>
+            <p id="diag-test-hint" class="settings-hint">A throughput test fills the connection for a few seconds.</p>
+            <div class="food-table-wrap"><table id="diag-results" class="food-table"></table></div>
+        </section>
+
+        <section
+            id="downloads-panel"
+            class="panel tab-panel"
+            data-tab-panel="downloads"
+            hidden
+            aria-labelledby="tab-downloads-label"
+        >
+            <div class="party-toolbar">
+                <label><span id="downloads-search-label">Search</span> <input id="downloads-search" type="search" /></label>
+                <label><input id="downloads-everyone" type="checkbox" /> <span id="downloads-everyone-label">Only games everyone has</span></label>
+            </div>
+            <p id="downloads-summary" class="settings-hint" role="status"></p>
+            <div class="food-table-wrap"><table id="downloads-table" class="food-table"></table></div>
+        </section>
+
+        <section
+            id="jukebox-panel"
+            class="panel tab-panel"
+            data-tab-panel="jukebox"
+            hidden
+            aria-labelledby="tab-jukebox-label"
+        >
+            <div class="jukebox-now">
+                <strong id="jukebox-now-title">Now playing</strong>
+                <span id="jukebox-current">–</span>
+                <div id="jukebox-controls" class="party-toolbar" hidden>
+                    <button id="jukebox-skip" type="button">Next song</button>
+                    <button id="jukebox-pause" type="button">Pause</button>
+                    <label><span id="jukebox-volume-label">Volume</span> <input id="jukebox-volume" type="range" min="0" max="100" /></label>
+                </div>
+                <div id="jukebox-player" class="party-toolbar" hidden>
+                    <button id="jukebox-play-here" type="button">Play on this device</button>
+                    <span id="jukebox-player-hint" class="settings-hint">Music plays here as long as the launcher window stays open.</span>
+                </div>
+            </div>
+            <form id="jukebox-add-form" class="party-toolbar">
+                <label><span id="jukebox-file-label">Audio file from Files</span> <select id="jukebox-file"></select></label>
+                <label><span id="jukebox-title-label">or title</span> <input id="jukebox-title" type="text" maxlength="120" /></label>
+                <button id="jukebox-add" type="submit">Request</button>
+            </form>
+            <p id="jukebox-status" class="settings-hint" role="status"></p>
+            <div class="food-table-wrap"><table id="jukebox-queue" class="food-table"></table></div>
+            <p id="jukebox-history" class="settings-hint"></p>
+            <audio id="jukebox-audio" preload="auto"></audio>
+        </section>
+
+        <section
+            id="minigames-panel"
+            class="panel tab-panel"
+            data-tab-panel="minigames"
+            hidden
+            aria-labelledby="tab-minigames-label"
+        >
+            <div class="party-toolbar" role="tablist">
+                <button type="button" class="app-tab active" role="tab" aria-selected="true" data-minigame="rowstorm">Rowstorm</button>
+            </div>
+            <div id="minigame-rowstorm" data-minigame-panel="rowstorm">
+                <p id="rowstorm-rules" class="settings-hint"></p>
+                <div class="party-toolbar">
+                    <button id="rowstorm-create" type="button">Open a round</button>
+                    <button id="rowstorm-join" type="button" hidden>Join</button>
+                    <button id="rowstorm-leave" type="button" hidden>Leave</button>
+                    <button id="rowstorm-start" type="button" hidden>Start</button>
+                    <button id="rowstorm-practice" type="button">Practise alone</button>
+                    <button id="rowstorm-record" type="button" hidden>Enter into tournament</button>
+                    <label><span id="rowstorm-scale-label">Size</span>
+                        <select id="rowstorm-scale">
+                            <option value="auto">Automatic</option>
+                            <option value="1">1×</option>
+                            <option value="1.5">1.5×</option>
+                            <option value="2">2×</option>
+                        </select>
+                    </label>
+                    <label class="rowstorm-check"><input id="rowstorm-ghost" type="checkbox" /> <span id="rowstorm-ghost-label">Show landing place</span></label>
+                </div>
+                <p id="rowstorm-status" class="settings-hint" role="status"></p>
+                <div class="rowstorm-area">
+                    <div class="rowstorm-own-column">
+                        <button id="rowstorm-own" type="button" class="rowstorm-opponent"><span id="rowstorm-own-name"></span></button>
+                        <canvas id="rowstorm-field" width="192" height="352" tabindex="0"></canvas>
+                        <div class="rowstorm-inventory-row">
+                            <strong id="rowstorm-current"></strong>
+                            <button id="rowstorm-discard" type="button">Discard</button>
+                        </div>
+                        <ol id="rowstorm-inventory" class="rowstorm-inventory"></ol>
+                        <div class="rowstorm-pad">
+                            <button type="button" data-rs-move="left">◀</button>
+                            <button type="button" data-rs-move="right">▶</button>
+                            <button type="button" data-rs-move="ccw">⟲</button>
+                            <button type="button" data-rs-move="cw">⟳</button>
+                            <button type="button" data-rs-move="down">▼</button>
+                            <button type="button" data-rs-move="drop">⤓</button>
+                            <button type="button" data-rs-move="hold">H</button>
+                        </div>
+                    </div>
+                    <div class="rowstorm-centre">
+                        <span id="rowstorm-hold-label">Hold</span>
+                        <canvas id="rowstorm-hold" width="64" height="32"></canvas>
+                        <span id="rowstorm-next-label">Next two pieces</span>
+                        <canvas id="rowstorm-next-1" class="is-first" width="64" height="32"></canvas>
+                        <canvas id="rowstorm-next-2" width="64" height="32"></canvas>
+                        <dl id="rowstorm-stats" class="rowstorm-stats"></dl>
+                        <span id="rowstorm-log-label">Attacks and defences</span>
+                        <ol id="rowstorm-log" class="rowstorm-log" aria-live="polite"></ol>
+                    </div>
+                    <ol id="rowstorm-opponents" class="rowstorm-opponents"></ol>
+                </div>
+                <ul id="rowstorm-chat-list" class="rowstorm-chat-list"></ul>
+                <form id="rowstorm-chat" class="party-toolbar">
+                    <input id="rowstorm-chat-input" type="text" maxlength="500" autocomplete="off" />
+                    <button id="rowstorm-chat-send" type="submit">Send</button>
+                </form>
+                <p id="rowstorm-keys" class="settings-hint"></p>
+                <details>
+                    <summary id="rowstorm-legend-label">Special blocks</summary>
+                    <ul id="rowstorm-legend" class="rowstorm-legend"></ul>
+                </details>
+            </div>
+        </section>
+
+        <section
+            id="seats-panel"
+            class="panel tab-panel"
+            data-tab-panel="seats"
+            hidden
+            aria-labelledby="tab-seats-label"
+        >
+            <p id="seats-hint" class="settings-hint"></p>
+            <div id="seats-manage" class="party-toolbar" hidden>
+                <label class="seats-check"><input id="seats-edit" type="checkbox" /> <span id="seats-edit-label">Draw the plan</span></label>
+                <label><span id="seats-columns-label">Columns</span> <input id="seats-columns" type="number" min="1" max="20" /></label>
+                <label><span id="seats-rows-label">Rows</span> <input id="seats-rows" type="number" min="1" max="20" /></label>
+            </div>
+            <p id="seats-status" class="settings-hint" role="status"></p>
+            <div class="seats-wrap"><div id="seats-grid" class="seats-grid"></div></div>
+            <div id="seats-detail" class="party-toolbar"></div>
+        </section>
+
+        <section
+            id="info-panel"
+            class="panel info-panel tab-panel"
+            data-tab-panel="info"
+            hidden
+            aria-labelledby="tab-info-label"
+        >
+            <nav class="info-nav">
+                <ul id="info-list" class="info-list"></ul>
+                <button id="info-new" type="button" hidden>New page</button>
+            </nav>
+            <div class="info-main">
+                <p id="info-status" class="settings-hint" role="status"></p>
+                <p id="info-empty" class="settings-hint">No info page yet.</p>
+                <article id="info-view" hidden>
+                    <h2 id="info-heading"></h2>
+                    <p id="info-meta" class="settings-hint"></p>
+                    <div id="info-content" class="info-content"></div>
+                    <div id="info-tools" class="files-toolbar" hidden>
+                        <button id="info-edit" type="button">Edit</button>
+                        <button id="info-up" type="button">Move up</button>
+                        <button id="info-down" type="button">Move down</button>
+                        <button id="info-delete" type="button">Delete page</button>
+                    </div>
+                </article>
+                <form id="info-editor" class="info-editor" hidden>
+                    <label><span id="info-title-label">Title</span><input id="info-title" type="text" maxlength="60" required /></label>
+                    <label><span id="info-content-label">Content (Markdown)</span><textarea id="info-source" rows="16" maxlength="20000"></textarea></label>
+                    <p id="info-help" class="settings-hint"></p>
+                    <div class="files-toolbar">
+                        <button id="info-save" type="submit">Save page</button>
+                        <button id="info-cancel" type="button">Cancel</button>
+                    </div>
+                    <strong id="info-preview-title">Preview</strong>
+                    <div id="info-preview" class="info-content"></div>
+                </form>
+            </div>
+        </section>
+
+        <section
+            id="files-panel"
+            class="panel food-panel files-panel tab-panel"
+            data-tab-panel="files"
+            hidden
+            aria-labelledby="files-title"
+        >
+            <div class="food-head">
+                <h2 id="files-title">Shared files</h2>
+                <span id="files-usage" class="settings-hint"></span>
+            </div>
+            <label id="files-drop-zone" class="files-drop-zone">
+                <strong id="files-drop-title">Drop files here</strong>
+                <span id="files-drop-hint">or click to choose files</span>
+                <input id="files-input" type="file" multiple />
+            </label>
+            <ul id="files-upload-list" class="files-upload-list"></ul>
+            <p id="files-status" class="settings-hint" role="status"></p>
+            <div class="files-toolbar">
+                <label><span id="files-filter-name-label">Search</span> <input id="files-filter-name" type="search" maxlength="100" /></label>
+                <label><span id="files-filter-uploader-label">Uploaded by</span> <select id="files-filter-uploader"></select></label>
+            </div>
+            <div class="files-layout">
+            <div class="files-main">
+            <div class="files-toolbar">
+                <nav id="files-path" class="files-path"></nav>
+                <form id="files-folder-form" class="files-folder-form">
+                    <input id="files-folder-name" type="text" maxlength="60" />
+                    <button id="files-folder-create" type="submit">New folder</button>
+                </form>
+            </div>
+            <div class="files-toolbar">
+                <label><input id="files-select-all" type="checkbox" /> <span id="files-select-all-label">Select all</span></label>
+                <button id="files-delete-selected" type="button" disabled>Delete selected (0)</button>
+                <label><span id="files-move-label">Move to</span> <select id="files-move-target"></select></label>
+                <button id="files-move-selected" type="button" disabled>Move</button>
+            </div>
+            <p id="files-empty" class="settings-hint">Nobody has shared a file yet.</p>
+            <table id="files-table" class="food-table" hidden>
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th id="files-col-name">File</th>
+                        <th id="files-col-size">Size</th>
+                        <th id="files-col-uploader">Uploaded by</th>
+                        <th id="files-col-date">Uploaded</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="files-body"></tbody>
+            </table>
+            </div>
+            <aside id="files-preview" class="files-preview" hidden>
+                <div class="files-preview-head">
+                    <strong id="files-preview-name"></strong>
+                    <button id="files-preview-close" type="button">Close</button>
+                </div>
+                <p id="files-preview-meta" class="settings-hint"></p>
+                <button id="files-preview-download" type="button">Download</button>
+                <p id="files-preview-note" class="settings-hint" role="status"></p>
+                <div id="files-preview-body" class="files-preview-body"></div>
+            </aside>
+            </div>
+        </section>
+
+        <section
+            id="food-panel"
+            class="panel food-panel tab-panel"
+            data-tab-panel="food"
+            hidden
+            aria-labelledby="food-title"
+        >
+            <div class="food-head">
+                <h2 id="food-title">Food order</h2>
+                <span id="food-status-badge" class="food-status-badge"></span>
+            </div>
+            <div id="food-notice" class="food-notice" role="note" hidden></div>
+            <div class="food-layout">
+                <section class="food-flyers" aria-labelledby="food-flyers-title">
+                    <h3 id="food-flyers-title">Flyer</h3>
+                    <p id="food-flyers-empty" class="settings-hint">No flyer uploaded yet.</p>
+                    <div id="food-flyer-stage" class="food-flyer-stage" hidden>
+                        <img id="food-flyer-image" class="food-flyer-image" alt="" />
+                        <div id="food-crop-box" class="food-crop-box" hidden></div>
+                    </div>
+                    <div id="food-flyer-thumbs" class="food-flyer-thumbs"></div>
+                    <div id="food-flyer-tools" class="food-flyer-tools" hidden>
+                        <label id="food-flyer-upload-label" class="food-upload-button">
+                            <span id="food-flyer-upload-text">Upload images</span>
+                            <input id="food-flyer-upload" type="file" accept="image/png,image/jpeg,image/webp" multiple />
+                        </label>
+                        <button id="food-flyer-left" type="button">Move left</button>
+                        <button id="food-flyer-right" type="button">Move right</button>
+                        <button id="food-flyer-rotate-left" type="button">Rotate left</button>
+                        <button id="food-flyer-rotate-right" type="button">Rotate right</button>
+                        <button id="food-flyer-crop" type="button">Crop</button>
+                        <button id="food-flyer-crop-apply" type="button" hidden>Apply crop</button>
+                        <button id="food-flyer-crop-cancel" type="button" hidden>Cancel crop</button>
+                        <button id="food-flyer-delete" type="button">Delete image</button>
+                    </div>
+                    <p id="food-flyer-status" class="settings-hint" role="status"></p>
+                </section>
+                <section class="food-orders" aria-labelledby="food-order-title">
+                    <h3 id="food-order-title">Your order</h3>
+                    <form id="food-order-form" class="food-order-form">
+                        <p id="food-order-editing" class="food-order-editing" hidden></p>
+                        <label><span id="food-field-name-label">Name</span><input id="food-field-name" type="text" maxlength="32" required /></label>
+                        <label><span id="food-field-number-label">No. on flyer</span><input id="food-field-number" type="text" maxlength="16" required /></label>
+                        <label><span id="food-field-quantity-label">Quantity</span><input id="food-field-quantity" type="number" min="1" max="20" value="1" required /></label>
+                        <label><span id="food-field-size-label">Size</span><input id="food-field-size" type="text" maxlength="24" /></label>
+                        <label class="food-field-wide"><span id="food-field-wishes-label">Wishes</span><input id="food-field-wishes" type="text" maxlength="200" /></label>
+                        <label><span id="food-field-price-label">Price per item</span><input id="food-field-price" type="text" inputmode="decimal" maxlength="10" required /></label>
+                        <div class="food-form-actions">
+                            <button id="food-order-submit" type="submit">Add to order</button>
+                            <button id="food-order-cancel-edit" type="button" hidden>Cancel editing</button>
+                        </div>
+                    </form>
+                    <p id="food-order-status" class="settings-hint" role="status"></p>
+                    <table id="food-my-orders" class="food-table">
+                        <thead><tr><th id="food-col-name">Name</th><th id="food-col-number">No.</th><th id="food-col-quantity">Qty</th><th id="food-col-size">Size</th><th id="food-col-wishes">Wishes</th><th id="food-col-total">Total</th><th></th></tr></thead>
+                        <tbody id="food-my-orders-body"></tbody>
+                    </table>
+                    <p id="food-my-total" class="food-total"></p>
+                </section>
+            </div>
+            <section id="tally-section" class="tally-section" aria-labelledby="tally-title">
+                <h3 id="tally-title">Drinks &amp; tab</h3>
+                <div class="tally-player">
+                    <label class="tally-name"><span id="tally-name-label">Tally for</span><input id="tally-name" type="text" maxlength="32" /></label>
+                    <div id="tally-items" class="tally-items"></div>
+                    <p id="tally-empty" class="settings-hint">The food admin has not added any drinks yet.</p>
+                    <p id="tally-status" class="settings-hint" role="status"></p>
+                    <ul id="tally-my-accounts" class="tally-accounts"></ul>
+                    <ul id="tally-my-entries" class="tally-entries"></ul>
+                </div>
+                <div id="tally-admin" class="tally-admin" hidden>
+                    <h4 id="tally-items-title">Items and prices</h4>
+                    <table class="food-table">
+                        <thead><tr><th id="tally-col-item">Item</th><th id="tally-col-price">Price</th><th id="tally-col-active">Active</th><th></th></tr></thead>
+                        <tbody id="tally-items-body"></tbody>
+                    </table>
+                    <form id="tally-item-form" class="food-inline-form">
+                        <input id="tally-item-name" type="text" maxlength="40" />
+                        <input id="tally-item-price" type="text" inputmode="decimal" maxlength="10" />
+                        <button id="tally-item-add" type="submit">Add item</button>
+                    </form>
+                    <h4 id="tally-accounts-title">Accounts</h4>
+                    <table class="food-table">
+                        <thead><tr><th id="tally-col-name">Name</th><th id="tally-col-consumed">Consumed</th><th id="tally-col-paid">Paid</th><th id="tally-col-balance">Open</th><th id="tally-col-payment">Book payment</th></tr></thead>
+                        <tbody id="tally-accounts-body"></tbody>
+                    </table>
+                    <h4 id="tally-payments-title">Payments</h4>
+                    <ul id="tally-payments-list" class="tally-entries"></ul>
+                    <h4 id="tally-all-entries-title">Latest tallies</h4>
+                    <ul id="tally-all-entries" class="tally-entries"></ul>
+                    <p id="tally-grand-total" class="food-total"></p>
+                    <div class="food-inline-form food-danger-zone">
+                        <button id="tally-export" type="button">Export CSV</button>
+                        <label class="food-checkbox"><input id="tally-reset-items" type="checkbox" /><span id="tally-reset-items-label">Also delete items</span></label>
+                        <button id="tally-reset" type="button" class="danger">Reset tally</button>
+                    </div>
+                    <p id="tally-admin-status" class="settings-hint" role="status"></p>
+                </div>
+            </section>
+            <section id="food-admin" class="food-admin" aria-labelledby="food-admin-title">
+                <h3 id="food-admin-title">Food admin</h3>
+                <form id="food-login-form" class="food-inline-form">
+                    <label for="food-login-password" id="food-login-password-label">Food admin password</label>
+                    <input id="food-login-password" type="password" maxlength="64" autocomplete="current-password" />
+                    <button id="food-login-submit" type="submit">Log in</button>
+                </form>
+                <div id="food-admin-tools" class="food-admin-tools" hidden>
+                    <div class="food-inline-form">
+                        <button id="food-toggle-open" type="button">Open ordering</button>
+                        <button id="food-logout" type="button">Log out</button>
+                    </div>
+                    <form id="food-notice-form" class="food-inline-form">
+                        <label for="food-notice-text" id="food-notice-text-label">Notice to everyone</label>
+                        <input id="food-notice-text" type="text" maxlength="300" />
+                        <label for="food-notice-fee" id="food-notice-fee-label">Fee per entry</label>
+                        <input id="food-notice-fee" type="text" inputmode="decimal" maxlength="8" />
+                        <button id="food-notice-submit" type="submit">Show notice</button>
+                    </form>
+                    <h4 id="food-overview-title">All orders</h4>
+                    <table class="food-table">
+                        <thead><tr><th id="food-admin-col-paid">Paid</th><th id="food-admin-col-name">Name</th><th id="food-admin-col-number">No.</th><th id="food-admin-col-quantity">Qty</th><th id="food-admin-col-size">Size</th><th id="food-admin-col-wishes">Wishes</th><th id="food-admin-col-price">Price</th><th id="food-admin-col-total">Total</th><th></th></tr></thead>
+                        <tbody id="food-admin-orders-body"></tbody>
+                    </table>
+                    <h4 id="food-people-title">Per person</h4>
+                    <ul id="food-people-list" class="food-people-list"></ul>
+                    <h4 id="food-phone-title">For the phone call</h4>
+                    <ul id="food-phone-list" class="food-phone-list"></ul>
+                    <p id="food-grand-total" class="food-total"></p>
+                    <div class="food-inline-form food-danger-zone">
+                        <label class="food-checkbox"><input id="food-reset-flyers" type="checkbox" /><span id="food-reset-flyers-label">Also delete flyers</span></label>
+                        <button id="food-reset" type="button" class="danger">Reset everything</button>
+                    </div>
+                </div>
+                <p id="food-admin-status" class="settings-hint" role="status"></p>
+            </section>
+        </section>
+
+        <section
+            id="logs-panel"
+            class="panel logs-panel tab-panel"
+            data-tab-panel="logs"
+            hidden
+            aria-labelledby="logs-title"
+        >
+            <div class="logs-head">
+                <h2 id="logs-title">Logs</h2>
+                <div class="logs-head-actions">
+                    <label class="logs-control" for="logs-source-filter-select">
+                        <span id="logs-source-filter-label">Log source</span>
+                        <select
+                            id="logs-source-filter-select"
+                            aria-label="Log source filter"
+                        >
+                            <option value="all">All logs</option>
+                            <option value="lanlauncherng">LANLauncherNG</option>
+                            <option value="resilio">Resilio</option>
+                            <option value="ouisync">Ouisync</option>
+                            <option value="unknown">Unknown</option>
+                        </select>
+                    </label>
+                    <label class="logs-control" for="logs-length-select">
+                        <span id="logs-length-label">Log length</span>
+                        <select
+                            id="logs-length-select"
+                            aria-label="Log length selector"
+                        >
+                            <option value="200">200 lines</option>
+                            <option value="500">500 lines</option>
+                            <option value="1000">1000 lines</option>
+                            <option value="2000">2000 lines</option>
+                        </select>
+                    </label>
+                    <label class="logs-control" for="logs-level-select">
+                        <span id="logs-level-label">Live log level</span>
+                        <select
+                            id="logs-level-select"
+                            aria-label="Live log level selector"
+                        >
+                            <option value="WARNING">Warning</option>
+                            <option value="ERROR">Error</option>
+                            <option value="INFO">Info</option>
+                            <option value="DEBUG">Debug</option>
+                            <option value="CRITICAL">Critical</option>
+                        </select>
+                    </label>
+                    <button id="logs-pause-btn" type="button">Pause</button>
+                    <button id="logs-refresh-btn" type="button">
+                        Refresh Logs
+                    </button>
+                </div>
+            </div>
+            <pre id="logs-output" class="logs-output" aria-live="polite"></pre>
+        </section>
+
+        <div id="startup-screen" class="wizard-backdrop">
+            <div class="wizard-modal startup-modal hud-boot" aria-live="polite">
+                <div class="startup-status">
+                    <span class="inline-spinner" aria-hidden="true"></span>
+                    <h3 id="startup-title">Starting LANLauncherNG</h3>
+                </div>
+                <p id="startup-text">Waiting for backend services...</p>
+                <div id="startup-log" class="startup-log" aria-hidden="true"></div>
+                <div class="startup-bar" aria-hidden="true"><span></span></div>
+            </div>
+        </div>
+
+        <div id="welcome-wizard" class="wizard-backdrop" hidden>
+            <div
+                class="wizard-modal welcome-wizard-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="wizard-title"
+            >
+                <h3 id="wizard-title">Welcome</h3>
+                <p id="wizard-text">
+                    Please configure nickname and install path.
+                </p>
+                <section
+                    class="wizard-provider-guidance"
+                    aria-labelledby="wizard-provider-guidance-title"
+                >
+                    <h4 id="wizard-provider-guidance-title">
+                        Game distribution
+                    </h4>
+                    <p id="wizard-provider-global"></p>
+                    <p id="wizard-provider-legacy"></p>
+                    <p id="wizard-provider-lan"></p>
+                </section>
+                <label for="wizard-nickname-input" id="wizard-label-nickname"
+                    >Nickname</label
+                >
+                <input
+                    id="wizard-nickname-input"
+                    type="text"
+                    maxlength="32"
+                    placeholder="Player name"
+                />
+                <label for="wizard-storage-input" id="wizard-label-storage"
+                    >Install path</label
+                >
+                <input
+                    id="wizard-storage-input"
+                    type="text"
+                    placeholder="/media/library"
+                />
+                <select
+                    id="wizard-storage-select"
+                    aria-label="Windows drive selector"
+                    hidden
+                ></select>
+                <button id="wizard-save-btn" type="button">
+                    Save And Continue
+                </button>
+                <pre
+                    id="wizard-console"
+                    class="wizard-console"
+                    aria-live="polite"
+                ></pre>
+            </div>
+        </div>
+
+        <div id="local-game-modal" class="wizard-backdrop" hidden>
+            <div
+                class="wizard-modal local-game-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="local-game-modal-title"
+            >
+                <h3 id="local-game-modal-title">Add Local Game</h3>
+                <p id="local-game-modal-note" class="modal-note">
+                    Local entries are stored in the launcher database and are
+                    not synced to the network.
+                </p>
+                <p id="local-game-modal-status" role="alert"></p>
+                <label for="local-game-id" id="local-game-label-id">Game ID</label>
+                <input id="local-game-id" type="text" maxlength="128" />
+                <label for="local-game-title-en" id="local-game-label-title-en"
+                    >Title (EN)</label
+                >
+                <input id="local-game-title-en" type="text" />
+                <label for="local-game-title-de" id="local-game-label-title-de"
+                    >Title (DE)</label
+                >
+                <input id="local-game-title-de" type="text" />
+                <label for="local-game-genre" id="local-game-label-genre"
+                    >Genre</label
+                >
+                <select id="local-game-genre"></select>
+                <label
+                    for="local-game-release-year"
+                    id="local-game-label-release-year"
+                    >Release Year</label
+                >
+                <input id="local-game-release-year" type="text" maxlength="16" />
+                <label for="local-game-publisher" id="local-game-label-publisher"
+                    >Publisher</label
+                >
+                <input id="local-game-publisher" type="text" />
+                <label for="local-game-size" id="local-game-label-size"
+                    >Size (GB)</label
+                >
+                <input id="local-game-size" type="number" step="0.01" min="0" />
+                <label
+                    for="local-game-max-players"
+                    id="local-game-label-max-players"
+                    >Max Players</label
+                >
+                <input id="local-game-max-players" type="text" maxlength="32" />
+                <label for="local-game-version" id="local-game-label-version"
+                    >Version</label
+                >
+                <input id="local-game-version" type="text" maxlength="64" />
+                <label
+                    for="local-game-start-file"
+                    id="local-game-label-start-file"
+                    >Start File</label
+                >
+                <input id="local-game-start-file" type="text" />
+                <label
+                    for="local-game-start-args"
+                    id="local-game-label-start-args"
+                    >Start Arguments</label
+                >
+                <textarea id="local-game-start-args" rows="3"></textarea>
+                <label for="local-game-readme-en" id="local-game-label-readme-en"
+                    >Description (EN)</label
+                >
+                <textarea id="local-game-readme-en" rows="3"></textarea>
+                <label for="local-game-readme-de" id="local-game-label-readme-de"
+                    >Description (DE)</label
+                >
+                <textarea id="local-game-readme-de" rows="3"></textarea>
+                <label for="local-game-image" id="local-game-label-image"
+                    >Game Picture</label
+                >
+                <input id="local-game-image" type="file" accept="image/*" />
+                <div id="server-cover-download" hidden>
+                    <label id="server-cover-url-label" for="server-cover-url">Cover image URL</label>
+                    <input id="server-cover-url" type="url" />
+                    <button id="server-cover-download-btn" type="button">Download and resize cover</button>
+                    <p id="server-cover-download-status" class="settings-hint" role="status"></p>
+                </div>
+                <div class="local-game-modal-actions">
+                    <button id="local-game-cancel-btn" type="button">
+                        Cancel
+                    </button>
+                    <button id="local-game-save-btn" type="button">
+                        Save Local Game
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="extra-sync-modal" class="wizard-backdrop" hidden>
+            <div
+                class="wizard-modal extra-sync-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="extra-sync-modal-title"
+            >
+                <h3 id="extra-sync-modal-title">Manual Sync Item</h3>
+                <label for="extra-sync-game-id" id="extra-sync-label-game-id"
+                    >Game-ID</label
+                >
+                <input id="extra-sync-game-id" type="text" maxlength="128" />
+                <label for="extra-sync-key" id="extra-sync-label-key"
+                    >Game-Key</label
+                >
+                <input id="extra-sync-key" type="text" />
+                <label for="extra-sync-title-en" id="extra-sync-label-title-en"
+                    >Title (EN)</label
+                >
+                <input id="extra-sync-title-en" type="text" />
+                <label for="extra-sync-title-de" id="extra-sync-label-title-de"
+                    >Title (DE)</label
+                >
+                <input id="extra-sync-title-de" type="text" />
+                <label
+                    for="extra-sync-release-year"
+                    id="extra-sync-label-release-year"
+                    >Release Year</label
+                >
+                <input
+                    id="extra-sync-release-year"
+                    type="text"
+                    maxlength="16"
+                />
+                <label
+                    for="extra-sync-publisher"
+                    id="extra-sync-label-publisher"
+                    >Publisher</label
+                >
+                <input id="extra-sync-publisher" type="text" />
+                <label for="extra-sync-size" id="extra-sync-label-size"
+                    >Size (GB)</label
+                >
+                <input id="extra-sync-size" type="number" step="0.1" min="0" />
+                <label for="extra-sync-persons" id="extra-sync-label-persons"
+                    >Persons</label
+                >
+                <input id="extra-sync-persons" type="text" maxlength="32" />
+                <label for="extra-sync-version" id="extra-sync-label-version"
+                    >Version</label
+                >
+                <input id="extra-sync-version" type="text" maxlength="64" />
+                <label
+                    for="extra-sync-readme-en"
+                    id="extra-sync-label-readme-en"
+                    >Description (EN)</label
+                >
+                <textarea id="extra-sync-readme-en" rows="2"></textarea>
+                <label
+                    for="extra-sync-readme-de"
+                    id="extra-sync-label-readme-de"
+                    >Description (DE)</label
+                >
+                <textarea id="extra-sync-readme-de" rows="2"></textarea>
+                <label class="inline-check" for="extra-sync-master-required">
+                    <input id="extra-sync-master-required" type="checkbox" />
+                    <span id="extra-sync-label-master-required"
+                        >Master Required</span
+                    >
+                </label>
+                <label class="inline-check" for="extra-sync-visible">
+                    <input id="extra-sync-visible" type="checkbox" />
+                    <span id="extra-sync-label-visible"
+                        >Visible in Game List</span
+                    >
+                </label>
+                <label class="inline-check" for="extra-sync-enabled">
+                    <input id="extra-sync-enabled" type="checkbox" />
+                    <span id="extra-sync-label-enabled">Sync Enabled</span>
+                </label>
+                <label for="extra-sync-provider-type" id="extra-sync-label-provider-type"
+                    >Provider Type</label
+                >
+                <select id="extra-sync-provider-type">
+                    <option value="ouisync" data-i18n="settings.extra_sync_provider_type_ouisync">Ouisync</option>
+                    <option value="resilio" data-i18n="settings.extra_sync_provider_type_resilio">Resilio</option>
+                </select>
+                <label class="inline-check" for="extra-sync-is-provider">
+                    <input id="extra-sync-is-provider" type="checkbox" />
+                    <span id="extra-sync-label-is-provider">Is Provider</span>
+                </label>
+                <label class="inline-check" for="extra-sync-has-game-db">
+                    <input id="extra-sync-has-game-db" type="checkbox" />
+                    <span id="extra-sync-label-has-game-db">Has game.db</span>
+                </label>
+                <label
+                    for="extra-sync-packed-image-path"
+                    id="extra-sync-label-packed-image-path"
+                >
+                    Packed Image Path
+                </label>
+                <input
+                    id="extra-sync-packed-image-path"
+                    type="text"
+                    maxlength="512"
+                    placeholder="image/images.rar"
+                />
+                <label
+                    for="extra-sync-packed-image-password"
+                    id="extra-sync-label-packed-image-password"
+                >
+                    Packed Image Password
+                </label>
+                <input
+                    id="extra-sync-packed-image-password"
+                    type="password"
+                    maxlength="256"
+                    autocomplete="off"
+                />
+                <div class="extra-sync-modal-actions">
+                    <button id="extra-sync-cancel-btn" type="button">
+                        Cancel
+                    </button>
+                    <button id="extra-sync-save-btn" type="button">Save</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="shutdown-update-modal" class="wizard-backdrop" hidden>
+            <div
+                class="wizard-modal shutdown-update-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="shutdown-update-title"
+            >
+                <h3 id="shutdown-update-title">Applying Update</h3>
+                <p id="shutdown-update-text">
+                    Applying a newer launcher version before shutdown.
+                </p>
+                <p id="shutdown-update-status" class="shutdown-update-status">
+                    Waiting for updater status...
+                </p>
+                <pre
+                    id="shutdown-update-console"
+                    class="wizard-console"
+                    aria-live="polite"
+                ></pre>
+                <div class="shutdown-update-actions">
+                    <button
+                        id="shutdown-update-resume-btn"
+                        type="button"
+                        hidden
+                    >
+                        Resume Update
+                    </button>
+                    <button id="shutdown-update-abort-btn" type="button" hidden>
+                        Abort Update
+                    </button>
+                    <button
+                        id="shutdown-update-confirm-btn"
+                        type="button"
+                        hidden
+                    >
+                        Close App
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <aside id="party-dock" class="party-dock" hidden aria-labelledby="party-dock-title">
+            <button id="party-dock-toggle" class="party-dock-toggle" type="button" aria-expanded="false" aria-controls="party-dock-body">
+                <span id="party-dock-title">LAN party</span>
+                <span id="party-dock-online" class="party-dock-count">0 online</span>
+                <span id="party-dock-unread" class="party-dock-unread" hidden>0</span>
+            </button>
+            <div id="party-dock-body" class="party-dock-body" hidden>
+                <section class="party-lobby" aria-labelledby="party-lobby-title">
+                    <h3 id="party-lobby-title">Lobby</h3>
+                    <ul id="party-lobby-list" class="party-lobby-list"></ul>
+                    <label class="party-share-toggle"><input id="party-share-activity" type="checkbox" checked><span id="party-share-activity-label">Show what I am playing</span></label>
+                    <p id="party-lobby-status" class="party-dock-status" role="status"></p>
+                </section>
+                <section class="party-vote" aria-labelledby="party-vote-title">
+                    <h3 id="party-vote-title">Next game</h3>
+                    <div id="party-vote-body" class="party-vote-body"></div>
+                    <form id="party-vote-form" class="party-vote-form" hidden>
+                        <div class="party-vote-form-row">
+                            <select id="party-vote-game" aria-labelledby="party-vote-title"></select>
+                            <button id="party-vote-add" type="button">Add</button>
+                        </div>
+                        <ul id="party-vote-options" class="party-vote-options"></ul>
+                        <div class="party-vote-form-row">
+                            <label for="party-vote-duration" id="party-vote-duration-label">Duration</label>
+                            <select id="party-vote-duration">
+                                <option value="60">1 min</option>
+                                <option value="120" selected>2 min</option>
+                                <option value="300">5 min</option>
+                            </select>
+                            <button id="party-vote-submit" type="submit">Start vote</button>
+                            <button id="party-vote-form-cancel" type="button">Cancel</button>
+                        </div>
+                    </form>
+                    <button id="party-vote-new" type="button">Start a vote</button>
+                    <p id="party-vote-status" class="party-dock-status" role="status"></p>
+                </section>
+                <section class="party-chat" aria-labelledby="party-chat-title">
+                    <h3 id="party-chat-title">Chat</h3>
+                    <ol id="party-chat-list" class="party-chat-list" aria-live="polite"></ol>
+                    <form id="party-chat-form" class="party-chat-form">
+                        <textarea id="party-chat-input" rows="2" maxlength="500" aria-labelledby="party-chat-title"></textarea>
+                        <button id="party-chat-send" type="submit">Send</button>
+                    </form>
+                    <p id="party-chat-status" class="party-dock-status" role="status"></p>
+                </section>
+                <section id="party-announce-section" class="party-announce" aria-labelledby="party-announce-title" hidden>
+                    <h3 id="party-announce-title">Announcement to everyone</h3>
+                    <form id="party-announce-form" class="party-announce-form">
+                        <textarea id="party-announce-input" rows="2" maxlength="300" aria-labelledby="party-announce-title"></textarea>
+                        <select id="party-announce-level" aria-label="Announcement level">
+                            <option id="party-announce-level-info" value="info">Info</option>
+                            <option id="party-announce-level-important" value="important">Important</option>
+                        </select>
+                        <button id="party-announce-send" type="submit">Announce</button>
+                    </form>
+                    <p id="party-announce-status" class="party-dock-status" role="status"></p>
+                </section>
+            </div>
+        </aside>
+        <div id="party-announcement-popup" class="party-announcement-popup" role="alertdialog" aria-labelledby="party-announcement-title" aria-describedby="party-announcement-text" hidden>
+            <h3 id="party-announcement-title">Announcement</h3>
+            <p id="party-announcement-meta" class="party-announcement-meta"></p>
+            <p id="party-announcement-text" class="party-announcement-text"></p>
+            <button id="party-announcement-close" type="button">OK</button>
+        </div>
+        <!-- Body level: the glass panels use backdrop-filter, which would make a
+             fixed-position menu inside them position relative to the panel. -->
+        <div
+            id="catalog-context-menu"
+            class="catalog-context-menu"
+            role="menu"
+            hidden
+        ></div>
+        <script src="/app/minigames/rowstorm.js"></script>
+        <script src="/app/minigames/rowstorm-ui.js"></script>
+        <script src="/app/fx/fx-core.js"></script>
+        <script src="/app/fx/fx-engine.js"></script>
+        <script src="/app/fx/fx-ui.js"></script>
+        <script src="/app/app.js"></script>
+    </body>
+</html>

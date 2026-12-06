@@ -1,0 +1,89 @@
+"""Tests for the LAN party jukebox (LLNG-351)."""
+
+from __future__ import annotations
+
+import unittest
+
+from src.core.party.events import PartyEventBus
+from src.core.party.identity import PartyClient, PartyClientRegistry
+from src.core.party.jukebox import MAX_PER_CLIENT, PartyJukebox
+from src.core.party.service import PartyService
+
+ADMIN_ID = "-".join(["AAAAAAA"] * 8)
+CLIENTS = ["-".join([letter * 7] * 8) for letter in "BC"]
+FILES = {"f1": "Intro Theme.MP3", "f2": "notes.txt"}
+
+
+def _server() -> PartyClient:
+    return PartyClient(client_id=ADMIN_ID, nickname="Host", admin=True)
+
+
+class JukeboxTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.now = 0.0
+        registry = PartyClientRegistry(None, admin_identity=_server)
+        for client_id in CLIENTS:
+            registry.issue(client_id)
+        self.service = PartyService(registry, PartyEventBus(), admin_identity=_server)
+        PartyJukebox(self.service, shared_name=FILES.get, clock=self.tick)
+        self.b, self.c = (registry.get(client_id) for client_id in CLIENTS)
+
+    def tick(self) -> float:
+        self.now += 1
+        return self.now
+
+    def act(self, client, action, /, **payload) -> dict:
+        return self.service.perform(client, action, payload)
+
+    def state(self, client=None) -> dict:
+        return self.act(client or _server(), "jukebox.state")
+
+    def test_votes_decide_the_order(self) -> None:
+        self.assertTrue(self.act(self.b, "jukebox.add", title="  First   song ")["ok"])
+        self.assertTrue(self.act(self.c, "jukebox.add", file_id="f1")["ok"])
+        self.assertEqual([s["title"] for s in self.state()["queue"]], ["First song", "Intro Theme"])
+        second = self.state()["queue"][1]["id"]
+        self.act(self.b, "jukebox.vote", id=second)
+        self.assertEqual(self.state(self.b)["queue"][0], {
+            "id": second, "title": "Intro Theme", "file_id": "f1", "requester": self.c.nickname,
+            "votes": 2, "voted": True, "mine": False,
+        })
+        self.act(self.b, "jukebox.vote", id=second)  # a second click takes the vote back
+        self.assertEqual(self.state()["queue"][0]["title"], "First song")
+
+    def test_requests_are_checked(self) -> None:
+        for payload, message in (
+            ({"file_id": "missing"}, "party_jukebox_file_unknown"),
+            ({"file_id": "f2"}, "party_jukebox_not_audio"),
+            ({"title": ""}, "party_jukebox_title_invalid"),
+        ):
+            self.assertEqual(self.act(self.b, "jukebox.add", **payload)["message"], message)
+        for number in range(MAX_PER_CLIENT):
+            self.assertTrue(self.act(self.b, "jukebox.add", title=f"s{number}")["ok"])
+        self.assertEqual(self.act(self.b, "jukebox.add", title="more")["message"], "party_jukebox_limit_reached")
+        self.assertEqual(self.act(self.c, "jukebox.add", title="S0")["message"], "party_jukebox_duplicate")
+
+    def test_only_managers_control_playback_and_a_repeated_end_does_not_skip(self) -> None:
+        self.act(self.b, "jukebox.add", title="one")
+        self.act(self.b, "jukebox.add", title="two")
+        for action, payload in (("next", {}), ("pause", {"paused": True}), ("volume", {"volume": 5})):
+            self.assertEqual(self.act(self.b, f"jukebox.{action}", **payload)["message"], "party_manager_required")
+        self.act(_server(), "jukebox.next", after="")
+        playing = self.state()["current"]
+        self.assertEqual(playing["title"], "one")
+        self.act(_server(), "jukebox.next", after=playing["id"])
+        self.act(_server(), "jukebox.next", after=playing["id"])
+        self.assertEqual((self.state()["current"]["title"], self.state()["history"]), ("two", ["one"]))
+        self.act(_server(), "jukebox.next")
+        self.assertIsNone(self.state()["current"])
+
+    def test_own_requests_can_be_withdrawn(self) -> None:
+        self.act(self.b, "jukebox.add", title="mine")
+        song = self.state()["queue"][0]["id"]
+        self.assertEqual(self.act(self.c, "jukebox.remove", id=song)["message"], "party_manager_required")
+        self.assertTrue(self.act(self.b, "jukebox.remove", id=song)["ok"])
+        self.assertEqual(self.state()["queue"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,332 @@
+# Sync provider reference
+
+This reference is for administrators and developers. For setup instructions written for players, see [Using LANLauncherNG](using-lanlauncher.md).
+
+## Provider model
+
+Settings → Provider can add a provider manually or import provider entries from a `bootstrap.json`. The importer reads the top-level `items` array, imports only entries with `is_game_provider: true`, validates their required fields, and rejects duplicate IDs without replacing existing providers. IDs that consist only of dots (`.`, `..`) are rejected because they would resolve to the library root or its parent. The import is atomic: if applying an imported provider to its sync engine fails, LLNG detaches and removes all entries from that import, so the same file can be imported again after the cause is fixed.
+
+The Status overview lists the Resilio and Ouisync process IDs separately under the overall sync service card.
+
+Resilio is optional and its binary is not shipped with LLNG. If the configured binary is absent, Resilio reports a blocked/unavailable state and the automatic watchdog does not retry it. If you add the binary later, Resilio can be started normally from the Provider controls or on the next launcher start.
+
+The Ouisync panel also shows the settings of the selected repository: DHT, Peer Exchange, and Use Cache Servers. DHT and Peer Exchange can be changed while repository sync is enabled. Cache-server mirroring uses Ouisync's production cache host and can be changed only when the local repository has write access; read-only repositories show the setting as unavailable. The mirror state is queried from the cache server only for writable repositories, with a short timeout, and is cached for several minutes. Offline, for example at a LAN party without Internet access, the inventory stays available and the setting is shown as unavailable instead. Changes are applied to Ouisync directly and the panel rereads their actual state.
+
+The repository table exposes the local Ouisync database path as a hover tooltip. Repository contents can be copied to disk under the mapped game folder by choosing a relative destination directory. Read-only repositories can also be mounted beneath `<library>/<game_id>/ouisyncmount/<repository-name>`; the operating system mount remains read-only because LLNG permits this only for repositories opened with read access. If a normal unmount cannot release open handles, **Force unmount** restarts the Ouisync process, briefly interrupting synchronization for all repositories. It is refused while a game download is running, so installs are not cancelled implicitly, and it restores the previous mount root after the restart. Ouisync's progress fraction counts locally present blocks against distinct block IDs referenced by repository snapshots, rather than files. A value such as 98% therefore says some indexed blocks are not present locally; it does not identify whether those blocks are still arriving or are retained by older snapshot references. Ouisync 0.10.x has a known accounting defect after updates to an existing repository: unchanged blocks reused by the new snapshot can stay flagged as missing even though they are stored locally, so the counter stalls (for example at 98%) and older snapshots are kept as fallbacks. When the counter stops changing for 60 seconds, LLNG therefore reads every file of the current snapshot. If all reads succeed, the sync counts as complete, the update is applied, and Sync & providers shows **content complete (verified)**. If data is genuinely missing, LLNG keeps waiting and checks again with a growing interval (up to 15 minutes). A fresh replica reports 0/0 blocks until the first snapshot index arrives; LLNG shows this as 0%, not as complete. A game is installed only after its download job has received the complete snapshot, not when the block counter alone looks finished. A repository can come back paused after a restart, for example when Ouisync reopened it after its store directory was replaced. A game download or installation interrupted by quitting LLNG therefore keeps its download state and resumes automatically after the next start; failed resume attempts are retried with a growing interval (up to 15 minutes). Pausing a download yourself, or uninstalling the game, ends this.
+
+If a repository still has no local block 60 seconds after its download started, LLNG nudges it automatically: it re-adds the known peers (LAN server, paired peers, manually added peers) and restarts the DHT lookup for repositories that use DHT. From the second attempt on, it also reconnects the repository (sync off and on again), which rebuilds its peer connections and pending requests. Attempts repeat with a doubling interval of up to 15 minutes until blocks arrive and are logged as `ouisync_repository_nudged`. Ouisync has no command to request missing data again, so these steps cannot fix every stall; restarting Ouisync remains the last resort. **Nudge sync** in the repository settings runs all steps immediately for the selected repository. It interrupts only that repository for a moment. Repositories whose sync is switched off (paused downloads, unshared LAN games, info-hash mismatches) are never nudged; the button reports that sync is disabled instead. If a nudge is interrupted, LLNG switches DHT and sync back on, except when a pause, uninstall or stop is in progress.
+
+Selecting a repository also shows the **Peers** card: every peer known to Ouisync with its address and transport (QUIC or TCP), how it was found (added manually, connected to this device, local discovery, DHT, or Peer Exchange), its connection state, current download/upload speed, and bytes received/sent. Ouisync 0.10.x reports peers for the whole session, not per repository, so the list is the same for every repository. If peers are not found automatically, for example in an isolated network, add one manually as `IP:port` (QUIC is assumed) or `quic/IP:port` / `tcp/IP:port`. Only literal IPv4 or bracketed IPv6 addresses are accepted, no host names. Ouisync keeps manually added peers across restarts; they can be removed again in the list. The card also shows this device's listener addresses; on another device, enter this device's LAN IP address with that port. LAN pairing adds its own peers automatically and adds them again after removal.
+
+When automatic sync is enabled, LLNG starts the Ouisync process during first-run setup even before the library path is saved. It waits to attach/materialize repositories or run game tasks until the library path is ready. Resilio remains gated on a configured library path.
+
+Validated local-index entries assigned to Ouisync are reconciled into the main catalog. Installable titles such as 0 A.D. therefore appear in the start overview with their missing/download state even when the legacy `game.db` is disabled.
+
+LLNG uses the bundled Ouisync CLI as the default provider for the global OpenSourceGameIndex catalog. LLNG supervises it as a child process and controls it through Ouisync's bundled asynchronous Python session client over its authenticated local socket. Provider status and traffic are shown in the header and the Sync & providers tab. LLNG verifies v2 index signatures against a root-signed `trusted-publishers.json`, persists registry sequence/digest state locally, rejects rollback, and does not expose Ouisync read tokens in ordinary catalog payloads. Builds without a provisioned catalog-root key fail closed for v2 catalogs. Each game has a separate Ouisync repository; its owner may keep that repository on a different machine from the central `ng_provider` repository. The signed index carries only the game's read-only capability and expected repository hash. The central provider repository distributes the signed index, trust registry, update files, and catalog media; it does not need mirrored per-game repositories or a `game.db` for removals. LLNG materializes selected game repositories under `<library>/<game_id>/.ouisync/<game_id>` by default; an optional repository storage root can place them on another disk. Changing the root applies to new repositories; existing repositories are reused from their previous root and are not moved automatically. LLNG mounts a selected repository only for install/update, extracts the archive directly from that mount into writable `local/`, copies metadata, media, and launch files needed after unmount, and then unmounts. Users can remove repository data later while retaining the extracted game. Private LAN shares also get one repository per selected game folder, including local-only folders that are not in the global database. LLNG copies shareable files from the game folder through a temporary writable mount, excludes `local/`, and flattens `.ouisync` content into the repository root; `.ouisync` wins on duplicate relative paths. It issues a read-only key and publishes it with the game entry in the local LAN catalog. Linux uses FUSE. Windows includes the VFS-enabled CLI and Dokan runtime; setup offers the signed Dokan kernel driver as a checked-by-default component that requires administrator approval and remains installed after temporary mounts end. See [ADR-0003](../shared/adr/ADR-0003.md); physical Windows mount/install verification remains open.
+
+The **Ouisync** tab in Sync & providers is LLNG's native repository view. It distinguishes a running process from an available session and imported repositories. The table reports Ouisync's local/total block counts, transfer rates, and active/known peer counts from the Ouisync session. The block counts are not byte sizes; peer counts are session-wide, not per-repository, and the current session API does not report remote byte size. Generic Ouisync names are matched against trusted extra-sync tokens so built-in repositories display their game ID, such as `ng_provider`. **Available** reflects whether the Ouisync session is running; Ouisync has no Web UI URL, so URL presence is not a useful availability check for it. LLNG registers each repository parent as an Ouisync store directory before creating or reopening it. This is needed for the daemon to rediscover repositories stored under game/library folders after startup, including LAN seeds and the LAN catalog. On start, LLNG keeps the store directories Ouisync already persisted and only adds its own; replacing the list would make Ouisync close repositories in the dropped folders, so LAN seeds or installed games would stop being shared after a restart. At startup and during watchdog checks, LLNG verifies that the trusted `ng_provider` repository is attached by comparing its token's repository hash with the active session. If it is missing, LLNG retries attachment with a bounded backoff. The diagnostic actions inspect provider startup, the trusted `ng_provider` bootstrap capability, and whether its repository hash is attached. **Reset and reconnect ng_provider** closes its repository, deletes the local `<library>/ng_provider` cache, and reattaches it using the integrated trusted bootstrap token; it does not alter the remote repository. Ouisync actions never fall back to Resilio: without a running Ouisync provider they report `sync_provider_unavailable`. Each action opens a live log dialog. A failed automatic seed initialization is also written to the application log. The panel reads the local index and Ouisync session and does not fetch catalog data from the Internet or expose repository tokens. Resilio remains an optional compatibility provider.
+
+After the `ng_provider` repository is attached, the watchdog waits for its complete Ouisync snapshot and copies repository files into ordinary files under `<library>/ng_provider`, including update packages, images, and videos. The Ouisync database remains under `.ouisync`. Every minute LLNG compares the synced `update/index.json`, `update/update-manifest.json`, and `update/trusted-publishers.json` with the materialized copies; a changed marker triggers a staged update of the provider files and removes stale files recorded by LLNG. Image and video revisions are published with a new signed index revision. Unchanged trees are not copied again.
+
+Resilio remains available for existing catalog entries that explicitly select it. Ouisync is the default for the public OpenSourceGameIndex and the private LAN workflow. LLNG owns LAN discovery, pairing, and share selection; it does not require an Internet connection.
+
+LLNG **Launcher mode** controls its private LAN workflow:
+
+- **Client** receives the shared LAN catalog and downloads game folders when requested.
+- **Server** includes the client behavior and can publish selected library folders and server settings.
+
+The Ouisync CLI and Python `ouisync.session` binding are bundled with LLNG. Resilio binaries and license material are locally supplied and are not included in the source repository.
+
+The installed `config/bootstrap.json` seeds the built-in `ng_provider` entry. Installers can also carry an optional installer-side `bootstrap.json`, stored as `config/optional-bootstrap.json`; LLNG seeds entries from both files. The local publisher file `ng_provider/bootstrap.json` is excluded from version control and copied beside the installer only when present, so legacy entries such as `eti_launcher` can be included for a specific distribution without shipping them by default. When an entry previously seeded from an optional file is no longer present in either bootstrap, LLNG removes that seeded row on startup; manually added entries are retained.
+
+## Set up the LAN server
+
+The server and clients need separate LLNG installations, a reachable shared network, and a configured library. The server should have the game files it offers. Save **Server** mode before configuring shares.
+
+In Settings, share only the game folders intended for the event. Folders already owned by a distribution provider are excluded, including OpenSourceGameIndex, Resilio, Ouisync, and other non-local provider entries. A local catalog entry can be shared when its `<library>/<game_id>` folder exists. OpenSourceGameIndex folders stay excluded while a removed game is still installed. Each shareable folder needs a unique game ID and title in `metadata.json`; the server editor creates or updates this file. Cover paths must point to local files inside the catalog. LLNG checks IDs against its local database, the LAN index, and available official provider databases before accepting a new entry.
+
+LLNG writes the catalog to `<library>/locallansync/.ouisync/index.json` using the Open Source Game Index structure. Ouisync serves this catalog continuously. Each shared game's shareable game-folder files are copied through a temporary writable mount into a separate per-game repository, stored under `<repository_root>/<game_id>/.ouisync/lan-repository` (or the library root when no separate path is configured). Files from `.ouisync` are flattened into the repository root. The repository excludes `local/`, its own database, and LLNG staging files. A client downloads the catalog during pairing and syncs each game repository only when requested. Installation temporarily mounts the repository, extracts the archive into writable `local/`, copies required files to the game folder, and unmounts it. Removing a share withdraws it from the catalog and pauses its server-side Ouisync seed.
+
+Server game availability and event links are stored in `<library>/locallansync/settings.json`. The file is written atomically to avoid exposing partial JSON. Clients retain their last valid copy if an update is incomplete or invalid. Until a valid LLNG server snapshot arrives, the existing `launcher.ini` integration remains the fallback. Disabling a game hides it from clients except where it is already installed.
+
+## Pair clients
+
+The server advertises itself on the local IPv4 network using UDP port `28384`. Discovery can be broadcast or sent to a known IPv4 address. Discovery only identifies a server; it does not enroll a device. Pairing verifies an explicit four-digit code and returns an authenticated, read-only Ouisync catalog token, repository hash, and peer listener addresses. The client stores this capability locally and uses it to download `locallansync`.
+
+This pairing flow is exclusively for private LAN Server sessions that share custom/event games. It is not used for global OpenSourceGameIndex distribution: clients obtain read-only repository tokens from the signed index and do not require an online owner or owner-side device approval. Private LAN game repositories disable global DHT discovery and use local discovery, peer exchange, and paired peer addresses.
+
+The pairing response HMAC covers the canonical capability payload, both device identities, and the request nonce. The client also includes its Ouisync listener ports in the authenticated request. The server binds those ports to the observed client IPv4, persists the paired-client endpoint roster, and returns known peer endpoints to subsequently paired clients. Each client adds the owner's and paired peers' endpoints to Ouisync, so a client that already paired can continue downloading from another paired client after the owner stops. The roster is stored with the pairing state and survives owner restarts. The opt-in three-instance integration test verifies pairing, owner-to-client transfer, and client-to-client transfer after the owner stops. It has been exercised through the host's LAN IPv4; separate physical machines should still be checked before release.
+
+Pairing itself is a single UDP exchange of the code. LLNG also uses it to hand over the LAN catalog, which lives in Ouisync: the client sends its Ouisync addresses (optional; pairing works without them), the server publishes its catalog and returns the read key, and afterwards the client adds the server as Ouisync peer and starts the catalog sync. That last step runs in the background, so the settings page reports the result right away; it gives up after 30 seconds instead of waiting forever. The client logs `lan_pair_start`, `lan_pair_ok` or `lan_pair_no_reply`, and `lan_pair_catalog_sync_started`; the server logs `lan_pair_request` with the time its Ouisync publishing took (the client waits at most five seconds for the answer).
+
+The code is reusable by multiple clients, persists across launcher restarts, and expires after three days. Renewing it invalidates the previous code immediately. Five distinct failed proofs temporarily block pairing for one minute. A short numeric code is suitable for a trusted LAN event, not for protecting against an observer who can capture and brute-force LAN traffic. The LLNG control API remains loopback-only; it is not exposed for discovery or remote administration.
+
+
+
+## LAN party connection
+
+The LAN party connection is the base for the planned party features, such as chat, food orders and the shared file storage (see [ADR-0004](../shared/adr/ADR-0004.md)). It is off by default. To turn it on, set `"lan_party": true` in `config/feature-flags.json` or set the environment variable `LLNG_FF_LAN_PARTY=1`. Do this on the server and on every client.
+
+- **Server:** In server mode, LLNG listens on TCP port `28385` on all IPv4 interfaces. Allow incoming TCP `28385` in the firewall of the server machine; see [Firewall ports](#firewall-ports). Clients need no inbound rule for the party connection.
+- **Pairing:** While the listener runs, each pairing reply also contains an access token for that client. Clients that paired before the feature was turned on must pair again once. The server keeps only SHA-256 hashes of the tokens, in `lan/party-clients.json`. The three newest tokens of each client stay valid, because a UDP retry can deliver an older reply. The client stores its token in `lan/party-access.json`.
+- **Nickname:** The client's party nickname is its launcher nickname. Nicknames have 1 to 32 visible characters and are unique, ignoring case. The server's nickname is reserved. If a nickname is taken, the status line shows this and the client stays connected under a default name such as `Player-ABCD`.
+- **Status:** **Settings → LAN mode** shows the connection state: hosting with the number of online participants, connected as a nickname, connecting, not paired, or access revoked.
+- **Reconnects:** Clients reconnect on their own, waiting 1 s at first and doubling up to 30 s. They receive the events they missed from the last 1,000. After a server restart, or after a longer outage, they get a `party.resync` event and reload the current state instead.
+- **Limits:** Requests may be at most 16 KiB, with about 20 actions per second per client (bursts up to 40). The server allows up to 128 open event streams and sends a heartbeat every 15 s.
+
+### LAN party admin
+
+A global admin password lets a client help run the LAN party. There is no default password: until the server sets one under **Settings → LAN mode → LAN party** (6 to 64 characters), only the server machine has these rights.
+
+A client enters the password under **Settings → LAN mode → LAN party admin**. The device keeps the rights, also across restarts, until you log out there, the server changes or removes the password, or the server revokes the device. The lobby marks these participants with **Admin**.
+
+Admin rights include:
+
+- delete chat messages, mute and unmute participants, and post announcements;
+- end or cancel any game vote and ready check;
+- all food order and drinks tally administration;
+- create, edit, reorder and delete [info pages](#info-pages);
+- set up and run [tournaments](#tournaments), add guests and enter results;
+- delete any shared file and change the total space and largest file size of the [shared files](#shared-files);
+- block and unblock devices.
+
+Admins find the file limits and the device list under **Settings → LAN mode → LAN party admin**; the server machine has the device list in the same place. A blocked device is cut off from the whole LAN party at once and loses its admin rights. Pairing again does not lift the block; **Unblock** restores access within a minute without pairing. Blocking affects the LAN party only, not game synchronisation the device already has access to.
+
+Only the server machine can change the passwords and set the shared file folder. Admins cannot mute or block the server or each other. After 5 wrong attempts a device is locked for 5 minutes. The server stores only a salted hash, but like the rest of the party connection the password crosses the LAN unencrypted, so do not reuse an important password.
+
+
+While the party connection is active, a **LAN party** panel appears in the bottom-right corner on every tab. Click its title bar to expand or collapse it; LLNG remembers the choice. The collapsed bar shows how many participants are online and how many chat messages are unread.
+
+- **Lobby:** lists everyone who is online right now. The server is marked **Server**, and your own entry is outlined.
+- **Chat:** press Enter to send and Shift+Enter for a new line. Messages have up to 500 characters and 10 lines. Each participant can send about one message per second, with short bursts of up to five. The server keeps the last 200 messages in `lan/party-chat.json`, so they survive a restart and appear for anyone who joins later.
+- **Announcements:** on the server, the panel has an extra form. An announcement (up to 300 characters, **Info** or **Important**) appears as a popup on every connected launcher, whatever tab is open. The last 20 announcements are kept.
+- **Moderation (server only):** **×** next to a message deletes it for everyone. **Mute** in the lobby stops a participant from chatting until **Unmute**; mutes survive a server restart.
+
+### Who plays what
+
+Every five seconds, LLNG checks whether a process runs from a game folder in the library: on Linux by the program file, the working directory and Wine paths (`Z:\...`), on Windows by the program file. Sync data in `.ouisync` and `ouisyncmount` does not count. If several games run, the game LLNG started last wins. The lobby then shows "plays OpenTTD since 20:31" next to that participant, and the entry disappears when the game ends or the participant goes offline.
+
+- **Opt out:** clear **Show what I am playing** below the lobby. The setting is stored per device in `lan/party-prefs.json`.
+- **Play too:** starts the same game from your own library. If its metadata defines `game_start.join_args`, LLNG passes the other player's address as seen by the server; for the server itself, clients use the paired server address. Otherwise the game only starts, and you join from its own menu. The game must be installed on your device.
+- Games started outside LLNG are also detected if they run from the library folder.
+
+### Game vote and ready check
+
+The **Next game** section of the panel decides what to play next.
+
+- **Vote:** anyone can start one. Click **Start a vote**, add 2 to 8 games from the catalog, choose a duration of 1, 2 or 5 minutes, and click **Start vote**. The panel opens for everyone. Each participant has one vote and can change it until the vote ends; everyone sees the counts and who voted for what. The vote ends when the time is up or when its creator or the server clicks **End vote**. On a tie, the game added first wins. Only one vote runs at a time.
+- **Ready check:** after a vote, anyone can click **Start ready check** for the winner. Everyone online at that moment takes part, and the panel opens for them. Each launcher reports right away whether the game is installed, needs an update or is missing, and each participant clicks **I'm ready** or **Not ready**. The check completes when everyone still online is ready, and expires after three minutes. Its creator or the server can cancel it.
+- Votes and ready checks live in the server's memory; they end when the server restarts.
+
+### Food order
+
+While the party connection is active, launchers show a **Food & drinks** tab.
+
+- **Ordering:** while ordering is open, everyone enters items: name (prefilled with the launcher nickname and changeable, so you can order for a neighbour without a working PC), number on the flyer, quantity (1–20), size, wishes such as "garlic, no pineapple", and the price per item (for example `8,50`). You can add several entries and edit or delete your own entries until ordering closes. The list below the form shows your entries and your total including fees. Players only see their own entries.
+- **Food admin:** any launcher, including clients, can log in under **Food admin** with the food admin password. The default is `lanfood`; change it on the server under **Settings → LAN server settings → LAN party**, which also logs out every food admin. After five wrong passwords, a device must wait five minutes. The server machine is always a food admin.
+- **Food admins can:**
+  - upload flyer images (PNG, JPEG or WebP, up to 8 MB, at most 20), change their order, rotate them, crop them by dragging a rectangle, and delete them;
+  - open and close ordering (everyone gets a popup);
+  - show a notice to everyone, optionally with a fee per entry, for example "2 € delivery fee per entry"; it appears as a popup and stays at the top of the Food tab, and all totals include the fee;
+  - see all orders, mark entries or a whole person as paid, edit or delete any entry (also after ordering closed), read a merged list for the phone call, and see the grand total and the amount already paid;
+  - reset everything (orders, notice, fee, status), optionally including the flyers.
+- Orders, flyers and the password hash are stored on the server in `lan/party-food.json` and `lan/party-food-flyers/`. Prices are shown in euros.
+
+### Drinks and cash tally
+
+The **Drinks & tab** section of the same tab works like a tally sheet at the bar. Food admins also manage it.
+
+- **Tallying:** enter the name (prefilled with the launcher nickname, changeable to tally for someone else) and click an item to add one at its current price. You can undo your own tallies for 10 minutes. Below, you see your accounts with consumed, paid and open amounts, and your latest tallies. Players only see their own tallies and the payments for those names.
+- **Food admins can:** add items with prices, rename them, change prices (tallies already booked keep their price), deactivate or delete items; see every account; book payments per name (negative amounts record refunds or corrections) and delete them; delete any tally; export everything as CSV; and reset the tally, optionally including the items.
+- **CSV export:** one line per tally and per payment, followed by the balance per name. German launchers write `;` as separator and decimal commas, so spreadsheet apps open the file directly. Cells that would start a spreadsheet formula get a leading `'`.
+- Data is stored on the server in `lan/party-tally.json`.
+
+**Security:** The food admin password travels as plain HTTP over the LAN, like all party traffic. Change the default before the event if attendees should not be food admins.
+
+**Security:** The pairing reply travels over UDP without encryption, like the Ouisync catalog key. Party traffic is plain HTTP. Anyone who can read LAN traffic or knows the pairing code can join. Use this only on a trusted event network. The server can revoke a client with the `identity.revoke` action; the client's open stream ends at the next event or heartbeat.
+
+### Shared files
+
+While the LAN party connection is active, the **Files** tab shows a file storage kept on the server. Every participant sees all uploads together with the name of the uploader.
+
+- Upload by dropping files on the drop zone or by clicking it. Files are sent one after another with a progress bar and can be cancelled. Folders of your computer cannot be dropped; pack them into an archive.
+- **Folders:** anyone creates folders (up to 200, five levels deep). Uploads go into the folder that is open. Move selected files with **Move to**; participants move their own files, admins any file. A folder is renamed or deleted by its creator or an admin, and only empty folders can be deleted. Folders exist only in the list; the files on the server's disk do not move.
+- **Search** filters as you type, across all folders; every word must occur in the name. Each hit shows its folder. Filtering by uploader (with file count and size per person) also covers all folders. **Select all** selects only the listed files, so all files of one person can be deleted in one step.
+- **Preview:** clicking a `.txt`, `.nfo`, `.info` or `.csv` file or an image (PNG, JPEG, GIF, WebP, BMP) shows it on the right. Text is limited to the first 256 KB, tables to 200 rows and 30 columns, images to 25 MB. `.nfo` and `.info` files that are not UTF-8 are read with the DOS code page 437.
+- **Download** saves the file in the browser's download folder. Programs and scripts are marked and need a confirmation first. LLNG does not scan files for malware.
+- Participants delete their own files. The server machine deletes any file. Select several files, or **Select all**, and use **Delete selected**. Clients with the [LAN party admin password](#lan-party-admin) can delete any file too; the food admin password does not grant any rights here.
+- Under **Settings → LAN mode → LAN party** the server sets the storage folder (a full path), the total space (default 20 GB) and the largest single file (default 4 GB). The default folder is `lan/party-files` next to the database. After changing the folder, older files stay in their previous folder and remain available.
+- The server keeps 512 MB of the drive free, accepts at most 1,000 files and 16 simultaneous transfers. Files are stored under random names with the extension `.bin`; the original names are listed in `lan/party-files.json`.
+
+Transfers use the LAN party port (TCP 28385), so no further firewall rule is needed. Like the rest of the party connection they are authenticated but not encrypted.
+
+### Info pages
+
+The **Info** tab shows pages for everyone at the party, for example Wi-Fi access, rules, the schedule, contacts and server addresses. The server machine and [admins](#lan-party-admin) edit them; everyone else reads. Changes appear at once, and the tab shows a dot until you have looked at them.
+
+Pages use a small Markdown subset: headings (`#` to `####`), `**bold**`, `*italic*`, `` `code` `` and fenced code blocks, bulleted and numbered lists (one level), tables, quotes (`>`), a horizontal line (`---`) and links (`[text](https://…)` or a bare `http`/`https` address). Line breaks are kept. HTML is shown as text, other link types stay plain text, and images are not displayed. Links open in a new window.
+
+There are at most 30 pages of 20,000 characters each. If two admins edit the same page, the second save is refused so that nothing is overwritten unnoticed. The server stores the pages in `lan/party-pages.json`.
+
+### Tournaments
+
+The **Tournaments** tab runs competitions. The server machine and [admins](#lan-party-admin) create a tournament with a name, an optional game, the number of players per team and one of three modes: single elimination, double elimination (with a second grand final if the player from the losers bracket wins the first) or round robin (3 points for a win, 1 for a draw; then score difference).
+
+1. **Sign-up:** everyone joins with one click; with teams, by typing a new or existing team name. Admins also enter guests without a launcher, alone or into a team, and remove entrants.
+2. **Draw and start:** the order is drawn at random. Byes are placed automatically. At least 2 entrants are needed (3 for double elimination), at most 32 (16 for round robin).
+3. **Results:** only admins enter them. The tab shows participants how many of their matches are due.
+4. **Corrections:** admins edit or delete a result at any time, also after the end. If someone else advances because of it and later results build on that match, they are deleted after a confirmation.
+
+Bracket and standings update live for everyone. Finished tournaments stay as history; the server keeps up to 30 tournaments in `lan/party-tournaments.json` and drops the oldest finished one for a new one.
+
+### Network diagnostics
+
+The **Network** tab helps to find connection problems.
+
+- **Check this device** measures the latency to the server and reads the local address and packet size (MTU). Admins can run **Check all devices** and see everyone's values, with hints for devices that share an address or use a reduced MTU.
+- **Connection test:** measures latency and throughput between two online devices (about 2 seconds per direction, one test at a time). Everyone can test from the own device; admins can choose both ends. Results are kept until the server restarts, at most 50; players only see tests they take part in.
+
+For a test, the receiving client listens on TCP `28385` for a few seconds and only accepts the announced peer with a one-time code. The installers already open this port; the server machine never needs to, because it always connects.
+
+### Who has what
+
+The **Who has what** tab shows for every game which online devices have it installed, need an update or are still downloading it (with progress). Devices report this about every 15 seconds; **Only games everyone has** helps to pick the next game. The switch that hides your running game in the lobby also hides your library: the device is then listed without information. The same reports feed the **shared in the party** figure in the sidebar widget: each game's catalog size times the number of devices holding a complete copy (installed or waiting for an update); devices that hide their library are not counted.
+
+### Jukebox
+
+In the **Jukebox** tab everyone requests songs, either an audio file from the file storage (`mp3`, `ogg`, `opus`, `m4a`, `aac`, `flac`, `wav`) or just a title, and votes. The song with the most votes plays next; a second click takes a vote back. Each player can have 5 open requests.
+
+The music comes out of the server machine: press **Play on this device** there. The server's launcher window plays the files and has to stay open. Admins (also from their own computer) skip, pause and set the volume. A request without a file is only shown; play it yourself and press **Next song**. The queue is emptied when the server restarts.
+
+### Minigames
+
+The **Minigames** tab holds the built-in multiplayer games. While someone plays, the party lobby shows it ("plays Rowstorm since …"), unless that player has switched off sharing what they play.
+
+#### Rowstorm
+
+Pieces of four blocks fall into a field of 12 × 22; complete rows disappear. **Practise alone** needs no opponent. A round has 2 to 6 players: one opens it, others join, the opener or an admin starts. Everyone gets the same pieces, and the last one standing wins.
+
+| Key | Effect |
+|---|---|
+| ← → | move |
+| ↑ or X / Z or Y | turn clockwise / counter-clockwise |
+| ↓ / Space | one row down / drop |
+| C or Shift | hold the piece |
+| 1 – 6 | use the current special block on the player with that number (your own too) |
+| D | discard the current special block |
+
+Clicking a field uses the special on that player. **Size** scales the picture, **Show landing place** outlines where the piece will end up. The party chat is at the bottom (Enter sends, Escape returns to the game).
+
+Clearing 2, 3 or 4 rows at once sends 1, 2 or 4 garbage rows to every opponent. For every cleared row one block of your field turns into a special block; clear its row to put it into your inventory (up to 18, used in order).
+
+| Special | Effect on the target |
+|---|---|
+| Add Line | a garbage row at the bottom |
+| Clear Specials | special blocks become ordinary |
+| Clear Line | the bottom row disappears |
+| Gravity | all blocks fall; full rows disappear |
+| Left Gravity | all blocks slide left |
+| Nuke | the field is emptied |
+| Block Bomb | bomb blocks blow up their surroundings and scatter them higher up |
+| Piece Change | the falling piece becomes another one |
+| Quake | rows shift sideways |
+| Random Clear | ten random blocks disappear |
+| Switch Fields | the two players exchange fields; the top six rows are cleared |
+| Zebra | every second column disappears |
+
+A short disconnect is forgiven; after 10 seconds the player is out. For a duel, an admin can press **Enter into tournament**: the result goes into the waiting match of the two in a single-player [tournament](#tournaments) whose game is named `Rowstorm`. The status line shows the delay with which opponents see your moves.
+
+### Seat plan
+
+The **Seats** tab shows who sits where. An admin ticks **Draw the plan**, sets columns and rows (up to 20 × 20) and clicks fields to add or remove seats. Everyone clicks a free seat to sit there; claiming another one moves. Each taken seat shows nickname, IP address and whether that device is online. Click a taken seat for **Test connection**, which starts a [network diagnostics](#network-diagnostics) test to it. Admins can free any seat. The plan is kept when the server restarts.
+
+## Firewall ports
+
+| Port | Protocol | Needed on | Purpose |
+| --- | --- | --- | --- |
+| `28384` | UDP | server | LAN server search and pairing |
+| `28385` | TCP | server, only with `lan_party` on | LAN party (lobby, chat, votes, food & drinks, flyers) |
+| `20209` | UDP | server and clients | Ouisync data transfer (catalog, games, peer seeding between clients) |
+| `28386` | UDP | clients | replies to the broadcast server search |
+
+The server answers from exactly the address the client asked, also when it has several networks (Docker bridges, VPN, Hyper-V); otherwise a client firewall would drop the reply. On Windows servers, the reply comes from the address Windows picks, so open `28386/udp` on clients there. Clients resend their search request three times within one second and log each search as `lan_discovery_search` (target, reply port, servers found); the server logs `lan_discovery_answered`.
+
+Clients send the broadcast search from UDP port `28386`. Firewalls do not treat the server's reply as an answer to a broadcast, so a client with "deny incoming" needs this rule; a search for a known IPv4 address and pairing work without it. While a search runs, **Cancel search** stops waiting so you can enter the server's IPv4 address right away. If `28386` is busy, LLNG searches from a random port, and only the manual IP search is reliable.
+
+Ouisync uses `ouisync_listen_port` from `config/core.json` (or `LLNG_OUISYNC_LISTEN_PORT`), default `20209`. If the port is taken, LLNG falls back to a random port and logs `ouisync_listen_port_unavailable`; the active port is listed under **Sync & providers → Ouisync** in this device's listener addresses. `0` lets Ouisync pick a port, which it then keeps across restarts.
+
+**Automatic setup:** the Windows setup and the Linux `install.sh` (with an active ufw or firewalld) open all four ports. The Windows setup also allows incoming connections to its bundled `ouisync.exe` (rule `LANLauncherNG Ouisync`), so Windows does not ask on the first start; it first removes other inbound rules for that file, including a block rule left by cancelling that question, and the uninstaller removes the rule. In-app updates do not run the setup: run the setup once to add this rule to an existing installation. LLNG also checks the rules this device needs for its current role at every start and under **Settings → LAN mode**:
+
+- If rules are provably missing (Windows, or firewalld), a banner appears at the top: **Set up firewall rules** adds them after one administrator confirmation (UAC on Windows, a pkexec password prompt on Linux); **Later** hides the banner until the missing ports change.
+- With ufw, the rules cannot be read without root. LLNG then shows which ports it needs and offers the same button, but no banner. Adding a rule that already exists is harmless.
+- On Windows, LLNG reads the rules from the firewall's registry data (falling back to `netsh … show rule`) and creates them with a small LLNG helper that runs `netsh` after the UAC prompt, the same commands the installer uses. It does not use PowerShell, which antivirus programs such as Avast may block as suspicious.
+- With the firewall turned off, LLNG shows no hint.
+- Without `pkexec` (for example on a server without a desktop), add the rules manually as below.
+
+Linux with ufw:
+
+```bash
+# server
+sudo ufw allow 28384/udp
+sudo ufw allow 28385/tcp
+sudo ufw allow 20209/udp
+# clients
+sudo ufw allow 20209/udp
+sudo ufw allow 28386/udp
+```
+
+Linux with firewalld: `sudo firewall-cmd --permanent --add-port=28384/udp --add-port=28385/tcp --add-port=20209/udp` on the server, `sudo firewall-cmd --permanent --add-port=20209/udp --add-port=28386/udp` on clients, then `sudo firewall-cmd --reload`.
+
+Windows (administrator prompt), one rule per port, for example:
+
+```powershell
+netsh advfirewall firewall add rule name="LLNG Ouisync" dir=in action=allow protocol=UDP localport=20209
+```
+
+Use `protocol=UDP localport=28384` and `protocol=TCP localport=28385` on the server and `protocol=UDP localport=28386` on clients.
+
+## File direction and peer seeding
+
+The server is authoritative for shared game sources. It publishes updates; client-side edits and deletions are not sent back. A client with a complete repository can seed another client after the owner goes offline, provided Ouisync can reach that peer. Pairing supplies peer endpoints automatically; Ouisync's multicast local discovery remains an optional supplement and has not been verified between separate physical LAN devices.
+
+The launcher creates or activates a game's Ouisync repository only when a player requests it. It waits for the repository snapshot, mounts it for the installation operation, and unmounts afterward. **Remove downloaded data** deletes that client's repository while leaving the installed game in place.
+
+## Resilio network controls
+
+The Settings actions **Resilio LAN Mode** and **Resilio Internet Mode** apply or remove host firewall restrictions for Resilio traffic. The Linux firewall action may ask for administrator authentication. On Windows, changing a public network profile to private requires administrator privileges.
+
+## Troubleshooting
+
+- **Provider is not running:** check the provider badge and the Sync & providers tab. The library location must be saved before sync can start.
+- **Resilio is not installed:** LLNG marks the optional provider as blocked and skips its throughput metrics request, so missing Resilio does not produce repeated metrics errors in the log.
+- **Resilio shows an API error while its process is running:** LLNG probes the local API several times and, if it remains unreachable, stops and starts the stuck Resilio process. The background watchdog retries recovery with a 20-second minimum interval while sync is desired; a healthy API response cancels the restart.
+- **Server discovery fails:** confirm that the devices can reach one another on IPv4 and that the server is running in Server mode. Try entering its IPv4 address manually.
+- **Pairing fails:** check that the current code has not expired or been renewed and that Ouisync is running on both devices.
+- **Why was a provider (re)started?** The watchdog only starts a provider whose process is gone or has no session; slow or stalled downloads never trigger a restart. The first start is logged as `sync_watchdog_provider_start provider=…` (INFO). A later restart is a WARNING `sync_watchdog_provider_restart_triggered provider=… state=… reason=…`; `reason=ouisync_process_exited:-9` means the process was killed, usually by the out-of-memory killer.
+- **Shutdown takes long:** every shutdown step is logged as `app_shutdown_phase phase=… elapsed_ms=… total_ms=…`, each provider as `sync_provider_stopped provider=… elapsed_ms=…` and the Ouisync steps as `ouisync_stop_phase phase=lock|session|process elapsed_ms=…`. Background watchdogs stop waiting as soon as shutdown begins, and the Resilio stop asks a Resilio API without a known process only once, because on Windows a refused localhost connection takes about 2 s.
+- **Ouisync runs but has no repositories:** use **Check Ouisync** and **Check ng_provider** under Sync & providers → Ouisync. Confirm the trusted bootstrap row is enabled and the repository is attached. LLNG now checks and repairs the built-in `ng_provider` attachment during startup and watchdog cycles. The Ouisync startup log may mention its default user repository folder before LLNG configures its repository store. Check the live Ouisync log and LLNG's `ng_provider_repository_reconcile_result` / `extra_sync_apply_failed` entries to see whether the seed token was accepted or opening failed. Reset the local provider cache only after checking the displayed path.
+- **Catalog does not update:** check that the server shares `locallansync` and that the client has completed its initial sync. Invalid or incomplete JSON leaves the previous catalog active.
+- **A game does not appear:** confirm the folder is shared, has valid metadata, and does not duplicate a game ID already in a catalog.
+- **A game stays unavailable:** verify that the share still exists on the server. LLNG preserves installed copies but pauses unavailable folders.
+
+## Developer interface
+
+The provider abstraction is implemented under `src/core/sync`. LAN discovery and pairing are handled by `src/core/sync/lan_discovery.py`; LAN index publication and import live under `src/core/catalog`.
+
+Relevant routes:
+
+- `GET /sync/status`, `GET /sync/speed`, `GET /sync/providers`
+- `GET /sync/providers/ouisync/repositories`
+- `GET` and `POST /lan/games` for inventory, sharing, and pairing actions
+- `GET /party/status`, `GET /party/events` (Server-Sent Events) and `POST /party/action` with `{ "type": "<area>.<action>", "payload": {} }` for the LAN party connection. The code lives in `src/core/party`. On the server these act as the admin client; on a client they go through the relay to the server's `/party/v1/events` and `/party/v1/actions`. Built-in actions are `party.ping`, `presence.list`, `identity.set_nickname` and `identity.revoke` (server only), plus `chat.send`, `chat.history`, `chat.delete`, `chat.mute` and `announcement.send` (the last three server only), which publish `chat.message`, `chat.deleted`, `chat.muted` and `announcement.posted`, and `activity.set` (publishes `activity.updated`; `presence.list` includes each member's `activity`). Votes use `vote.start|cast|close|cancel|state` and `ready.start|respond|cancel` (events `vote.started|updated|closed|cancelled`, `ready.started|updated|finished`). The tally uses `tally.*` actions (event `tally.changed`). Food uses `food.*` actions (events `food.changed`, `food.status`, `food.notice`) plus binary routes: `POST /party/upload/flyers[?replace=<id>]` locally, `/party/v1/upload/flyers` on the LAN listener (8 MB, type checked by file signature), and `GET /party/files/flyers/<id>` (LAN: `/party/v1/files/flyers/<id>`). The local-only actions `local.share_activity`, `local.join` and `local.ready_respond` (adds this device's install state) never reach the server as such. Features add their own with `PartyService.register_action`; the frontend subscribes with `onPartyEvent(type, handler)`.
+- `POST /platform/resilio-network-mode` with `{ "mode": "lan" | "internet" }`
+
+Provider paths and connection settings can be overridden in `config/core.json`. Ouisync keys include `ouisync_binary_path`, `ouisync_config_dir`, `ouisync_log_path`, and `ouisync_listen_port` (QUIC port, default `20209`, `0` = random); `lan_mode` selects Client or Server behavior. Resilio keys include `sync_binary_path`, `sync_config_path`, `sync_api_url`, `sync_api_key`, and `sync_license_key_path`. Environment overrides are documented in the sample configuration and release tooling.
+
+On Windows, LLNG passes Resilio the absolute `sync_config_path`. The packaged config lives at `config/resilio/config.json`, while Resilio starts with the install directory as its working directory; passing only `config.json` would make it look in the wrong directory.
+
+Before Resilio starts, LLNG resolves `storage_path` and `pid_file` against the installation root, creates their parent directories, and writes both absolute paths into the runtime config. This also handles Windows installs where the installer does not preserve empty `data/sync` directories.
+
+On Linux, the installer and elevated directory-swap updater assign `config/resilio/` and its contents to the launcher account and grant that account write access. Resilio saves `config.json` by creating a temporary sibling file and atomically replacing the original, which requires directory write permission in addition to write permission on the JSON file.
+
+Ouisync shutdown cancels materialization jobs and waits at most two seconds for an active repository mount. If a mount still holds the lock, LLNG skips graceful session close and terminates the supervised CLI so Windows app shutdown cannot wait indefinitely for that operation.

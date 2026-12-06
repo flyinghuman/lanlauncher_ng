@@ -1,0 +1,193 @@
+"""Server side of Rowstorm (LLNG-379)."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from src.core.party.activity import PartyActivity
+from src.core.party.events import PartyEventBus
+from src.core.party.identity import PartyClient, PartyClientRegistry
+from src.core.party.rowstorm import PartyRowstorm
+from src.core.party.service import PartyService
+from src.core.party.tournament import PartyTournaments
+
+ADMIN_ID = "-".join(["AAAAAAA"] * 8)
+CLIENTS = ["-".join([letter * 7] * 8) for letter in "BCDEFGH"]
+FIELD = "0" * 260 + "5anz"
+
+
+def _server() -> PartyClient:
+    return PartyClient(client_id=ADMIN_ID, nickname="Host", admin=True)
+
+
+class RowstormTests(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.now = 100.0
+        self.timers: list = []
+        registry = PartyClientRegistry(None, admin_identity=_server)
+        for client_id in CLIENTS:
+            registry.issue(client_id)
+        self.bus = PartyEventBus()
+        self.service = PartyService(registry, self.bus, admin_identity=_server)
+        self.activity = PartyActivity(self.service)
+        self.tournaments = PartyTournaments(self.service, Path(temp.name), shuffle=lambda _s: None)
+        PartyRowstorm(self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame,
+                      clock=lambda: self.now, later=lambda _delay, callback: self.timers.append(callback))
+        self.everyone = [registry.get(client_id) for client_id in CLIENTS]
+        self.b, self.c, self.d = self.everyone[:3]
+
+    def act(self, client, action, /, **payload) -> dict:
+        return self.service.perform(client, action, payload)
+
+    def round(self) -> dict:
+        return self.act(_server(), "rowstorm.state")["round"]
+
+    def start(self, *others) -> str:
+        self.act(self.b, "rowstorm.create")
+        game = self.round()["id"]
+        for client in others:
+            self.act(client, "rowstorm.join", round=game)
+        self.assertTrue(self.act(self.b, "rowstorm.start", round=game)["ok"])
+        return game
+
+    def update(self, client, game, **changes) -> dict:
+        payload = {"round": game, "field": FIELD, "piece": "T,1,4,2", "inv": "an", "hold": "I",
+                   "score": 5, "lines": 1, "level": 1, "pieces": 3, **changes}
+        return self.act(client, "rowstorm.update", **payload)
+
+    def events(self, name: str) -> list:
+        return [event for event in self.bus.wait(0, 0) if event.type == name]
+
+    def lobby_entry(self, client) -> dict:
+        return next(item for item in self.service.online_clients() if item["client_id"] == client.client_id)["activity"]
+
+    def test_six_slots_that_stay_put(self) -> None:
+        self.act(self.b, "rowstorm.create")
+        game = self.round()["id"]
+        for client in self.everyone[1:6]:
+            self.assertTrue(self.act(client, "rowstorm.join", round=game)["ok"])
+        self.assertEqual(self.act(self.everyone[6], "rowstorm.join", round=game)["message"], "party_rowstorm_full")
+        self.act(self.c, "rowstorm.leave", round=game)
+        self.act(self.everyone[6], "rowstorm.join", round=game)
+        slots = {p["client_id"]: p["slot"] for p in self.round()["players"]}
+        self.assertEqual((slots[self.everyone[6].client_id], slots[self.d.client_id]), (2, 3))
+        self.assertEqual(self.round()["seed"], 0)
+
+    def test_updates_are_checked_and_the_inventory_stays_private(self) -> None:
+        game = self.start(self.c)
+        for changes in ({"field": "8" * 264}, {"field": "0"}, {"inv": "x"}, {"inv": "a" * 19}, {"piece": "X,0,0,0"},
+                        {"level": 0}, {"pieces": 10**9}, {"score": "1"}):
+            self.assertEqual(self.update(self.b, game, **changes)["message"], "party_action_invalid", changes)
+        self.assertTrue(self.update(self.b, game, sent=77, rtt=6)["ok"])
+        event = self.events("rowstorm.field")[-1]
+        self.assertNotIn("inv", event.data)
+        self.assertEqual((event.data["sent"], event.data["pieces"]), (77, 3))
+        self.assertFalse(event.visible_to(self.d.client_id))
+        view = self.act(self.c, "rowstorm.state")
+        self.assertNotIn("inv", view["round"]["players"][0])
+        self.assertEqual(self.act(self.b, "rowstorm.state")["me"], {"inv": "an", "hold": "I"})
+        self.assertEqual(view["round"]["latency_ms"], 6)
+
+    def test_row_attacks_and_specials_happen_once(self) -> None:
+        game = self.start(self.c)
+        self.assertEqual(self.act(self.b, "rowstorm.lines", round=game, count=3, nonce="a" * 12)["message"],
+                         "party_action_invalid")
+        for _ in range(2):
+            self.assertTrue(self.act(self.b, "rowstorm.lines", round=game, count=2, nonce="b" * 12)["ok"])
+        self.assertEqual(len(self.events("rowstorm.lines")), 1)
+        for _ in range(2):
+            self.assertTrue(self.act(self.b, "rowstorm.special", round=game, kind="n", target=1, nonce="c" * 12)["ok"])
+        special = self.events("rowstorm.special")
+        self.assertEqual(len(special), 1)
+        self.assertEqual((special[0].data["from_id"], special[0].data["to_id"]), (self.b.client_id,) * 2)
+        self.assertEqual(self.act(self.b, "rowstorm.special", round=game, kind="a", target=2, nonce="d" * 12)["message"],
+                         "party_rate_limited")
+        self.now += 1
+        self.assertEqual(self.act(self.b, "rowstorm.special", round=game, kind="a", target=5, nonce="e" * 12)["message"],
+                         "party_rowstorm_not_playing")
+
+    def test_a_field_switch_is_answered_once_by_the_target(self) -> None:
+        game = self.start(self.c, self.d)
+        self.assertEqual(self.act(self.b, "rowstorm.special", round=game, kind="s", target=2, nonce="1" * 12)["message"],
+                         "party_action_invalid")
+        sent = self.act(self.b, "rowstorm.special", round=game, kind="s", target=2, field=FIELD, nonce="2" * 12)
+        switch = self.events("rowstorm.switch")[-1]
+        self.assertTrue(switch.visible_to(self.c.client_id))
+        self.assertFalse(switch.visible_to(self.d.client_id))
+        self.assertNotIn("field", self.events("rowstorm.special")[-1].data)
+        self.assertEqual(self.act(self.d, "rowstorm.special", round=game, kind="s", target=2, field=FIELD,
+                                  nonce="3" * 12)["message"], "party_rowstorm_switch_busy")
+        self.assertFalse(self.act(self.d, "rowstorm.switch_back", round=game, id=sent["id"], field=FIELD)["ok"])
+        self.assertTrue(self.act(self.c, "rowstorm.switch_back", round=game, id=sent["id"], field=FIELD)["ok"])
+        self.assertFalse(self.act(self.c, "rowstorm.switch_back", round=game, id=sent["id"], field=FIELD)["ok"])
+        self.assertTrue(self.events("rowstorm.switch_back")[-1].visible_to(self.b.client_id))
+
+    def test_a_switch_is_cancelled_when_the_target_drops_out(self) -> None:
+        game = self.start(self.c, self.d)
+        self.act(self.b, "rowstorm.special", round=game, kind="s", target=2, field=FIELD, nonce="1" * 12)
+        self.act(self.c, "rowstorm.topout", round=game, score=1)
+        self.assertTrue(self.events("rowstorm.switch_cancel")[-1].visible_to(self.b.client_id))
+
+    def test_a_short_disconnect_is_forgiven(self) -> None:
+        self.start(self.c, self.d)
+        for client in (self.c, self.d):
+            self.service.stream_opened(client)
+        self.service.stream_closed(self.c)
+        self.service.stream_closed(self.d)
+        self.service.stream_opened(self.c)
+        for expire in self.timers:
+            expire()
+        alive = {p["client_id"]: p["alive"] for p in self.round()["players"]}
+        self.assertEqual((alive[self.c.client_id], alive[self.d.client_id]), (True, False))
+
+    def test_running_games_show_in_the_lobby(self) -> None:
+        for client in (self.b, self.c, self.d):
+            self.service.stream_opened(client)
+        self.act(self.d, "activity.set", game_id="", title="", hidden=True)
+        game = self.start(self.c, self.d)
+        self.assertEqual(self.lobby_entry(self.b)["title"], "Rowstorm")
+        self.assertTrue(self.lobby_entry(self.b)["minigame"])
+        self.assertEqual(self.lobby_entry(self.d), {}, "sharing is switched off")
+        self.act(self.b, "rowstorm.topout", round=game)
+        self.assertEqual(self.lobby_entry(self.b), {})
+        self.act(self.c, "rowstorm.topout", round=game)
+        self.assertEqual(self.lobby_entry(self.c), {})
+        self.act(self.b, "rowstorm.practice", active=True)
+        self.assertEqual(self.lobby_entry(self.b)["title"], "Rowstorm")
+        self.act(self.b, "rowstorm.practice", active=False)
+        self.assertEqual(self.lobby_entry(self.b), {})
+
+    def test_a_minigame_hides_the_other_game_only_while_it_runs(self) -> None:
+        self.service.stream_opened(self.b)
+        self.act(self.b, "activity.set", game_id="ut99", title="Unreal")
+        self.act(self.b, "rowstorm.practice", active=True)
+        self.assertEqual(self.lobby_entry(self.b)["title"], "Rowstorm")
+        self.act(self.b, "rowstorm.practice", active=False)
+        self.assertEqual(self.lobby_entry(self.b)["title"], "Unreal")
+
+    def test_places_and_tournament_entry(self) -> None:
+        tid = self.act(_server(), "tournament.create", title="Cup", game="Rowstorm", format="single")["id"]
+        for client in (self.b, self.c):
+            self.act(client, "tournament.join", id=tid)
+        self.act(_server(), "tournament.start", id=tid)
+        game = self.start(self.c)
+        self.act(self.b, "rowstorm.topout", round=game)
+        self.assertEqual(self.act(self.b, "rowstorm.record", round=game)["message"], "party_manager_required")
+        self.assertTrue(self.act(_server(), "rowstorm.record", round=game)["ok"])
+        view = self.act(_server(), "tournament.state")["tournaments"][0]
+        winner = next(e["id"] for e in view["entrants"] if e["name"] == self.c.nickname)
+        self.assertEqual((view["status"], view["matches"][0]["winner"]), ("finished", winner))
+        self.assertEqual(self.act(_server(), "rowstorm.record", round=game)["message"], "party_rowstorm_already_recorded")
+
+    def test_without_a_waiting_match_nothing_is_recorded(self) -> None:
+        game = self.start(self.c)
+        self.act(self.b, "rowstorm.topout", round=game)
+        self.assertEqual(self.act(_server(), "rowstorm.record", round=game)["message"], "party_rowstorm_no_match")
+
+
+if __name__ == "__main__":
+    unittest.main()

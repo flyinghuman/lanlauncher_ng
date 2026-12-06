@@ -1,0 +1,95 @@
+# LLNG test lab (LLNG-362). Project name and all resources are prefixed "llng-lab" so the
+# lab never touches other Compose projects (for example the productive WinBoat instance).
+name: llng-lab
+
+x-llng: &llng
+  image: llng-lab-linux:debian
+  # Images are built by "lab.sh build"; the server service owns the Debian build.
+  pull_policy: never
+  environment:
+    LLNG_LAB_MODE: ${LLNG_LAB_MODE:-install}
+    TZ: Europe/Berlin
+  volumes:
+    - ../../dist/linux/installer:/dist:ro
+    - ../..:/src:ro
+  # Ouisync mounts games through FUSE.
+  devices:
+    - /dev/fuse:/dev/fuse
+  cap_add:
+    - SYS_ADMIN
+  security_opt:
+    - apparmor:unconfined
+  # Caps per instance so a runaway process cannot exhaust the host (LLNG-364); swap is
+  # capped too, otherwise the kernel pushes the overflow into the host's swap instead.
+  mem_limit: ${LLNG_LAB_MEM_LIMIT:-2g}
+  memswap_limit: ${LLNG_LAB_MEM_LIMIT:-2g}
+  init: false
+  stop_grace_period: 20s
+
+services:
+  server:
+    <<: *llng
+    build:
+      context: .
+    hostname: llng-server
+    networks:
+      lab:
+        ipv4_address: 10.77.0.10
+    ports:
+      - 127.0.0.1:18081:18090
+
+  client-debian:
+    <<: *llng
+    hostname: llng-client-debian
+    networks:
+      lab:
+        ipv4_address: 10.77.0.11
+    ports:
+      - 127.0.0.1:18082:18090
+
+  client-ubuntu:
+    <<: *llng
+    build:
+      context: .
+      args:
+        BASE: ubuntu:24.04
+    image: llng-lab-linux:ubuntu
+    hostname: llng-client-ubuntu
+    networks:
+      lab:
+        ipv4_address: 10.77.0.12
+    ports:
+      - 127.0.0.1:18083:18090
+
+  # DHCP for VMs on the lab bridge (the Windows VM gets 10.77.0.50); containers use static IPs.
+  dhcp:
+    image: llng-lab-linux:debian
+    pull_policy: never
+    hostname: llng-dhcp
+    entrypoint:
+      - dnsmasq
+      - --no-daemon
+      - --port=0
+      - --log-dhcp
+      - --dhcp-authoritative
+      - --dhcp-range=10.77.0.50,static,255.255.255.0,12h
+      - --dhcp-host=52:54:00:77:00:50,10.77.0.50,llng-win
+      - --dhcp-option=option:router,10.77.0.1
+      - --dhcp-option=option:dns-server,${LLNG_LAB_DNS:-10.77.0.1}
+    cap_add:
+      - NET_ADMIN
+    networks:
+      lab:
+        ipv4_address: 10.77.0.2
+
+networks:
+  lab:
+    name: llng-lab
+    driver: bridge
+    driver_opts:
+      # Fixed bridge name so the Windows VM (libvirt) can join the same L2 segment.
+      com.docker.network.bridge.name: llnglab0
+    ipam:
+      config:
+        - subnet: 10.77.0.0/24
+          gateway: 10.77.0.1

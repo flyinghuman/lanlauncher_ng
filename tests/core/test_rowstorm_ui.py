@@ -1,0 +1,40 @@
+"""Small pure helpers of the Rowstorm window (LLNG-379)."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+SCRIPT = r"""
+const assert = require("assert");
+const U = require(process.argv[2]);
+const players = [{ client_id: "a", slot: 1 }, { client_id: "b", slot: 3 }];
+assert.deepEqual(U.opponentSlots(players, "b").map((s) => s.slot), [1, 2, 4, 5, 6]);
+assert.deepEqual(U.opponentSlots(players, "b").map((s) => s.player?.client_id || ""), ["a", "", "", "", ""]);
+assert.equal(U.opponentSlots(players, "spectator").length, 6);
+assert.deepEqual(U.logEntry("lines", { count: 2, from: "Bo" }), { key: "ui.rowstorm_log_lines", params: { n: 2, from: "Bo" } });
+assert.deepEqual(U.logEntry("special", { kind: "n", to: "Bo", from: "Bo" }).params, { special: "n", to: "Bo", from: "Bo" });
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "Node.js is needed for frontend logic tests")
+class RowstormWindowTests(unittest.TestCase):
+    def test_helpers(self) -> None:
+        source = Path("src/frontend/app/minigames/rowstorm-ui.js").resolve()
+        result = subprocess.run(
+            ["node", "-", str(source)], input=SCRIPT, capture_output=True, text=True, timeout=30, check=False
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_every_special_has_texts_in_both_languages(self) -> None:
+        for language in ("en", "de"):
+            texts = Path(f"src/frontend/app/locales/{language}/ui.json").read_text(encoding="utf-8")
+            for code in "abcglnopqrsz":
+                self.assertIn(f'"ui.rowstorm_special_{code}"', texts)
+                self.assertIn(f'"ui.rowstorm_info_{code}"', texts)
+
+
+if __name__ == "__main__":
+    unittest.main()
