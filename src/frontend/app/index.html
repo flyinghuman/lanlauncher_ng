@@ -1418,6 +1418,7 @@
             <div class="party-toolbar" role="tablist">
                 <button type="button" class="app-tab active" role="tab" aria-selected="true" data-minigame="rowstorm">Rowstorm</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="glowtrail">Glowtrail</button>
+                <button id="minigame-tab-cards" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="cards">Card games</button>
             </div>
             <div id="minigame-rowstorm" data-minigame-panel="rowstorm">
                 <p id="rowstorm-rules" class="settings-hint"></p>
@@ -1509,6 +1510,36 @@
                         <h4 id="glowtrail-players-label">Riders</h4>
                         <ol id="glowtrail-players" class="glowtrail-players"></ol>
                         <p id="glowtrail-keys" class="settings-hint"></p>
+                    </aside>
+                </div>
+            </div>
+            <div id="minigame-cards" data-minigame-panel="cards" hidden>
+                <div class="party-toolbar cards-games" role="tablist">
+                    <button type="button" class="app-tab active" role="tab" aria-selected="true" data-cards-game="maumau">Mau-Mau</button>
+                </div>
+                <p id="cards-rules" class="settings-hint"></p>
+                <div class="party-toolbar">
+                    <button id="cards-create" type="button">Open a table</button>
+                    <button id="cards-join" type="button" hidden>Sit down</button>
+                    <button id="cards-leave" type="button" hidden>Stand up</button>
+                    <button id="cards-add-bot" type="button" hidden>Add bot</button>
+                    <button id="cards-start" type="button" hidden>Deal</button>
+                    <button id="cards-next" type="button" hidden>Next deal</button>
+                    <button id="cards-close" type="button" hidden>Close table</button>
+                </div>
+                <p id="cards-status" class="settings-hint" role="status"></p>
+                <div class="cards-layout">
+                    <div id="cards-table" class="cards-table" hidden>
+                        <div id="cards-seats" class="cards-seats"></div>
+                        <div id="cards-centre" class="cards-centre"></div>
+                        <div id="cards-controls" class="cards-controls"></div>
+                        <div id="cards-hand" class="cards-hand"></div>
+                    </div>
+                    <aside class="cards-side">
+                        <h4 id="cards-score-label">Score sheet</h4>
+                        <table id="cards-scores" class="cards-scores"></table>
+                        <h4 id="cards-log-label">Moves</h4>
+                        <ol id="cards-log" class="cards-log"></ol>
                     </aside>
                 </div>
             </div>
@@ -2235,6 +2266,7 @@
         <script src="/app/minigames/rowstorm-ui.js"></script>
         <script src="/app/minigames/glowtrail-gl.js"></script>
         <script src="/app/minigames/glowtrail-ui.js"></script>
+        <script src="/app/minigames/cards-ui.js"></script>
         <script src="/app/fx/fx-core.js"></script>
         <script src="/app/fx/fx-engine.js"></script>
         <script src="/app/fx/fx-ui.js"></script>

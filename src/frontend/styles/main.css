@@ -2684,3 +2684,55 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .glowtrail-rider button { padding: 0 0.4rem; min-height: 1.4rem; }
 @media (max-width: 900px) { .glowtrail-area { grid-template-columns: 1fr; } }
 .glowtrail-overlay[hidden], .glowtrail-pad[hidden], .glowtrail-stage[hidden] { display: none; }
+
+/* Card games (LLNG-383) */
+.cards-layout { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 0.8rem; align-items: start; }
+.cards-table { display: grid; gap: 0.8rem; padding: 0.9rem; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.3);
+  background: radial-gradient(ellipse at center, rgba(14, 92, 70, 0.55), rgba(4, 22, 20, 0.9) 70%); }
+.cards-table[hidden] { display: none; }
+.cards-seats { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; }
+.cards-seat { position: relative; min-width: 10rem; padding: 0.45rem 0.6rem; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(0, 0, 0, 0.35); }
+.cards-seat.is-turn { border-color: var(--hud-accent, #22e5ff); box-shadow: 0 0 14px rgba(var(--hud-accent-rgb, 34, 229, 255), 0.5); }
+.cards-seat.is-me strong { color: var(--hud-accent, #22e5ff); }
+.cards-seat-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-bottom: 0.3rem; }
+.cards-tag { font-size: 0.72rem; padding: 0 0.3rem; border: 1px solid rgba(255, 255, 255, 0.25); text-transform: uppercase; letter-spacing: 0.05em; }
+.cards-tag.is-role { border-color: var(--hud-accent, #22e5ff); color: var(--hud-accent, #22e5ff); }
+.cards-remove { position: absolute; top: 0.2rem; right: 0.2rem; padding: 0 0.35rem; min-height: 1.3rem; }
+.cards-revealed { display: flex; flex-wrap: wrap; gap: 0.15rem; }
+.cards-centre { display: flex; justify-content: center; align-items: center; gap: 1.6rem; min-height: 8.5rem; }
+.cards-stock, .cards-pile { position: relative; display: flex; align-items: center; gap: 0.5rem; }
+.cards-stock.is-playable { cursor: pointer; filter: drop-shadow(0 0 8px var(--hud-accent, #22e5ff)); }
+.cards-wish, .cards-pending { font-weight: 700; padding: 0.15rem 0.45rem; background: rgba(0, 0, 0, 0.55); border: 1px solid currentColor; }
+.cards-pending { color: #ffb020; }
+.cards-controls { display: flex; flex-wrap: wrap; gap: 0.45rem; justify-content: center; align-items: center; min-height: 2.2rem; }
+.cards-controls-label { font-weight: 600; }
+.cards-mau.is-on { background: #ffb020; color: #111; border-color: #ffb020; }
+.cards-hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; min-height: 6.4rem; }
+.card-backs { display: inline-flex; align-items: center; }
+.card-back { width: 1.4rem; height: 2.1rem; margin-right: -0.9rem; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.6);
+  background: repeating-linear-gradient(45deg, #13306b 0 4px, #1d4596 4px 8px); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+.card-backs-count { margin-left: 1.2rem; font-size: 0.8rem; opacity: 0.85; }
+.playing-card { position: relative; display: inline-flex; flex-direction: column; justify-content: space-between; width: 3.6rem; height: 5.3rem;
+  padding: 0.25rem 0.35rem; border-radius: 6px; background: linear-gradient(160deg, #ffffff, #e6ebf2); color: #1b1f27;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55); font-weight: 700; user-select: none; transition: transform 0.12s ease, box-shadow 0.12s ease; }
+.playing-card.is-small { width: 2rem; height: 2.9rem; padding: 0.1rem 0.2rem; font-size: 0.72rem; border-radius: 4px; }
+.playing-card-rank { font-size: 1.05rem; line-height: 1; }
+.playing-card-suit { align-self: flex-end; font-size: 1.7rem; line-height: 1; }
+.playing-card.is-small .playing-card-rank { font-size: 0.75rem; }
+.playing-card.is-small .playing-card-suit { font-size: 0.95rem; }
+/* Four-colour deck, as in tournament Skat. */
+.playing-card.suit-C { color: #1b1f27; } .playing-card.suit-S { color: #13803e; }
+.playing-card.suit-H { color: #d01c2b; } .playing-card.suit-D { color: #d07a00; }
+.cards-wish.suit-C, button.suit-C { color: #dfe6ef; } .cards-wish.suit-S, button.suit-S { color: #49d17c; }
+.cards-wish.suit-H, button.suit-H { color: #ff5a67; } .cards-wish.suit-D, button.suit-D { color: #ffb020; }
+.playing-card.is-playable { cursor: pointer; box-shadow: 0 0 0 2px var(--hud-accent, #22e5ff), 0 0 14px rgba(var(--hud-accent-rgb, 34, 229, 255), 0.6); }
+.playing-card.is-playable:hover, .playing-card.is-playable:focus-visible { transform: translateY(-0.4rem); outline: none; }
+.playing-card.is-selected { transform: translateY(-0.7rem); box-shadow: 0 0 0 3px #ffb020, 0 0 16px rgba(255, 176, 32, 0.7); }
+.cards-hand .playing-card:not(.is-playable):not(.is-selected) { filter: brightness(0.82); }
+.cards-scores { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-bottom: 0.7rem; }
+.cards-scores th, .cards-scores td { padding: 0.15rem 0.3rem; text-align: right; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.cards-scores th:first-child, .cards-scores td:first-child { text-align: left; opacity: 0.7; }
+.cards-total td { font-weight: 700; border-top: 1px solid rgba(255, 255, 255, 0.3); }
+.cards-total td.is-leader { color: var(--hud-accent, #22e5ff); }
+.cards-log { margin: 0; padding-left: 0; list-style: none; font-size: 0.85rem; display: grid; gap: 0.15rem; max-height: 16rem; overflow: auto; }
+@media (max-width: 900px) { .cards-layout { grid-template-columns: 1fr; } }

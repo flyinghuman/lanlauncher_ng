@@ -93,6 +93,16 @@ SHOTS: dict[str, tuple[str, float]] = {
         "await act('glowtrail.start',{round:id});",
         6.5,
     ),
+    # Mau-Mau with the host and two bots; the bots move until it is the host's turn.
+    "party-maumau": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="cards") + _ACT +
+        "document.querySelector('[data-cards-game=\"maumau\"]').click();"
+        "await act('cards.create',{game:'maumau'});"
+        "const tid=(await act('cards.state',{game:'maumau'})).table.id;"
+        "for(let i=0;i<2;i++) await act('cards.add_bot',{game:'maumau',table:tid});"
+        "await act('cards.start',{game:'maumau',table:tid});",
+        4.0,
+    ),
     "party-food": (_TAB.format(tab="food"), 1.5),
     "party-jukebox": (_TAB.format(tab="jukebox"), 1.5),
     "party-seats": (_TAB.format(tab="seats"), 1.5),

@@ -1,0 +1,70 @@
+"""Card table window helpers and markup (LLNG-383)."""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+SCRIPT = r"""
+const assert = require("assert");
+const U = require(process.argv[2]);
+const t = (_key, fallback) => fallback;
+assert.equal(U.cardLabel("HT", t), "♥10");
+assert.equal(U.cardLabel("CJ", t), "♣J");
+assert.equal(U.cardLabel("SJ", (key, fallback) => (key === "ui.cards_rank_J" ? "B" : fallback)), "♠B");
+assert.equal(U.fill("{a} and {a}", { a: 1 }), "1 and 1");
+
+const seats = [{ name: "A", score: 12 }, { name: "B", score: 0 }, { name: "C", score: 0 }];
+const sheet = U.scoreRows([{ deal: 1, deltas: [12, 0, 0] }], seats);
+assert.deepEqual(sheet.rows[0].cells, [12, 0, 0]);
+assert.deepEqual(sheet.totals, [12, 0, 0]);
+assert.deepEqual(U.leaders(seats, true), [1, 2], "penalty points: the lowest leads");
+assert.deepEqual(U.leaders(seats, false), [0]);
+
+const log = U.GAMES.maumau.logText;
+assert.equal(log({ action: "play", card: "SJ", wish: "H" }, "Ada", t), "Ada plays ♠J – wishes Hearts");
+assert.equal(log({ action: "draw", count: 4 }, "Ada", t), "Ada draws 4");
+assert.equal(log({ action: "forgot_mau", count: 2 }, "Ada", t), "Ada forgot Mau and draws 2");
+assert.equal(log({ action: "unknown" }, "Ada", t), "");
+"""
+
+UI_FILES = sorted(Path("src/frontend/app/minigames").glob("*.js"))
+CARD_UI = [path for path in UI_FILES if path.name in {"cards-ui.js", "skat-ui.js"}]
+CARD_BACKEND = [Path("src/core/party/cards.py"), Path("src/core/party/maumau.py"), Path("src/core/party/skat.py")]
+
+
+@unittest.skipUnless(shutil.which("node"), "Node.js is needed for frontend logic tests")
+class CardsScriptTests(unittest.TestCase):
+    def test_helpers(self) -> None:
+        source = Path("src/frontend/app/minigames/cards-ui.js").resolve()
+        result = subprocess.run(["node", "-", str(source)], input=SCRIPT, capture_output=True, text=True, timeout=30,
+                                check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class CardsMarkupTests(unittest.TestCase):
+    def test_panel_elements_texts_and_errors(self) -> None:
+        html = Path("src/frontend/app/index.html").read_text(encoding="utf-8")
+        self.assertIn('data-minigame="cards"', html)
+        self.assertIn('src="/app/minigames/cards-ui.js"', html)
+        keys: set[str] = set()
+        for path in CARD_UI:
+            script = path.read_text(encoding="utf-8")
+            for element_id in re.findall(r'node\("(cards-[a-z-]+)"\)', script):
+                self.assertIn(f'id="{element_id}"', html, element_id)
+            keys |= set(re.findall(r'"(ui\.(?:cards|skat)_[a-zA-Z_]+)"', script))
+        messages = {message for path in CARD_BACKEND if path.exists()
+                    for message in re.findall(r'"(party_(?:cards|skat)_[a-z_]+)"', path.read_text(encoding="utf-8"))}
+        for language in ("en", "de"):
+            texts = Path(f"src/frontend/app/locales/{language}/ui.json").read_text(encoding="utf-8")
+            for key in keys:
+                self.assertIn(f'"{key}"', texts, f"{language}: {key}")
+            for message in messages:
+                self.assertIn(f'"status.error_{message}"', texts, f"{language}: {message}")
+
+
+if __name__ == "__main__":
+    unittest.main()

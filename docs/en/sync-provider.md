@@ -273,6 +273,24 @@ One player opens a round, others join, and the opener (or an admin) can fill fre
 
 On touch screens buttons for left, boost and right appear under the arena. The view uses WebGL; without it the launcher shows a flat top view. For a duel of two people an admin can press **Enter into tournament**, as with Rowstorm, for a tournament whose game is named `Glowtrail`.
 
+#### Card games
+
+The **Card games** tab has one table per game. Someone opens it, others sit down, and the opener (or an admin) can fill free seats with **bots** and deal. The server shuffles, checks every move and keeps everyone's hand private; after the deal all hands are shown. The **score sheet** adds up every deal. If a player stands up or stays offline for 30 seconds during a deal, a bot takes over the seat so the others can finish. The dealer moves on with every deal.
+
+##### Mau-Mau
+
+![Mau-Mau table with two bots](../assets/screenshots/en/party-maumau.webp)
+
+2 to 5 players, 32 cards, 5 each. Play a card of the same suit or rank as the top card, or click the stock to draw.
+
+| Card | Effect |
+|---|---|
+| 7 | the next player draws two cards unless they put another 7 on it; 7s add up |
+| 8 | the next player is skipped |
+| Jack | goes on anything except another jack; choose the suit that has to follow |
+
+If you cannot or do not want to play, draw one card; you may play just that card or keep it (**Keep it and pass**). Press **Mau!** before playing your second-last card, otherwise you draw two penalty cards. Whoever plays their last card wins the deal; everybody else writes down their remaining cards as penalty points (7–9 face value, 10 = 10, jack = 20, queen = 3, king = 4, ace = 11). Fewer points are better.
+
 ### Seat plan
 
 ![Seat plan with two tables](../assets/screenshots/en/party-seats.webp)

@@ -13,6 +13,7 @@ from typing import Callable
 
 from src.core.party.activity import PartyActivity, valid_join_address
 from src.core.party.admin import PartyAdmin
+from src.core.party.cards import PartyCards
 from src.core.party.chat import PartyChat
 from src.core.party.diagnostics import PartyDiagnostics
 from src.core.party.downloads import PartyDownloads, fit_report
@@ -104,6 +105,7 @@ class PartyHub:
         self.glowtrail = PartyGlowtrail(
             self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
         )
+        self.cards = PartyCards(self.service, playing=self.activity.set_minigame)
         self.diagnostics = PartyDiagnostics(self.service)
         self.seats = PartySeats(self.service, self._state_dir, server_address=self._own_address)
         self.downloads = PartyDownloads(

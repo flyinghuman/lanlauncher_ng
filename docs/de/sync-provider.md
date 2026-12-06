@@ -273,6 +273,24 @@ Einer eröffnet eine Runde, andere machen mit, und wer eröffnet hat (oder ein A
 
 Auf Touchscreens erscheinen unter der Arena Tasten für links, Turbo und rechts. Die Ansicht nutzt WebGL; ohne WebGL zeigt der Launcher eine flache Draufsicht. Für ein Duell zweier Personen kann ein Admin wie bei Rowstorm **Ins Turnier eintragen** drücken, für ein Turnier mit dem Spielnamen `Glowtrail`.
 
+#### Kartenspiele
+
+Im Tab **Kartenspiele** gibt es je Spiel einen Tisch. Einer eröffnet ihn, andere setzen sich dazu, und wer eröffnet hat (oder ein Admin), kann freie Plätze mit **Bots** auffüllen und geben. Der Server mischt, prüft jeden Zug und hält jede Hand geheim; nach dem Spiel werden alle Hände aufgedeckt. Die **Spielliste** zählt alle Spiele zusammen. Steht jemand während eines Spiels auf oder ist 30 Sekunden offline, übernimmt ein Bot den Platz, damit die anderen weiterspielen können. Der Geber wechselt mit jedem Spiel.
+
+##### Mau-Mau
+
+![Mau-Mau-Tisch mit zwei Bots](../assets/screenshots/de/party-maumau.webp)
+
+2 bis 5 Spieler, 32 Karten, je 5 auf die Hand. Eine Karte gleicher Farbe oder gleichen Werts wie die oberste Karte legen oder auf den Stapel klicken, um zu ziehen.
+
+| Karte | Wirkung |
+|---|---|
+| 7 | der Nächste zieht zwei Karten, außer er legt selbst eine 7; 7er addieren sich |
+| 8 | der Nächste setzt aus |
+| Bube | geht auf alles außer einen Buben; du wünschst die Farbe, die folgen muss |
+
+Wer nicht legen kann oder will, zieht eine Karte und darf nur diese legen oder behalten (**Behalten und weiter**). Vor der vorletzten Karte **Mau!** drücken, sonst gibt es zwei Strafkarten. Wer die letzte Karte legt, gewinnt das Spiel; alle anderen schreiben ihre restlichen Karten als Strafpunkte auf (7–9 Augenwert, 10 = 10, Bube = 20, Dame = 3, König = 4, Ass = 11). Weniger Punkte sind besser.
+
 ### Sitzplan
 
 ![Sitzplan mit zwei Tischen](../assets/screenshots/de/party-seats.webp)
