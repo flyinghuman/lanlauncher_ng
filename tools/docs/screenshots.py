@@ -1,0 +1,310 @@
+"""Render the documentation screenshots from the real frontend.
+
+Starts the demo backend (tools/docs/demo_backend.py) once per language, opens
+the launcher page in a headless Chromium-based browser and drives it over the
+DevTools protocol. The WebSocket client below is a minimal standard-library
+implementation, so the tool needs no extra dependency, only a Chrome, Chromium,
+Edge or Brave installation (the same browsers the launcher itself uses).
+
+Output: docs/assets/screenshots/<locale>/<name>.webp plus sources.sha256, the
+hash of all inputs. tests/core/test_docs_screenshots.py re-renders the images
+whenever that hash no longer matches, so code changes refresh the docs.
+
+Usage: python tools/docs/screenshots.py [--force] [--only party-tournament]
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from src.core.platform.browser import find_browser_executable  # noqa: E402
+from tools.docs.demo_backend import DemoBackend  # noqa: E402
+
+OUTPUT_DIR = REPO_ROOT / "docs" / "assets" / "screenshots"
+STAMP_FILE = OUTPUT_DIR / "sources.sha256"
+LOCALES = ("en", "de")
+VIEWPORT = (1440, 900)
+
+# Everything the screenshots depend on. A change to any of these files makes
+# the stored images stale.
+SOURCE_GLOBS = (
+    "src/frontend/**/*",
+    "src/core/party/*.py",
+    "src/core/api/server.py",
+    "src/core/catalog/repository.py",
+    "tools/docs/*.py",
+)
+
+_TAB = "document.querySelector('[data-tab=\"{tab}\"]').click();"
+_SETTINGS = _TAB.format(tab="settings") + "document.getElementById('settings-nav-{category}').click();"
+
+# name -> (JavaScript run before the shot, settle time in seconds)
+SHOTS: dict[str, tuple[str, float]] = {
+    "library": (
+        _TAB.format(tab="home")
+        + "const c=[...document.querySelectorAll('.game-card')].find(n=>n.textContent.includes('0 A.D.'));"
+        "(c.querySelector('button')||c).click();",
+        2.5,
+    ),
+    "party-dock": (
+        _TAB.format(tab="home")
+        + "const t=document.getElementById('party-dock-toggle');"
+        "if(t.getAttribute('aria-expanded')!=='true')t.click();",
+        1.5,
+    ),
+    "party-downloads": (_TAB.format(tab="downloads"), 1.5),
+    "party-tournament": (
+        _TAB.format(tab="tournament")
+        + "const b=[...document.querySelectorAll('#tournament-list button')].find(n=>n.textContent.includes('Xonotic'));"
+        "if(b)b.click();",
+        1.5,
+    ),
+    "party-minigames": (_TAB.format(tab="minigames"), 1.5),
+    "party-food": (_TAB.format(tab="food"), 1.5),
+    "party-jukebox": (_TAB.format(tab="jukebox"), 1.5),
+    "party-seats": (_TAB.format(tab="seats"), 1.5),
+    "party-files": (_TAB.format(tab="files"), 1.5),
+    "party-info": (_TAB.format(tab="info"), 1.5),
+    "providers": (_TAB.format(tab="providers"), 1.5),
+    "party-diagnostics": (_TAB.format(tab="diag"), 1.5),
+    "settings-look": (_SETTINGS.format(category="profile"), 1.2),
+    "settings-network": (_SETTINGS.format(category="network"), 1.2),
+}
+
+_CLOSE_DOCK = (
+    "const t=document.getElementById('party-dock-toggle');"
+    "if(t&&t.getAttribute('aria-expanded')==='true')t.click();"
+)
+
+
+def source_hash() -> str:
+    digest = hashlib.sha256()
+    files = sorted({path for pattern in SOURCE_GLOBS for path in REPO_ROOT.glob(pattern) if path.is_file()})
+    for path in files:
+        if "__pycache__" in path.parts:
+            continue
+        digest.update(path.relative_to(REPO_ROOT).as_posix().encode())
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def is_current() -> bool:
+    try:
+        stored = STAMP_FILE.read_text(encoding="ascii").strip()
+    except OSError:
+        return False
+    expected = [OUTPUT_DIR / locale / f"{name}.webp" for locale in LOCALES for name in SHOTS]
+    return stored == source_hash() and all(path.is_file() for path in expected)
+
+
+class DevTools:
+    """Minimal DevTools protocol client over a raw WebSocket (RFC 6455, client side)."""
+
+    def __init__(self, ws_url: str, timeout: float = 30.0) -> None:
+        rest = ws_url.split("://", 1)[1]
+        hostport, _, path = rest.partition("/")
+        host, _, port = hostport.partition(":")
+        self._sock = socket.create_connection((host, int(port)), timeout=timeout)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self._sock.sendall(
+            (f"GET /{path} HTTP/1.1\r\nHost: {hostport}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+             f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode()
+        )
+        response = b""
+        while b"\r\n\r\n" not in response:
+            chunk = self._sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("devtools handshake closed")
+            response += chunk
+        header, _, self._buffer = response.partition(b"\r\n\r\n")
+        if b" 101 " not in header.split(b"\r\n", 1)[0]:
+            raise ConnectionError("devtools handshake rejected")
+        self._next_id = 0
+
+    def _recv_exact(self, count: int) -> bytes:
+        while len(self._buffer) < count:
+            chunk = self._sock.recv(max(65536, count - len(self._buffer)))
+            if not chunk:
+                raise ConnectionError("devtools connection closed")
+            self._buffer += chunk
+        data, self._buffer = self._buffer[:count], self._buffer[count:]
+        return data
+
+    def _send_frame(self, payload: bytes) -> None:
+        # Client frames must be masked; text frame, FIN set.
+        header = bytearray([0x81])
+        length = len(payload)
+        if length < 126:
+            header.append(0x80 | length)
+        elif length < 65536:
+            header += bytes([0x80 | 126]) + struct.pack("!H", length)
+        else:
+            header += bytes([0x80 | 127]) + struct.pack("!Q", length)
+        mask = os.urandom(4)
+        header += mask
+        self._sock.sendall(bytes(header) + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+
+    def _recv_message(self) -> str:
+        parts: list[bytes] = []
+        while True:
+            first, second = self._recv_exact(2)
+            length = second & 0x7F
+            if length == 126:
+                length = struct.unpack("!H", self._recv_exact(2))[0]
+            elif length == 127:
+                length = struct.unpack("!Q", self._recv_exact(8))[0]
+            mask = self._recv_exact(4) if second & 0x80 else b""
+            payload = self._recv_exact(length)
+            if mask:
+                payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+            opcode = first & 0x0F
+            if opcode == 0x8:
+                raise ConnectionError("devtools connection closed")
+            if opcode in (0x9, 0xA):  # ping/pong: not used by DevTools in practice
+                continue
+            parts.append(payload)
+            if first & 0x80:
+                return b"".join(parts).decode("utf-8")
+
+    def call(self, method: str, **params) -> dict:
+        self._next_id += 1
+        call_id = self._next_id
+        self._send_frame(json.dumps({"id": call_id, "method": method, "params": params}).encode())
+        while True:
+            message = json.loads(self._recv_message())
+            if message.get("id") == call_id:
+                if "error" in message:
+                    raise RuntimeError(f"{method}: {message['error']}")
+                return message.get("result", {})
+
+    def evaluate(self, expression: str):
+        result = self.call("Runtime.evaluate", expression=expression, returnByValue=True, awaitPromise=True)
+        if result.get("exceptionDetails"):
+            raise RuntimeError(f"page script failed: {result['exceptionDetails'].get('text')}: {expression[:120]}")
+        return result.get("result", {}).get("value")
+
+    def close(self) -> None:
+        try:
+            self._sock.close()
+        except OSError:
+            pass
+
+
+def _wait_for(check, timeout: float, what: str):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = check()
+        if value:
+            return value
+        time.sleep(0.2)
+    raise TimeoutError(f"timed out waiting for {what}")
+
+
+def _open_browser(browser: str, profile: Path) -> tuple[subprocess.Popen, DevTools]:
+    process = subprocess.Popen(
+        [browser, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={profile}",
+         f"--window-size={VIEWPORT[0]},{VIEWPORT[1]}", "--hide-scrollbars", "--mute-audio",
+         "--no-first-run", "--no-default-browser-check", "--disable-extensions", "about:blank"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    port_file = profile / "DevToolsActivePort"
+    port = _wait_for(lambda: port_file.is_file() and port_file.read_text().split("\n", 1)[0].strip(), 20, "browser")
+    targets = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=5).read())
+    page = next(target for target in targets if target.get("type") == "page")
+    return process, DevTools(page["webSocketDebuggerUrl"])
+
+
+def _render_locale(browser: str, locale: str, names: list[str]) -> list[Path]:
+    written: list[Path] = []
+    backend = DemoBackend(locale).start()
+    profile = Path(tempfile.mkdtemp(prefix="llng-shots-"))
+    process, tools = _open_browser(browser, profile)
+    try:
+        tools.call("Page.enable")
+        tools.call("Emulation.setDeviceMetricsOverride", width=VIEWPORT[0], height=VIEWPORT[1],
+                   deviceScaleFactor=1, mobile=False)
+        tools.call("Emulation.setFocusEmulationEnabled", enabled=True)
+        tools.call("Page.addScriptToEvaluateOnNewDocument", source=(
+            f"localStorage.setItem('llng.locale', {json.dumps(locale)});"
+            "localStorage.setItem('llng.top_traffic_mode', 'line');"
+        ))
+        tools.call("Page.navigate", url=f"http://127.0.0.1:{backend.port}/")
+        _wait_for(lambda: tools.evaluate("document.querySelectorAll('.game-card').length > 3"), 30, "game library")
+        _wait_for(lambda: tools.evaluate("!document.getElementById('party-dock').hidden"), 20, "party connection")
+        time.sleep(4)  # let the traffic chart collect a few samples
+        target = OUTPUT_DIR / locale
+        target.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            script, settle = SHOTS[name]
+            tools.evaluate(f"(()=>{{{_CLOSE_DOCK}}})()" if name != "party-dock" else "0")
+            tools.evaluate(f"(()=>{{{script}}})()")
+            time.sleep(settle)
+            shot = tools.call("Page.captureScreenshot", format="webp", quality=82)
+            path = target / f"{name}.webp"
+            path.write_bytes(base64.b64decode(shot["data"]))
+            written.append(path)
+    finally:
+        tools.close()
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+        backend.close()
+        shutil.rmtree(profile, ignore_errors=True)
+    return written
+
+
+def render(names: list[str] | None = None, browser: str | None = None) -> list[Path]:
+    """Render the screenshots; raises RuntimeError when no browser is installed."""
+    browser = browser or os.environ.get("LLNG_DOCS_BROWSER") or find_browser_executable()
+    if not browser:
+        raise RuntimeError("no Chromium-based browser found (set LLNG_DOCS_BROWSER)")
+    selected = names or list(SHOTS)
+    unknown = [name for name in selected if name not in SHOTS]
+    if unknown:
+        raise ValueError(f"unknown screenshot: {', '.join(unknown)}")
+    previous = os.getcwd()
+    os.chdir(REPO_ROOT)  # the API serves the frontend relative to the working directory
+    try:
+        written = [path for locale in LOCALES for path in _render_locale(browser, locale, selected)]
+    finally:
+        os.chdir(previous)
+    if names is None:
+        STAMP_FILE.write_text(source_hash() + "\n", encoding="ascii")
+    return written
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Render documentation screenshots")
+    parser.add_argument("--force", action="store_true", help="render even when the images are current")
+    parser.add_argument("--only", action="append", help="render only this screenshot (repeatable)")
+    args = parser.parse_args()
+    if not args.force and not args.only and is_current():
+        print("screenshots are current")
+        return 0
+    for path in render(args.only):
+        print(path.relative_to(REPO_ROOT))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

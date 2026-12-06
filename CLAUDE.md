@@ -21,6 +21,7 @@ Use the repository skills in `.agents/skills` when applicable:
 - Add tests for every behavior change and bug fix. Run the full suite before handoff.
 - Add every user-facing string to both EN and DE locale files in the same change; never hardcode component strings.
 - Update matching pages under both `docs/en` and `docs/de` for feature, configuration, or operational changes.
+- Keep the documentation screenshots current: the full test suite re-renders `docs/assets/screenshots/` (`tools/docs/screenshots.py`) when frontend or party code changed; commit the refreshed images with the change. Extend the open-source demo content in `tools/docs/demo_backend.py` and add a screenshot for new visible features.
 - Return stable backend message keys for user-facing errors.
 - Add concise comments only for non-obvious algorithms, platform edge cases, retry/failure behavior, and security-sensitive logic.
 - Update the relevant `TODO.md` ticket and prepend a timestamped summary to `changelog.md` for every repository change.

@@ -4,6 +4,8 @@ This reference is for administrators and developers. For setup instructions writ
 
 ## Provider model
 
+![Sync & providers view](../assets/screenshots/en/providers.webp)
+
 Settings → Provider can add a provider manually or import provider entries from a `bootstrap.json`. The importer reads the top-level `items` array, imports only entries with `is_game_provider: true`, validates their required fields, and rejects duplicate IDs without replacing existing providers. IDs that consist only of dots (`.`, `..`) are rejected because they would resolve to the library root or its parent. The import is atomic: if applying an imported provider to its sync engine fails, LLNG detaches and removes all entries from that import, so the same file can be imported again after the cause is fixed.
 
 The Status overview lists the Resilio and Ouisync process IDs separately under the overall sync service card.
@@ -65,6 +67,8 @@ The code is reusable by multiple clients, persists across launcher restarts, and
 
 ## LAN party connection
 
+![LAN party dock with lobby, game vote and chat](../assets/screenshots/en/party-dock.webp)
+
 The LAN party connection is the base for the planned party features, such as chat, food orders and the shared file storage (see [ADR-0004](../shared/adr/ADR-0004.md)). It is off by default. To turn it on, set `"lan_party": true` in `config/feature-flags.json` or set the environment variable `LLNG_FF_LAN_PARTY=1`. Do this on the server and on every client.
 
 - **Server:** In server mode, LLNG listens on TCP port `28385` on all IPv4 interfaces. Allow incoming TCP `28385` in the firewall of the server machine; see [Firewall ports](#firewall-ports). Clients need no inbound rule for the party connection.
@@ -120,6 +124,8 @@ The **Next game** section of the panel decides what to play next.
 
 ### Food order
 
+![Food order with own order and drinks tally](../assets/screenshots/en/party-food.webp)
+
 While the party connection is active, launchers show a **Food & drinks** tab.
 
 - **Ordering:** while ordering is open, everyone enters items: name (prefilled with the launcher nickname and changeable, so you can order for a neighbour without a working PC), number on the flyer, quantity (1–20), size, wishes such as "garlic, no pineapple", and the price per item (for example `8,50`). You can add several entries and edit or delete your own entries until ordering closes. The list below the form shows your entries and your total including fees. Players only see their own entries.
@@ -147,6 +153,8 @@ The **Drinks & tab** section of the same tab works like a tally sheet at the bar
 
 ### Shared files
 
+![Shared files with a folder and an uploaded file](../assets/screenshots/en/party-files.webp)
+
 While the LAN party connection is active, the **Files** tab shows a file storage kept on the server. Every participant sees all uploads together with the name of the uploader.
 
 - Upload by dropping files on the drop zone or by clicking it. Files are sent one after another with a progress bar and can be cancelled. Folders of your computer cannot be dropped; pack them into an archive.
@@ -162,6 +170,8 @@ Transfers use the LAN party port (TCP 28385), so no further firewall rule is nee
 
 ### Info pages
 
+![Info page edited by an admin](../assets/screenshots/en/party-info.webp)
+
 The **Info** tab shows pages for everyone at the party, for example Wi-Fi access, rules, the schedule, contacts and server addresses. The server machine and [admins](#lan-party-admin) edit them; everyone else reads. Changes appear at once, and the tab shows a dot until you have looked at them.
 
 Pages use a small Markdown subset: headings (`#` to `####`), `**bold**`, `*italic*`, `` `code` `` and fenced code blocks, bulleted and numbered lists (one level), tables, quotes (`>`), a horizontal line (`---`) and links (`[text](https://…)` or a bare `http`/`https` address). Line breaks are kept. HTML is shown as text, other link types stay plain text, and images are not displayed. Links open in a new window.
@@ -169,6 +179,8 @@ Pages use a small Markdown subset: headings (`#` to `####`), `**bold**`, `*itali
 There are at most 30 pages of 20,000 characters each. If two admins edit the same page, the second save is refused so that nothing is overwritten unnoticed. The server stores the pages in `lan/party-pages.json`.
 
 ### Tournaments
+
+![Running single elimination bracket with standings](../assets/screenshots/en/party-tournament.webp)
 
 The **Tournaments** tab runs competitions. The server machine and [admins](#lan-party-admin) create a tournament with a name, an optional game, the number of players per team and one of three modes: single elimination, double elimination (with a second grand final if the player from the losers bracket wins the first) or round robin (3 points for a win, 1 for a draw; then score difference).
 
@@ -181,6 +193,8 @@ Bracket and standings update live for everyone. Finished tournaments stay as his
 
 ### Network diagnostics
 
+![Network tab with devices and the connection test](../assets/screenshots/en/party-diagnostics.webp)
+
 The **Network** tab helps to find connection problems.
 
 - **Check this device** measures the latency to the server and reads the local address and packet size (MTU). Admins can run **Check all devices** and see everyone's values, with hints for devices that share an address or use a reduced MTU.
@@ -190,15 +204,21 @@ For a test, the receiving client listens on TCP `28385` for a few seconds and on
 
 ### Who has what
 
+![Who has what overview](../assets/screenshots/en/party-downloads.webp)
+
 The **Who has what** tab shows for every game which online devices have it installed, need an update or are still downloading it (with progress). Devices report this about every 15 seconds; **Only games everyone has** helps to pick the next game. The switch that hides your running game in the lobby also hides your library: the device is then listed without information. The same reports feed the **shared in the party** figure in the sidebar widget: each game's catalog size times the number of devices holding a complete copy (installed or waiting for an update); devices that hide their library are not counted.
 
 ### Jukebox
+
+![Jukebox with the current song and the voted queue](../assets/screenshots/en/party-jukebox.webp)
 
 In the **Jukebox** tab everyone requests songs, either an audio file from the file storage (`mp3`, `ogg`, `opus`, `m4a`, `aac`, `flac`, `wav`) or just a title, and votes. The song with the most votes plays next; a second click takes a vote back. Each player can have 5 open requests.
 
 The music comes out of the server machine: press **Play on this device** there. The server's launcher window plays the files and has to stay open. Admins (also from their own computer) skip, pause and set the volume. A request without a file is only shown; play it yourself and press **Next song**. The queue is emptied when the server restarts.
 
 ### Minigames
+
+![Rowstorm minigame before a round](../assets/screenshots/en/party-minigames.webp)
 
 The **Minigames** tab holds the built-in multiplayer games. While someone plays, the party lobby shows it ("plays Rowstorm since …"), unless that player has switched off sharing what they play.
 
@@ -237,6 +257,8 @@ Clearing 2, 3 or 4 rows at once sends 1, 2 or 4 garbage rows to every opponent. 
 A short disconnect is forgiven; after 10 seconds the player is out. For a duel, an admin can press **Enter into tournament**: the result goes into the waiting match of the two in a single-player [tournament](#tournaments) whose game is named `Rowstorm`. The status line shows the delay with which opponents see your moves.
 
 ### Seat plan
+
+![Seat plan with two tables](../assets/screenshots/en/party-seats.webp)
 
 The **Seats** tab shows who sits where. An admin ticks **Draw the plan**, sets columns and rows (up to 20 × 20) and clicks fields to add or remove seats. Everyone clicks a free seat to sit there; claiming another one moves. Each taken seat shows nickname, IP address and whether that device is online. Click a taken seat for **Test connection**, which starts a [network diagnostics](#network-diagnostics) test to it. Admins can free any seat. The plan is kept when the server restarts.
 

@@ -44,3 +44,21 @@ Always run tests from repository root (`LANLauncherNG`) using the project virtua
 ### Success criteria
 - Command exits with code `0`
 - Summary ends with `OK`
+
+## Documentation screenshots
+
+The screenshots in the player and LAN party pages (`docs/assets/screenshots/{en,de}/`) come from the real frontend:
+
+- `tools/docs/demo_backend.py` starts the real local API with a catalog of open-source games (0 A.D., SuperTuxKart, Xonotic, …) with generated covers, and a LAN party server filled with demo players, chat, tournaments, food orders, jukebox, seat plan, files and info pages. Every demo entry goes through the normal party actions.
+- `tools/docs/screenshots.py` opens the page in a headless Chrome, Chromium, Edge or Brave, switches through the tabs and saves WebP images in English and German. It talks to the browser over the DevTools protocol with a small standard-library client, so it needs no extra package.
+- `sources.sha256` stores a hash of the frontend, the party backend, the API server, the catalog repository and the tools. `tests/core/test_docs_screenshots.py` re-renders all images during the normal test run whenever that hash no longer matches, so code changes update the docs. Commit the refreshed images with the change.
+
+Manual use:
+
+```bash
+./.venv/bin/python tools/docs/screenshots.py            # only when stale
+./.venv/bin/python tools/docs/screenshots.py --force    # always
+./.venv/bin/python tools/docs/demo_backend.py --locale en   # look at the demo at http://127.0.0.1:18990/
+```
+
+Without a supported browser the freshness test is skipped with a message; `LLNG_DOCS_BROWSER` selects a browser, `LLNG_SKIP_DOCS_SCREENSHOTS=1` skips the refresh. A new screenshot needs an entry in `SHOTS` and a reference in both the English and the German docs; the test checks both.

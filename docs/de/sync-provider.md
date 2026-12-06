@@ -4,6 +4,8 @@ Diese Referenz richtet sich an Administratoren und Entwickler. Eine Anleitung f�
 
 ## Provider-Modell
 
+![Ansicht Sync & Provider](../assets/screenshots/de/providers.webp)
+
 Unter Einstellungen → Provider lässt sich ein Provider manuell hinzufügen oder aus einer `bootstrap.json` importieren. Der Import liest das oberste `items`-Array, übernimmt nur Einträge mit `is_game_provider: true`, prüft Pflichtfelder und lehnt doppelte IDs ab, ohne bestehende Provider zu ersetzen. IDs, die nur aus Punkten bestehen (`.`, `..`), werden abgelehnt, da sie auf das Bibliotheksverzeichnis oder dessen übergeordneten Ordner zeigen würden. Der Import ist atomar: Schlägt das Anwenden eines importierten Providers auf die Sync-Engine fehl, trennt LLNG alle Einträge dieses Imports und entfernt sie wieder, sodass dieselbe Datei nach Behebung der Ursache erneut importiert werden kann.
 
 Die Statusübersicht zeigt unter „Gesamter Sync-Dienst“ die Prozess-IDs von Resilio und Ouisync getrennt an.
@@ -65,6 +67,8 @@ Der Code kann für mehrere Clients verwendet werden, bleibt über Launcher-Neust
 
 ## LAN-Party-Verbindung
 
+![LAN-Party-Leiste mit Lobby, Spielabstimmung und Chat](../assets/screenshots/de/party-dock.webp)
+
 Die LAN-Party-Verbindung ist die Grundlage für die geplanten Party-Funktionen, etwa Chat, Essensbestellung und die gemeinsame Dateiablage (siehe [ADR-0004](../shared/adr/ADR-0004.md)). Sie ist standardmäßig ausgeschaltet. Zum Einschalten `"lan_party": true` in `config/feature-flags.json` eintragen oder die Umgebungsvariable `LLNG_FF_LAN_PARTY=1` setzen. Das gilt für den Server und für jeden Client.
 
 - **Server:** Im Server-Modus lauscht LLNG auf TCP-Port `28385` auf allen IPv4-Schnittstellen. Erlaube eingehendes TCP `28385` in der Firewall des Server-Rechners; siehe [Firewall-Ports](#firewall-ports). Clients brauchen für die Party-Verbindung keine eingehende Regel.
@@ -120,6 +124,8 @@ Im Abschnitt **Nächstes Spiel** des Panels wird entschieden, was als Nächstes 
 
 ### Essensbestellung
 
+![Essensbestellung mit eigener Bestellung und Getränkeliste](../assets/screenshots/de/party-food.webp)
+
 Solange die Party-Verbindung aktiv ist, zeigen die Launcher einen Tab **Essen & Getränke**.
 
 - **Bestellen:** Solange die Bestellannahme offen ist, trägt jeder Positionen ein: Name (mit dem Launcher-Nicknamen vorausgefüllt und änderbar, damit man auch für den Nachbarn ohne funktionierenden Rechner bestellen kann), Nummer auf dem Flyer, Anzahl (1–20), Größe, Wünsche wie „Knobi, keine Ananas“ und den Preis pro Stück (zum Beispiel `8,50`). Man kann mehrere Einträge anlegen und eigene Einträge bearbeiten oder löschen, bis die Bestellannahme schließt. Die Liste unter dem Formular zeigt die eigenen Einträge und die eigene Summe inklusive Gebühren. Spieler sehen nur ihre eigenen Einträge.
@@ -147,6 +153,8 @@ Der Abschnitt **Getränke & Kasse** im selben Tab funktioniert wie eine Strichli
 
 ### Dateiablage
 
+![Dateiablage mit einem Ordner und einer hochgeladenen Datei](../assets/screenshots/de/party-files.webp)
+
 Solange die LAN-Party-Verbindung aktiv ist, zeigt der Tab **Dateien** eine Dateiablage, die auf dem Server liegt. Alle Teilnehmer sehen alle Uploads zusammen mit dem Namen der Person, die sie hochgeladen hat.
 
 - Zum Hochladen Dateien auf die Ablagefläche ziehen oder darauf klicken. Die Dateien werden nacheinander mit Fortschrittsbalken übertragen und lassen sich abbrechen. Ordner werden nicht unterstützt; packe sie in ein Archiv.
@@ -162,6 +170,8 @@ Die Übertragung nutzt den LAN-Party-Port (TCP 28385), eine weitere Firewall-Reg
 
 ### Info-Seiten
 
+![Von einem Admin bearbeitete Info-Seite](../assets/screenshots/de/party-info.webp)
+
 Der Tab **Infos** zeigt Seiten für alle auf der Party, zum Beispiel WLAN-Zugang, Regeln, Zeitplan, Kontakte und Serveradressen. Der Server-Rechner und [Admins](#lan-party-admin) bearbeiten sie, alle anderen lesen. Änderungen erscheinen sofort, und am Tab steht ein Punkt, bis du sie angesehen hast.
 
 Die Seiten nutzen eine kleine Markdown-Teilmenge: Überschriften (`#` bis `####`), `**fett**`, `*kursiv*`, `` `Code` `` und Codeblöcke, Aufzählungen und nummerierte Listen (eine Ebene), Tabellen, Zitate (`>`), eine Trennlinie (`---`) und Links (`[Text](https://…)` oder eine nackte `http`-/`https`-Adresse). Zeilenumbrüche bleiben erhalten. HTML wird als Text angezeigt, andere Linkarten bleiben reiner Text, Bilder werden nicht dargestellt. Links öffnen in einem neuen Fenster.
@@ -169,6 +179,8 @@ Die Seiten nutzen eine kleine Markdown-Teilmenge: Überschriften (`#` bis `####`
 Es gibt höchstens 30 Seiten mit je 20.000 Zeichen. Bearbeiten zwei Admins dieselbe Seite, wird das zweite Speichern abgelehnt, damit nichts unbemerkt überschrieben wird. Der Server speichert die Seiten in `lan/party-pages.json`.
 
 ### Turniere
+
+![Laufendes K.-o.-Turnier mit Tabelle](../assets/screenshots/de/party-tournament.webp)
 
 Im Tab **Turniere** laufen Wettbewerbe. Der Server-Rechner und [Admins](#lan-party-admin) legen ein Turnier an: Name, optional ein Spiel, Spieler je Team und einer von drei Modi: K.-o.-System, Doppel-K.-o. (mit zweitem Finale, falls der Spieler aus der Verliererrunde das erste gewinnt) oder Jeder gegen jeden (3 Punkte je Sieg, 1 je Unentschieden, danach die Punktedifferenz).
 
@@ -181,6 +193,8 @@ Turnierbaum und Rangliste aktualisieren sich bei allen sofort. Beendete Turniere
 
 ### Netzwerkdiagnose
 
+![Netzwerk-Tab mit Geräten und Verbindungstest](../assets/screenshots/de/party-diagnostics.webp)
+
 Der Tab **Netzwerk** hilft, Verbindungsprobleme zu finden.
 
 - **Dieses Gerät prüfen** misst die Latenz zum Server und liest lokale Adresse und Paketgröße (MTU). Admins können **Alle Geräte prüfen** und sehen die Werte aller, mit Hinweisen auf Geräte, die dieselbe Adresse oder eine verringerte MTU verwenden.
@@ -190,15 +204,21 @@ Für einen Test lauscht der empfangende Client einige Sekunden auf TCP `28385` u
 
 ### Wer hat was
 
+![Übersicht Wer hat was](../assets/screenshots/de/party-downloads.webp)
+
 Der Tab **Wer hat was** zeigt zu jedem Spiel, welche Geräte, die online sind, es installiert haben, ein Update brauchen oder noch herunterladen (mit Fortschritt). Die Geräte melden das etwa alle 15 Sekunden; **Nur Spiele, die alle haben** hilft bei der Auswahl des nächsten Spiels. Der Schalter, der das laufende Spiel in der Lobby verbirgt, verbirgt auch die eigene Bibliothek: Das Gerät erscheint dann ohne Angaben. Aus denselben Meldungen entsteht die Angabe **in der Party geteilt** im Widget der Seitenleiste: Katalog-Größe jedes Spiels mal Anzahl der Geräte mit vollständiger Kopie (installiert oder mit ausstehendem Update); Geräte mit verborgener Bibliothek zählen nicht.
 
 ### Jukebox
+
+![Jukebox mit aktuellem Lied und abgestimmter Warteschlange](../assets/screenshots/de/party-jukebox.webp)
 
 Im Tab **Jukebox** wünschen sich alle Lieder, entweder eine Audiodatei aus der Dateiablage (`mp3`, `ogg`, `opus`, `m4a`, `aac`, `flac`, `wav`) oder nur einen Titel, und stimmen ab. Das Lied mit den meisten Stimmen kommt als Nächstes; ein zweiter Klick nimmt die Stimme zurück. Jeder kann 5 offene Wünsche haben.
 
 Die Musik kommt aus dem Server-Rechner: Dort **Hier abspielen** drücken. Das Launcher-Fenster des Servers spielt die Dateien ab und muss offen bleiben. Admins (auch vom eigenen Rechner aus) überspringen, pausieren und regeln die Lautstärke. Ein Wunsch ohne Datei wird nur angezeigt; ihn selbst abspielen und **Nächstes Lied** drücken. Die Warteschlange wird beim Neustart des Servers geleert.
 
 ### Minispiele
+
+![Minispiel Rowstorm vor einer Runde](../assets/screenshots/de/party-minigames.webp)
 
 Im Tab **Minispiele** liegen die eingebauten Mehrspielerspiele. Solange jemand spielt, zeigt die Teilnehmerliste das an („spielt Rowstorm seit …“), außer der Spieler hat das Teilen seiner Spiele abgeschaltet.
 
@@ -237,6 +257,8 @@ Wer 2, 3 oder 4 Reihen auf einmal abräumt, schickt jedem Gegner 1, 2 oder 4 St�
 Ein kurzer Verbindungsabbruch wird verziehen; nach 10 Sekunden ist der Spieler raus. Bei einem Duell kann ein Admin **Ins Turnier übernehmen** drücken: Das Ergebnis geht in die wartende Begegnung der beiden in einem Einzel-[Turnier](#turniere), dessen Spiel `Rowstorm` heißt. Die Statuszeile zeigt, mit welcher Verzögerung die Gegner deine Züge sehen.
 
 ### Sitzplan
+
+![Sitzplan mit zwei Tischen](../assets/screenshots/de/party-seats.webp)
 
 Der Tab **Sitzplan** zeigt, wer wo sitzt. Ein Admin setzt den Haken **Plan zeichnen**, stellt Spalten und Reihen ein (höchstens 20 × 20) und klickt Felder an, um Plätze anzulegen oder zu entfernen. Jeder klickt auf einen freien Platz, um sich dort einzutragen; ein anderer Platz bedeutet Umzug. Belegte Plätze zeigen Spitzname, IP-Adresse und ob das Gerät online ist. Ein Klick auf einen belegten Platz bietet **Verbindung testen** an und startet einen Test der [Netzwerkdiagnose](#netzwerkdiagnose) dorthin. Admins können jeden Platz freigeben. Der Plan bleibt beim Neustart des Servers erhalten.
 

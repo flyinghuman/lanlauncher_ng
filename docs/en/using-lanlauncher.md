@@ -15,6 +15,8 @@ The first-run wizard summarizes the distribution choices. OpenSourceGameIndex ga
 
 ## Find and play a game
 
+![Game library with the selected game's details](../assets/screenshots/en/library.webp)
+
 1. Use the search, category, and status filters above the game list. Select a game to see its description, version, links, and current state.
 2. For a game that is not on disk, choose **Start Sync**. LAN games download when requested; the launcher then installs them automatically when synchronization finishes. With **Sync archives only** enabled, use **Install Anyway** after the archive is ready.
 3. When installation is complete, choose **Start Game**. Use **Start Server** when the game provides a separate server launch action.
@@ -37,6 +39,8 @@ Ouisync game repositories are read-only on clients. Metadata, media, and the ori
 
 ## Host a LAN game library
 
+![Network & LAN settings on the server with devices and the approval code](../assets/screenshots/en/settings-network.webp)
+
 Use a computer with the game files already present and enough disk space to serve clients. Server mode includes the normal client features.
 
 1. In **Settings → Network & LAN**, change **Launcher mode** to **Server** and save. The server must remain running while new clients pair.
@@ -54,6 +58,8 @@ To stop offering a game, choose **Keep local** for its folder. Clients stop seei
 Choose **Add local game** in the catalog and enter a unique ID, title, and optional start file and artwork. A local entry is stored only on this computer; it does not publish or sync the game to other users. To make a game available to LAN clients, use a server-shared game folder and its metadata editor instead.
 
 ## Navigation and look
+
+![Profile & look settings with effect options](../assets/screenshots/en/settings-look.webp)
 
 The side navigation groups the views into **Play**, **Party** (only during a LAN party) and **System**; the arrow at the bottom collapses it to icons. The small panel above it shows how many players are online and playing, how many gigabytes of games the party devices hold and can share, and the current traffic. Sync status, traffic and the provider consoles are under **Sync & providers**. The graph behind the top bar shows recent network and disk traffic; click the speed readout to switch between lines and bars. **Settings** has categories on the left and a search field at the top. Rarely used options, such as the Ouisync repository folder, Proton paths, Resilio modes and the prerequisite installers, are folded under **More**; a search opens them when they match.
 

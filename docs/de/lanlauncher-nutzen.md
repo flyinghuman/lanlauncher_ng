@@ -15,6 +15,8 @@ Der Erststart-Assistent fasst die Verteilungswege zusammen. Spiele aus dem OpenS
 
 ## Spiele finden und starten
 
+![Spielebibliothek mit den Details des ausgewählten Spiels](../assets/screenshots/de/library.webp)
+
 1. Über Suche, Kategorie und Statusfilter oberhalb der Liste die Spiele eingrenzen. Ein Spiel auswählen, um Beschreibung, Version, Links und aktuellen Status zu sehen.
 2. Für ein noch nicht vorhandenes Spiel **Sync starten** wählen. LAN-Spiele werden auf Anfrage heruntergeladen und nach Abschluss der Synchronisierung automatisch installiert. Bei aktivierter Option **Nur Archive synchronisieren** nach dem Download **Trotzdem installieren** wählen.
 3. Nach der Installation **Spiel starten** wählen. **Server starten** verwenden, wenn das Spiel eine eigene Server-Startaktion anbietet.
@@ -37,6 +39,8 @@ Ouisync-Spiele-Repositories sind auf Clients schreibgeschützt. Metadaten, Medie
 
 ## Eine LAN-Spielebibliothek bereitstellen
 
+![Einstellungen Netzwerk & LAN auf dem Server mit Geräten und Freigabecode](../assets/screenshots/de/settings-network.webp)
+
 Als Server eignet sich ein Rechner, auf dem die angebotenen Spieldateien bereits vorhanden sind und der genügend Speicherplatz hat. Der Server kann Spiele genauso wie ein Client synchronisieren und starten.
 
 1. In **Einstellungen → Netzwerk & LAN** den **Launcher-Modus** auf **Server** setzen und speichern. Für die Anmeldung neuer Clients muss der Server laufen.
@@ -54,6 +58,8 @@ Um ein Spiel nicht mehr anzubieten, beim Ordner **Lokal behalten** wählen. Der 
 Im Katalog **Lokales Spiel hinzufügen** wählen und eine eindeutige ID, einen Titel sowie bei Bedarf Startdatei und Titelbild eintragen. Ein lokaler Eintrag wird nur auf diesem Rechner gespeichert und veröffentlicht oder synchronisiert das Spiel nicht. Für die Verteilung an LAN-Clients einen vom Server geteilten Spieleordner mit Metadaten verwenden.
 
 ## Navigation und Aussehen
+
+![Einstellungen Profil & Aussehen mit den Effekt-Optionen](../assets/screenshots/de/settings-look.webp)
 
 Die Seitennavigation gruppiert die Ansichten in **Spielen**, **Party** (nur während einer LAN-Party) und **System**; der Pfeil unten klappt sie auf Symbole zusammen. Das kleine Feld darüber zeigt, wie viele Spieler online sind und spielen, wie viele Gigabyte an Spielen die Party-Geräte vorhalten und teilen können, und den aktuellen Datenverkehr. Sync-Status, Datenverkehr und die Provider-Konsolen stehen unter **Sync & Provider**. Der Graph hinter der oberen Leiste zeigt den jüngsten Netzwerk- und Plattenverkehr; ein Klick auf die Geschwindigkeitsanzeige wechselt zwischen Linien und Balken. Die **Einstellungen** haben links Kategorien und oben ein Suchfeld. Selten genutzte Optionen wie der Ouisync-Repository-Ordner, Proton-Pfade, Resilio-Modi und die Installer für Voraussetzungen sind unter **Mehr** eingeklappt; eine passende Suche klappt sie auf.
 
