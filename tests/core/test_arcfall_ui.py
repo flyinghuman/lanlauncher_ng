@@ -90,7 +90,7 @@ class ArcfallMarkupTests(unittest.TestCase):
             for message in messages:
                 self.assertTrue(texts.get(f"status.error_{message}"), f"{language}: {message}")
         app = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
-        self.assertIn("minigames.arcfall = window.ArcfallUI.create(", app)
+        self.assertIn("add(\"arcfall\", (ctx) => window.ArcfallUI.create(ctx))", app)
 
 
 if __name__ == "__main__":

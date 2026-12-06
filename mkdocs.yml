@@ -33,6 +33,7 @@ nav:
           - ADR-0002 Publisher Trust: shared/adr/ADR-0002.md
           - ADR-0003 Dokan Mounts: shared/adr/ADR-0003.md
           - ADR-0004 LAN Party Event Channel: shared/adr/ADR-0004.md
+          - ADR-0005 Host-Run Minigames: shared/adr/ADR-0005.md
           - Development Workflow: en/development.md
           - Local Test Lab: en/test-lab.md
           - LANPage Development Setup: en/lanpage-development.md
@@ -58,6 +59,7 @@ nav:
           - ADR-0002 Publisher-Vertrauen: shared/adr/ADR-0002.md
           - ADR-0003 Dokan-Mounts: shared/adr/ADR-0003.md
           - ADR-0004 LAN-Party-Ereigniskanal: shared/adr/ADR-0004.md
+          - ADR-0005 Minispiele beim Host: shared/adr/ADR-0005.md
           - Entwicklungsablauf: de/entwicklung.md
           - Lokales Testlabor: de/testlabor.md
           - LANPage Entwicklungssetup: de/lanpage-entwicklung.md

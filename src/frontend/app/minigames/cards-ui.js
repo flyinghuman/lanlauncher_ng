@@ -409,7 +409,7 @@
       }
     }
 
-    return { applyText, load, bind };
+    return { applyText, load, bind, showVariant: selectGame };
   }
 
   const api = { create, GAMES, cardLabel, rankLabel, scoreRows, leaders, fill, SUIT_SYMBOLS };

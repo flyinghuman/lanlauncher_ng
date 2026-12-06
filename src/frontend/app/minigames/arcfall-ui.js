@@ -19,7 +19,7 @@
     ["arcfall-record", "ui.arcfall_record", "Enter into tournament"], ["arcfall-players-label", "ui.arcfall_players", "Turrets"],
     ["arcfall-angle-label", "ui.arcfall_angle", "Angle"], ["arcfall-power-label", "ui.arcfall_power", "Power"],
     ["arcfall-fire", "ui.arcfall_fire", "Fire"],
-    ["arcfall-keys", "ui.arcfall_keys", "Left/right turn the barrel, up/down change the power (with Shift in steps of 5). Space or Enter fires."],
+    ["arcfall-keys", "ui.arcfall_keys", "Drag the knob of the protractor at your turret: its direction is the angle, its distance the power (the mouse wheel changes the power). Or left/right turn the barrel, up/down change the power (with Shift in steps of 5). Space, Enter or a double-click on the protractor fires."],
   ];
 
   const fill = (text, params) => Object.entries(params || {}).reduce((out, [key, value]) => out.split(`{${key}}`).join(String(value)), text);
@@ -60,6 +60,36 @@
     return { x: x1 + (x2 - x1) * share, y: y1 + (y2 - y1) * share, done: false, index };
   }
 
+  // The protractor at the own turret (LLNG-393): the knob's direction from the
+  // barrel pivot is the angle, its distance the power.
+  const DIAL = { inner: 30, outer: 180 };
+  function aimFromPoint(pivot, point) {
+    const dx = point.x - pivot.x, dy = point.y - pivot.y;
+    let angle = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
+    if (angle < 0) angle = dx >= 0 ? 0 : 180; // below the horizon: lie flat on that side
+    const share = (Math.hypot(dx, dy) - DIAL.inner) / (DIAL.outer - DIAL.inner);
+    return { angle: clamp(angle, 0, 180), power: clamp(Math.round(5 + share * 95), 5, 100) };
+  }
+
+  function knobFor(pivot, aim) {
+    const distance = DIAL.inner + ((aim.power - 5) / 95) * (DIAL.outer - DIAL.inner);
+    const radians = (aim.angle * Math.PI) / 180;
+    return { x: pivot.x + Math.cos(radians) * distance, y: pivot.y + Math.sin(radians) * distance };
+  }
+
+  // Background streaks that drift with the wind: few and faint, more and faster in a storm.
+  function moveWindDots(dots, wind, windMax, dt, width, height, rng = Math.random) {
+    while (dots.length < 60) dots.push({ x: rng() * width, y: 120 + rng() * (height - 160), length: 10 + rng() * 26, phase: rng() * 6.28 });
+    const strength = Math.abs(wind) / (windMax || 1);
+    for (const dot of dots) {
+      dot.x += (wind * 1.6 + Math.sign(wind || 1) * 6) * dt * (0.6 + dot.length / 40);
+      dot.phase += dt * 1.4;
+      if (dot.x > width + 40) dot.x -= width + 80;
+      if (dot.x < -40) dot.x += width + 80;
+    }
+    return 0.08 + 0.2 * strength;
+  }
+
   function windText(t, wind) {
     if (!wind) return t("ui.arcfall_wind_calm", "No wind");
     return fill(t("ui.arcfall_wind", "Wind {arrow} {n}"), { arrow: wind > 0 ? "→" : "←", n: Math.abs(wind) });
@@ -97,7 +127,7 @@
     let controls = null;
     // terrain/turrets are what the window shows: during a flight they stay as before the shot.
     const view = { terrain: null, hp: {}, ys: {}, shot: null, shotAt: 0, heldMs: 0, flightPaused: false, trace: null, effects: [] };
-    const scene = { ctx2d: null, frame: 0, message: "", turnSeen: 0, tickSecond: 0, loadedAt: 0, aim: null, aimTimer: 0, turnShown: 0 };
+    const scene = { ctx2d: null, frame: 0, message: "", turnSeen: 0, tickSecond: 0, loadedAt: 0, aim: null, aimTimer: 0, turnShown: 0, windDots: [], windAt: 0, dragging: false, pointer: null };
 
     const me = () => shared.round?.players.find((player) => player.client_id === shared.clientId) || null;
     const canSteer = () => Boolean(shared.round) && (shared.round.creator_id === shared.clientId || shared.canManage);
@@ -186,6 +216,23 @@
       g.lineWidth = 1;
       for (let x = 0; x <= worldW; x += 100) { g.beginPath(); g.moveTo(sx(x), 0); g.lineTo(sx(x), canvas.height); g.stroke(); }
       for (let y = 0; y <= worldH; y += 100) { g.beginPath(); g.moveTo(0, sy(y)); g.lineTo(canvas.width, sy(y)); g.stroke(); }
+      // Wind streaks behind the ridge.
+      const dt = scene.windAt ? Math.min(0.1, (now - scene.windAt) / 1000) : 0;
+      scene.windAt = now;
+      const alpha = moveWindDots(scene.windDots, round.paused ? 0 : round.wind, round.wind_max, round.paused ? 0 : dt, worldW, worldH);
+      g.save();
+      g.strokeStyle = `rgba(160, 230, 255, ${alpha.toFixed(3)})`;
+      g.lineWidth = Math.max(1, 1.4 * scale);
+      g.lineCap = "round";
+      const direction = Math.sign(round.wind) || 1;
+      for (const dot of scene.windDots) {
+        const y = dot.y + Math.sin(dot.phase) * 6;
+        g.beginPath();
+        g.moveTo(sx(dot.x), sy(y));
+        g.lineTo(sx(dot.x - direction * dot.length * (0.4 + Math.abs(round.wind) / round.wind_max)), sy(y));
+        g.stroke();
+      }
+      g.restore();
       // The ridge.
       const terrain = view.terrain || round.terrain;
       const column = round.column;
@@ -254,6 +301,7 @@
         g.fillStyle = hp > 50 ? "#7dff5a" : hp > 25 ? "#ffb020" : "#ff5a5a";
         g.fillRect(sx(x - 20), sy(y + 30), (40 * scale * Math.max(0, hp)) / 100, 4 * scale);
       }
+      if (myTurn() && !me().auto && scene.aim) drawDial(g, scale, sx, sy, now);
       // The charge in flight.
       if (view.shot) {
         const position = pathAt(view.shot, shotMs(now));
@@ -293,6 +341,117 @@
         g.restore();
       }
       drawHud(g, now, scale);
+    }
+
+    function pivotOf(player) {
+      return { x: player.x, y: (view.ys[player.slot] ?? player.y) + PIVOT };
+    }
+
+    // Protractor HUD around the own turret: degree marks, power rings and the knob.
+    function drawDial(g, scale, sx, sy, now) {
+      const pivot = pivotOf(me());
+      const cx = sx(pivot.x), cy = sy(pivot.y);
+      const knob = knobFor(pivot, scene.aim);
+      g.save();
+      g.lineWidth = Math.max(1, 1.2 * scale);
+      g.strokeStyle = "rgba(34, 229, 255, 0.55)";
+      g.fillStyle = "rgba(34, 229, 255, 0.06)";
+      g.beginPath();
+      g.arc(cx, cy, DIAL.outer * scale, Math.PI, 0);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      for (const power of [25, 50, 75]) {
+        g.strokeStyle = "rgba(34, 229, 255, 0.18)";
+        g.beginPath();
+        g.arc(cx, cy, (DIAL.inner + ((power - 5) / 95) * (DIAL.outer - DIAL.inner)) * scale, Math.PI, 0);
+        g.stroke();
+      }
+      g.font = `${Math.max(9, Math.round(10 * scale))}px sans-serif`;
+      g.fillStyle = "rgba(233, 251, 255, 0.7)";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      for (let degree = 0; degree <= 180; degree += 15) {
+        const radians = (degree * Math.PI) / 180;
+        const long = degree % 45 === 0;
+        const r1 = DIAL.outer * scale, r2 = (DIAL.outer - (long ? 12 : 6)) * scale;
+        g.strokeStyle = "rgba(34, 229, 255, 0.8)";
+        g.beginPath();
+        g.moveTo(cx + Math.cos(radians) * r1, cy - Math.sin(radians) * r1);
+        g.lineTo(cx + Math.cos(radians) * r2, cy - Math.sin(radians) * r2);
+        g.stroke();
+        if (long) g.fillText(`${degree}°`, cx + Math.cos(radians) * (r1 + 12 * scale), cy - Math.sin(radians) * (r1 + 12 * scale));
+      }
+      // The needle with the power arc behind it.
+      const radians = (scene.aim.angle * Math.PI) / 180;
+      const pulse = 0.75 + 0.25 * Math.sin(now / 180);
+      g.strokeStyle = `rgba(255, 210, 90, ${0.5 * pulse})`;
+      g.lineWidth = Math.max(3, 5 * scale);
+      g.beginPath();
+      g.arc(cx, cy, Math.hypot(knob.x - pivot.x, knob.y - pivot.y) * scale, -radians - 0.12, -radians + 0.12);
+      g.stroke();
+      g.strokeStyle = "#ffd25a";
+      g.lineWidth = Math.max(1.5, 2 * scale);
+      g.setLineDash([4 * scale, 4 * scale]);
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.lineTo(sx(knob.x), sy(knob.y));
+      g.stroke();
+      g.setLineDash([]);
+      g.shadowColor = "#ffd25a";
+      g.shadowBlur = 12 * scale;
+      g.fillStyle = scene.dragging ? "#fff3c4" : "#ffd25a";
+      g.beginPath();
+      g.arc(sx(knob.x), sy(knob.y), (scene.dragging ? 9 : 7) * scale, 0, Math.PI * 2);
+      g.fill();
+      g.shadowBlur = 0;
+      g.fillStyle = "#fff3c4";
+      g.font = `600 ${Math.max(10, Math.round(12 * scale))}px sans-serif`;
+      g.fillText(`${scene.aim.angle}° · ${scene.aim.power}`, sx(knob.x), sy(knob.y) - 16 * scale);
+      g.restore();
+    }
+
+    // Pointer on the canvas in world units.
+    function worldPoint(event) {
+      const canvas = node("arcfall-canvas");
+      const box = canvas.getBoundingClientRect();
+      const [worldW, worldH] = shared.round.world;
+      const x = ((event.clientX - box.left) / box.width) * worldW;
+      const y = worldH - ((event.clientY - box.top) / box.height) * worldH;
+      return { x, y };
+    }
+
+    function bindDial() {
+      const canvas = node("arcfall-canvas");
+      const aimAt = (event) => {
+        const next = aimFromPoint(pivotOf(me()), worldPoint(event));
+        if (next.angle !== scene.aim.angle || next.power !== scene.aim.power) setAim(next);
+      };
+      canvas.addEventListener("pointerdown", (event) => {
+        if (!myTurn() || me().auto || !scene.aim) return;
+        const pivot = pivotOf(me());
+        const point = worldPoint(event);
+        if (Math.hypot(point.x - pivot.x, point.y - pivot.y) > DIAL.outer + 40) return;
+        event.preventDefault();
+        scene.dragging = true;
+        canvas.setPointerCapture?.(event.pointerId);
+        aimAt(event);
+      });
+      canvas.addEventListener("pointermove", (event) => {
+        if (scene.dragging && myTurn()) aimAt(event);
+      });
+      for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, () => { scene.dragging = false; });
+      canvas.addEventListener("dblclick", (event) => {
+        if (!myTurn() || !scene.aim) return;
+        const pivot = pivotOf(me());
+        const point = worldPoint(event);
+        if (Math.hypot(point.x - pivot.x, point.y - pivot.y) <= DIAL.outer + 40) fire();
+      });
+      canvas.addEventListener("wheel", (event) => {
+        if (!myTurn() || !scene.aim) return;
+        event.preventDefault();
+        setAim({ ...scene.aim, power: clamp(scene.aim.power + (event.deltaY < 0 ? 1 : -1) * (event.shiftKey ? 5 : 1), 5, 100) });
+      }, { passive: false });
     }
 
     function drawHud(g, now, scale) {
@@ -580,12 +739,13 @@
         setAim(next);
       });
       window.addEventListener("resize", () => ensureLoop());
+      bindDial();
     }
 
     return { applyText, load, bind };
   }
 
-  const api = { create, aimStep, carve, pathAt, windText, statusLine, fill, COLOURS };
+  const api = { create, aimStep, carve, pathAt, windText, statusLine, fill, aimFromPoint, knobFor, moveWindDots, DIAL, COLOURS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.ArcfallUI = api;
 })();

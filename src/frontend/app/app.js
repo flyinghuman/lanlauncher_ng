@@ -5464,9 +5464,31 @@
 
   const minigameBadges = {};
 
+  // Each minigame shows one game (room) of its list at a time (LLNG-392): every
+  // action names that room, and events of other rooms do not reach the game.
   function minigameContext(name) {
+    const room = { id: "", roomListeners: [], listListeners: [] };
+    const setRoom = (id) => {
+      const next = typeof id === "string" ? id : "";
+      if (next === room.id) return;
+      room.id = next;
+      for (const listener of room.roomListeners) listener(next);
+    };
     return {
-      t, partyAction, partyErrorText, onPartyEvent,
+      t, partyErrorText,
+      partyAction: async (type, payload = {}) => {
+        const result = await partyAction(type, { ...payload, room: room.id });
+        if (typeof result.room === "string" && !type.endsWith(".rooms")) setRoom(result.room);
+        return result;
+      },
+      onPartyEvent: (type, handler) => onPartyEvent(type, (data) => {
+        if (data && typeof data.room === "string" && data.room !== room.id) return;
+        handler(data);
+      }),
+      room: () => room.id,
+      setRoom,
+      onRoomChanged: (listener) => room.roomListeners.push(listener),
+      onRoomsChanged: (listener) => onPartyEvent("games.rooms", (data) => { if (data?.game === name) listener(); }),
       isActive: () => state.activeTab === "minigames" && state.minigame === name,
       // Every game reports its own lobby count; the tab shows the first one.
       setBadge: (text) => {
@@ -5485,12 +5507,25 @@
   function minigameList() {
     if (!minigames) {
       minigames = {};
-      if (window.RowstormUI) minigames.rowstorm = window.RowstormUI.create(minigameContext("rowstorm"));
-      if (window.GlowtrailUI && window.GlowtrailGL) minigames.glowtrail = window.GlowtrailUI.create(minigameContext("glowtrail"));
-      if (window.PulseballUI && window.PulseballPhysics) minigames.pulseball = window.PulseballUI.create(minigameContext("pulseball"));
-      if (window.SkidfireUI && window.SkidfirePhysics) minigames.skidfire = window.SkidfireUI.create(minigameContext("skidfire"));
-      if (window.ArcfallUI) minigames.arcfall = window.ArcfallUI.create(minigameContext("arcfall"));
-      if (window.CardsUI) minigames.cards = window.CardsUI.create(minigameContext("cards"));
+      const add = (name, factory) => {
+        const ctx = minigameContext(name);
+        const game = factory(ctx);
+        // The game list above each game; showing a game of another card game switches the card tab.
+        const rooms = window.MinigameRooms?.create({
+          game: name, ctx, onSelect: (room) => { if (room.variant && game.showVariant) game.showVariant(room.variant); else game.load().catch(() => {}); },
+        });
+        minigames[name] = {
+          ...game,
+          applyText: () => { game.applyText(); rooms?.applyText(); },
+          load: async () => { rooms?.refresh().catch(() => {}); await game.load(); },
+        };
+      };
+      if (window.RowstormUI) add("rowstorm", (ctx) => window.RowstormUI.create(ctx));
+      if (window.GlowtrailUI && window.GlowtrailGL) add("glowtrail", (ctx) => window.GlowtrailUI.create(ctx));
+      if (window.PulseballUI && window.PulseballPhysics) add("pulseball", (ctx) => window.PulseballUI.create(ctx));
+      if (window.SkidfireUI && window.SkidfirePhysics) add("skidfire", (ctx) => window.SkidfireUI.create(ctx));
+      if (window.ArcfallUI) add("arcfall", (ctx) => window.ArcfallUI.create(ctx));
+      if (window.CardsUI) add("cards", (ctx) => window.CardsUI.create(ctx));
     }
     return minigames;
   }

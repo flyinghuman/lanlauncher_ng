@@ -144,7 +144,7 @@ class SkidfireMarkupTests(unittest.TestCase):
             for message in messages:
                 self.assertTrue(texts.get(f"status.error_{message}"), f"{language}: {message}")
         app = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
-        self.assertIn("minigames.skidfire = window.SkidfireUI.create(", app)
+        self.assertIn("add(\"skidfire\", (ctx) => window.SkidfireUI.create(ctx))", app)
 
 
 if __name__ == "__main__":

@@ -222,6 +222,12 @@ Die Musik kommt aus dem Server-Rechner: Dort **Hier abspielen** drücken. Das La
 
 Im Tab **Minispiele** liegen die eingebauten Mehrspielerspiele. Solange jemand spielt, zeigt die Teilnehmerliste das an („spielt Rowstorm seit …“), außer der Spieler hat das Teilen seiner Spiele abgeschaltet.
 
+#### Spielelisten
+
+![Spieleliste von Skidfire mit dem eigenen Rennen und dem eines anderen Spielers](../assets/screenshots/de/party-minigame-rooms.webp)
+
+Jedes Minispiel kann mehrere Spiele gleichzeitig laufen lassen. Über jedem Spiel listet **Offene Spiele** sie auf, etwa „Spiel von Pixelfox · wartet auf Mitspieler · 3/8 Spieler“; die eigenen Spiele stehen oben, danach die, die noch Mitspieler suchen. **Anzeigen** holt ein Spiel in den Bereich darunter; dort trittst du mit dem Knopf des Spiels bei (Mitfahren, Hinsetzen) oder schaust einfach zu. Wer ein Spiel eröffnet, ist sein Host: er stellt es ein und startet es, wie bisher. Jeder Spieler hostet pro Minispiel (pro Kartenspiel) höchstens ein offenes Spiel; erneutes Eröffnen zeigt dieses Spiel an. Ein Spiel verschwindet aus der Liste, wenn der letzte Spieler gegangen ist, oder 15 Minuten nach seinem Ende. Höchstens 16 Spiele eines Minispiels können gleichzeitig offen sein. Zeigt dein Fenster gerade kein Spiel, während eines deiner eigenen offen ist (etwa nach einem Neuladen), zeigt es dieses.
+
 #### Pause, Stopp, Zurücksetzen und Ton
 
 ![Pausierter Glowtrail-Lauf mit der Steuerleiste für Pause, Stopp, Zurücksetzen und Ton](../assets/screenshots/de/party-minigame-paused.webp)
@@ -292,7 +298,7 @@ Auf Touchscreens erscheinen unter der Arena Tasten für links, Turbo und rechts.
 
 ![Pulseball, zwei gegen zwei, beim Aufschlag](../assets/screenshots/de/party-pulseball.webp)
 
-Volleyball mit leuchtenden Kuppeln für zwei Teams mit je einem oder zwei Spielern. Halte den Ball auf deiner Seite vom Boden fern und spiel ihn über das Netz; ein Team darf ihn höchstens dreimal hintereinander berühren. Jeder Ballwechsel zählt einen Punkt. Das erste Team mit 11 Punkten und zwei Punkten Vorsprung gewinnt, spätestens bei 15 Punkten. Das Team, das gepunktet hat, schlägt als Nächstes auf, im Team reihum; der Ball schwebt über dem Aufschläger, bis ihn jemand berührt, und fällt nach vier Sekunden von selbst.
+Volleyball mit leuchtenden Kuppeln für zwei Teams mit je einem oder zwei Spielern. Halte den Ball auf deiner Seite vom Boden fern und spiel ihn über das Netz; ein Team darf ihn höchstens dreimal hintereinander berühren. Jeder Ballwechsel zählt einen Punkt. Das erste Team mit 11 Punkten und zwei Punkten Vorsprung gewinnt, spätestens bei 15 Punkten. Das Team, das gepunktet hat, schlägt als Nächstes auf, im Team reihum; der Ball schwebt über dem Aufschläger, bis ihn jemand berührt, und fällt nach zwei Sekunden von selbst. Die Kuppeln sind aus Wackelpudding: Sie strecken sich beim Steigen, werden beim Landen platt gedrückt und neigen sich in ihre Bewegung.
 
 Einer eröffnet ein Match, die anderen spielen mit (der Launcher füllt das kleinere Team auf), und **Team wechseln** bringt dich auf die andere Seite, solange dort Platz ist. Wer eröffnet hat (oder ein Admin), kann **Bots** hinzufügen und starten. Wer mitten im Match geht oder offline ist, wird bis zum Ende von einem Bot vertreten. **Revanche** behält die Teams und zählt die Siege.
 
@@ -341,12 +347,17 @@ Auf Touchscreens erscheinen auf der Strecke Knöpfe für Lenkung, Gas, Bremse un
 
 Rundenbasierte Artillerie für zwei bis sechs Geschütze; freie Plätze füllen Bots. Jede Runde hat einen neuen, zufällig erzeugten Gebirgskamm, auf dem die Geschütze verteilt stehen, in zufälliger Reihenfolge. Wer dran ist, stellt **Winkel** (0° rechts, 90° senkrecht, 180° links) und **Kraft** ein und feuert. Das Geschoss fliegt eine echte Wurfparabel: Die Schwerkraft zieht es nach unten, und der **Wind** dieses Zuges drückt es zur Seite (oben mit Stärke und Pfeil angezeigt; er wechselt jeden Zug). Boden und Geschütze halten es auf.
 
-Die Explosion reißt einen runden Krater in den Kamm und beschädigt jedes Geschütz in ihrem Radius, je näher, desto mehr; ein Volltreffer gibt Zusatzschaden. Ein Geschütz, dem der Boden weggesprengt wird, fällt, und ein tiefer Sturz schadet ebenfalls. Bei 0 HP ist ein Geschütz draußen. Wer am Ende noch steht, gewinnt die Runde; fallen die letzten beiden durch denselben Schuss, gewinnt niemand. Jeder Zug dauert höchstens 30 Sekunden, sonst verfällt er. Die gepunktete Linie zeigt deinen letzten eigenen Schuss, damit du nachkorrigieren kannst.
+Die Explosion reißt einen runden Krater in den Kamm und beschädigt jedes Geschütz in ihrem Radius, je näher, desto mehr; ein Volltreffer gibt Zusatzschaden. Ein Geschütz, dem der Boden weggesprengt wird, fällt, und ein tiefer Sturz schadet ebenfalls. Bei 0 HP ist ein Geschütz draußen. Wer am Ende noch steht, gewinnt die Runde; fallen die letzten beiden durch denselben Schuss, gewinnt niemand. Jeder Zug dauert höchstens 30 Sekunden, sonst verfällt er. Die gepunktete Linie zeigt deinen letzten eigenen Schuss, damit du nachkorrigieren kannst. Dezente Schlieren am Himmel ziehen mit dem Wind: Je stärker er weht, desto mehr und desto schneller.
+
+![Arcfall-Winkelmesser am eigenen Geschütz](../assets/screenshots/de/party-arcfall-aim.webp)
+
+Bist du dran, öffnet sich um dein Geschütz ein **Winkelmesser**: Gradmarken alle 15°, Ringe für die Kraft und ein Knopf am Ende der Ziellinie. Zieh den Knopf mit der Maus oder dem Finger: Seine Richtung ist der Winkel, sein Abstand zum Rohr die Kraft. Das Mausrad ändert die Kraft; ein Doppelklick auf den Winkelmesser feuert.
 
 Bots berechnen einen Schuss aufs Ziel und zielen mit einer kleinen Ungenauigkeit, sie treffen also oft, aber nicht immer. Verlässt jemand die laufende Runde, zielt ein Bot für ihn. Jede Runde zählt einen Sieg für den Gewinner; Revanchen behalten den Zähler. Ein Duell zweier Spieler ohne Bots kann in ein wartendes Turnierspiel eingetragen werden.
 
 | Taste | Aktion |
 | --- | --- |
+| Knopf des Winkelmessers ziehen | Winkel und Kraft einstellen |
 | Links/rechts oder A/D | Rohr um 1° drehen (mit Umschalt 5°) |
 | Hoch/runter oder W/S | Kraft um 1 ändern (mit Umschalt 5) |
 | Leertaste oder Enter | feuern |

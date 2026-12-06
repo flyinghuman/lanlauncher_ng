@@ -87,6 +87,30 @@
     return { ball: { x, y, vx, vy, frozen: Boolean(frozen) }, blobs };
   }
 
+  // Jelly domes: a damped spring pulls the stretch towards what the motion asks for
+  // (tall while rising, flat while falling), a landing kicks it flat, and the dome
+  // leans against its sideways speed. Only for looks; the physics stays a circle.
+  const WOBBLE = { stiffness: 260, damping: 11, landKick: 5.5, maxStretch: 0.28, lean: 0.00032 };
+  function wobbleStep(states, key, blob, now) {
+    let state = states.get(key);
+    if (!state) {
+      state = { stretch: 0, speed: 0, y: blob.y, at: now };
+      states.set(key, state);
+    }
+    const dt = Math.min(0.05, Math.max(0, (now - state.at) / 1000));
+    const vy = blob.vy || 0, vx = blob.vx || 0;
+    const grounded = blob.y <= C.BLOB_R + 0.5;
+    if (grounded && state.y > C.BLOB_R + 2) state.speed -= WOBBLE.landKick * Math.min(1, (state.y - C.BLOB_R) / 60 + 0.4);
+    let target = grounded ? 0 : Math.max(-WOBBLE.maxStretch, Math.min(WOBBLE.maxStretch, vy / 2600));
+    if (grounded && Math.abs(vx) > 10) target += 0.035 * Math.sin(now / 70); // trotting jiggle
+    target += 0.012 * Math.sin(now / 420 + key); // breathing
+    state.speed += (-WOBBLE.stiffness * (state.stretch - target) - WOBBLE.damping * state.speed) * dt;
+    state.stretch = Math.max(-0.4, Math.min(0.4, state.stretch + state.speed * dt));
+    state.y = blob.y;
+    state.at = now;
+    return { stretch: state.stretch, lean: vx * WOBBLE.lean };
+  }
+
   function create(ctx) {
     // Sounds only for the game in view.
     const sound = (name) => { if (ctx.isActive()) playSound(name); };
@@ -99,7 +123,7 @@
       own: null, ownAt: 0, history: [], sent: null, rtt: 30, trail: [], flash: 0, flashTeam: 0,
       ballOffset: { x: 0, y: 0 }, shown: null, lastToucher: -1,
     };
-    const scene = { ctx2d: null, frame: 0, message: "", countdownEnd: 0, resumeEnd: 0, shownCount: "" };
+    const scene = { wobble: new Map(), ctx2d: null, frame: 0, message: "", countdownEnd: 0, resumeEnd: 0, shownCount: "" };
     let controls = null;
 
     const me = () => shared.round?.players.find((player) => player.client_id === shared.clientId) || null;
@@ -218,11 +242,15 @@
       }
     }
 
-    function drawDome(g, x, y, colour, glow, own) {
+    function drawDome(g, x, y, colour, glow, own, shape = { stretch: 0, lean: 0 }) {
       const r = C.BLOB_R;
       const bottom = FLOOR - (y - r);
       const centre = FLOOR - y;
       g.save();
+      // Wobble: squash/stretch and lean around the middle of the dome's base.
+      g.translate(x, bottom);
+      g.transform(1 - shape.stretch * 0.7, 0, shape.lean, 1 + shape.stretch, 0, 0);
+      g.translate(-x, -bottom);
       g.shadowColor = colour;
       g.shadowBlur = glow;
       const gradient = g.createLinearGradient(0, centre - r, 0, bottom);
@@ -301,7 +329,8 @@
         g.beginPath();
         g.ellipse(blob.x, FLOOR + 4, C.BLOB_R * Math.max(0.4, 1 - (blob.y - C.BLOB_R) / 400), 5, 0, 0, Math.PI * 2);
         g.fill();
-        drawDome(g, blob.x, blob.y, TEAM_COLOURS[player.team], own ? 26 : 16, Boolean(own));
+        drawDome(g, blob.x, blob.y, TEAM_COLOURS[player.team], own ? 26 : 16, Boolean(own),
+          wobbleStep(scene.wobble, player.slot, blob, now));
         g.fillStyle = "rgba(233,251,255,0.8)";
         g.font = "600 13px system-ui, sans-serif";
         g.textAlign = "center";
@@ -588,7 +617,7 @@
     return { applyText, load, bind };
   }
 
-  const api = { create, inputFrom, sameInput, teams, statusLine, reconcile, snapshotState, fill };
+  const api = { create, inputFrom, sameInput, teams, statusLine, reconcile, snapshotState, fill, wobbleStep, WOBBLE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.PulseballUI = api;
 })();

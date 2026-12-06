@@ -1424,6 +1424,7 @@
                 <button id="minigame-tab-cards" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="cards">Card games</button>
             </div>
             <div id="minigame-rowstorm" data-minigame-panel="rowstorm">
+                <div id="rowstorm-rooms" class="minigame-rooms"></div>
                 <p id="rowstorm-rules" class="settings-hint"></p>
                 <div class="party-toolbar">
                     <button id="rowstorm-create" type="button">Open a round</button>
@@ -1487,6 +1488,7 @@
                 </details>
             </div>
             <div id="minigame-glowtrail" data-minigame-panel="glowtrail" hidden>
+                <div id="glowtrail-rooms" class="minigame-rooms"></div>
                 <p id="glowtrail-rules" class="settings-hint"></p>
                 <div class="party-toolbar glowtrail-toolbar">
                     <button id="glowtrail-create" type="button">Open a round</button>
@@ -1519,6 +1521,7 @@
                 </div>
             </div>
             <div id="minigame-pulseball" data-minigame-panel="pulseball" hidden>
+                <div id="pulseball-rooms" class="minigame-rooms"></div>
                 <p id="pulseball-rules" class="settings-hint"></p>
                 <div class="party-toolbar">
                     <button id="pulseball-create" type="button">Open a match</button>
@@ -1549,6 +1552,7 @@
                 </div>
             </div>
             <div id="minigame-skidfire" data-minigame-panel="skidfire" hidden>
+                <div id="skidfire-rooms" class="minigame-rooms"></div>
                 <p id="skidfire-rules" class="settings-hint"></p>
                 <div class="party-toolbar">
                     <button id="skidfire-create" type="button">Open a race</button>
@@ -1587,6 +1591,7 @@
                 </div>
             </div>
             <div id="minigame-arcfall" data-minigame-panel="arcfall" hidden>
+                <div id="arcfall-rooms" class="minigame-rooms"></div>
                 <p id="arcfall-rules" class="settings-hint"></p>
                 <div class="party-toolbar">
                     <button id="arcfall-create" type="button">Open a duel</button>
@@ -1631,6 +1636,7 @@
                     <button type="button" class="app-tab active" role="tab" aria-selected="true" data-cards-game="maumau">Mau-Mau</button>
                     <button type="button" class="app-tab" role="tab" aria-selected="false" data-cards-game="skat">Skat</button>
                 </div>
+                <div id="cards-rooms" class="minigame-rooms"></div>
                 <p id="cards-rules" class="settings-hint"></p>
                 <div class="party-toolbar">
                     <button id="cards-create" type="button">Open a table</button>
@@ -2379,6 +2385,7 @@
         ></div>
         <script src="/app/minigames/sound.js"></script>
         <script src="/app/minigames/controls.js"></script>
+        <script src="/app/minigames/rooms.js"></script>
         <script src="/app/minigames/rowstorm.js"></script>
         <script src="/app/minigames/rowstorm-ui.js"></script>
         <script src="/app/minigames/glowtrail-gl.js"></script>

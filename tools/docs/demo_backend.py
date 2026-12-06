@@ -352,6 +352,15 @@ class DemoBackend:
             self.hub.files.receive(players[uploader], name, len(data), io.BytesIO(data), folder)
         for name, data in text["root_files"]:
             self.hub.files.receive(players["Quill"], name, len(data), io.BytesIO(data))
+        # Open minigames of other players, so the game lists have entries (LLNG-392).
+        race = self._act(players["Pixelfox"], "skidfire.create")["room"]
+        race_id = self._act(players["Pixelfox"], "skidfire.state", {"room": race})["round"]["id"]
+        self._act(players["Pixelfox"], "skidfire.add_bot", {"room": race, "round": race_id})
+        self._act(players["Byteknight"], "skidfire.join", {"room": race, "round": race_id})
+        duel = self._act(players["Nova"], "arcfall.create")["room"]
+        duel_id = self._act(players["Nova"], "arcfall.state", {"room": duel})["round"]["id"]
+        self._act(players["Kestrel"], "arcfall.join", {"room": duel, "round": duel_id})
+        self._act(players["Quill"], "cards.create", {"game": "skat"})
         # A game vote with a few ballots.
         vote = self._act(players["Lumen"], "vote.start", {"options": [{"game_id": g, "title": t} for g, t in (
             ("xonotic", "Xonotic"), ("supertuxkart", "SuperTuxKart"), ("0ad", "0 A.D."))], "duration_seconds": 300})

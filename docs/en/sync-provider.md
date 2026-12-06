@@ -222,6 +222,12 @@ The music comes out of the server machine: press **Play on this device** there. 
 
 The **Minigames** tab holds the built-in multiplayer games. While someone plays, the party lobby shows it ("plays Rowstorm since …"), unless that player has switched off sharing what they play.
 
+#### Game lists
+
+![Game list of Skidfire with the own race and another player's race](../assets/screenshots/en/party-minigame-rooms.webp)
+
+Every minigame can run several games at the same time. Above each game, **Open games** lists them, for example "Pixelfox's game · waiting for players · 3/8 players", with your own games first, then the ones still waiting for players. **Show** puts a game into the panel below; there you join it with the game's own button (Join, Sit down) or just watch. Opening a game makes you its host: you set it up and start it, as before. Each player hosts at most one open game per minigame (per card game); opening again shows that game. A game leaves the list when its last player has left, or 15 minutes after it finished. At most 16 games of one minigame can be open at once. If your window shows no game while one of your own games is open (for example after a reload), it shows that one.
+
 #### Pause, stop, reset and sound
 
 ![Glowtrail heat paused, with the control bar for pause, stop, reset and sound](../assets/screenshots/en/party-minigame-paused.webp)
@@ -292,7 +298,7 @@ On touch screens buttons for left, boost and right appear under the arena. The v
 
 ![Pulseball, two against two, at the serve](../assets/screenshots/en/party-pulseball.webp)
 
-Volleyball with glowing domes for two teams of one or two players. Keep the ball off the floor on your side and send it over the net; a team may touch it at most three times in a row. Every rally scores (rally point). The first team with 11 points and a lead of two wins, at 15 points at the latest. The team that scored serves next, in turn within the team; the ball hovers above the server until someone touches it, and drops on its own after four seconds.
+Volleyball with glowing domes for two teams of one or two players. Keep the ball off the floor on your side and send it over the net; a team may touch it at most three times in a row. Every rally scores (rally point). The first team with 11 points and a lead of two wins, at 15 points at the latest. The team that scored serves next, in turn within the team; the ball hovers above the server until someone touches it, and drops on its own after two seconds. The domes are made of jelly: they stretch while rising, squash when they land and lean into their movement.
 
 One player opens a match, others join (the launcher fills the smaller team), and **Switch team** moves you across while there is room. The opener (or an admin) can add **bots** and start. A player who leaves or goes offline mid-match is replaced by a bot until the match is over. **Rematch** keeps the teams and counts the wins.
 
@@ -341,12 +347,17 @@ On touch screens buttons for steering, gas, brake and both item directions appea
 
 Turn-based artillery for two to six turrets; free places are filled with bots. Each round has a new, randomly generated ridge, and the turrets stand spread over it in random turn order. Whoever's turn it is sets the **angle** (0° right, 90° straight up, 180° left) and the **power** and fires. The charge flies a real ballistic curve: gravity pulls it down, and the **wind** of this turn pushes it sideways (shown with its strength and an arrow at the top; it changes every turn). Ground and turrets stop it.
 
-The blast tears a round crater into the ridge and hurts every turret in its radius, the more the closer; a direct hit adds bonus damage. A turret whose ground is blown away falls, and a deep fall hurts too. A turret at 0 HP is out. Whoever still stands at the end wins the round; if the last two go down with the same shot, nobody wins. Each turn lasts at most 30 seconds, otherwise it is lost. The dotted line shows your own last shot, so you can correct your aim.
+The blast tears a round crater into the ridge and hurts every turret in its radius, the more the closer; a direct hit adds bonus damage. A turret whose ground is blown away falls, and a deep fall hurts too. A turret at 0 HP is out. Whoever still stands at the end wins the round; if the last two go down with the same shot, nobody wins. Each turn lasts at most 30 seconds, otherwise it is lost. The dotted line shows your own last shot, so you can correct your aim. Faint streaks in the sky drift with the wind: the stronger it blows, the more of them and the faster.
+
+![Arcfall protractor at the own turret](../assets/screenshots/en/party-arcfall-aim.webp)
+
+When it is your turn, a **protractor** opens around your turret: degree marks every 15°, rings for the power, and a knob at the end of the aiming line. Drag the knob with the mouse or a finger: its direction is the angle, its distance from the barrel the power. The mouse wheel changes the power; a double-click on the protractor fires.
 
 Bots compute a shot on the target and add a small aiming error, so they hit often but not always. If a player leaves during a round, a bot aims for them. Each round counts a win for the winner; rematches keep the count. A duel between two players without bots can be entered into a waiting tournament match.
 
 | Key | Action |
 | --- | --- |
+| Drag the protractor knob | set angle and power |
 | Left/right or A/D | turn the barrel by 1° (with Shift 5°) |
 | Up/down or W/S | change the power by 1 (with Shift 5) |
 | Space or Enter | fire |

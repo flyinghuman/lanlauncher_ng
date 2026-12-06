@@ -30,6 +30,8 @@ from src.core.party.relay import PartyAccess, PartyRelay
 from src.core.party.server import GAME_EVENTS_PATH, PARTY_PORT, PartyLanServer
 from src.core.party.glowtrail import PartyGlowtrail
 from src.core.party.arcfall import PartyArcfall
+from src.core.party import arcfall, glowtrail, pulseball, rowstorm, skidfire
+from src.core.party.rooms import PartyGameRooms
 from src.core.party.rowstorm import PartyRowstorm
 from src.core.party.skidfire import PartySkidfire
 from src.core.party.seats import PartySeats
@@ -103,21 +105,31 @@ class PartyHub:
         self.jukebox = PartyJukebox(self.service, shared_name=self.files.name_of)
         self.pages = PartyPages(self.service, self._state_dir)
         self.tournaments = PartyTournaments(self.service, self._state_dir)
-        self.rowstorm = PartyRowstorm(
-            self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
+        # Many games of each kind at once (LLNG-392): one engine per room.
+        record, playing = self.tournaments.record_game_win, self.activity.set_minigame
+        self.rowstorm = PartyGameRooms(
+            self.service, "rowstorm", lambda view: PartyRowstorm(view, record_win=record, playing=playing),
+            max_players=rowstorm.MAX_PLAYERS,
         )
-        self.glowtrail = PartyGlowtrail(
-            self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
+        self.glowtrail = PartyGameRooms(
+            self.service, "glowtrail", lambda view: PartyGlowtrail(view, record_win=record, playing=playing),
+            max_players=glowtrail.MAX_PLAYERS,
         )
-        self.cards = PartyCards(self.service, playing=self.activity.set_minigame)
-        self.pulseball = PartyPulseball(
-            self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
+        self.cards = PartyGameRooms(
+            self.service, "cards", lambda view: PartyCards(view, playing=playing), max_players=4, view_key="table",
+            variant_key="game", change_types=("cards.changed",),
         )
-        self.skidfire = PartySkidfire(
-            self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
+        self.pulseball = PartyGameRooms(
+            self.service, "pulseball", lambda view: PartyPulseball(view, record_win=record, playing=playing),
+            max_players=pulseball.MAX_PER_TEAM * 2,
         )
-        self.arcfall = PartyArcfall(
-            self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
+        self.skidfire = PartyGameRooms(
+            self.service, "skidfire", lambda view: PartySkidfire(view, record_win=record, playing=playing),
+            max_players=skidfire.MAX_PLAYERS,
+        )
+        self.arcfall = PartyGameRooms(
+            self.service, "arcfall", lambda view: PartyArcfall(view, record_win=record, playing=playing),
+            max_players=arcfall.MAX_PLAYERS,
         )
         self.diagnostics = PartyDiagnostics(self.service)
         self.seats = PartySeats(self.service, self._state_dir, server_address=self._own_address)

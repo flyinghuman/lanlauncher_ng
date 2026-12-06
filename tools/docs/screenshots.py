@@ -145,6 +145,28 @@ SHOTS: dict[str, tuple[str, float]] = {
         "await new Promise(r=>setTimeout(r,400));",
         0.3,
     ),
+    # Arcfall: the protractor at the own turret while it is the host's turn, wind blowing.
+    "party-arcfall-aim": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="arcfall") + _ACT +
+        "await act('arcfall.create');"
+        "const id=(await act('arcfall.state')).round.id;"
+        "await act('arcfall.add_bot',{round:id});"
+        "await act('arcfall.start',{round:id});"
+        "for(let i=0;i<120;i++){const s=await act('arcfall.state');const r=s.round;"
+        "const me=r.players.find(p=>p.client_id===s.client_id);"
+        "if(r.phase==='aim'&&r.turn_slot===me.slot)break;await new Promise(z=>setTimeout(z,100));}"
+        "document.querySelector('[data-minigame=\"arcfall\"]').click();"
+        "await new Promise(r=>setTimeout(r,2200));",
+        0.3,
+    ),
+    # The game list of Skidfire: games of other players next to the own one.
+    "party-minigame-rooms": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="skidfire") + _ACT +
+        "await act('skidfire.create');"
+        "await new Promise(r=>setTimeout(r,300));"
+        "document.querySelector('[data-minigame=\"skidfire\"]').click();",
+        0.6,
+    ),
     # Arcfall: the host against three bots; a bot aims for the host after the
     # start, so the picture shows a charge in flight or its crater.
     "party-arcfall": (

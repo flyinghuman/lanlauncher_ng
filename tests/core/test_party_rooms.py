@@ -1,0 +1,154 @@
+"""Game lists: many games of one kind at once (LLNG-392)."""
+
+from __future__ import annotations
+
+import random
+import unittest
+
+from src.core.party import rooms as R
+from src.core.party.arcfall import PartyArcfall
+from src.core.party.cards import PartyCards
+from src.core.party.events import PartyEventBus
+from src.core.party.glowtrail import PartyGlowtrail
+from src.core.party.identity import PartyClient, PartyClientRegistry
+from src.core.party.pulseball import PartyPulseball
+from src.core.party.rowstorm import PartyRowstorm
+from src.core.party.service import PartyService
+from src.core.party.skidfire import PartySkidfire
+
+ADMIN_ID = "-".join(["AAAAAAA"] * 8)
+CLIENTS = ["-".join([letter * 7] * 8) for letter in "BCDE"]
+
+
+def _server() -> PartyClient:
+    return PartyClient(client_id=ADMIN_ID, nickname="Host", admin=True)
+
+
+def _no_timer(_delay, _callback) -> None:
+    return None
+
+
+FACTORIES = {
+    "rowstorm": (lambda view: PartyRowstorm(view, later=_no_timer), {}),
+    "glowtrail": (lambda view: PartyGlowtrail(view, start_loop=lambda _f: None), {}),
+    "pulseball": (lambda view: PartyPulseball(view, start_loop=lambda _f: None), {}),
+    "skidfire": (lambda view: PartySkidfire(view, start_loop=lambda _f: None), {}),
+    "arcfall": (lambda view: PartyArcfall(view, later=_no_timer, rng=random.Random(1)), {}),
+    "cards": (lambda view: PartyCards(view, later=_no_timer), {"view_key": "table", "variant_key": "game",
+                                                               "change_types": ("cards.changed",)}),
+}
+
+
+class GameRoomTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.now = 10.0
+        registry = PartyClientRegistry(None, admin_identity=_server)
+        for client_id in CLIENTS:
+            registry.issue(client_id)
+        self.bus = PartyEventBus()
+        self.service = PartyService(registry, PartyEventBus(), admin_identity=_server, game_bus=self.bus)
+        self.b, self.c, self.d, self.e = (registry.get(client_id) for client_id in CLIENTS)
+        self.rooms = {
+            game: R.PartyGameRooms(self.service, game, factory, max_players=8, clock=lambda: self.now, **options)
+            for game, (factory, options) in FACTORIES.items()
+        }
+
+    def act(self, client, action, /, **payload) -> dict:
+        return self.service.perform(client, action, payload)
+
+    def listing(self, game: str, client=None) -> list[dict]:
+        return self.act(client or self.e, f"{game}.rooms")["rooms"]
+
+    def test_two_hosts_two_games_each_with_its_own_lobby(self) -> None:
+        first = self.act(self.b, "skidfire.create")
+        second = self.act(self.c, "skidfire.create")
+        self.assertTrue(first["ok"] and second["ok"])
+        self.assertNotEqual(first["room"], second["room"])
+        rooms = {room["room"]: room for room in self.listing("skidfire")}
+        self.assertEqual({room["host"] for room in rooms.values()}, {self.b.nickname, self.c.nickname})
+        self.assertEqual({room["status"] for room in rooms.values()}, {"lobby"})
+        # d looks at b's game and joins it.
+        view = self.act(self.d, "skidfire.state", room=first["room"])
+        self.assertEqual((view["room"], view["round"]["creator_id"]), (first["room"], self.b.client_id))
+        self.assertTrue(self.act(self.d, "skidfire.join", room=first["room"], round=view["round"]["id"])["ok"])
+        self.assertEqual(rooms[first["room"]]["players"] + 1, {r["room"]: r for r in self.listing("skidfire")}[first["room"]]["players"])
+        mine = {room["room"]: room["mine"] for room in self.listing("skidfire", self.d)}
+        self.assertEqual(mine, {first["room"]: True, second["room"]: False})
+        # Without a room the state shows the game one plays in, else nothing.
+        self.assertEqual(self.act(self.d, "skidfire.state")["room"], first["room"])
+        self.assertEqual(self.act(self.e, "skidfire.state")["round"], None)
+        self.assertEqual(self.act(self.e, "skidfire.start", room="nope", round="x")["message"], "party_game_room_gone")
+        # Events carry their room.
+        events = [event for event in self.bus.wait(0, 0) if event.type == "skidfire.round"]
+        self.assertEqual({event.data["room"] for event in events}, {first["room"], second["room"]})
+        self.assertTrue(any(event.type == "games.rooms" and event.data == {"game": "skidfire"} for event in self.bus.wait(0, 0)))
+
+    def test_one_open_game_per_host_and_finished_games_are_reused(self) -> None:
+        first = self.act(self.b, "arcfall.create")["room"]
+        self.assertEqual(self.act(self.b, "arcfall.create")["room"], first)
+        self.assertEqual(len(self.listing("arcfall")), 1)
+        round_id = self.act(self.b, "arcfall.state", room=first)["round"]["id"]
+        self.act(self.c, "arcfall.join", room=first, round=round_id)
+        self.act(self.b, "arcfall.start", room=first, round=round_id)
+        self.act(self.b, "arcfall.stop", room=first, round=round_id)
+        self.assertEqual(self.listing("arcfall")[0]["status"], "finished")
+        again = self.act(self.b, "arcfall.create")
+        self.assertEqual((again["ok"], again["room"]), (True, first))
+        self.assertEqual(self.listing("arcfall")[0]["status"], "lobby")
+
+    def test_empty_and_long_finished_rooms_disappear(self) -> None:
+        room = self.act(self.b, "pulseball.create")["room"]
+        match = self.act(self.b, "pulseball.state", room=room)["round"]
+        self.act(self.b, "pulseball.leave", room=room, round=match["id"])
+        self.assertEqual(self.listing("pulseball"), [])
+        room = self.act(self.b, "skidfire.create")["room"]
+        race = self.act(self.b, "skidfire.state", room=room)["round"]["id"]
+        self.act(self.b, "skidfire.add_bot", room=room, round=race)
+        self.act(self.b, "skidfire.start", room=room, round=race)
+        self.act(self.b, "skidfire.stop", room=room, round=race)
+        self.now += R.IDLE_FINISHED_SECONDS - 1
+        self.assertEqual(len(self.listing("skidfire")), 1)
+        self.now += 2
+        self.assertEqual(self.listing("skidfire"), [])
+
+    def test_the_number_of_rooms_is_limited(self) -> None:
+        registry = self.service.registry
+        hosts = ["-".join([chr(ord("F") + index) * 7] * 8) for index in range(R.MAX_ROOMS + 1)]
+        for host in hosts:
+            registry.issue(host)
+        results = [self.act(registry.get(host), "glowtrail.create") for host in hosts]
+        self.assertTrue(all(result["ok"] for result in results[:R.MAX_ROOMS]))
+        self.assertEqual(results[-1]["message"], "party_game_rooms_full")
+
+    def test_card_tables_keep_their_game(self) -> None:
+        skat = self.act(self.b, "cards.create", game="skat")["room"]
+        maumau = self.act(self.c, "cards.create", game="maumau")["room"]
+        listing = {room["room"]: room for room in self.listing("cards")}
+        self.assertEqual((listing[skat]["variant"], listing[maumau]["variant"]), ("skat", "maumau"))
+        self.assertEqual(listing[skat]["title"], "Skat")
+        # A room of the other game is not used for this one.
+        self.assertIsNone(self.act(self.b, "cards.state", game="maumau", room=skat)["table"])
+        self.assertEqual(self.act(self.b, "cards.state", game="skat")["room"], skat)
+
+    def test_every_game_opens_a_room_with_its_host(self) -> None:
+        for game in FACTORIES:
+            with self.subTest(game=game):
+                extra = {"game": "maumau"} if game == "cards" else {}
+                result = self.act(self.b, f"{game}.create", **extra)
+                self.assertTrue(result["ok"], result)
+                listing = self.listing(game)
+                self.assertEqual(len(listing), 1)
+                self.assertEqual((listing[0]["host"], listing[0]["status"], listing[0]["players"]), (self.b.nickname, "lobby", 1))
+                self.assertTrue(self.listing(game, self.b)[0]["mine"])
+
+    def test_offline_players_reach_every_room(self) -> None:
+        first = self.act(self.b, "skidfire.create")["room"]
+        second = self.act(self.c, "skidfire.create")["room"]
+        seen = []
+        for room_id in (first, second):
+            engine = self.rooms["skidfire"].engine(room_id)
+            original = engine._offline
+            self.rooms["skidfire"]._rooms[room_id]["service"].offline[:] = [
+                lambda client_id, original=original, room_id=room_id: (seen.append(room_id), original(client_id))]
+        self.rooms["skidfire"]._offline(self.b.client_id)
+        self.assertEqual(sorted(seen), sorted([first, second]))
