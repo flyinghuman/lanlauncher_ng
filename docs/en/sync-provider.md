@@ -291,6 +291,19 @@ The **Card games** tab has one table per game. Someone opens it, others sit down
 
 If you cannot or do not want to play, draw one card; you may play just that card or keep it (**Keep it and pass**). Press **Mau!** before playing your second-last card, otherwise you draw two penalty cards. Whoever plays their last card wins the deal; everybody else writes down their remaining cards as penalty points (7–9 face value, 10 = 10, jack = 20, queen = 3, king = 4, ace = 11). Fewer points are better.
 
+##### Skat
+
+![Skat table during a trick](../assets/screenshots/en/party-skat.webp)
+
+Exactly three seats (fill with bots), international Skat rules, four-colour cards (clubs black, spades green, hearts red, diamonds orange).
+
+1. **Bidding:** middlehand bids to forehand (choose a value and **Bid**, or **Pass**; the one listening says **Yes** or passes), then rearhand bids to the winner. If nobody bids, forehand may **play at 18**, otherwise the deal is thrown in.
+2. **Skat:** the declarer picks up the skat and puts two cards away (click two cards, **Put away**) or plays **hand**.
+3. **Game:** clubs (12), spades (11), hearts (10), diamonds (9), grand (24) or null (23, hand 35, ouvert 46, ouvert hand 59). Schneider and schwarz can be announced in hand games only; an open suit or grand game counts as schwarz announced.
+4. **Tricks:** forehand leads; follow suit (in suit games and grand the jacks belong to the trumps). The declarer needs 61 of 120 points, the skat counts for the declarer; in null the declarer must not take a single trick.
+
+The game value is base value × (matadors with/without + 1 game + hand + schneider + schneider announced + schwarz + schwarz announced + ouvert). If it stays below the bid, the game is overbid and lost, with the smallest multiple of the base value that reaches the bid. The score sheet adds the value of a won game and subtracts twice the value of a lost one. Hover over a row to see what was played.
+
 ### Seat plan
 
 ![Seat plan with two tables](../assets/screenshots/en/party-seats.webp)

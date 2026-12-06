@@ -2736,3 +2736,12 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .cards-total td.is-leader { color: var(--hud-accent, #22e5ff); }
 .cards-log { margin: 0; padding-left: 0; list-style: none; font-size: 0.85rem; display: grid; gap: 0.15rem; max-height: 16rem; overflow: auto; }
 @media (max-width: 900px) { .cards-layout { grid-template-columns: 1fr; } }
+/* Skat (LLNG-384) */
+.skat-info { display: grid; gap: 0.2rem; text-align: center; }
+.skat-trick { display: flex; gap: 0.8rem; min-height: 6.3rem; }
+.skat-trick-card { display: grid; justify-items: center; gap: 0.2rem; font-size: 0.8rem; }
+.skat-trick-card.is-last { opacity: 0.55; }
+.skat-open-hand { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem; font-size: 0.8rem; }
+.skat-games { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; flex-basis: 100%; }
+.skat-option { display: inline-flex; align-items: center; gap: 0.25rem; }
+.cards-centre:has(.skat-info) { flex-wrap: wrap; }

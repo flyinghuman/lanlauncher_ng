@@ -103,6 +103,25 @@ SHOTS: dict[str, tuple[str, float]] = {
         "await act('cards.start',{game:'maumau',table:tid});",
         4.0,
     ),
+    # Skat with two bots: the host passes in the bidding, a bot plays, and the
+    # shot waits until the host has to play a card in the middle of a trick.
+    "party-skat": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="cards") + _ACT +
+        "document.querySelector('[data-cards-game=\"skat\"]').click();"
+        "await act('cards.create',{game:'skat'});"
+        "const tid=(await act('cards.state',{game:'skat'})).table.id;"
+        "for(let i=0;i<2;i++) await act('cards.add_bot',{game:'skat',table:tid});"
+        "await act('cards.start',{game:'skat',table:tid});"
+        "for(let i=0;i<80;i++){"
+        "const tb=(await act('cards.state',{game:'skat'})).table;const p=tb.public;"
+        "if(tb.status==='finished'){await act('cards.next',{game:'skat',table:tid});continue;}"
+        "if(p.turn===tb.my_seat){"
+        "if(p.phase==='bidding'){await act('cards.move',{game:'skat',table:tid,move:{type:'pass'}});continue;}"
+        "if(p.phase==='playing'&&p.trick.length>0)break;"
+        "if(p.phase==='playing'){await act('cards.move',{game:'skat',table:tid,move:{type:'play',card:tb.mine.playable[0]}});continue;}}"
+        "await new Promise(r=>setTimeout(r,500));}",
+        1.5,
+    ),
     "party-food": (_TAB.format(tab="food"), 1.5),
     "party-jukebox": (_TAB.format(tab="jukebox"), 1.5),
     "party-seats": (_TAB.format(tab="seats"), 1.5),

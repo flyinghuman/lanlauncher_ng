@@ -31,6 +31,27 @@ assert.equal(log({ action: "forgot_mau", count: 2 }, "Ada", t), "Ada forgot Mau 
 assert.equal(log({ action: "unknown" }, "Ada", t), "");
 """
 
+SKAT_SCRIPT = r"""
+const assert = require("assert");
+const K = require(process.argv[2]);
+const t = (_key, fallback) => fallback;
+const fill = (text, params) => Object.entries(params).reduce((out, [k, v]) => out.split(`{${k}}`).join(String(v)), text);
+assert.equal(K.gameName("H", t), "Hearts");
+assert.equal(K.gameName("grand", t), "Grand");
+assert.equal(K.announcement({ game: "C", hand: true, schneider_announced: true }, t), "Clubs hand schneider announced");
+assert.equal(K.announcement({ game: "null", ouvert: true }, t), "Null ouvert");
+assert.deepEqual(K.BID_VALUES.slice(0, 6), [18, 20, 22, 23, 24, 27]);
+assert.deepEqual(K.bidChoices({ next_bid: 33 }, K.BID_VALUES).slice(0, 3), [33, 35, 36]);
+const won = { game: "H", hand: false, points: 75, score: 30, won: true, with: true, matadors: 2, schneider: false, schwarz: false, overbid: false };
+assert.equal(K.outcomeText(won, "Ada", t, fill), "Ada wins Hearts with 75 points: +30 (with 2)");
+const lost = { ...won, won: false, score: -80, points: 80, overbid: true, bid: 36, with: false };
+assert.equal(K.outcomeText(lost, "Ada", t, fill), "Ada loses Hearts with 80 points: -80 (without 2, overbid (36))");
+assert.equal(K.outcomeText({ thrown_in: true }, "", t, fill), "Everybody passed – thrown in.");
+assert.deepEqual(K.SKAT.seatTags({ phase: "bidding", roles: { "1": "middlehand" }, passed: [1], declarer: null }, 1, t),
+  ["middlehand", "passed"]);
+assert.equal(K.SKAT.logText({ action: "declare", game: "grand", hand: true }, "Bo", t), "Bo announces Grand hand");
+"""
+
 UI_FILES = sorted(Path("src/frontend/app/minigames").glob("*.js"))
 CARD_UI = [path for path in UI_FILES if path.name in {"cards-ui.js", "skat-ui.js"}]
 CARD_BACKEND = [Path("src/core/party/cards.py"), Path("src/core/party/maumau.py"), Path("src/core/party/skat.py")]
@@ -42,6 +63,12 @@ class CardsScriptTests(unittest.TestCase):
         source = Path("src/frontend/app/minigames/cards-ui.js").resolve()
         result = subprocess.run(["node", "-", str(source)], input=SCRIPT, capture_output=True, text=True, timeout=30,
                                 check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_skat_helpers(self) -> None:
+        source = Path("src/frontend/app/minigames/skat-ui.js").resolve()
+        result = subprocess.run(["node", "-", str(source)], input=SKAT_SCRIPT, capture_output=True, text=True,
+                                timeout=30, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 
 

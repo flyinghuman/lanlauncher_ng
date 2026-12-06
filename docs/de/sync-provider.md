@@ -291,6 +291,19 @@ Im Tab **Kartenspiele** gibt es je Spiel einen Tisch. Einer eröffnet ihn, ander
 
 Wer nicht legen kann oder will, zieht eine Karte und darf nur diese legen oder behalten (**Behalten und weiter**). Vor der vorletzten Karte **Mau!** drücken, sonst gibt es zwei Strafkarten. Wer die letzte Karte legt, gewinnt das Spiel; alle anderen schreiben ihre restlichen Karten als Strafpunkte auf (7–9 Augenwert, 10 = 10, Bube = 20, Dame = 3, König = 4, Ass = 11). Weniger Punkte sind besser.
 
+##### Skat
+
+![Skat-Tisch während eines Stichs](../assets/screenshots/de/party-skat.webp)
+
+Genau drei Plätze (mit Bots auffüllbar), Internationale Skatordnung, Turnierbild mit vier Farben (Kreuz schwarz, Pik grün, Herz rot, Karo orange).
+
+1. **Reizen:** Mittelhand sagt Vorhand (Wert wählen und **Reizen** oder **Passe**; wer hört, sagt **Ja** oder passt), danach sagt Hinterhand dem Gewinner. Reizt niemand, darf Vorhand **für 18 spielen**, sonst wird eingepasst.
+2. **Skat:** Der Alleinspieler nimmt den Skat auf und drückt zwei Karten (zwei Karten anklicken, **Drücken**) oder spielt **Hand**.
+3. **Spiel:** Kreuz (12), Pik (11), Herz (10), Karo (9), Grand (24) oder Null (23, Hand 35, ouvert 46, ouvert Hand 59). Schneider und Schwarz lassen sich nur beim Handspiel ansagen; ein offenes Farb- oder Grandspiel gilt als Schwarz angesagt.
+4. **Stiche:** Vorhand spielt aus; es muss bedient werden (bei Farbspielen und Grand gehören die Buben zu den Trümpfen). Der Alleinspieler braucht 61 von 120 Augen, der Skat zählt für ihn; beim Null darf er keinen einzigen Stich machen.
+
+Der Spielwert ist Grundwert × (Spitzen mit/ohne + 1 Spiel + Hand + Schneider + Schneider angesagt + Schwarz + Schwarz angesagt + ouvert). Bleibt er unter dem Reizwert, ist das Spiel überreizt und verloren, und zwar mit dem kleinsten Vielfachen des Grundwerts, das den Reizwert erreicht. Die Spielliste zählt ein gewonnenes Spiel mit seinem Wert und ein verlorenes mit dem doppelten Wert negativ. Beim Zeigen auf eine Zeile steht dort, was gespielt wurde.
+
 ### Sitzplan
 
 ![Sitzplan mit zwei Tischen](../assets/screenshots/de/party-seats.webp)

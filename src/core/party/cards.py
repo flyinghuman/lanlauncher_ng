@@ -18,6 +18,7 @@ from typing import Callable
 
 from src.core.party.identity import PartyClient
 from src.core.party.maumau import MauMau
+from src.core.party.skat import Skat
 from src.core.party.service import PartyService
 
 BOT_DELAY_SECONDS = 0.9
@@ -34,7 +35,10 @@ class GameSpec:
         self.lower_wins = lower_wins
 
 
-GAMES: dict[str, GameSpec] = {"maumau": GameSpec("Mau-Mau", MauMau, 2, 5, lower_wins=True)}
+GAMES: dict[str, GameSpec] = {
+    "maumau": GameSpec("Mau-Mau", MauMau, 2, 5, lower_wins=True),
+    "skat": GameSpec("Skat", Skat, 3, 3),
+}
 
 
 def register_game(key: str, spec: GameSpec) -> None:

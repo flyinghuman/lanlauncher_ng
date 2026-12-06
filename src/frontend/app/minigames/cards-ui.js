@@ -324,9 +324,7 @@
         shared = { table: result.table, clientId: result.client_id, canManage: Boolean(result.can_manage) };
         // A new deal or a changed hand clears what was half chosen.
         if (!previous || previous.deal !== shared.table?.deal || previous.status !== shared.table?.status) {
-          ui.mau = false;
-          ui.wishFor = "";
-          ui.selected = [];
+          Object.assign(ui, { mau: false, wishFor: "", selected: [], ouvert: false, schneider: false, schwarz: false });
         }
       } catch (error) {
         ui.message = ctx.partyErrorText(error);
