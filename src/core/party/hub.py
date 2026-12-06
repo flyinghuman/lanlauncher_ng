@@ -29,6 +29,7 @@ from src.core.party.identity import PartyClient, PartyClientRegistry, default_ni
 from src.core.party.relay import PartyAccess, PartyRelay
 from src.core.party.server import GAME_EVENTS_PATH, PARTY_PORT, PartyLanServer
 from src.core.party.glowtrail import PartyGlowtrail
+from src.core.party.arcfall import PartyArcfall
 from src.core.party.rowstorm import PartyRowstorm
 from src.core.party.skidfire import PartySkidfire
 from src.core.party.seats import PartySeats
@@ -113,6 +114,9 @@ class PartyHub:
             self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
         )
         self.skidfire = PartySkidfire(
+            self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
+        )
+        self.arcfall = PartyArcfall(
             self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame
         )
         self.diagnostics = PartyDiagnostics(self.service)

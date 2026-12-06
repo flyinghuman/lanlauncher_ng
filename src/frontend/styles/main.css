@@ -2701,6 +2701,25 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 @media (max-width: 900px) { .skidfire-area { grid-template-columns: 1fr; } }
 .skidfire-overlay[hidden], .skidfire-pad[hidden], .skidfire-stage[hidden], .skidfire-settings[hidden] { display: none; }
 
+/* Arcfall (LLNG-390) */
+.arcfall-area { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 0.8rem; align-items: start; }
+.arcfall-stage { position: relative; aspect-ratio: 12 / 7; max-height: 66vh; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.35); background: #03060d; overflow: hidden; }
+.arcfall-stage canvas { display: block; width: 100%; height: 100%; outline: none; }
+.arcfall-overlay { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: clamp(2rem, 5.5vw, 4rem); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #e9fbff; text-shadow: 0 0 18px var(--hud-accent, #22e5ff), 0 0 42px var(--hud-accent, #22e5ff); }
+.arcfall-aim { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: center; margin-top: 0.6rem; }
+.arcfall-aim label { display: inline-flex; gap: 0.4rem; align-items: center; }
+.arcfall-aim input[type="range"] { width: 9rem; }
+.arcfall-aim output { min-width: 2.6rem; font-variant-numeric: tabular-nums; }
+.arcfall-aim button { min-width: 2rem; }
+.arcfall-fire { font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.arcfall-players { list-style: none; margin: 0 0 0.6rem; padding: 0; display: grid; gap: 0.3rem; }
+.arcfall-player { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; padding: 0.3rem 0.45rem; border-left: 3px solid var(--turret); background: linear-gradient(90deg, color-mix(in srgb, var(--turret) 18%, transparent), transparent); font-size: 0.9rem; }
+.arcfall-player-name { flex: 1; color: var(--turret); font-weight: 600; }
+.arcfall-player-hp, .arcfall-player-wins { font-size: 0.8rem; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.arcfall-player button { padding: 0 0.4rem; min-height: 1.4rem; }
+@media (max-width: 900px) { .arcfall-area { grid-template-columns: 1fr; } }
+.arcfall-overlay[hidden], .arcfall-stage[hidden], .arcfall-aim[hidden] { display: none; }
+
 /* Minigame control bar (LLNG-387) */
 .minigame-controls { align-items: center; }
 .minigame-controls button[aria-pressed="true"][data-mg-control="pause"] { border-color: var(--hud-accent, #22e5ff); box-shadow: 0 0 10px rgba(var(--hud-accent-rgb, 34, 229, 255), 0.45); }

@@ -130,6 +130,21 @@ SHOTS: dict[str, tuple[str, float]] = {
         "await new Promise(r=>setTimeout(r,9000));",
         0.3,
     ),
+    # Arcfall: the host against three bots; a bot aims for the host after the
+    # start, so the picture shows a charge in flight or its crater.
+    "party-arcfall": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="arcfall") + _ACT +
+        "await act('arcfall.create');"
+        "const id=(await act('arcfall.state')).round.id;"
+        "for(let i=0;i<3;i++) await act('arcfall.add_bot',{round:id});"
+        "await act('arcfall.start',{round:id});"
+        "await act('arcfall.leave',{round:id});"
+        "await new Promise(r=>setTimeout(r,6000));"
+        "for(let i=0;i<80;i++){const r=(await act('arcfall.state')).round;"
+        "if(r.phase==='flight')break;await new Promise(s=>setTimeout(s,100));}"
+        "await new Promise(r=>setTimeout(r,700));",
+        0.3,
+    ),
     # The control bar (LLNG-387): a Glowtrail heat of bots, paused by the host.
     "party-minigame-paused": (
         _TAB.format(tab="minigames") + _MINIGAME.format(game="glowtrail") + _ACT +

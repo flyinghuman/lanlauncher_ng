@@ -333,6 +333,24 @@ Je weiter hinten ein Auto liegt, desto stärker die Items (Raketen und Turbo sta
 
 Auf Touchscreens erscheinen auf der Strecke Knöpfe für Lenkung, Gas, Bremse und beide Item-Richtungen. Der Server berechnet das Rennen; dein eigenes Auto reagiert sofort auf deine Tasten und wird sanft korrigiert, wenn der Server etwas anderes gesehen hat.
 
+#### Arcfall
+
+![Arcfall-Duell mit Bots, ein Geschoss im Flug](../assets/screenshots/de/party-arcfall.webp)
+
+Rundenbasierte Artillerie für zwei bis sechs Geschütze; freie Plätze füllen Bots. Jede Runde hat einen neuen, zufällig erzeugten Gebirgskamm, auf dem die Geschütze verteilt stehen, in zufälliger Reihenfolge. Wer dran ist, stellt **Winkel** (0° rechts, 90° senkrecht, 180° links) und **Kraft** ein und feuert. Das Geschoss fliegt eine echte Wurfparabel: Die Schwerkraft zieht es nach unten, und der **Wind** dieses Zuges drückt es zur Seite (oben mit Stärke und Pfeil angezeigt; er wechselt jeden Zug). Boden und Geschütze halten es auf.
+
+Die Explosion reißt einen runden Krater in den Kamm und beschädigt jedes Geschütz in ihrem Radius, je näher, desto mehr; ein Volltreffer gibt Zusatzschaden. Ein Geschütz, dem der Boden weggesprengt wird, fällt, und ein tiefer Sturz schadet ebenfalls. Bei 0 HP ist ein Geschütz draußen. Wer am Ende noch steht, gewinnt die Runde; fallen die letzten beiden durch denselben Schuss, gewinnt niemand. Jeder Zug dauert höchstens 30 Sekunden, sonst verfällt er. Die gepunktete Linie zeigt deinen letzten eigenen Schuss, damit du nachkorrigieren kannst.
+
+Bots berechnen einen Schuss aufs Ziel und zielen mit einer kleinen Ungenauigkeit, sie treffen also oft, aber nicht immer. Verlässt jemand die laufende Runde, zielt ein Bot für ihn. Jede Runde zählt einen Sieg für den Gewinner; Revanchen behalten den Zähler. Ein Duell zweier Spieler ohne Bots kann in ein wartendes Turnierspiel eingetragen werden.
+
+| Taste | Aktion |
+| --- | --- |
+| Links/rechts oder A/D | Rohr um 1° drehen (mit Umschalt 5°) |
+| Hoch/runter oder W/S | Kraft um 1 ändern (mit Umschalt 5) |
+| Leertaste oder Enter | feuern |
+
+Unter dem Schlachtfeld erledigen Schieberegler und Knöpfe für Winkel, Kraft und Feuer dasselbe auf Touchscreens. Der Server berechnet jeden Flug, alle sehen also denselben Schuss.
+
 #### Kartenspiele
 
 Im Tab **Kartenspiele** gibt es je Spiel einen Tisch. Einer eröffnet ihn, andere setzen sich dazu, und wer eröffnet hat (oder ein Admin), kann freie Plätze mit **Bots** auffüllen und geben. Der Server mischt, prüft jeden Zug und hält jede Hand geheim; nach dem Spiel werden alle Hände aufgedeckt. Die **Spielliste** zählt alle Spiele zusammen. Steht jemand während eines Spiels auf oder ist 30 Sekunden offline, übernimmt ein Bot den Platz, damit die anderen weiterspielen können. Der Geber wechselt mit jedem Spiel.

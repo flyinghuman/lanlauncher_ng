@@ -1420,6 +1420,7 @@
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="glowtrail">Glowtrail</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="pulseball">Pulseball</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="skidfire">Skidfire</button>
+                <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="arcfall">Arcfall</button>
                 <button id="minigame-tab-cards" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="cards">Card games</button>
             </div>
             <div id="minigame-rowstorm" data-minigame-panel="rowstorm">
@@ -1582,6 +1583,46 @@
                         <h4 id="skidfire-players-label">Drivers</h4>
                         <ol id="skidfire-players" class="skidfire-players"></ol>
                         <p id="skidfire-keys" class="settings-hint"></p>
+                    </aside>
+                </div>
+            </div>
+            <div id="minigame-arcfall" data-minigame-panel="arcfall" hidden>
+                <p id="arcfall-rules" class="settings-hint"></p>
+                <div class="party-toolbar">
+                    <button id="arcfall-create" type="button">Open a duel</button>
+                    <button id="arcfall-join" type="button" hidden>Join</button>
+                    <button id="arcfall-leave" type="button" hidden>Leave</button>
+                    <button id="arcfall-add-bot" type="button" hidden>Add bot</button>
+                    <button id="arcfall-start" type="button" hidden>Start</button>
+                    <button id="arcfall-rematch" type="button" hidden>Rematch</button>
+                    <button id="arcfall-record" type="button" hidden>Enter into tournament</button>
+                </div>
+                <div id="arcfall-controls" class="party-toolbar"></div>
+                <p id="arcfall-status" class="settings-hint" role="status"></p>
+                <div class="arcfall-area">
+                    <div>
+                        <div id="arcfall-stage" class="arcfall-stage" hidden>
+                            <canvas id="arcfall-canvas" tabindex="0"></canvas>
+                            <div id="arcfall-overlay" class="arcfall-overlay" hidden></div>
+                        </div>
+                        <div id="arcfall-aim" class="arcfall-aim" hidden>
+                            <label><span id="arcfall-angle-label">Angle</span>
+                                <button type="button" data-af-key="arrowleft">↶</button>
+                                <input id="arcfall-angle" type="range" min="0" max="180" step="1" value="45">
+                                <button type="button" data-af-key="arrowright">↷</button>
+                                <output id="arcfall-angle-value">45°</output></label>
+                            <label><span id="arcfall-power-label">Power</span>
+                                <button type="button" data-af-key="arrowdown">−</button>
+                                <input id="arcfall-power" type="range" min="5" max="100" step="1" value="60">
+                                <button type="button" data-af-key="arrowup">+</button>
+                                <output id="arcfall-power-value">60</output></label>
+                            <button id="arcfall-fire" type="button" class="arcfall-fire">Fire</button>
+                        </div>
+                    </div>
+                    <aside class="arcfall-side">
+                        <h4 id="arcfall-players-label">Turrets</h4>
+                        <ol id="arcfall-players" class="arcfall-players"></ol>
+                        <p id="arcfall-keys" class="settings-hint"></p>
                     </aside>
                 </div>
             </div>
@@ -2346,6 +2387,7 @@
         <script src="/app/minigames/pulseball-ui.js"></script>
         <script src="/app/minigames/skidfire-physics.js"></script>
         <script src="/app/minigames/skidfire-ui.js"></script>
+        <script src="/app/minigames/arcfall-ui.js"></script>
         <script src="/app/minigames/cards-ui.js"></script>
         <script src="/app/minigames/skat-ui.js"></script>
         <script src="/app/fx/fx-core.js"></script>

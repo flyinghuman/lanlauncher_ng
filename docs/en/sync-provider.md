@@ -333,6 +333,24 @@ The further back a car is, the stronger its items (missiles and boosts instead o
 
 On touch screens buttons for steering, gas, brake and both item directions appear on the track. The server simulates the race; your own car moves immediately on your keys and is corrected softly if the server saw something different.
 
+#### Arcfall
+
+![Arcfall duel with bots, a charge in flight](../assets/screenshots/en/party-arcfall.webp)
+
+Turn-based artillery for two to six turrets; free places are filled with bots. Each round has a new, randomly generated ridge, and the turrets stand spread over it in random turn order. Whoever's turn it is sets the **angle** (0° right, 90° straight up, 180° left) and the **power** and fires. The charge flies a real ballistic curve: gravity pulls it down, and the **wind** of this turn pushes it sideways (shown with its strength and an arrow at the top; it changes every turn). Ground and turrets stop it.
+
+The blast tears a round crater into the ridge and hurts every turret in its radius, the more the closer; a direct hit adds bonus damage. A turret whose ground is blown away falls, and a deep fall hurts too. A turret at 0 HP is out. Whoever still stands at the end wins the round; if the last two go down with the same shot, nobody wins. Each turn lasts at most 30 seconds, otherwise it is lost. The dotted line shows your own last shot, so you can correct your aim.
+
+Bots compute a shot on the target and add a small aiming error, so they hit often but not always. If a player leaves during a round, a bot aims for them. Each round counts a win for the winner; rematches keep the count. A duel between two players without bots can be entered into a waiting tournament match.
+
+| Key | Action |
+| --- | --- |
+| Left/right or A/D | turn the barrel by 1° (with Shift 5°) |
+| Up/down or W/S | change the power by 1 (with Shift 5) |
+| Space or Enter | fire |
+
+Below the battlefield sliders and buttons for angle, power and firing do the same on touch screens. The server computes every flight, so everyone sees the same shot.
+
 #### Card games
 
 The **Card games** tab has one table per game. Someone opens it, others sit down, and the opener (or an admin) can fill free seats with **bots** and deal. The server shuffles, checks every move and keeps everyone's hand private; after the deal all hands are shown. The **score sheet** adds up every deal. If a player stands up or stays offline for 30 seconds during a deal, a bot takes over the seat so the others can finish. The dealer moves on with every deal.
