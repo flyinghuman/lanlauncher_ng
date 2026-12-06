@@ -79,7 +79,7 @@ class PartyRowstorm:
             ("rowstorm.practice", self._practice, False),
             ("rowstorm.record", self._record, True),
         ):
-            service.register_action(name, handler, manager_only=manager_only)
+            service.register_game_action(name, handler, manager_only=manager_only)
         service.add_offline_listener(self._offline)
 
     # -- views --------------------------------------------------------------
@@ -107,7 +107,7 @@ class PartyRowstorm:
         # Without the fields, so the event stays small.
         with self._lock:
             view = self._view_locked(fields=False)
-        self._service.bus.publish("rowstorm.round", {"round": view})
+        self._service.game_bus.publish("rowstorm.round", {"round": view})
 
     def _state(self, client: PartyClient, _payload: dict) -> dict:
         with self._lock:
@@ -221,7 +221,7 @@ class PartyRowstorm:
         if type(payload.get("sent")) is int:
             # Returned to the sender, who measures client -> server -> client with it.
             data["sent"] = payload["sent"]
-        self._service.bus.publish("rowstorm.field", data, audience=audience)
+        self._service.game_bus.publish("rowstorm.field", data, audience=audience)
         # Restores the lobby entry after a short disconnect.
         self._playing(client.client_id, TITLE)
         return {"ok": True, "message": "ok"}
@@ -245,7 +245,7 @@ class PartyRowstorm:
             data = {"round": game["id"], "id": secrets.token_hex(6), "count": count,
                     "from": player["name"], "from_id": client.client_id}
             audience = set(game["players"])
-        self._service.bus.publish("rowstorm.lines", data, audience=audience)
+        self._service.game_bus.publish("rowstorm.lines", data, audience=audience)
         return {"ok": True, "message": "ok"}
 
     def _special(self, client: PartyClient, payload: dict) -> dict:
@@ -279,9 +279,9 @@ class PartyRowstorm:
                     "to": target["name"], "to_id": target_id}
             audience = set(game["players"])
         # Everyone sees who did what; only the target acts on it.
-        self._service.bus.publish("rowstorm.special", data, audience=audience)
+        self._service.game_bus.publish("rowstorm.special", data, audience=audience)
         if switching:
-            self._service.bus.publish(
+            self._service.game_bus.publish(
                 "rowstorm.switch", {"round": data["round"], "id": event_id, "field": field}, audience={target_id}
             )
         return {"ok": True, "message": "ok", "id": event_id}
@@ -305,7 +305,7 @@ class PartyRowstorm:
                 return {"ok": False, "message": "party_rowstorm_round_gone"}
             del game["switches"][client.client_id]
             data = {"round": game["id"], "id": pending["id"], "field": field}
-        self._service.bus.publish("rowstorm.switch_back", data, audience={pending["from"]})
+        self._service.game_bus.publish("rowstorm.switch_back", data, audience={pending["from"]})
         return {"ok": True, "message": "ok"}
 
     # -- end ----------------------------------------------------------------
@@ -313,7 +313,7 @@ class PartyRowstorm:
         for target, pending in list(game["switches"].items()):
             if client_id in (target, pending["from"]):
                 del game["switches"][target]
-                self._service.bus.publish(
+                self._service.game_bus.publish(
                     "rowstorm.switch_cancel", {"round": game["id"], "id": pending["id"]}, audience={pending["from"]}
                 )
 
@@ -361,7 +361,7 @@ class PartyRowstorm:
         self._later(OFFLINE_GRACE_SECONDS, lambda: self._drop_if_still_offline(client_id, game_id))
 
     def _drop_if_still_offline(self, client_id: str, game_id: str) -> None:
-        if self._service.bus.closed or self._service.is_online(client_id):
+        if self._service.game_bus.closed or self._service.is_online(client_id):
             return
         with self._lock:
             if self._round is None or self._round["id"] != game_id or client_id not in self._round["players"]:

@@ -74,7 +74,7 @@ class PartyCards:
             ("cards.start", self._start), ("cards.move", self._move), ("cards.next", self._next),
             ("cards.close", self._close),
         ):
-            service.register_action(name, handler)
+            service.register_game_action(name, handler)
         service.add_offline_listener(self._offline)
 
     # -- helpers ------------------------------------------------------------
@@ -120,7 +120,7 @@ class PartyCards:
             if table:
                 table["version"] += 1
                 data["version"] = table["version"]
-        self._service.bus.publish("cards.changed", data)
+        self._service.game_bus.publish("cards.changed", data)
         self._schedule_bot(key)
 
     def _state(self, client: PartyClient, payload: dict) -> dict:
@@ -297,7 +297,7 @@ class PartyCards:
         self._later(BOT_DELAY_SECONDS, lambda: self._bot_turn(key, table_id))
 
     def _bot_turn(self, key: str, table_id: str) -> None:
-        if self._service.bus.closed:
+        if self._service.game_bus.closed:
             return
         with self._lock:
             table = self._tables.get(key)
@@ -320,7 +320,7 @@ class PartyCards:
             self._later(OFFLINE_GRACE_SECONDS, lambda key=key: self._replace_if_offline(key, client_id))
 
     def _replace_if_offline(self, key: str, client_id: str) -> None:
-        if self._service.bus.closed or self._service.is_online(client_id):
+        if self._service.game_bus.closed or self._service.is_online(client_id):
             return
         with self._lock:
             table = self._tables.get(key)

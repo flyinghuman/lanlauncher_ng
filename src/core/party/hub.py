@@ -20,13 +20,13 @@ from src.core.party.downloads import PartyDownloads, fit_report
 from src.core.party.food import PartyFood, sniff_image_type
 from src.core.party.pages import PartyPages
 from src.core.party.tournament import PartyTournaments
-from src.core.party.events import PartyEventBus
+from src.core.party.events import GAME_BUS_CAPACITY, PartyEventBus
 from src.core.party.files import FILE_ID_PATTERN, PartyFiles, clean_file_name
 from src.core.party.netprobe import ProbeListener, run_probe
 from src.core.party.jukebox import PartyJukebox
 from src.core.party.identity import PartyClient, PartyClientRegistry, default_nickname
 from src.core.party.relay import PartyAccess, PartyRelay
-from src.core.party.server import PARTY_PORT, PartyLanServer
+from src.core.party.server import GAME_EVENTS_PATH, PARTY_PORT, PartyLanServer
 from src.core.party.glowtrail import PartyGlowtrail
 from src.core.party.rowstorm import PartyRowstorm
 from src.core.party.seats import PartySeats
@@ -87,7 +87,8 @@ class PartyHub:
             self._state_dir / "party-clients.json", admin_identity=self.admin_identity
         )
         self.service = PartyService(
-            self.registry, PartyEventBus(), admin_identity=self.admin_identity
+            self.registry, PartyEventBus(), admin_identity=self.admin_identity,
+            game_bus=PartyEventBus(GAME_BUS_CAPACITY),
         )
         self.admin_rights = PartyAdmin(self.service, self._state_dir)
         self.chat = PartyChat(self.service, self._state_dir / "party-chat.json")
@@ -116,6 +117,9 @@ class PartyHub:
         self.relay = relay_factory(
             self.local_bus, nickname=self._nickname, on_connected=self._forget_reported_activity
         )
+        # Minigames stream on their own channel (see events.GAME_BUS_CAPACITY).
+        self.local_game_bus = PartyEventBus(GAME_BUS_CAPACITY)
+        self.game_relay = relay_factory(self.local_game_bus, path=GAME_EVENTS_PATH, primary=False)
         for bus, role in ((self.service.bus, "server"), (self.local_bus, "client")):
             threading.Thread(
                 target=self._watch_events, args=(bus, role), daemon=True, name=f"party-{role}-events"
@@ -150,7 +154,9 @@ class PartyHub:
                     self._server_retry_at = time.monotonic() + SERVER_RETRY_SECONDS
                     self._server_error = "party_listener_unavailable"
                     logging.getLogger(__name__).warning("party_listener_start_failed error=%s", exc)
-        self.relay.configure(self.read_access() if role == "client" else None)
+        access = self.read_access() if role == "client" else None
+        self.relay.configure(access)
+        self.game_relay.configure(access)
         if role == "client":
             self.relay.sync_nickname()
 
@@ -165,9 +171,12 @@ class PartyHub:
             self._stop_server_locked()
             self._role = "off"
         self.relay.close()
+        self.game_relay.close()
         self.vote.close()
         self.local_bus.close()
+        self.local_game_bus.close()
         self.service.bus.close()
+        self.service.game_bus.close()
 
     # -- pairing ------------------------------------------------------------
     def issue_capability(self, client_id: str) -> dict | None:
@@ -542,6 +551,15 @@ class PartyHub:
             )
         if role == "client":
             return self.local_bus, self._device_id(), lambda: None, lambda: None
+        return None
+
+    def game_stream_source(self) -> tuple[PartyEventBus, str] | None:
+        """Return (bus, client_id) for the local frontend's minigame stream."""
+        role = self.role
+        if role == "server":
+            return self.service.game_bus, self.admin_identity().client_id
+        if role == "client":
+            return self.local_game_bus, self._device_id()
         return None
 
     def action(self, body: object) -> dict:

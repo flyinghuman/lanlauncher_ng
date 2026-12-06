@@ -14,6 +14,12 @@ EVENT_TYPE_MAX_LENGTH = 64
 EVENT_DATA_MAX_BYTES = 16 * 1024
 DEFAULT_CAPACITY = 1000
 RESYNC_EVENT = "party.resync"
+# Minigames have their own channel (bus, stream and rate limit), so dozens of
+# game updates per second never push chat or other party events out of the
+# replay buffer or delay them. Game state is short-lived: a client that misses
+# updates reloads the game state on "games.resync".
+GAME_BUS_CAPACITY = 256
+GAME_RESYNC_EVENT = "games.resync"
 
 
 @dataclass(frozen=True)

@@ -10,7 +10,7 @@ import time
 import unittest
 from pathlib import Path
 
-from src.core.party.events import RESYNC_EVENT, PartyEventBus
+from src.core.party.events import GAME_RESYNC_EVENT, RESYNC_EVENT, PartyEventBus
 from src.core.party.hub import PartyHub
 from src.core.party.identity import (
     PartyClient,
@@ -19,7 +19,7 @@ from src.core.party.identity import (
     normalize_nickname,
 )
 from src.core.party.relay import PartyAccess, PartyRelay
-from src.core.party.server import MAX_REQUEST_BYTES, PartyLanServer
+from src.core.party.server import GAME_EVENTS_PATH, MAX_REQUEST_BYTES, PartyLanServer
 from src.core.party.service import PartyService, RateLimiter, stream_events
 
 ADMIN_ID = "AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA"
@@ -307,6 +307,46 @@ class LanServerRelayIntegrationTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertIn(CLIENT_A, {item["client_id"] for item in result["clients"] if item["online"]})
 
+    def test_games_have_their_own_stream_and_rate_limit(self) -> None:
+        """Minigame updates travel on a separate channel and budget (no jams for the core)."""
+        self.service.register_game_action("demo.input", lambda _client, _payload: {"ok": True, "message": "ok"})
+        self.assertTrue(self.service.is_game_action("demo.input"))
+        self.assertFalse(self.service.is_game_action("party.ping"))
+        game_bus = PartyEventBus(epoch="local-games")
+        game_relay = PartyRelay(game_bus, heartbeat_seconds=0.2, reconnect_min_seconds=0.05,
+                                path=GAME_EVENTS_PATH, primary=False)
+        self.addCleanup(game_relay.close)
+        access = PartyAccess("srv", "127.0.0.1", self.server.port, self.token)
+        self.relay.configure(access)
+        game_relay.configure(access)
+        self.assertTrue(_wait_for(lambda: self.relay.status()["state"] == "connected"))
+        self.assertTrue(_wait_for(lambda: game_relay.status()["state"] == "connected"))
+        self.assertTrue(_wait_for(lambda: self.service.is_online(CLIENT_A)))
+        self.assertEqual(self.stream_opens, 1, "the game stream does not count as presence")
+        for tick in range(300):  # more than the game replay buffer holds
+            self.service.game_bus.publish("demo.tick", {"tick": tick})
+        self.service.bus.publish("chat.message", {"text": "still here"})
+        self.assertTrue(_wait_for(lambda: any(e.type == "demo.tick" and e.data["tick"] == 299 for e in game_bus.wait(0, 0))))
+        self.assertTrue(_wait_for(lambda: any(e.type == "chat.message" for e in self.local_bus.wait(0, 0))))
+        self.assertFalse(any(e.type == "demo.tick" for e in self.local_bus.wait(0, 0)))
+        self.assertFalse(any(e.type == "chat.message" for e in game_bus.wait(0, 0)))
+        self.assertFalse(any(e.type == "party.connection" for e in game_bus.wait(0, 0)), "only the core relay reports")
+        # Game input has its own budget: using it up leaves core actions untouched.
+        body = json.dumps({"type": "demo.input", "payload": {}}).encode("utf-8")
+        statuses = [self._request("POST", "/party/v1/actions", token=self.token, body=body)[0] for _ in range(90)]
+        self.assertIn(429, statuses)
+        ping = json.dumps({"type": "party.ping", "payload": {}}).encode("utf-8")
+        self.assertEqual(self._request("POST", "/party/v1/actions", token=self.token, body=ping)[0], 200)
+
+    def test_game_stream_resync_uses_its_own_event(self) -> None:
+        chunks: list[bytes] = []
+        bus = PartyEventBus(epoch="games")
+        stop = threading.Event()
+        stop.set()
+        stream_events(chunks.append, bus, client_id=CLIENT_A, last_event_id="old:5", stop=stop,
+                      resync_event=GAME_RESYNC_EVENT)
+        self.assertIn(b"event: games.resync", b"".join(chunks))
+
     def test_connection_changes_are_logged_on_client_and_server(self) -> None:
         with self.assertLogs("src.core.party", level="INFO") as logs:
             self.relay.configure(PartyAccess("srv", "127.0.0.1", self.server.port, self.token))
@@ -318,10 +358,10 @@ class LanServerRelayIntegrationTests(unittest.TestCase):
             # The server notices the dropped stream at its next heartbeat write.
             self.assertTrue(_wait_for(lambda: any("party_stream_closed" in line for line in logs.output)))
         output = "\n".join(logs.output)
-        self.assertIn("party_relay_state state=connected previous=connecting", output)
-        self.assertIn(f"party_stream_opened client={CLIENT_A[:7]} last_event_id=-", output)
+        self.assertIn("party_relay_state channel=core state=connected previous=connecting", output)
+        self.assertIn(f"party_stream_opened client={CLIENT_A[:7]} channel=core last_event_id=-", output)
         self.assertIn("party_stream_closed", output)
-        self.assertIn("party_relay_state state=connecting previous=connected error=party_server_unreachable", output)
+        self.assertIn("party_relay_state channel=core state=connecting previous=connected error=party_server_unreachable", output)
 
     def test_revoked_client_loses_its_stream_and_reports_unauthorized(self) -> None:
         self.relay.configure(PartyAccess("srv", "127.0.0.1", self.server.port, self.token))

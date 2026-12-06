@@ -9,6 +9,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
+from src.core.party.events import GAME_RESYNC_EVENT, RESYNC_EVENT
 from src.core.party.files import CHUNK_BYTES, FILE_ID_PATTERN
 from src.core.party.identity import PartyClient
 from src.core.party.service import HEARTBEAT_SECONDS, PartyService, RateLimiter, stream_events
@@ -22,6 +23,10 @@ MAX_STREAMS = 128
 MAX_TRANSFERS = 16
 FILE_NAME_HEADER = "X-LLNG-File-Name"
 API_PREFIX = "/party/v1"
+GAME_EVENTS_PATH = f"{API_PREFIX}/games"
+# Game input (key changes, card moves) has its own budget next to the core actions.
+GAME_RATE_PER_SECOND = 40.0
+GAME_BURST = 80.0
 
 
 class PartyLanServer:
@@ -36,13 +41,16 @@ class PartyLanServer:
         max_streams: int = MAX_STREAMS,
         heartbeat_seconds: float = HEARTBEAT_SECONDS,
         rate_limiter: RateLimiter | None = None,
+        game_rate_limiter: RateLimiter | None = None,
     ) -> None:
         self.service = service
         self._stop = threading.Event()
         self._streams = threading.BoundedSemaphore(max(1, int(max_streams)))
+        self._game_streams = threading.BoundedSemaphore(max(1, int(max_streams)))
         self._heartbeat = float(heartbeat_seconds)
         self._transfers = threading.BoundedSemaphore(MAX_TRANSFERS)
         self._limiter = rate_limiter or RateLimiter()
+        self._game_limiter = game_rate_limiter or RateLimiter(GAME_RATE_PER_SECOND, GAME_BURST)
         self._httpd = ThreadingHTTPServer((host, port), self._handler_class())
         self._httpd.daemon_threads = True
         self.port = int(self._httpd.server_address[1])
@@ -60,6 +68,7 @@ class PartyLanServer:
         self._stop.set()
         # Wake streams blocked in bus.wait() so they see the stop flag right away.
         self.service.bus.wake()
+        self.service.game_bus.wake()
         if self._thread.is_alive():
             self._httpd.shutdown()
         self._httpd.server_close()
@@ -120,6 +129,9 @@ class PartyLanServer:
                 if route == f"{API_PREFIX}/events":
                     self._stream(client)
                     return
+                if route == GAME_EVENTS_PATH:
+                    self._stream(client, games=True)
+                    return
                 if route.startswith(f"{API_PREFIX}/shared/"):
                     self._send_shared(route[len(f"{API_PREFIX}/shared/") :])
                     return
@@ -144,8 +156,10 @@ class PartyLanServer:
                     return
                 self._send({"ok": False, "message": "party_not_found"}, HTTPStatus.NOT_FOUND)
 
-            def _stream(self, client: PartyClient) -> None:
-                if not owner._streams.acquire(blocking=False):
+            def _stream(self, client: PartyClient, *, games: bool = False) -> None:
+                # The game stream neither counts for presence nor shares the stream slots.
+                slots = owner._game_streams if games else owner._streams
+                if not slots.acquire(blocking=False):
                     self._send({"ok": False, "message": "party_stream_limit"}, HTTPStatus.SERVICE_UNAVAILABLE)
                     return
                 self.close_connection = True
@@ -154,30 +168,34 @@ class PartyLanServer:
                     self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                     self.send_header("Cache-Control", "no-store")
                     self.end_headers()
-                    owner.service.stream_opened(client)
+                    if not games:
+                        owner.service.stream_opened(client)
                     logger = logging.getLogger(__name__)
                     logger.info(
-                        "party_stream_opened client=%s last_event_id=%s",
-                        client.client_id[:7], self.headers.get("Last-Event-ID") or "-",
+                        "party_stream_opened client=%s channel=%s last_event_id=%s",
+                        client.client_id[:7], "games" if games else "core", self.headers.get("Last-Event-ID") or "-",
                     )
                     try:
                         stream_events(
                             self._write,
-                            owner.service.bus,
+                            owner.service.game_bus if games else owner.service.bus,
                             client_id=client.client_id,
                             last_event_id=self.headers.get("Last-Event-ID"),
                             stop=owner._stop,
                             # Revoked clients lose their open stream at the next event or heartbeat.
                             authorized=lambda: owner.service.registry.get(client.client_id) is not None,
                             heartbeat_seconds=owner._heartbeat,
+                            resync_event=GAME_RESYNC_EVENT if games else RESYNC_EVENT,
                         )
                     except OSError:
                         pass
                     finally:
-                        owner.service.stream_closed(client)
-                        logger.info("party_stream_closed client=%s", client.client_id[:7])
+                        if not games:
+                            owner.service.stream_closed(client)
+                        logger.info("party_stream_closed client=%s channel=%s", client.client_id[:7],
+                                    "games" if games else "core")
                 finally:
-                    owner._streams.release()
+                    slots.release()
 
             def _write(self, data: bytes) -> None:
                 self.wfile.write(data)
@@ -277,16 +295,19 @@ class PartyLanServer:
                     self.close_connection = True
                     self._send({"ok": False, "message": "party_request_too_large"}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
                     return
-                if not owner._limiter.allow(client.client_id):
-                    self._send({"ok": False, "message": "party_rate_limited"}, HTTPStatus.TOO_MANY_REQUESTS)
-                    return
                 try:
                     body = json.loads(self.rfile.read(length).decode("utf-8") if length else "{}")
                 except (UnicodeError, json.JSONDecodeError):
+                    body = None
+                if not isinstance(body, dict):
+                    # Count malformed requests against the core budget, too.
+                    owner._limiter.allow(client.client_id)
                     self._send({"ok": False, "message": "party_action_invalid"}, HTTPStatus.BAD_REQUEST)
                     return
-                if not isinstance(body, dict):
-                    self._send({"ok": False, "message": "party_action_invalid"}, HTTPStatus.BAD_REQUEST)
+                game = owner.service.is_game_action(body.get("type"))
+                limiter = owner._game_limiter if game else owner._limiter
+                if not limiter.allow(client.client_id):
+                    self._send({"ok": False, "message": "party_rate_limited"}, HTTPStatus.TOO_MANY_REQUESTS)
                     return
                 self._send(owner.service.perform(client, body.get("type"), body.get("payload")))
 

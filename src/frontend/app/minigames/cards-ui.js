@@ -363,7 +363,7 @@
       ctx.onPartyEvent("cards.changed", (data) => {
         if (data.game === game && ctx.isActive()) load().catch(() => {});
       });
-      ctx.onPartyEvent("party.resync", () => { if (ctx.isActive()) load().catch(() => {}); });
+      for (const type of ["party.resync", "games.resync"]) ctx.onPartyEvent(type, () => { if (ctx.isActive()) load().catch(() => {}); });
       for (const name of ["create", "join", "leave", "start", "next", "close"]) {
         node(`cards-${name}`).addEventListener("click", () => action(name));
       }

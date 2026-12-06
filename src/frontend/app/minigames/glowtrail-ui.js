@@ -526,7 +526,7 @@
     function bind() {
       ctx.onPartyEvent("glowtrail.round", () => load().catch(() => {}));
       ctx.onPartyEvent("glowtrail.tick", onTick);
-      ctx.onPartyEvent("party.resync", () => load().catch(() => {}));
+      for (const type of ["party.resync", "games.resync"]) ctx.onPartyEvent(type, () => load().catch(() => {}));
       for (const name of ["create", "join", "leave", "start", "rematch", "record"]) {
         node(`glowtrail-${name}`).addEventListener("click", () => action(name));
       }

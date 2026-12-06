@@ -419,7 +419,7 @@
 
     function bindEvents() {
       ctx.onPartyEvent("rowstorm.round", () => load().catch(() => {}));
-      ctx.onPartyEvent("party.resync", () => load().catch(() => {}));
+      for (const type of ["party.resync", "games.resync"]) ctx.onPartyEvent(type, () => load().catch(() => {}));
       ctx.onPartyEvent("rowstorm.field", (data) => {
         if (data.round !== shared.round?.id) return;
         if (data.client_id === shared.clientId) {

@@ -105,7 +105,13 @@ class PartyRelay:
         heartbeat_seconds: float = HEARTBEAT_SECONDS,
         reconnect_min_seconds: float = RECONNECT_MIN_SECONDS,
         connection_factory: Callable[..., http.client.HTTPConnection] = http.client.HTTPConnection,
+        path: str = f"{API_PREFIX}/events",
+        primary: bool = True,
     ) -> None:
+        # A secondary relay (the game channel) only mirrors its stream: it neither
+        # reports the connection state nor sends the nickname.
+        self._path = path
+        self._primary = primary
         self._bus = local_bus
         self._nickname = nickname
         self._on_connected = on_connected
@@ -135,7 +141,8 @@ class PartyRelay:
             self._client = {}
             self._set_state_locked("connecting" if access else "disabled", "")
             if access is not None and (self._thread is None or not self._thread.is_alive()):
-                self._thread = threading.Thread(target=self._run, daemon=True, name="party-relay")
+                name = "party-relay" if self._primary else "party-relay-games"
+                self._thread = threading.Thread(target=self._run, daemon=True, name=name)
                 self._thread.start()
         self._interrupt()
 
@@ -308,11 +315,11 @@ class PartyRelay:
         if (state, self._state) != ("connecting", "connecting") and state != self._state:
             # Connection changes at INFO make dropped LAN party streams traceable in the log.
             logging.getLogger(__name__).info(
-                "party_relay_state state=%s previous=%s error=%s last_event_id=%s",
-                state, self._state, error or "-", self._last_event_id or "-",
+                "party_relay_state channel=%s state=%s previous=%s error=%s last_event_id=%s",
+                "core" if self._primary else "games", state, self._state, error or "-", self._last_event_id or "-",
             )
         self._state, self._last_error = state, error
-        if changed and not self._bus.closed:
+        if changed and self._primary and not self._bus.closed:
             self._bus.publish(CONNECTION_EVENT, {"state": state, "last_error": error})
 
     def _set_state(self, state: str, error: str = "") -> None:
@@ -390,7 +397,7 @@ class PartyRelay:
             headers = {"Authorization": f"Bearer {access.token}", "Accept": "text/event-stream"}
             if self._last_event_id:
                 headers["Last-Event-ID"] = self._last_event_id
-            connection.request("GET", f"{API_PREFIX}/events", headers=headers)
+            connection.request("GET", self._path, headers=headers)
             self._stream_socket = connection.sock
             response = connection.getresponse()
             if response.status == 401:
@@ -399,9 +406,10 @@ class PartyRelay:
                 return "failed"
             streamed = True
             self._set_state("connected")
-            with self._lock:
-                self._sent_nickname = ""
-            threading.Thread(target=self._after_connect, daemon=True, name="party-connected").start()
+            if self._primary:
+                with self._lock:
+                    self._sent_nickname = ""
+                threading.Thread(target=self._after_connect, daemon=True, name="party-connected").start()
             self._read_events(response)
         except (OSError, http.client.HTTPException, ValueError) as exc:
             logging.getLogger(__name__).info("party_relay_stream_ended error=%s", type(exc).__name__)

@@ -3363,16 +3363,19 @@
   }
 
   // LAN party event channel (ADR-0004): the local core relays server events over
-  // loopback SSE; features subscribe with onPartyEvent(type, handler).
+  // loopback SSE; features subscribe with onPartyEvent(type, handler). Minigames
+  // arrive on a second stream (/party/game-events) so their frequent updates never
+  // hold up chat and the rest; every handler listens on both streams.
   const partyEventHandlers = new Map();
   const PARTY_STATUS_EVENTS = ["party.connection", "party.resync", "presence.joined", "presence.left", "identity.updated", "identity.revoked"];
-  let partyEventSource = null;
+  const PARTY_STREAMS = ["/party/events", "/party/game-events"];
+  let partyEventSources = [];
   let partyStatusTimer = 0;
 
   function onPartyEvent(type, handler) {
     if (!partyEventHandlers.has(type)) {
       partyEventHandlers.set(type, []);
-      if (partyEventSource) attachPartyEventType(partyEventSource, type);
+      for (const source of partyEventSources) attachPartyEventType(source, type);
     }
     partyEventHandlers.get(type).push(handler);
   }
@@ -3396,17 +3399,21 @@
   }
 
   function connectPartyEvents() {
-    if (partyEventSource || typeof EventSource === "undefined") return;
-    const source = new EventSource("/party/events");
-    partyEventSource = source;
-    for (const type of partyEventHandlers.keys()) attachPartyEventType(source, type);
-    source.onerror = () => {
-      // EventSource retries on its own; stop retrying only when the party is off.
-      if (state.party.role === "off") {
-        source.close();
-        if (partyEventSource === source) partyEventSource = null;
-      }
-    };
+    if (partyEventSources.length || typeof EventSource === "undefined") return;
+    partyEventSources = PARTY_STREAMS.map((url) => {
+      const source = new EventSource(url);
+      for (const type of partyEventHandlers.keys()) attachPartyEventType(source, type);
+      source.onerror = () => {
+        // EventSource retries on its own; stop retrying only when the party is off.
+        if (state.party.role === "off") disconnectPartyEvents();
+      };
+      return source;
+    });
+  }
+
+  function disconnectPartyEvents() {
+    for (const source of partyEventSources) source.close();
+    partyEventSources = [];
   }
 
   function scheduleLanPartyStatusRefresh() {
@@ -3441,9 +3448,8 @@
     if (isPartyActive() && !wasActive) refreshSharedStats(true);
     if (payload.role !== "off") {
       connectPartyEvents();
-    } else if (partyEventSource) {
-      partyEventSource.close();
-      partyEventSource = null;
+    } else {
+      disconnectPartyEvents();
     }
   }
 

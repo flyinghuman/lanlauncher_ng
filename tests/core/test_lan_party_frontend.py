@@ -14,7 +14,8 @@ class LanPartyFrontendStaticTests(unittest.TestCase):
         html = Path("src/frontend/app/index.html").read_text(encoding="utf-8")
         app_js = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
         self.assertIn('id="lan-party-status"', html)
-        self.assertIn('new EventSource("/party/events")', app_js)
+        self.assertIn('const PARTY_STREAMS = ["/party/events", "/party/game-events"];', app_js)
+        self.assertIn("new EventSource(url)", app_js)
         self.assertIn('apiGet("/party/status")', app_js)
         self.assertIn("function onPartyEvent(type, handler)", app_js)
 

@@ -13,6 +13,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, quote, urlparse
 
 from src.core.catalog.repository import CatalogRepository, ListQuery
+from src.core.party.events import GAME_RESYNC_EVENT, RESYNC_EVENT
 from src.core.party.service import stream_events
 from src.core.version import APP_NAME, APP_VERSION, BUILD_DATE, GIT_COMMIT
 
@@ -257,8 +258,14 @@ def make_handler(
                 if not _is_client_disconnect_error(exc):
                     raise
 
-        def _stream_party_events(self) -> None:
-            source = party_hub.stream_source() if party_hub is not None else None
+        def _stream_party_events(self, *, games: bool = False) -> None:
+            if party_hub is None:
+                source = None
+            elif games:
+                game_source = party_hub.game_stream_source()
+                source = (*game_source, lambda: None, lambda: None) if game_source else None
+            else:
+                source = party_hub.stream_source()
             if source is None:
                 self._send_json(
                     {"ok": False, "message": "party_disabled"},
@@ -287,6 +294,7 @@ def make_handler(
                     stop=party_hub.stop_event,
                     # A LAN role change switches buses; end the stream so the UI reconnects.
                     authorized=lambda: party_hub.role == role,
+                    resync_event=GAME_RESYNC_EVENT if games else RESYNC_EVENT,
                 )
             except OSError as exc:
                 if not _is_client_disconnect_error(exc):
@@ -401,6 +409,10 @@ def make_handler(
 
             if route == "/party/events":
                 self._stream_party_events()
+                return
+
+            if route == "/party/game-events":
+                self._stream_party_events(games=True)
                 return
 
             if route.startswith("/party/shared/"):

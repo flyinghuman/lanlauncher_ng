@@ -32,7 +32,7 @@ class RowstormTests(unittest.TestCase):
         for client_id in CLIENTS:
             registry.issue(client_id)
         self.bus = PartyEventBus()
-        self.service = PartyService(registry, self.bus, admin_identity=_server)
+        self.service = PartyService(registry, PartyEventBus(), admin_identity=_server, game_bus=self.bus)
         self.activity = PartyActivity(self.service)
         self.tournaments = PartyTournaments(self.service, Path(temp.name), shuffle=lambda _s: None)
         PartyRowstorm(self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame,

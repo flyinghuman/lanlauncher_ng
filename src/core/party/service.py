@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Callable
 
-from src.core.party.events import RESYNC_EVENT, PartyEventBus, format_sse
+from src.core.party.events import GAME_BUS_CAPACITY, RESYNC_EVENT, PartyEventBus, format_sse
 from src.core.party.identity import PartyClient, PartyClientRegistry
 
 ACTION_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){1,3}$")
@@ -54,6 +54,7 @@ def stream_events(
     stop: threading.Event,
     authorized: Callable[[], bool] = lambda: True,
     heartbeat_seconds: float = HEARTBEAT_SECONDS,
+    resync_event: str = RESYNC_EVENT,
 ) -> None:
     """Write events visible to ``client_id`` until stop, bus close or write error.
 
@@ -63,7 +64,7 @@ def stream_events(
     seq, resync = bus.resume_point(last_event_id)
     write(b"retry: 3000\n\n")
     if resync:
-        write(format_sse(bus.event_id(seq), RESYNC_EVENT, json.dumps({"epoch": bus.epoch})))
+        write(format_sse(bus.event_id(seq), resync_event, json.dumps({"epoch": bus.epoch})))
     while not stop.is_set() and not bus.closed:
         if not authorized():
             return
@@ -88,9 +89,12 @@ class PartyService:
         bus: PartyEventBus,
         *,
         admin_identity: Callable[[], PartyClient],
+        game_bus: PartyEventBus | None = None,
     ) -> None:
         self.registry = registry
         self.bus = bus
+        self.game_bus = game_bus or PartyEventBus(GAME_BUS_CAPACITY)
+        self._game_actions: set[str] = set()
         self._admin_identity = admin_identity
         self._lock = threading.Lock()
         self._actions: dict[str, tuple[ActionHandler, bool, bool]] = {}
@@ -127,6 +131,16 @@ class PartyService:
             raise ValueError("party_action_invalid")
         with self._lock:
             self._actions[name] = (handler, admin_only, manager_only)
+
+    def register_game_action(self, name: str, handler: ActionHandler, *, manager_only: bool = False) -> None:
+        """A minigame action: limited separately, so game input never slows down the rest of the party."""
+        self.register_action(name, handler, manager_only=manager_only)
+        with self._lock:
+            self._game_actions.add(name)
+
+    def is_game_action(self, name: object) -> bool:
+        with self._lock:
+            return name in self._game_actions
 
     def add_manager_source(self, source: Callable[[str], bool]) -> None:
         self._manager_sources.append(source)

@@ -73,7 +73,7 @@ class PartyGlowtrail:
             ("glowtrail.boost", self._boost, False),
             ("glowtrail.record", self._record, True),
         ):
-            service.register_action(name, handler, manager_only=manager_only)
+            service.register_game_action(name, handler, manager_only=manager_only)
         service.add_offline_listener(self._offline)
 
     # -- views --------------------------------------------------------------
@@ -98,7 +98,7 @@ class PartyGlowtrail:
     def _changed(self) -> None:
         with self._lock:
             view = self._view_locked(trails=False)
-        self._service.bus.publish("glowtrail.round", {"round": view})
+        self._service.game_bus.publish("glowtrail.round", {"round": view})
 
     def _state(self, client: PartyClient, _payload: dict) -> dict:
         with self._lock:
@@ -256,7 +256,7 @@ class PartyGlowtrail:
     # -- simulation ---------------------------------------------------------
     def _run(self, round_id: str, heat: int) -> None:
         next_at = self._clock()
-        while not self._service.bus.closed:
+        while not self._service.game_bus.closed:
             next_at += TICK_SECONDS
             time.sleep(max(0.0, next_at - self._clock()))
             try:
@@ -283,7 +283,7 @@ class PartyGlowtrail:
             data, finished = self._advance_locked(game)
         if started:
             self._changed()
-        self._service.bus.publish("glowtrail.tick", data)
+        self._service.game_bus.publish("glowtrail.tick", data)
         if finished:
             self._changed()
             return False
