@@ -46,6 +46,7 @@ $journalStepsPath = ""
 $activeLockPath = ""
 $finalExitCode = -1
 $finalStatusMessage = ""
+$externalSessionRoot = ""
 
 function Set-RuntimePaths([string]$baseJournalDir) {
     $script:journalDir = $baseJournalDir
@@ -226,28 +227,82 @@ function Test-RequiresElevation([string]$targetPath) {
     return -not (Test-DirectoryWritable $parent)
 }
 
-function Invoke-ElevatedSelf {
-    $args = @(
-        "-NoProfile",
-        "-ExecutionPolicy", "Bypass",
-        "-File", $scriptPath,
-        "-ManifestPath", $ManifestPath,
-        "-CurrentVersion", $CurrentVersion,
-        "-TargetVersion", $TargetVersion,
-        "-SessionId", $SessionId,
-        "-PayloadPath", $PayloadPath,
-        "-PayloadSha256", $PayloadSha256,
-        "-InstallMode", $InstallMode,
-        "-InstallTargetPath", $InstallTargetPath,
-        "-PreservePathsCsv", $PreservePathsCsv,
-        "-HealthCheckType", $HealthCheckType,
-        "-HealthCheckPath", $HealthCheckPath,
-        "-RepoRoot", $RepoRoot,
-        "-ElevatedChild",
-        "-ParentProcessId", $ParentProcessId
+function ConvertTo-QuotedArgument([string]$value) {
+    # One command line argument for powershell.exe: quoted when it holds a space
+    # or a quote, with backslashes before a quote doubled (CommandLineToArgvW rules).
+    if ($value -and $value -notmatch '[\s"]') {
+        return $value
+    }
+    $escaped = [regex]::Replace($value, '(\\*)"', '$1$1\"')
+    $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
+    return '"' + $escaped + '"'
+}
+
+function Get-ElevatedArgumentLine {
+    # Start-Process joins an argument array with spaces and quotes nothing, and it
+    # refuses empty elements: "C:\Program Files\..." would arrive in pieces and an
+    # empty health check path stopped the elevation before the UAC prompt. So the
+    # line is built here, and parameters without a value are left out (the script
+    # defaults cover them).
+    $pairs = @(
+        @("-ManifestPath", $ManifestPath),
+        @("-CurrentVersion", $CurrentVersion),
+        @("-TargetVersion", $TargetVersion),
+        @("-SessionId", $SessionId),
+        @("-PayloadPath", $PayloadPath),
+        @("-PayloadSha256", $PayloadSha256),
+        @("-InstallMode", $InstallMode),
+        @("-InstallTargetPath", $InstallTargetPath),
+        @("-PreservePathsCsv", $PreservePathsCsv),
+        @("-HealthCheckType", $HealthCheckType),
+        @("-HealthCheckPath", $HealthCheckPath),
+        @("-RepoRoot", $RepoRoot),
+        @("-ParentProcessId", [string]$ParentProcessId)
     )
-    $process = Start-Process -FilePath "powershell" -ArgumentList $args -Verb RunAs -Wait -PassThru
+    $parts = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (ConvertTo-QuotedArgument $scriptPath))
+    foreach ($pair in $pairs) {
+        if ($pair[1]) {
+            $parts += $pair[0]
+            $parts += (ConvertTo-QuotedArgument $pair[1])
+        }
+    }
+    $parts += "-ElevatedChild"
+    return ($parts -join " ")
+}
+
+function Invoke-ElevatedSelf {
+    $process = Start-Process -FilePath "powershell" -ArgumentList (Get-ElevatedArgumentLine) -Verb RunAs -Wait -PassThru
     return [int]$process.ExitCode
+}
+
+function Write-UnelevatedJournal([string]$phase, [string]$status, [string]$detail) {
+    # Before the elevation this process may only write where the launcher account
+    # can: the install's own data folder, not a folder next to the install root.
+    try {
+        Set-RuntimePaths $defaultJournalDir
+        New-Item -ItemType Directory -Path $journalDir -Force | Out-Null
+        Write-Journal -phase $phase -status $status -detail $detail
+    } catch {
+        Write-Output "[updater] journal not written: $($_.Exception.Message)"
+    }
+}
+
+function Restore-LauncherWriteAccess([string]$targetPath) {
+    # The swapped-in folders inherit the read-only rights of their parent (under
+    # "Program Files" that is read-only for users). The installer grants the Users
+    # group modify rights on these two folders; without them the launcher cannot
+    # write its database and logs after an elevated update.
+    foreach ($relPath in @("data", "config\resilio")) {
+        $path = Join-Path $targetPath $relPath
+        if (-not (Test-Path -LiteralPath $path -PathType Container)) {
+            continue
+        }
+        try {
+            & icacls.exe $path /grant "*S-1-5-32-545:(OI)(CI)M" /Q | Out-Null
+        } catch {
+            Write-Output "[updater] write access not restored for ${relPath}: $($_.Exception.Message)"
+        }
+    }
 }
 
 function Resolve-StagedRoot([string]$extractedRoot) {
@@ -361,6 +416,7 @@ if ($InstallMode -eq "directory_swap") {
             $targetParent = [System.IO.Path]::GetTempPath()
         }
         $externalJournalDir = Join-Path $targetParent ".llng-update-runtime\$SessionId\data\update"
+        $externalSessionRoot = Join-Path $targetParent ".llng-update-runtime\$SessionId"
         Set-RuntimePaths $externalJournalDir
         $runtimeMetadataOutsideTarget = $true
     } else {
@@ -375,26 +431,25 @@ if ($InstallMode -eq "directory_swap") {
             exit 12
         }
         Write-Output "[updater] requesting elevation for target: $resolvedTargetPath"
-        New-Item -ItemType Directory -Path $journalDir -Force | Out-Null
-        Write-Journal -phase "elevate" -status "planned" -detail "uac_prompt"
+        $elevatedExit = -1
         try {
             $elevatedExit = Invoke-ElevatedSelf
-            if ($elevatedExit -eq 0) {
-                Write-Journal -phase "elevate" -status "ok" -detail "elevated_apply_complete"
-            } else {
-                Write-Journal -phase "elevate" -status "failed" -detail "elevated_apply_failed"
-            }
-            if ($elevatedExit -eq 0) {
-                Set-TerminalExit 0 "update completed successfully"
-            } else {
-                Set-TerminalExit $elevatedExit "update failed after elevation"
-            }
-            exit $elevatedExit
         } catch {
-            Write-Journal -phase "elevate" -status "failed" -detail "elevation_denied"
-            Set-TerminalExit 12 "update failed: elevation denied"
+            Write-Output "[updater] elevation failed: $($_.Exception.Message)"
+            Write-UnelevatedJournal "elevate" "failed" "elevation_denied"
+            Write-Output "[updater] update failed: elevation denied"
+            Start-Sleep -Seconds 10
             exit 12
         }
+        if ($elevatedExit -eq 0) {
+            # The elevated copy wrote the journal of the finished update itself.
+            exit 0
+        }
+        $elevatedJournal = Join-Path $resolvedTargetPath "data\update\last-run.json"
+        if (-not (Test-Path -LiteralPath $elevatedJournal)) {
+            Write-UnelevatedJournal "elevate" "failed" "elevated_apply_failed"
+        }
+        exit $elevatedExit
     }
 } else {
     Set-RuntimePaths $defaultJournalDir
@@ -476,6 +531,7 @@ try {
                 Copy-PreservedPath -fromPath $fromPath -toPath $toPath -relativePath $relPath
             }
 
+            Restore-LauncherWriteAccess $resolvedTargetPath
             Write-Journal -phase "swap" -status "ok" -detail "directory_swap_complete"
             if (Test-PostUpdateHealth -basePath $resolvedTargetPath) {
                 Write-Journal -phase "health" -status "ok" -detail "health_check_passed"
@@ -537,6 +593,15 @@ try {
     }
     if ($activeLockPath) {
         Remove-Item -LiteralPath $activeLockPath -Force -ErrorAction SilentlyContinue
+    }
+    if ($finalExitCode -eq 0 -and $externalSessionRoot -and (Test-Path -LiteralPath $externalSessionRoot)) {
+        # Staging and the rollback copy now live in the install's data folder; the
+        # working folder next to the install root used to stay behind after every update.
+        Remove-Item -LiteralPath $externalSessionRoot -Recurse -Force -ErrorAction SilentlyContinue
+        $externalRuntimeRoot = Split-Path -Path $externalSessionRoot -Parent
+        if ($externalRuntimeRoot -and -not (Get-ChildItem -LiteralPath $externalRuntimeRoot -Force -ErrorAction SilentlyContinue)) {
+            Remove-Item -LiteralPath $externalRuntimeRoot -Force -ErrorAction SilentlyContinue
+        }
     }
     if ($ParentProcessId -gt 0 -and $finalExitCode -ge 0) {
         if ($finalStatusMessage) {

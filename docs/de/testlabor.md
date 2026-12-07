@@ -62,4 +62,4 @@ Voraussetzungen auf dem Host: `qemu-desktop`, `edk2-ovmf`, ein laufender `libvir
 
 `tools/lab/lab.sh smoke --windows` führt alle vier Schritte aus und bezieht den Windows-Client in jede Chat-Prüfung ein. Nach Codeänderungen das Windows-Setup mit `pwsh tools/scripts/build-installer-windows.ps1 -PackageRoot dist/windows/lanlauncherng` neu bauen.
 
-Mit der VM arbeiten: virt-manager (`vm.sh console`), RDP (`xfreerdp3 /v:10.77.0.50 /u:player`) oder SSH (`vm.sh ssh`). Das Labor startet, stoppt oder verändert den WinBoat-Container und seinen Speicher nie.
+Mit der VM arbeiten: virt-manager (`vm.sh console`), RDP (`xfreerdp3 /v:10.77.0.50 /u:player`) oder SSH (`vm.sh ssh`). Im Basis-Image ist die Benutzerkontensteuerung abgeschaltet, alles läuft mit Administratorrechten; für Tests, die von Rechten abhängen (Selbst-Update unter `Programme`, Firewall-Einrichtung), `EnableLUA` unter `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System` auf 1 setzen und neu starten (`ConsentPromptBehaviorAdmin` 0 bestätigt Abfragen ohne Klick). Das Labor startet, stoppt oder verändert den WinBoat-Container und seinen Speicher nie.

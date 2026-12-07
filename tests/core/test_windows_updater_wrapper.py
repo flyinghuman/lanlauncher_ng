@@ -32,6 +32,57 @@ class WindowsUpdaterWrapperTests(unittest.TestCase):
         self.assertNotIn("Refresh-DefaultExtraSyncItemsConfig", script)
         self.assertNotIn("Restore-DefaultExtraSyncItemsConfig", script)
 
+    def _functions(self, *names: str) -> str:
+        script = self.script_path.read_text(encoding="utf-8-sig")
+        parts = []
+        for name in names:
+            start = script.index(f"function {name}")
+            parts.append(script[start:script.index("\n}\n", start) + 3])
+        return "\n".join(parts)
+
+    def test_elevation_does_not_depend_on_a_folder_next_to_the_install_root(self) -> None:
+        # LLNG-402: with UAC the unelevated updater died before the prompt, because it
+        # created its journal folder under "Program Files"; and a swapped-in data
+        # folder lost the write access the installer had granted.
+        script = self.script_path.read_text(encoding="utf-8-sig")
+        start = script.index('Write-Output "[updater] requesting elevation')
+        branch = script[start:script.index("} else {", start)]
+        self.assertNotIn("New-Item", branch)
+        self.assertNotIn("Write-Journal ", branch)
+        self.assertIn('Write-UnelevatedJournal "elevate" "failed" "elevation_denied"', branch)
+        self.assertNotIn("-ArgumentList $args", script)
+        self.assertIn("Restore-LauncherWriteAccess $resolvedTargetPath", script)
+        self.assertIn('/grant "*S-1-5-32-545:(OI)(CI)M"', script)
+        self.assertIn("Remove-Item -LiteralPath $externalSessionRoot -Recurse", script)
+
+    @unittest.skipUnless(shutil.which("pwsh") or shutil.which("powershell"), "PowerShell is needed")
+    def test_elevated_argument_line_keeps_paths_with_spaces_and_drops_empty_values(self) -> None:
+        # Start-Process neither quotes array elements nor accepts empty ones.
+        shell = shutil.which("pwsh") or shutil.which("powershell")
+        program = self._functions("ConvertTo-QuotedArgument", "Get-ElevatedArgumentLine") + r'''
+$scriptPath = 'C:\Users\Max Power\AppData\Local\Temp\llng-updater-runtime\1\llng-updater.ps1'
+$ManifestPath = 'D:\LAN Games\ng_provider\update\update-manifest.json'
+$CurrentVersion = '0.7.975'; $TargetVersion = '0.7.976'; $SessionId = '42'
+$PayloadPath = 'D:\LAN Games\ng_provider\update\u.zip'; $PayloadSha256 = 'abc'
+$InstallMode = 'directory_swap'; $InstallTargetPath = 'C:\Program Files\LANLauncherNG\'
+$PreservePathsCsv = 'data,.venv-runtime-lin'; $HealthCheckType = 'none'; $HealthCheckPath = ''
+$RepoRoot = 'C:\Program Files\LANLauncherNG'; $ParentProcessId = 4711
+Get-ElevatedArgumentLine
+ConvertTo-QuotedArgument 'say "hi"\'
+'''
+        result = subprocess.run([shell, "-NoProfile", "-Command", program], capture_output=True, text=True, timeout=60,
+                                check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        line, quoted = result.stdout.strip().splitlines()
+        self.assertIn('-File "C:\\Users\\Max Power\\AppData\\Local\\Temp\\llng-updater-runtime\\1\\llng-updater.ps1"', line)
+        self.assertIn('-InstallTargetPath "C:\\Program Files\\LANLauncherNG\\\\"', line, "a trailing backslash must not eat the quote")
+        self.assertIn('-RepoRoot "C:\\Program Files\\LANLauncherNG"', line)
+        self.assertIn("-PreservePathsCsv data,.venv-runtime-lin", line)
+        self.assertIn("-ParentProcessId 4711", line)
+        self.assertNotIn("-HealthCheckPath", line)
+        self.assertTrue(line.endswith("-ElevatedChild"))
+        self.assertEqual(quoted, '"say \\"hi\\"\\\\"')
+
     @unittest.skipUnless(os.name == "nt", "Windows wrapper test requires Windows")
     @unittest.skipIf(
         os.environ.get("LLNG_TEST_WINE") == "1",

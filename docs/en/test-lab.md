@@ -62,4 +62,4 @@ Requirements on the host: `qemu-desktop`, `edk2-ovmf`, a running `libvirtd` and 
 
 `tools/lab/lab.sh smoke --windows` runs all four steps and includes the Windows client in every chat check. Rebuild the Windows setup after code changes with `pwsh tools/scripts/build-installer-windows.ps1 -PackageRoot dist/windows/lanlauncherng`.
 
-Interact with the VM in virt-manager (`vm.sh console`), over RDP (`xfreerdp3 /v:10.77.0.50 /u:player`) or SSH (`vm.sh ssh`). The lab never starts, stops or changes the WinBoat container or its storage.
+Interact with the VM in virt-manager (`vm.sh console`), over RDP (`xfreerdp3 /v:10.77.0.50 /u:player`) or SSH (`vm.sh ssh`). The lab never starts, stops or changes the WinBoat container or its storage. The base image has User Account Control switched off and runs everything with administrator rights; to test anything that depends on rights (the self-update under `Program Files`, firewall setup), set `EnableLUA` to 1 under `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System` and reboot (`ConsentPromptBehaviorAdmin` 0 confirms prompts without a click).
