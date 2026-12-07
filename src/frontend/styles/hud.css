@@ -531,40 +531,6 @@ body[data-theme="light"] .top-traffic-backdrop {
     opacity: 0.32;
 }
 
-.top-traffic-backdrop .top-traffic-grid {
-    stroke: rgba(var(--hud-accent-rgb), 0.18);
-    stroke-width: 1;
-    stroke-dasharray: 2 6;
-    vector-effect: non-scaling-stroke;
-}
-
-.top-traffic-backdrop .top-traffic-line {
-    fill: none;
-    stroke-width: 1.6;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    vector-effect: non-scaling-stroke;
-}
-
-.top-traffic-backdrop .top-traffic-line-0,
-.top-traffic-backdrop .top-traffic-line-1 {
-    stroke-width: 2;
-}
-
-.top-traffic-backdrop .top-traffic-line-2,
-.top-traffic-backdrop .top-traffic-line-3 {
-    stroke-dasharray: 4 3;
-    opacity: 0.8;
-}
-
-.top-traffic-backdrop .top-traffic-bar {
-    rx: 1;
-    ry: 1;
-    stroke-width: 1;
-    stroke-opacity: 0.55;
-    vector-effect: non-scaling-stroke;
-}
-
 /* Compact HUD readout in place of the old pill chart. */
 .top-traffic-toggle {
     height: 2.35rem;

@@ -145,6 +145,19 @@ SHOTS: dict[str, tuple[str, float]] = {
         "await new Promise(r=>setTimeout(r,400));",
         0.3,
     ),
+    # Skidfire before the start: the lobby shows the track the host picked.
+    "party-skidfire-lobby": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="skidfire") + _ACT +
+        "await act('skidfire.create');"
+        "const id=(await act('skidfire.state')).round.id;"
+        "for(let i=0;i<3;i++) await act('skidfire.add_bot',{round:id});"
+        "await act('skidfire.configure',{round:id,track:'canyon',laps:3});"
+        "await new Promise(r=>setTimeout(r,400));"
+        "document.querySelector('[data-minigame=\"skidfire\"]').click();",
+        0.6,
+    ),
+    # Glowtrail as it opens: the empty arena before anybody opened a round.
+    "party-glowtrail-idle": (_TAB.format(tab="minigames") + _MINIGAME.format(game="glowtrail"), 0.8),
     # Arcfall: the protractor at the own turret while it is the host's turn, wind blowing.
     "party-arcfall-aim": (
         _TAB.format(tab="minigames") + _MINIGAME.format(game="arcfall") + _ACT +

@@ -1260,22 +1260,49 @@
   // Spacing of one sample in the backdrop chart; the newest sample sits at the right edge.
   const TOP_TRAFFIC_SAMPLE_PX = 6;
 
-  function renderTopTrafficChart() {
-    if (!el.topTrafficChart) {
-      return;
-    }
-    const mode = state.topTrafficMode === "bar" ? "bar" : "line";
-    const history = Array.isArray(state.topTrafficHistory)
-      ? state.topTrafficHistory.map(normalizeTrafficSample)
-      : [];
-    const current = normalizeTrafficSample(state.topTrafficSample);
-    // LLNG-380: the chart fills the whole top bar behind its controls.
-    const bar = el.topTrafficChart.parentElement;
+  // LLNG-398: the chart is a canvas. As an SVG it was rebuilt from up to 1,500 nodes
+  // for every sample, behind a mask and under the bar's backdrop blur, and the whole
+  // UI stalled for a moment each time. The size is measured on resize only (measuring
+  // per sample forced a layout), and the series colours are read from the theme
+  // every few seconds instead of per draw.
+  const topTrafficView = { width: 0, height: 0, colors: null, colorsAt: 0 };
+
+  function measureTopTrafficChart() {
+    const bar = el.topTrafficChart?.parentElement;
     const rect = bar?.getBoundingClientRect?.() || {};
-    const width = Math.max(240, Math.floor(rect.width || el.topTrafficChart.clientWidth || 960));
-    const height = Math.max(32, Math.floor(rect.height || el.topTrafficChart.clientHeight || 58));
+    topTrafficView.width = Math.max(240, Math.floor(rect.width || el.topTrafficChart?.clientWidth || 960));
+    topTrafficView.height = Math.max(32, Math.floor(rect.height || el.topTrafficChart?.clientHeight || 58));
+  }
+
+  function topTrafficColors() {
+    const now = Date.now();
+    if (!topTrafficView.colors || now - topTrafficView.colorsAt > 5000) {
+      const style = getComputedStyle(document.body);
+      topTrafficView.colors = trafficSeriesLegend().map((series) => {
+        const match = /^var\((--[\w-]+)\)$/.exec(series.color);
+        return (match ? style.getPropertyValue(match[1]).trim() : series.color) || "#22e5ff";
+      });
+      topTrafficView.colorsAt = now;
+    }
+    return topTrafficView.colors;
+  }
+
+  function drawTopTrafficChart(mode) {
+    const canvas = el.topTrafficChart;
+    if (!canvas?.getContext || document.hidden) return;
+    if (!topTrafficView.width) measureTopTrafficChart();
+    const { width, height } = topTrafficView;
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    const pixelWidth = Math.round(width * ratio), pixelHeight = Math.round(height * ratio);
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+    }
+    const g = canvas.getContext("2d");
+    if (!g) return;
     const visibleCount = Math.max(12, Math.ceil(width / TOP_TRAFFIC_SAMPLE_PX) + 1);
-    const visibleHistory = history.slice(-visibleCount);
+    // Samples are normalized when they are stored; only the visible ones are touched.
+    const visibleHistory = state.topTrafficHistory.slice(-visibleCount);
     // Headroom so peaks do not touch the top edge.
     const maxValue = topTrafficHistoryMax(visibleHistory) * 1.15;
     const top = 4;
@@ -1285,55 +1312,84 @@
     const step = visibleHistory.length > 1 ? Math.max(TOP_TRAFFIC_SAMPLE_PX, width / (visibleHistory.length - 1)) : TOP_TRAFFIC_SAMPLE_PX;
     const xAt = (index) => width - (visibleHistory.length - 1 - index) * step;
     const yAt = (value) => bottom - Math.min(1, Math.max(0, Number(value || 0)) / maxValue) * innerHeight;
-    el.topTrafficChart.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    const gridLines = [0.25, 0.5, 0.75]
-      .map((part) => {
-        const y = (top + innerHeight * part).toFixed(1);
-        return `<line class="top-traffic-grid" x1="0" y1="${y}" x2="${width}" y2="${y}" />`;
-      })
-      .join("");
-    const legend = trafficSeriesLegend();
-    const gradients = legend
-      .map(
-        (series, lane) => `
-          <linearGradient id="top-traffic-fill-${lane}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="${series.color}" stop-opacity="0.7" />
-            <stop offset="1" stop-color="${series.color}" stop-opacity="0" />
-          </linearGradient>`,
-      )
-      .join("");
-    let body = "";
+    const colors = topTrafficColors();
+    const keys = trafficSeriesLegend().map((series) => series.key);
+    g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    g.clearRect(0, 0, width, height);
+    g.lineWidth = 1;
+    g.globalAlpha = 0.18;
+    g.strokeStyle = colors[0];
+    g.setLineDash([2, 6]);
+    g.beginPath();
+    for (const part of [0.25, 0.5, 0.75]) {
+      const y = Math.round(top + innerHeight * part) + 0.5;
+      g.moveTo(0, y);
+      g.lineTo(width, y);
+    }
+    g.stroke();
+    g.setLineDash([]);
+    const fills = colors.map((color) => {
+      const gradient = g.createLinearGradient(0, top, 0, bottom);
+      gradient.addColorStop(0, color);
+      gradient.addColorStop(1, "transparent");
+      return gradient;
+    });
     if (mode === "bar") {
       const barWidth = Math.max(1.5, Math.min(10, step - 2));
-      // Series share one x position and are drawn largest first, so each stays visible.
-      body = visibleHistory
-        .map((sample, index) => {
-          const x = xAt(index) - barWidth / 2;
-          return legend
-            .map((series, lane) => ({ series, lane, value: Math.max(0, Number(sample[series.key] || 0)) }))
-            .filter((item) => item.value > 0)
-            .sort((a, b) => b.value - a.value)
-            .map((item) => {
-              const y = yAt(item.value);
-              return `<rect class="top-traffic-bar" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${Math.max(1, bottom - y).toFixed(1)}" fill="url(#top-traffic-fill-${item.lane})" stroke="${item.series.color}" />`;
-            })
-            .join("");
-        })
-        .join("");
+      visibleHistory.forEach((sample, index) => {
+        const x = xAt(index) - barWidth / 2;
+        // Series share one x position and are drawn largest first, so each stays visible.
+        const lanes = keys.map((key, lane) => ({ lane, value: Math.max(0, Number(sample[key] || 0)) }))
+          .filter((item) => item.value > 0).sort((a, b) => b.value - a.value);
+        for (const { lane, value } of lanes) {
+          const y = yAt(value);
+          const barHeight = Math.max(1, bottom - y);
+          g.globalAlpha = 0.7;
+          g.fillStyle = fills[lane];
+          g.fillRect(x, y, barWidth, barHeight);
+          g.globalAlpha = 0.55;
+          g.strokeStyle = colors[lane];
+          g.strokeRect(x + 0.5, y + 0.5, Math.max(0, barWidth - 1), Math.max(0, barHeight - 1));
+        }
+      });
     } else if (visibleHistory.length > 1) {
-      body = legend
-        .map((series, lane) => {
-          const points = visibleHistory.map((sample, index) => `${xAt(index).toFixed(1)},${yAt(sample[series.key]).toFixed(1)}`);
-          const firstX = xAt(0).toFixed(1);
-          // Network traffic gets a filled area, disk activity a thin line.
-          const area = lane < 2
-            ? `<polygon class="top-traffic-area" points="${firstX},${bottom} ${points.join(" ")} ${width},${bottom}" fill="url(#top-traffic-fill-${lane})" />`
-            : "";
-          return `${area}<polyline class="top-traffic-line top-traffic-line-${lane}" points="${points.join(" ")}" stroke="${series.color}" />`;
-        })
-        .join("");
+      g.lineJoin = "round";
+      g.lineCap = "round";
+      keys.forEach((key, lane) => {
+        const trace = () => {
+          visibleHistory.forEach((sample, index) => (index ? g.lineTo(xAt(index), yAt(sample[key])) : g.moveTo(xAt(index), yAt(sample[key]))));
+        };
+        // Network traffic gets a filled area, disk activity a thin dashed line.
+        if (lane < 2) {
+          g.globalAlpha = 0.7;
+          g.fillStyle = fills[lane];
+          g.beginPath();
+          trace();
+          g.lineTo(width, bottom);
+          g.lineTo(xAt(0), bottom);
+          g.closePath();
+          g.fill();
+        }
+        g.globalAlpha = lane < 2 ? 1 : 0.8;
+        g.lineWidth = lane < 2 ? 2 : 1.6;
+        g.setLineDash(lane < 2 ? [] : [4, 3]);
+        g.strokeStyle = colors[lane];
+        g.beginPath();
+        trace();
+        g.stroke();
+      });
+      g.setLineDash([]);
     }
-    el.topTrafficChart.innerHTML = `<defs>${gradients}</defs>${gridLines}${body}`;
+    g.globalAlpha = 1;
+  }
+
+  function renderTopTrafficChart() {
+    if (!el.topTrafficChart) {
+      return;
+    }
+    const mode = state.topTrafficMode === "bar" ? "bar" : "line";
+    const current = normalizeTrafficSample(state.topTrafficSample);
+    drawTopTrafficChart(mode);
     if (el.topTrafficReadoutDown) el.topTrafficReadoutDown.textContent = formatSpeed(current.download_bps);
     if (el.topTrafficReadoutUp) el.topTrafficReadoutUp.textContent = formatSpeed(current.upload_bps);
     if (el.topTrafficToggle) {
@@ -1367,10 +1423,11 @@
   function updateTopTrafficSample(sample) {
     state.topTrafficSample = normalizeTrafficSample(sample);
     fxEmit("traffic", { down: state.topTrafficSample.download_bps || 0, up: state.topTrafficSample.upload_bps || 0 });
-    state.topTrafficHistory = [
-      ...state.topTrafficHistory.slice(-TOP_TRAFFIC_HISTORY_LIMIT),
-      state.topTrafficSample,
-    ];
+    // Appended in place: copying up to 2,048 samples for every new one was wasted work.
+    state.topTrafficHistory.push(state.topTrafficSample);
+    if (state.topTrafficHistory.length > TOP_TRAFFIC_HISTORY_LIMIT + 256) {
+      state.topTrafficHistory.splice(0, state.topTrafficHistory.length - TOP_TRAFFIC_HISTORY_LIMIT);
+    }
     renderTopTrafficChart();
   }
 
@@ -1381,6 +1438,7 @@
   }
 
   function applyTheme(theme) {
+    topTrafficView.colors = null; // the series colours follow the theme
     document.body.setAttribute(
       "data-theme",
       theme === "light" ? "light" : "dark",
@@ -13121,6 +13179,7 @@
     if ((el.topTrafficToggle || el.topActions) && "ResizeObserver" in window) {
       topTrafficResizeObserver = new ResizeObserver(() => {
         updateTopbarTrafficSizing();
+        measureTopTrafficChart();
         renderTopTrafficChart();
       });
       if (el.topTrafficToggle) {
@@ -13135,6 +13194,7 @@
     } else {
       window.addEventListener("resize", () => {
         updateTopbarTrafficSizing();
+        measureTopTrafficChart();
         renderTopTrafficChart();
       });
     }

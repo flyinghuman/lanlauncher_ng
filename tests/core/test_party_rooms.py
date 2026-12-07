@@ -141,6 +141,22 @@ class GameRoomTests(unittest.TestCase):
                 self.assertEqual((listing[0]["host"], listing[0]["status"], listing[0]["players"]), (self.b.nickname, "lobby", 1))
                 self.assertTrue(self.listing(game, self.b)[0]["mine"])
 
+    def test_rowstorm_fields_and_attacks_reach_the_players_of_a_room(self) -> None:
+        # Rowstorm addresses its events to the players only; the room channel passes that on.
+        room = self.act(self.b, "rowstorm.create")["room"]
+        game = self.act(self.b, "rowstorm.state", room=room)["round"]["id"]
+        self.assertTrue(self.act(self.c, "rowstorm.join", room=room, round=game)["ok"])
+        self.assertTrue(self.act(self.b, "rowstorm.start", room=room, round=game)["ok"])
+        update = self.act(self.b, "rowstorm.update", room=room, round=game, field="0" * 260 + "5anz", piece="T,1,4,2",
+                          inv="an", hold="I", score=5, lines=1, level=1, pieces=3)
+        self.assertTrue(update["ok"], update)
+        attack = self.act(self.b, "rowstorm.lines", room=room, round=game, count=2, nonce="abcdef123456")
+        self.assertTrue(attack["ok"], attack)
+        players = frozenset({self.b.client_id, self.c.client_id})
+        for name in ("rowstorm.field", "rowstorm.lines"):
+            event = next(event for event in self.bus.wait(0, 0) if event.type == name)
+            self.assertEqual((event.data["room"], event.audience), (room, players))
+
     def test_offline_players_reach_every_room(self) -> None:
         first = self.act(self.b, "skidfire.create")["room"]
         second = self.act(self.c, "skidfire.create")["room"]

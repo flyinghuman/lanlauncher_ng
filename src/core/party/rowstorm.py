@@ -20,7 +20,7 @@ from src.core.party.identity import PartyClient
 from src.core.party.service import PartyService
 
 TITLE = "Rowstorm"
-MAX_PLAYERS = 6
+MAX_PLAYERS = 10
 SPECIAL_CODES = "abcglnopqrsz"
 FIELD_PATTERN = re.compile(rf"[0-5{SPECIAL_CODES}]{{264}}")
 INVENTORY_PATTERN = re.compile(rf"[{SPECIAL_CODES}]{{0,18}}")

@@ -129,13 +129,29 @@ class HudShellStaticTests(unittest.TestCase):
         self.assertIn("attachAnalyser(audioElement)", unlock)
 
     def test_traffic_chart_fills_the_top_bar(self) -> None:
-        render = self.app_js.split("function renderTopTrafficChart()", 1)[1].split("\n  }\n", 1)[0]
-        self.assertIn("el.topTrafficChart.parentElement", render)
-        self.assertIn("width / (visibleHistory.length - 1)", render)
+        measure = self.app_js.split("function measureTopTrafficChart()", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("el.topTrafficChart?.parentElement", measure)
+        draw = self.app_js.split("function drawTopTrafficChart(mode)", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("width / (visibleHistory.length - 1)", draw)
         css = Path("src/frontend/styles/hud.css").read_text(encoding="utf-8")
         backdrop = css.split(".top-traffic-backdrop {", 1)[1].split("}", 1)[0]
         for rule in ("position: absolute;", "inset: 0;", "pointer-events: none;", "opacity: 0.5;"):
             self.assertIn(rule, backdrop)
+
+    def test_traffic_chart_is_a_canvas_that_does_not_measure_or_rebuild_per_sample(self) -> None:
+        # As an SVG the chart was rebuilt node by node for every sample and stalled the UI.
+        self.assertIn('<canvas\n                id="top-traffic-chart"', self.html)
+        draw = self.app_js.split("function drawTopTrafficChart(mode)", 1)[1].split("\n  }\n", 1)[0]
+        self.assertNotIn("innerHTML", draw)
+        self.assertNotIn("getBoundingClientRect", draw)
+        self.assertIn("document.hidden", draw)
+        render = self.app_js.split("function renderTopTrafficChart()", 1)[1].split("\n  }\n", 1)[0]
+        self.assertNotIn("innerHTML", render)
+        update = self.app_js.split("function updateTopTrafficSample(sample)", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("state.topTrafficHistory.push(state.topTrafficSample);", update)
+        self.assertNotIn("...state.topTrafficHistory", update)
+        # The size is taken when the bar resizes.
+        self.assertEqual(self.app_js.count("        measureTopTrafficChart();\n        renderTopTrafficChart();"), 2)
 
     def test_paused_effects_keep_a_still_image(self) -> None:
         # Resizing clears the canvases, so pausing must not resize: the last frame stays.

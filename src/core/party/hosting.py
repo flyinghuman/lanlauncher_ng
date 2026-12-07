@@ -35,8 +35,10 @@ from dataclasses import dataclass
 from typing import Callable
 from urllib.parse import quote
 
-from src.core.party.events import GAME_BUS_CAPACITY, GAME_RESYNC_EVENT, PartyEventBus
+from src.core.party.connections import ConnectionPool
+from src.core.party.events import AUDIENCE_KEY, GAME_BUS_CAPACITY, GAME_RESYNC_EVENT, PartyEventBus
 from src.core.party.identity import PartyClient
+from src.core.party.masking import MaskedHTTPConnection
 from src.core.party.relay import MAX_RESPONSE_BYTES, PartyAccess, PartyRelay
 from src.core.party.rooms import PartyGameRooms
 from src.core.party.server import API_PREFIX, GAME_EVENTS_PATH, HOST_HELLO_PATH, PARTY_PORT, PartyLanServer
@@ -71,14 +73,24 @@ def _mac(key: bytes, text: str) -> str:
     return _b64(hmac.new(key, text.encode("ascii"), hashlib.sha256).digest())
 
 
-def make_ticket(key: bytes, *, host: str, client: PartyClient, manager: bool, expires: float) -> str:
-    body = _b64(json.dumps({"h": host, "c": client.client_id, "n": client.nickname, "m": bool(manager),
-                            "x": round(expires)}, separators=(",", ":")).encode("utf-8"))
+def make_ticket(key: bytes, *, host: str, client: PartyClient, manager: bool, expires: float,
+                relay: bool = False) -> str:
+    """``relay`` marks the party server's own stream: it gets every event with its audience."""
+    fields = {"h": host, "c": client.client_id, "n": client.nickname, "m": bool(manager), "x": round(expires)}
+    if relay:
+        fields["s"] = True
+    body = _b64(json.dumps(fields, separators=(",", ":")).encode("utf-8"))
     return f"{body}.{_mac(key, body)}"
 
 
 def read_ticket(key: bytes | None, ticket: object, *, host: str, now: float) -> PartyClient | None:
     """The player a valid ticket names, else None (wrong key, other host, expired, malformed)."""
+    parsed = _parse_ticket(key, ticket, host=host, now=now)
+    return parsed[0] if parsed else None
+
+
+def _parse_ticket(key: bytes | None, ticket: object, *, host: str, now: float) -> tuple[PartyClient, bool] | None:
+    """The player and whether the ticket is the party server's relay ticket."""
     if key is None or not isinstance(ticket, str) or len(ticket) > 1024 or ticket.count(".") != 1:
         return None
     body, _, mac = ticket.partition(".")
@@ -93,7 +105,7 @@ def read_ticket(key: bytes | None, ticket: object, *, host: str, now: float) -> 
     client_id, nickname = data.get("c"), data.get("n")
     if not isinstance(client_id, str) or not 1 <= len(client_id) <= 80 or not isinstance(nickname, str):
         return None
-    return PartyClient(client_id=client_id, nickname=nickname[:32], admin=data.get("m") is True)
+    return PartyClient(client_id=client_id, nickname=nickname[:32], admin=data.get("m") is True), data.get("s") is True
 
 
 def hello_proof(key: bytes, nonce: str) -> str:
@@ -126,6 +138,11 @@ class TicketRegistry:
             return None
         with self._lock:
             return self._seen.get(client_id)
+
+    def is_relay_ticket(self, token: object) -> bool:
+        """The ticket of the party server's stream, which passes events on to other players."""
+        parsed = _parse_ticket(self._key(), token, host=self._host_id(), now=self._clock())
+        return bool(parsed and parsed[1])
 
     def clients(self) -> list[PartyClient]:
         with self._lock:
@@ -172,28 +189,29 @@ class GameSpec:
     options: dict
 
 
+# Actions between hosts, players and the party server reuse connections (LLNG-400).
+_POOL = ConnectionPool()
+
+
 def _post(address: str, port: int, token: str, name: str, payload: dict, timeout: float) -> dict | None:
     """One game action on a host; None when the host cannot be reached."""
     body = json.dumps({"type": name, "payload": payload}).encode("utf-8")
-    connection = http.client.HTTPConnection(address, port, timeout=timeout)
     try:
-        connection.request("POST", f"{API_PREFIX}/actions", body=body, headers={
-            "Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-        response = connection.getresponse()
-        result = json.loads(response.read(MAX_RESPONSE_BYTES).decode("utf-8"))
+        status, raw = _POOL.request(address, port, "POST", f"{API_PREFIX}/actions", body=body, timeout=timeout,
+                                    limit=MAX_RESPONSE_BYTES,
+                                    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+        result = json.loads(raw.decode("utf-8"))
     except (OSError, http.client.HTTPException, UnicodeError, json.JSONDecodeError):
         return None
-    finally:
-        connection.close()
     if not isinstance(result, dict):
         return None
-    if response.status == 401:
+    if status == 401:
         return {"ok": False, "message": "party_unauthorized", "unauthorized": True}
     return result
 
 
 def probe_host(address: str, port: int, nonce: str, timeout: float = PROBE_TIMEOUT) -> dict | None:
-    connection = http.client.HTTPConnection(address, port, timeout=timeout)
+    connection = MaskedHTTPConnection(address, port, timeout=timeout)
     try:
         connection.request("GET", f"{HOST_HELLO_PATH}?nonce={quote(nonce)}")
         response = connection.getresponse()
@@ -222,7 +240,7 @@ class _TicketRelay(PartyRelay):
 class _Tap:
     """A bus stand-in for a relay: decides per event whether and how to publish it."""
 
-    def __init__(self, target: PartyEventBus, publish: Callable[[str, dict], None]) -> None:
+    def __init__(self, target: PartyEventBus, publish: Callable[[str, dict, set[str] | None], None]) -> None:
         self._target = target
         self._publish = publish
 
@@ -230,8 +248,8 @@ class _Tap:
     def closed(self) -> bool:
         return self._target.closed
 
-    def publish(self, event_type: str, data: dict | None = None):
-        self._publish(event_type, dict(data or {}))
+    def publish(self, event_type: str, data: dict | None = None, *, audience: set[str] | None = None):
+        self._publish(event_type, dict(data or {}), audience)
 
 
 def _text(value: object, limit: int) -> str:
@@ -396,10 +414,10 @@ class PartyGameHosts:
                             best = (room["since"], host["id"])
             return best[1] if best else ""
 
-    def _ticket_locked(self, host: dict, client: PartyClient) -> tuple[str, float]:
+    def _ticket_locked(self, host: dict, client: PartyClient, *, relay: bool = False) -> tuple[str, float]:
         expires = self._wall() + host["offset"] + TICKET_SECONDS
         ticket = make_ticket(host["key"], host=host["id"], client=client, manager=self._service.is_manager(client),
-                             expires=expires)
+                             expires=expires, relay=relay)
         return ticket, TICKET_SECONDS
 
     def forward(self, host_id: str, client: PartyClient, name: str, payload: dict) -> dict:
@@ -427,12 +445,16 @@ class PartyGameHosts:
         def renew() -> str | None:
             with self._lock:
                 host = self._hosts.get(host_id)
-                return self._ticket_locked(host, self._service.admin())[0] if host is not None else None
+                return self._ticket_locked(host, self._service.admin(), relay=True)[0] if host is not None else None
 
-        def republish(event_type: str, data: dict) -> None:
+        def republish(event_type: str, data: dict, _audience: set[str] | None = None) -> None:
             with self._lock:
                 host = self._hosts.get(host_id)
                 audience = set(host["fallback"]) if host is not None else set()
+            # The host names the players of an event that is not for everyone in the game.
+            only = data.pop(AUDIENCE_KEY, None)
+            if isinstance(only, list):
+                audience &= {item for item in only if isinstance(item, str)}
             # Only the host's own game events; the stream's resync makes the windows reload.
             if not audience or (event_type != GAME_RESYNC_EVENT and data.get("host") != host_id):
                 return
@@ -547,6 +569,8 @@ class _HostLink:
         self.renew_at = 0.0
         self.failed_until = 0.0
         self.via_server: bool | None = None
+        self.needs_probe = False
+        self.probing = False
         self.lock = threading.Lock()
         self.relay: PartyRelay | None | bool = None  # False while it is being opened
 
@@ -572,7 +596,27 @@ class _HostLink:
         return bool(relay) and relay.status().get("state") == "connected"
 
     def use_direct(self) -> bool:
-        return self.owner._clock() >= self.failed_until
+        """The direct path may be used; after a failure only once a probe reached the host again."""
+        if self.owner._clock() < self.failed_until:
+            return False
+        with self.lock:
+            if not self.needs_probe:
+                return True
+            start = not self.probing
+            self.probing = True
+        if start:
+            threading.Thread(target=self._probe, daemon=True, name="party-game-probe").start()
+        return False
+
+    def _probe(self) -> None:
+        # Trying the direct path with a player's action would make that one action
+        # wait for the timeout every time the retry is due; this asks in the background.
+        reached = bool(self.address) and self.owner._probe(self.address, self.port, secrets.token_hex(16)) is not None
+        with self.lock:
+            self.probing = False
+            self.needs_probe = not reached
+        if not reached:
+            self.failed_until = self.owner._clock() + DIRECT_RETRY_SECONDS
 
     def direct(self) -> bool:
         """Events come over the direct stream (a failed request counts more than a stream that looks open)."""
@@ -588,6 +632,8 @@ class _HostLink:
 
     def failed(self) -> None:
         self.failed_until = self.owner._clock() + DIRECT_RETRY_SECONDS
+        with self.lock:
+            self.needs_probe = True
         self.set_via_server(True)
         # A stream to an unreachable host can look open until its heartbeat times out;
         # drop it, so it reconnects (or reports the failure) right away.
@@ -615,10 +661,12 @@ class GameHosting:
         server_factory: Callable[..., PartyLanServer] = PartyLanServer,
         relay_factory: Callable[..., PartyRelay] = _TicketRelay,
         post: Callable[[str, int, str, str, dict, float], dict | None] = _post,
+        probe: Callable[[str, int, str], dict | None] = probe_host,
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
     ) -> None:
         self._identity = identity
+        self._probe = probe
         self._server_action_raw = server_action
         self._local_bus = local_bus
         self._listen_host = host
@@ -658,11 +706,11 @@ class GameHosting:
                                                      on_rooms_changed=self._rooms_changed, **spec.options)
 
     # -- small helpers ---------------------------------------------------------
-    def _publish_local(self, event_type: str, data: dict) -> None:
+    def _publish_local(self, event_type: str, data: dict, audience: set[str] | None = None) -> None:
         # Own games: to the players on the listener and to this machine's window.
         if not self.service.game_bus.closed:
-            self.service.game_bus.publish(event_type, data)
-        if not self._local_bus.closed:
+            self.service.game_bus.publish(event_type, data, audience=audience)
+        if not self._local_bus.closed and (audience is None or self._me().client_id in audience):
             self._local_bus.publish(event_type, data)
 
     def _server_action(self, name: str, payload: dict) -> dict:
@@ -886,7 +934,7 @@ class GameHosting:
                 link.relay = None
             return
 
-        def deliver(event_type: str, data: dict) -> None:
+        def deliver(event_type: str, data: dict, _audience: set[str] | None = None) -> None:
             if event_type == GAME_RESYNC_EVENT or data.get("host") == link.host_id:
                 if not self._local_bus.closed:
                     self._local_bus.publish(event_type, data)
@@ -967,7 +1015,7 @@ class GameHosting:
     def server_tap(self) -> _Tap:
         """Where the server's game stream goes: skip what arrives directly, handle host notices."""
 
-        def deliver(event_type: str, data: dict) -> None:
+        def deliver(event_type: str, data: dict, _audience: set[str] | None = None) -> None:
             if event_type == PLAYER_LEFT_EVENT:
                 if isinstance(data.get("client_id"), str):
                     self.service.player_left(data["client_id"])

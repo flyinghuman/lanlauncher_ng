@@ -42,12 +42,19 @@
     return { key: "ui.rowstorm_log_special", params: { special: data.kind, to: data.to, from: data.from } };
   }
 
-  // Which of the six places gets which player; the own one is shown large.
+  // Which place gets which player; the own one is shown large. Six places are
+  // always there, the places 7 to 10 only once somebody has one of them.
+  const MAX_PLAYERS = 10;
   function opponentSlots(players, selfId) {
     const mine = players.find((player) => player.client_id === selfId);
-    const slots = [1, 2, 3, 4, 5, 6].filter((slot) => !mine || slot !== mine.slot);
+    const count = Math.min(MAX_PLAYERS, Math.max(6, ...players.map((player) => player.slot || 0)));
+    const slots = Array.from({ length: count }, (_unused, index) => index + 1).filter((slot) => !mine || slot !== mine.slot);
     return slots.map((slot) => ({ slot, player: players.find((player) => player.slot === slot) || null }));
   }
+
+  // The key of a place: 1 to 9, and 0 for the tenth.
+  const slotKey = (slot) => (slot === 10 ? "0" : String(slot));
+  const slotOfKey = (key) => (/^[0-9]$/.test(key) ? (key === "0" ? 10 : Number(key)) : 0);
 
   function create(ctx) {
     // Sounds only for the game in view.
@@ -197,19 +204,23 @@
     function renderOpponents() {
       const players = shared.round?.players || [];
       const list = node("rowstorm-opponents");
-      list.replaceChildren(...opponentSlots(players, shared.clientId).map(({ slot, player }) => {
+      const places = opponentSlots(players, shared.clientId);
+      list.classList.toggle("is-many", places.length > 6);
+      run.fieldCanvases = {};
+      list.replaceChildren(...places.map(({ slot, player }) => {
         const item = document.createElement("li");
         const button = document.createElement("button");
         button.type = "button";
         button.className = "rowstorm-opponent";
         button.dataset.slot = String(slot);
         const place = player?.place ? ` · ${fill("ui.rowstorm_place", "place {place}", { place: player.place })}` : "";
-        const label = player ? `${slot} ${player.name}${place}` : `${slot} ${ctx.t("ui.rowstorm_empty_slot", "Not playing")}`;
+        const label = player ? `${slotKey(slot)} ${player.name}${place}` : `${slotKey(slot)} ${ctx.t("ui.rowstorm_empty_slot", "Not playing")}`;
         const canvas = document.createElement("canvas");
         canvas.width = R.WIDTH * MINI;
         canvas.height = R.HEIGHT * MINI;
         const seen = player ? run.others[player.client_id] : null;
         drawField(canvas, R.decode(seen?.field || player?.field || ""), R.decodePiece(seen?.piece || player?.piece));
+        if (player) run.fieldCanvases[player.client_id] = canvas;
         button.disabled = !player || !player.alive || !online() || !playing();
         button.setAttribute("aria-label", label);
         button.append(element("span", label), canvas);
@@ -218,7 +229,17 @@
         return item;
       }));
       const mine = me();
-      node("rowstorm-own-name").textContent = mine ? `${mine.slot} ${mine.name}` : `1 ${ctx.t("ui.rowstorm_you", "You")}`;
+      node("rowstorm-own-name").textContent = mine ? `${slotKey(mine.slot)} ${mine.name}` : `1 ${ctx.t("ui.rowstorm_you", "You")}`;
+    }
+
+    // A field update repaints that one small field; the list itself stays (with ten
+    // players some fifty updates a second arrive, each used to rebuild every field).
+    function drawOpponent(clientId) {
+      const canvas = run.fieldCanvases?.[clientId];
+      const seen = run.others[clientId];
+      if (!canvas || !seen) return false;
+      drawField(canvas, R.decode(seen.field || ""), R.decodePiece(seen.piece));
+      return true;
     }
 
     function renderLog() {
@@ -480,7 +501,7 @@
         run.others[data.client_id] = data;
         const player = shared.round.players.find((item) => item.client_id === data.client_id);
         if (player) player.score = data.score;
-        if (ctx.isActive()) renderOpponents();
+        if (ctx.isActive() && !drawOpponent(data.client_id)) renderOpponents();
       });
       ctx.onPartyEvent("rowstorm.lines", (data) => {
         if (!fresh("lines", data)) return;
@@ -678,7 +699,7 @@
         // Only while the game is visible, and never while someone types in a field.
         if (!ctx.isActive() || !playing() || event.ctrlKey || event.altKey || event.metaKey) return;
         if (event.target.closest?.("input, textarea, select")) return;
-        const slot = /^[1-6]$/.test(event.key) ? Number(event.key) : 0;
+        const slot = slotOfKey(event.key);
         const command = KEYS[event.key.toLowerCase()];
         if (slot) fire(slot);
         else if (command) input(command);
@@ -690,7 +711,7 @@
     return { applyText, load, bind };
   }
 
-  const api = { create, logEntry, opponentSlots };
+  const api = { create, logEntry, opponentSlots, slotKey, slotOfKey };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.RowstormUI = api;
 })();

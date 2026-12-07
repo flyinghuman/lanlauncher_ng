@@ -36,6 +36,26 @@ const shot = { path: [[0, 0], [10, 20], [20, 30]], sample_ms: 100 };
 assert.deepStrictEqual(U.pathAt(shot, 50), { x: 5, y: 10, done: false, index: 0 });
 assert.deepStrictEqual(U.pathAt(shot, 500), { x: 20, y: 30, done: true, index: 2 });
 
+// A split charge: the whole charge first, then its parts side by side until the last one lands.
+const split = { path: [[0, 0], [10, 20]], sample_ms: 100, parts: [{ path: [[10, 20], [0, 0]] }, { path: [[10, 20], [15, 10], [20, 0]] }] };
+assert.deepStrictEqual(U.shotAt(split, 50), { main: { x: 5, y: 10, done: false, index: 0 }, parts: [], done: false });
+const fanned = U.shotAt(split, 150);
+assert.strictEqual(fanned.main, null);
+assert.deepStrictEqual(fanned.parts.map((part) => [part.x, part.y, part.done]), [[5, 10, false], [12.5, 15, false]]);
+assert.deepStrictEqual(U.shotAt(split, 250).parts.map((part) => part.done), [true, false]);
+assert.strictEqual(U.shotAt(split, 250).done, false);
+assert.strictEqual(U.shotAt(split, 300).done, true);
+assert.strictEqual(U.shotAt(shot, 500).done, true, "a shot without parts ends where its path ends");
+
+// Number keys choose a charge the player owns; plasma is always there.
+assert.deepStrictEqual(U.WEAPONS.map((weapon) => weapon[0]), expected.weapons);
+assert.strictEqual(U.weaponForKey("1", {}), "plasma");
+assert.strictEqual(U.weaponForKey("2", { nova: 1 }), "nova");
+assert.strictEqual(U.weaponForKey("2", {}), "");
+assert.strictEqual(U.weaponForKey("4", { drill: 2 }), "drill");
+assert.strictEqual(U.weaponForKey("5", { drill: 2 }), "");
+assert.strictEqual(U.weaponForKey("a", {}), "");
+
 // Texts.
 const t = (_key, fallback) => fallback;
 assert.strictEqual(U.windText(t, 0), "No wind");
@@ -62,7 +82,7 @@ class ArcfallScriptTests(unittest.TestCase):
         A.carve(after, 603.0, 215.0)
         self.assertNotEqual(after, before)
         payload = json.dumps({"before": before, "after": after, "column": A.COLUMN, "x": 603.0, "y": 215.0,
-                              "radius": A.BLAST_R})
+                              "radius": A.BLAST_R, "weapons": list(A.WEAPONS)})
         result = subprocess.run(
             ["node", "-e", SCRIPT, str(UI.resolve())], input=payload, capture_output=True, text=True, timeout=60, check=False,
         )
@@ -91,6 +111,21 @@ class ArcfallMarkupTests(unittest.TestCase):
                 self.assertTrue(texts.get(f"status.error_{message}"), f"{language}: {message}")
         app = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
         self.assertIn("add(\"arcfall\", (ctx) => window.ArcfallUI.create(ctx))", app)
+
+    def test_the_ridge_shows_without_a_duel_and_the_charges_have_texts(self) -> None:
+        # LLNG-399: the stage is visible as soon as the game opens; without a duel and in the
+        # lobby it is drawn once (no loop), from the ridge the state answer carries.
+        html = Path("src/frontend/app/index.html").read_text(encoding="utf-8")
+        self.assertIn('<div id="arcfall-stage" class="arcfall-stage">', html)
+        script = UI.read_text(encoding="utf-8")
+        self.assertIn('show("arcfall-stage", true)', script)
+        loop = script[script.index("function ensureLoop()"):script.index("// ---- charges ----")]
+        self.assertIn("draw(performance.now());", loop)
+        self.assertEqual(loop.count("requestAnimationFrame"), 1)
+        self.assertIn("if (result.preview) preview = result.preview;", script)
+        for kind in A.CRATE_WEIGHTS:
+            self.assertIn(f"{kind}: [", script[script.index("const PICKUPS"):script.index("const STATIC_TEXT")])
+        self.assertEqual(set(A.AMMO) | {"plasma"}, set(A.WEAPONS))
 
     def test_frames_stay_cheap(self) -> None:
         # LLNG-394: the glowing ridge comes from a cached layer, round events need no extra request,

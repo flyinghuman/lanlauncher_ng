@@ -80,6 +80,39 @@ class FlightTests(unittest.TestCase):
         self.assertGreater(A.blast_damage(20.0, False), A.blast_damage(40.0, False))
         self.assertEqual(A.blast_damage(A.BLAST_R + A.TURRET_R, False), 0)
 
+    def test_a_charge_collects_the_crates_on_its_way_and_flies_on(self) -> None:
+        terrain = flat(0.0)
+        free = A.simulate(terrain, [], (1, 100.0, 0.0), 45, 60, 0.0)
+        middle = free["path"][len(free["path"]) // 2]
+        crates = ((4, middle[0], middle[1]), (5, middle[0], middle[1] + 200.0))
+        shot = A.simulate(terrain, [], (1, 100.0, 0.0), 45, 60, 0.0, crates=crates)
+        self.assertEqual([crate for crate, _at in shot["taken"]], [4])
+        self.assertAlmostEqual(shot["taken"][0][1], free["duration"] / 2, delta=0.1)
+        self.assertEqual((shot["impact"], shot["duration"]), (free["impact"], free["duration"]))
+
+    def test_a_split_charge_stops_at_the_top_of_its_arc(self) -> None:
+        terrain = flat(0.0)
+        free = A.simulate(terrain, [], (1, 100.0, 0.0), 60, 60, 0.0)
+        top = A.simulate(terrain, [], (1, 100.0, 0.0), 60, 60, 0.0, split=True)
+        self.assertEqual((top["kind"], top["impact"]), ("split", None))
+        self.assertAlmostEqual(top["y"], max(y for _x, y in free["path"]), delta=1.0)
+        self.assertLessEqual(top["vy"], 0.0)
+        # The middle part goes on as the whole charge would have.
+        rest = A.fly(terrain, [], 1, top["x"], top["y"], top["vx"], top["vy"], 0.0, safe=0.0)
+        self.assertAlmostEqual(rest["impact"][0], free["impact"][0], delta=1.0)
+        self.assertAlmostEqual(top["duration"] + rest["duration"], free["duration"], delta=0.02)
+
+    def test_charges_differ_and_shields_soak_up_damage(self) -> None:
+        self.assertGreater(A.blast_damage(0.0, False, "nova"), A.blast_damage(0.0, False, "plasma"))
+        self.assertGreater(A.blast_damage(70.0, False, "nova"), 0)
+        self.assertEqual(A.blast_damage(70.0, False, "plasma"), 0)
+        self.assertLess(A.blast_damage(0.0, True, "drill"), 25)
+        player = {"hp": 100, "shield": 45}
+        A.take_damage(player, 30)
+        self.assertEqual((player["hp"], player["shield"]), (100, 15))
+        A.take_damage(player, 30)
+        self.assertEqual((player["hp"], player["shield"]), (85, 0))
+
     def test_terrain_stays_inside_the_field(self) -> None:
         for seed in range(20):
             terrain = A.generate_terrain(random.Random(seed))
@@ -144,6 +177,15 @@ class ArcfallTests(unittest.TestCase):
     def shots(self) -> list[dict]:
         return [event.data for event in self.bus.wait(0, 0) if event.type == "arcfall.shot"]
 
+    def test_an_empty_ridge_shows_while_no_duel_is_open(self) -> None:
+        state = self.act(self.b, "arcfall.state")
+        self.assertIsNone(state["round"])
+        self.assertEqual(len(state["preview"]["terrain"]), A.COLUMNS)
+        self.assertEqual((state["preview"]["world"], state["preview"]["column"]), ([A.WIDTH, A.HEIGHT], A.COLUMN))
+        self.assertEqual(self.act(self.c, "arcfall.state")["preview"], state["preview"], "the same ridge for everyone")
+        self.open_duel()
+        self.assertNotIn("preview", self.act(self.b, "arcfall.state"))
+
     def test_lobby_start_and_turn_order(self) -> None:
         round_id = self.open_duel()
         self.assertEqual(self.act(self.b, "arcfall.start", round=round_id)["message"], "party_arcfall_too_few")
@@ -194,6 +236,98 @@ class ArcfallTests(unittest.TestCase):
         view = self.view()
         self.assertEqual((view["phase"], view["turn_id"]), ("aim", turn + 1))
         self.assertEqual(view["turn_slot"], target["slot"])
+
+    def duel_on_flat_ground(self) -> tuple[str, str, dict, dict]:
+        """A running duel on level ground without wind and crates; returns ids and the two turrets."""
+        round_id = self.open_duel(self.c)
+        self.act(self.b, "arcfall.start", round=round_id)
+        game = self.game._round
+        game.update(terrain=flat(200.0), wind=0, crates=[])
+        key, shooter = self.active()
+        target = next(player for other, player in game["players"].items() if other != key)
+        shooter.update(x=300.0, y=200.0)
+        target.update(x=800.0, y=200.0)
+        return round_id, key, shooter, target
+
+    def test_crates_give_charges_shields_and_repairs(self) -> None:
+        round_id, key, shooter, target = self.duel_on_flat_ground()
+        game = self.game._round
+        client = self.client_for(key)
+        free = A.simulate(game["terrain"], [], (shooter["slot"], shooter["x"], shooter["y"]), 80, 40, 0)
+        on_path = [free["path"][len(free["path"]) * share // 5] for share in (1, 2, 3)]
+        game["crates"] = [{"id": index + 1, "kind": kind, "x": x, "y": y}
+                          for index, (kind, (x, y)) in enumerate(zip(("nova", "shield", "repair"), on_path))]
+        game["crates"].append({"id": 9, "kind": "drill", "x": 1000.0, "y": 600.0})
+        self.assertEqual(len(self.view()["crates"]), 4)
+        shooter["hp"] = 50
+        self.assertEqual(self.act(client, "arcfall.weapon", round=round_id, weapon="nova")["message"], "party_arcfall_no_ammo")
+        self.assertEqual(self.act(client, "arcfall.weapon", round=round_id, weapon="laser")["message"], "party_action_invalid")
+        self.assertTrue(self.act(client, "arcfall.fire", round=round_id, angle=80, power=40)["ok"])
+        shot = self.shots()[-1]
+        self.assertEqual([(crate, kind) for crate, kind, _ms in shot["pickups"]], [(1, "nova"), (2, "shield"), (3, "repair")])
+        self.assertLess(shot["pickups"][0][2], shot["pickups"][2][2])
+        self.assertEqual(shot["crates"], [[9, "drill", 1000.0, 600.0]])
+        self.assertEqual((shooter["ammo"], shooter["shield"], shooter["hp"]), ({"nova": A.AMMO["nova"]}, A.SHIELD_POINTS, 50 + A.REPAIR_HP))
+        self.assertEqual(shot["shields"][str(shooter["slot"])], A.SHIELD_POINTS)
+        mine = next(player for player in self.view()["players"] if player["slot"] == shooter["slot"])
+        self.assertEqual((mine["ammo"], mine["shield"], mine["weapon"]), ({"nova": 1}, A.SHIELD_POINTS, "plasma"))
+        # The charge can be chosen before the own turn; the others see the choice.
+        self.assertTrue(self.act(client, "arcfall.weapon", round=round_id, weapon="nova")["ok"])
+        chosen = [event.data for event in self.bus.wait(0, 0) if event.type == "arcfall.weapon"][-1]
+        self.assertEqual((chosen["slot"], chosen["weapon"]), (shooter["slot"], "nova"))
+
+    def test_special_charges_blast_wider_split_and_run_out(self) -> None:
+        round_id, key, shooter, target = self.duel_on_flat_ground()
+        game = self.game._round
+        client = self.client_for(key)
+        shooter["ammo"] = {"nova": 1, "splitter": 1}
+        target["shield"] = 20
+        angle, power = self.game.aim_for(game, shooter, target)
+        self.act(client, "arcfall.weapon", round=round_id, weapon="nova")
+        self.act(client, "arcfall.fire", round=round_id, angle=angle, power=power)
+        shot = self.shots()[-1]
+        self.assertEqual((shot["weapon"], shot["crater"][2]), ("nova", A.WEAPONS["nova"]["radius"]))
+        hurt = sum(value for slot, value in shot["damage"] if slot == target["slot"])
+        self.assertEqual((target["shield"], target["hp"]), (0, A.HP - (hurt - 20)))
+        self.assertEqual((shooter["weapon"], shooter["ammo"]["nova"]), ("plasma", 0), "used up: back to plasma")
+        self.assertNotIn("nova", next(p for p in self.view()["players"] if p["slot"] == shooter["slot"])["ammo"])
+        # The other turret fires, then the split charge: three parts, three craters.
+        self.run_timers(shot["duration_ms"] / 1000 + A.AFTER_SHOT_SECONDS + 0.01)
+        other_key, _other = self.active()
+        self.act(self.client_for(other_key), "arcfall.fire", round=round_id, angle=45, power=40)  # away from both
+        self.run_timers(self.shots()[-1]["duration_ms"] / 1000 + A.AFTER_SHOT_SECONDS + 0.01)
+        game.update(terrain=flat(200.0), wind=0, crates=[])
+        shooter["y"] = target["y"] = 200.0
+        self.act(client, "arcfall.weapon", round=round_id, weapon="splitter")
+        self.assertTrue(self.act(client, "arcfall.fire", round=round_id, angle=60, power=60)["ok"])
+        split = self.shots()[-1]
+        self.assertEqual((split["weapon"], split["kind"], split["crater"], len(split["parts"])), ("splitter", "split", None, 3))
+        landings = [part["crater"][0] for part in split["parts"]]
+        self.assertEqual(landings, sorted(landings))
+        self.assertGreater(landings[2] - landings[0], 60)
+        self.assertTrue(all(part["crater"][2] == A.WEAPONS["splitter"]["radius"] for part in split["parts"]))
+        self.assertGreater(split["duration_ms"], split["part_ms"])
+        self.assertLess(min(game["terrain"]), 200.0)
+
+    def test_crates_appear_over_the_ridge_up_to_a_limit(self) -> None:
+        round_id = self.open_duel(self.c)
+        self.act(self.b, "arcfall.start", round=round_id)
+        game = self.game._round
+        game["crates"] = []
+        for _ in range(60):
+            self.game._spawn_crate_locked(game)
+        self.assertEqual(len(game["crates"]), A.MAX_CRATES)
+        self.assertEqual(len({crate["id"] for crate in game["crates"]}), A.MAX_CRATES)
+        for crate in game["crates"]:
+            self.assertIn(crate["kind"], A.CRATE_WEIGHTS)
+            self.assertGreaterEqual(crate["y"] - A.ground(game["terrain"], crate["x"]), 100)
+            self.assertLessEqual(crate["y"], A.HEIGHT - 90)
+        # A new round starts without crates, special charges and shields.
+        key, shooter = self.active()
+        shooter.update(ammo={"drill": 2}, shield=30, weapon="drill")
+        self.assertTrue(self.act(self.b, "arcfall.reset", round=round_id)["ok"])
+        self.assertLessEqual(len(self.game._round["crates"]), 1)
+        self.assertTrue(all((p["ammo"], p["shield"], p["weapon"]) == ({}, 0, "plasma") for p in self.game._round["players"].values()))
 
     def test_turn_timeout_and_pause_hold_the_clock(self) -> None:
         round_id = self.open_duel(self.c)

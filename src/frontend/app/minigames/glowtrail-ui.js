@@ -373,7 +373,7 @@
 
     function frame(now) {
       scene.frame = 0;
-      if (!ctx.isActive() || !shared.round) return;
+      if (!ctx.isActive() || !shared.round || shared.round.status === "lobby") return;
       resize();
       if (scene.gl) drawGl(now);
       else if (scene.ctx2d) draw2d();
@@ -382,7 +382,19 @@
     }
 
     function ensureLoop() {
-      if (!scene.frame && ctx.isActive() && shared.round) scene.frame = window.requestAnimationFrame(frame);
+      if (scene.frame || !ctx.isActive()) return;
+      if (shared.round && shared.round.status !== "lobby") scene.frame = window.requestAnimationFrame(frame);
+      else idleFrame();
+    }
+
+    // Without a round, and in the lobby, the empty arena is there as a still image
+    // (the loop used to run through the whole lobby time behind a hidden stage).
+    function idleFrame() {
+      setupCanvas();
+      resize();
+      if (scene.gl) drawGl(performance.now());
+      else if (scene.ctx2d) draw2d();
+      node("glowtrail-overlay").hidden = true;
     }
 
     // ---- rendering of the panel ----
@@ -455,7 +467,7 @@
       node("glowtrail-camera").textContent = t(...CAMERA_TEXT[scene.camera]);
       node("glowtrail-pad").hidden = !riding();
       node("glowtrail-status").textContent = scene.message || statusLine(t, round, shared.clientId);
-      node("glowtrail-stage").hidden = !round || status === "lobby";
+      node("glowtrail-stage").hidden = false; // the arena shows as soon as the game is opened
       const active = ["countdown", "running"].includes(status);
       controls?.update({
         pause: active && (Boolean(mine) || canSteer()), paused: Boolean(round?.paused),
@@ -479,7 +491,8 @@
       }
       const round = shared.round;
       const sizeChanged = round && round.size !== view.size;
-      view.riders = ridersFrom(round);
+      const racing = Boolean(round) && round.status !== "lobby";
+      view.riders = racing ? ridersFrom(round) : [];
       view.tick = round?.tick || 0;
       view.size = round?.size || view.size;
       view.tickMs = round?.tick_ms || view.tickMs;
@@ -487,9 +500,11 @@
       view.heat = round?.heat || 0;
       if (round?.status === "countdown") scene.countdownEnd = performance.now() + (round.countdown_ms || 0);
       scene.resumeEnd = performance.now() + (round?.resume_ms || 0);
-      if (round && round.status !== "lobby") {
+      if (racing || ctx.isActive()) {
         setupCanvas();
         resetGeometry();
+      }
+      if (racing) {
         if (sizeChanged) scene.yaw = 0;
         const mine = view.riders.find((rider) => rider.clientId === shared.clientId);
         if (mine) scene.yaw = G.yawOf(mine.dir);

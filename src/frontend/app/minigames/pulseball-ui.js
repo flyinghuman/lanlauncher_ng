@@ -133,13 +133,18 @@
     const frozen = () => Boolean(shared.round?.paused) || performance.now() < scene.resumeEnd;
 
     // ---- input ----
+    // Every report gets a growing number: two requests can overtake each other on
+    // the way, and the game then keeps the newer one (a time-based start survives a reload).
+    let inputSeq = 0;
+    const nextSeq = () => { inputSeq = Math.max(inputSeq + 1, Date.now()); return inputSeq; };
+
     function sendInput(force = false) {
       if (!playing()) return;
       const input = inputFrom(held);
       if (!force && sameInput(input, live.sent)) return;
       live.sent = input;
       const started = performance.now();
-      ctx.partyAction("pulseball.input", { round: shared.round.id, ...input }).then(() => {
+      ctx.partyAction("pulseball.input", { round: shared.round.id, ...input, seq: nextSeq() }).then(() => {
         live.rtt = live.rtt * 0.8 + Math.min(200, performance.now() - started) * 0.2;
       }).catch(() => {
         live.sent = null; // send again with the next change or frame
@@ -428,9 +433,18 @@
     }
 
     function ensureLoop() {
-      if (!scene.frame && ctx.isActive() && shared.round && shared.round.status !== "lobby") {
-        scene.frame = window.requestAnimationFrame(frame);
-      }
+      if (scene.frame || !ctx.isActive()) return;
+      if (shared.round && shared.round.status !== "lobby") scene.frame = window.requestAnimationFrame(frame);
+      else idleFrame();
+    }
+
+    // Without a match, and in the lobby, the court is there as a still image
+    // (drawn once per change, not in a loop).
+    function idleFrame() {
+      setupCanvas();
+      resize();
+      draw(performance.now());
+      node("pulseball-overlay").hidden = true;
     }
 
     // ---- panel ----
@@ -487,7 +501,7 @@
       show("pulseball-record", status === "finished" && shared.canManage && !round.recorded && round.players.length === 2 && humans.length === 2);
       node("pulseball-pad").hidden = !playing();
       node("pulseball-status").textContent = scene.message || statusLine(t, round, shared.clientId);
-      node("pulseball-stage").hidden = !round || status === "lobby";
+      node("pulseball-stage").hidden = false; // the court shows as soon as the game is opened
       const active = ["countdown", "running"].includes(status);
       controls?.update({
         pause: active && (Boolean(mine) || canSteer()), paused: Boolean(round?.paused),
@@ -498,16 +512,22 @@
     }
 
     async function load() {
+      let result;
       try {
-        const result = await ctx.partyAction("pulseball.state");
-        const previous = shared.round;
-        shared = { round: result.round, clientId: result.client_id, canManage: Boolean(result.can_manage) };
-        roundSounds(previous, shared.round);
+        result = await ctx.partyAction("pulseball.state");
       } catch (error) {
         scene.message = ctx.partyErrorText(error);
         render();
         return;
       }
+      apply(result);
+    }
+
+    // A state answer or a round event (which carries the same view for everyone).
+    function apply(result) {
+      const previous = shared.round;
+      shared = { round: result.round, clientId: result.client_id, canManage: Boolean(result.can_manage) };
+      roundSounds(previous, shared.round);
       const round = shared.round;
       if (round?.status === "countdown") scene.countdownEnd = performance.now() + (round.countdown_ms || 0);
       scene.resumeEnd = performance.now() + (round?.resume_ms || 0);
@@ -581,7 +601,11 @@
         prefix: "pulseball", t, isActive: ctx.isActive,
         onPause: (paused) => action("pause", { paused }), onStop: () => action("stop"), onReset: () => action("reset"),
       });
-      ctx.onPartyEvent("pulseball.round", () => load().catch(() => {}));
+      ctx.onPartyEvent("pulseball.round", (data) => {
+        // The event has the whole match: no extra request per change and window (LLNG-400).
+        if (data && "round" in data && shared.clientId) apply({ round: data.round, client_id: shared.clientId, can_manage: shared.canManage });
+        else load().catch(() => {});
+      });
       ctx.onPartyEvent("pulseball.tick", onTick);
       for (const type of ["party.resync", "games.resync"]) ctx.onPartyEvent(type, () => load().catch(() => {}));
       for (const name of ["create", "join", "leave", "switch", "start", "rematch", "record"]) {

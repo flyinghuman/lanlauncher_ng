@@ -149,7 +149,7 @@ The **Drinks & tab** section of the same tab works like a tally sheet at the bar
 
 **Security:** The food admin password travels as plain HTTP over the LAN, like all party traffic. Change the default before the event if attendees should not be food admins.
 
-**Security:** The pairing reply travels over UDP without encryption, like the Ouisync catalog key. Party traffic is plain HTTP. Anyone who can read LAN traffic or knows the pairing code can join. Use this only on a trusted event network. The server can revoke a client with the `identity.revoke` action; the client's open stream ends at the next event or heartbeat.
+**Security:** The pairing reply travels over UDP without encryption, like the Ouisync catalog key. Party traffic is plain HTTP without encryption. Between launchers it is masked so that virus scanners and proxies that inspect HTTP do not recognise it and leave it alone (they tend to hold back event streams or answer from a cache); masking is not encryption and hides nothing from someone who reads along on purpose. Anyone who can read LAN traffic or knows the pairing code can join. Use this only on a trusted event network. The server can revoke a client with the `identity.revoke` action; the client's open stream ends at the next event or heartbeat.
 
 ### Shared files
 
@@ -220,7 +220,9 @@ The music comes out of the server machine: press **Play on this device** there. 
 
 ![Rowstorm minigame before a round](../assets/screenshots/en/party-minigames.webp)
 
-The **Minigames** tab holds the built-in multiplayer games. While someone plays, the party lobby shows it ("plays Rowstorm since …"), unless that player has switched off sharing what they play.
+The **Minigames** tab holds the built-in multiplayer games. While someone plays, the party lobby shows it ("plays Rowstorm since …"), unless that player has switched off sharing what they play. Each game shows its playing field as soon as you open it: the empty arena, court or ridge before a round, and in the lobby what the host has set up.
+
+![Glowtrail opened without a round: the empty arena](../assets/screenshots/en/party-glowtrail-idle.webp)
 
 #### Game lists
 
@@ -254,7 +256,7 @@ Stop and reset ask before they act. Only whoever opened the round, a party manag
 
 #### Rowstorm
 
-Pieces of four blocks fall into a field of 12 × 22; complete rows disappear. **Practise alone** needs no opponent. A round has 2 to 6 players: one opens it, others join, the opener or an admin starts. Everyone gets the same pieces, and the last one standing wins.
+Pieces of four blocks fall into a field of 12 × 22; complete rows disappear. **Practise alone** needs no opponent. A round has 2 to 10 players: one opens it, others join, the opener or an admin starts. Everyone gets the same pieces, and the last one standing wins.
 
 | Key | Effect |
 |---|---|
@@ -262,7 +264,7 @@ Pieces of four blocks fall into a field of 12 × 22; complete rows disappear. **
 | ↑ or X / Z or Y | turn clockwise / counter-clockwise |
 | ↓ / Space | one row down / drop |
 | C or Shift | hold the piece |
-| 1 – 6 | use the current special block on the player with that number (your own too) |
+| 1 – 9, 0 | use the current special block on the player with that number (your own too); 0 is the tenth place |
 | D | discard the current special block |
 
 Clicking a field uses the special on that player. **Size** scales the picture, **Show landing place** outlines where the piece will end up. The party chat is at the bottom (Enter sends, Escape returns to the game).
@@ -318,13 +320,17 @@ One player opens a match, others join (the launcher fills the smaller team), and
 | ← → or A / D | move left / right |
 | ↑, W or space | jump |
 
-On touch screens buttons for left, jump and right appear under the court. The server simulates the match at 60 steps per second and sends a snapshot 30 times a second on the game channel; the launcher only sends which keys are held. Your own dome moves at once on your screen (the launcher predicts it with the same physics as the server and corrects it softly), and the ball and the other domes are carried forward to the present between snapshots. For a duel of two people an admin can press **Enter into tournament** for a tournament whose game is named `Pulseball`.
+On touch screens buttons for left, jump and right appear under the court. The server simulates the match at 60 steps per second and sends a snapshot 30 times a second on the game channel; the launcher only sends which keys are held, each report with a running number so that a report that was overtaken on the way cannot undo a newer one. Your own dome moves at once on your screen (the launcher predicts it with the same physics as the server and corrects it softly), and the ball and the other domes are carried forward to the present between snapshots. For a duel of two people an admin can press **Enter into tournament** for a tournament whose game is named `Pulseball`.
 
 #### Skidfire
 
 ![Skidfire race with bots, camera on the leader](../assets/screenshots/en/party-skidfire.webp)
 
 Top-down combat racing for two to eight cars; free seats are filled with bots. Whoever opened the race picks one of 23 tracks and the number of laps: fast ones such as Speedway Oval or Orbit Ring, winding ones such as Serpent Pass or Wave Coast, and tight ones full of hairpins such as Canyon Switchback, Hairpin Heights or Fortress Walls. After a three-second countdown everyone races from the grid; whoever finishes the laps first wins. Driving off the asphalt slows the car down a lot, and a lap only counts if the car went round the far half of the track.
+
+![Skidfire lobby with the chosen track](../assets/screenshots/en/party-skidfire-lobby.webp)
+
+Before the start, everyone who looks at the race sees the chosen track with its item boxes, and it changes for all as soon as the host picks another one.
 
 Item boxes lie on the track in three places. Driving through one gives you an item if you have none; the box comes back after a few seconds. You fire the item **forwards** or **backwards**:
 
@@ -359,6 +365,18 @@ On touch screens buttons for steering, gas, brake and both item directions appea
 Turn-based artillery for two to six turrets; free places are filled with bots. Each round has a new, randomly generated ridge, and the turrets stand spread over it in random turn order. Whoever's turn it is sets the **angle** (0° right, 90° straight up, 180° left) and the **power** and fires. The charge flies a real ballistic curve: gravity pulls it down, and the **wind** of this turn pushes it sideways (shown with its strength and an arrow at the top; it changes every turn). Ground and turrets stop it.
 
 The blast tears a round crater into the ridge and hurts every turret in its radius, the more the closer; a direct hit adds bonus damage. A turret whose ground is blown away falls, and a deep fall hurts too. A turret at 0 HP is out. Whoever still stands at the end wins the round; if the last two go down with the same shot, nobody wins. Each turn lasts at most 30 seconds, otherwise it is lost. The dotted line shows your own last shot, so you can correct your aim. Faint streaks in the sky drift with the wind: the stronger it blows, the more of them and the faster.
+
+**Bonus crates** appear over the ridge from time to time, at most three at once; the sign on a crate shows what is inside. A charge that flies through a crate collects it for the shooter and flies on, so a good shot takes a crate and still hits.
+
+| Crate | Effect |
+|---|---|
+| Nova | one charge with a wide, heavy blast |
+| Splitter | one charge that splits into three small ones at the top of its arc |
+| Drill | two charges with little damage but a deep hole: turrets fall into it |
+| Shield | 45 shield points (at most 90); the shield takes damage before the turret does |
+| Repair | 35 HP back, up to 100 |
+
+Under the battlefield, **Charge** lists what you have; choose with a click or the keys **1** to **4**, also while others are aiming. Plasma is the standard charge and never runs out. When a special charge is used up, the turret goes back to plasma. Bots fire the special charges they collect. A new round starts without crates, special charges and shields.
 
 ![Arcfall protractor at the own turret](../assets/screenshots/en/party-arcfall-aim.webp)
 

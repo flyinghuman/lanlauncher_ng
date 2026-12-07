@@ -221,6 +221,14 @@ class PulseballTests(unittest.TestCase):
         game = self.game._match
         self.assertTrue(game["ball"]["frozen"])
         self.assertEqual(game["phase"], "serve")
+        # A report that was overtaken on the way (older number) does not bring the key back.
+        self.act(self.b, "pulseball.input", round=match_id, left=False, right=False, jump=False, seq=20)
+        self.assertTrue(self.act(self.b, "pulseball.input", round=match_id, left=False, right=True, jump=False, seq=19)["ok"])
+        self.assertFalse(player["right"])
+        self.act(self.b, "pulseball.input", round=match_id, left=True, right=False, jump=False, seq=21)
+        self.assertTrue(player["left"])
+        self.act(self.b, "pulseball.input", round=match_id, left=False, right=False, jump=False)  # unnumbered: counts
+        self.assertFalse(player["left"])
         self.now += P.SERVE_HOLD_SECONDS
         self.tick(match_id, heat, 2)
         self.assertFalse(game["ball"]["frozen"], "nobody served: the ball drops")

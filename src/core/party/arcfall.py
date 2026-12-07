@@ -6,6 +6,11 @@ gravity and the wind of this turn, which changes every turn. The server
 computes the whole flight at once (projectile motion in small time steps),
 carves the crater, applies blast and fall damage and sends the path, so every
 window shows the same shot. Whoever still stands at the end wins the round.
+
+Bonus crates (LLNG-399) hover over the ridge. A charge that flies through one
+collects it for the shooter and flies on: other charges (a wide blast, one
+that splits at the top of its arc, one that digs), a shield that soaks up
+damage, or a repair. Players choose among the charges they own before firing.
 """
 
 from __future__ import annotations
@@ -46,6 +51,22 @@ AFTER_SHOT_SECONDS = 1.2
 BOT_DELAY_SECONDS = 1.6
 BOT_SPREAD = (2.0, 2.5)  # angle degrees, power points
 BOT_NAMES = ("Howitzer", "Mortar", "Ballista", "Trebuchet", "Catapult")
+# Charges: crater radius, damage in the middle, bonus for a direct hit; "parts" split at the apex.
+WEAPONS = {
+    "plasma": {"radius": BLAST_R, "damage": BLAST_DAMAGE, "direct": DIRECT_BONUS},
+    "nova": {"radius": 72.0, "damage": 80, "direct": DIRECT_BONUS},
+    "splitter": {"radius": 30.0, "damage": 34, "direct": 10, "parts": 3},
+    "drill": {"radius": 64.0, "damage": 18, "direct": 0},
+}
+AMMO = {"nova": 1, "splitter": 1, "drill": 2}  # shots a crate holds; plasma never runs out
+CRATE_WEIGHTS = {"nova": 3, "splitter": 3, "drill": 2, "shield": 3, "repair": 2}
+CRATE_R = 20.0
+MAX_CRATES = 3
+CRATE_CHANCE = 0.5  # per turn, while fewer than MAX_CRATES hover
+SHIELD_POINTS = 45
+SHIELD_MAX = 90
+REPAIR_HP = 35
+SPLIT_SPREAD = 80.0  # sideways speed between the parts of a split charge
 
 
 # -- terrain and flight ----------------------------------------------------------
@@ -72,17 +93,32 @@ def ground(terrain: list[float], x: float) -> float:
 
 
 def simulate(terrain: list[float], targets: list[tuple[int, float, float]], shooter: tuple[int, float, float],
-             angle: float, power: float, wind: float, *, step: float = STEP, samples: bool = True) -> dict:
+             angle: float, power: float, wind: float, *, step: float = STEP, samples: bool = True,
+             crates: tuple[tuple[int, float, float], ...] = (), split: bool = False) -> dict:
     """Fly one charge. ``targets`` are (slot, x, ground y) of standing turrets; the shooter is safe at first."""
     slot, sx, sy = shooter
     radians = math.radians(angle)
     speed = MAX_SPEED * power / 100.0
     x = sx + math.cos(radians) * BARREL
     y = sy + PIVOT + math.sin(radians) * BARREL
-    vx, vy = math.cos(radians) * speed, math.sin(radians) * speed
+    return fly(terrain, targets, slot, x, y, math.cos(radians) * speed, math.sin(radians) * speed, wind,
+               step=step, samples=samples, crates=crates, split=split)
+
+
+def fly(terrain: list[float], targets: list[tuple[int, float, float]], slot: int, x: float, y: float,
+        vx: float, vy: float, wind: float, *, step: float = STEP, samples: bool = True, safe: float = 0.15,
+        crates: tuple[tuple[int, float, float], ...] = (), split: bool = False) -> dict:
+    """One charge from a point with a velocity until it hits, leaves the field or (``split``) tops its arc.
+
+    ``crates`` are (id, x, y); the charge collects those it flies through and
+    goes on (``taken``: id and flight time). ``safe`` is how long the charge
+    cannot hit the turret that fired it.
+    """
     path = [[round(x, 1), round(y, 1)]]
     elapsed, steps = 0.0, 0
     result = {"impact": None, "kind": "out", "hit": 0}
+    taken: list[tuple[int, float]] = []
+    left = list(crates)
     while elapsed < MAX_FLIGHT:
         vx += wind * step
         vy -= GRAVITY * step
@@ -94,8 +130,13 @@ def simulate(terrain: list[float], targets: list[tuple[int, float, float]], shoo
             path.append([round(x, 1), round(y, 1)])
         if x < -60 or x > WIDTH + 60:
             break
+        for crate in left:
+            if (x - crate[1]) ** 2 + (y - crate[2]) ** 2 < CRATE_R ** 2:
+                taken.append((crate[0], elapsed))
+        if taken and left:
+            left = [crate for crate in left if all(crate[0] != found for found, _at in taken)]
         for target, tx, ty in targets:
-            if target == slot and elapsed < 0.15:
+            if target == slot and elapsed < safe:
                 continue
             if (x - tx) ** 2 + (y - ty - PIVOT * 0.8) ** 2 < (TURRET_R + 3) ** 2:
                 result.update(impact=(x, y), kind="turret", hit=target)
@@ -105,9 +146,14 @@ def simulate(terrain: list[float], targets: list[tuple[int, float, float]], shoo
         if 0 <= x <= WIDTH and y <= ground(terrain, x):
             result.update(impact=(x, ground(terrain, x)), kind="ground")
             break
+        if split and vy <= 0.0:
+            result.update(kind="split")
+            break
     if samples and result["impact"] is not None:
         path.append([round(result["impact"][0], 1), round(result["impact"][1], 1)])
-    result.update(path=path, duration=elapsed)
+    elif samples and result["kind"] == "split":
+        path.append([round(x, 1), round(y, 1)])
+    result.update(path=path, duration=elapsed, taken=taken, x=x, y=y, vx=vx, vy=vy)
     return result
 
 
@@ -123,11 +169,19 @@ def carve(terrain: list[float], x: float, y: float, radius: float = BLAST_R) -> 
             terrain[column] = round(max(MIN_GROUND, bottom), 1)
 
 
-def blast_damage(distance: float, direct: bool) -> int:
-    reach = BLAST_R + TURRET_R
+def blast_damage(distance: float, direct: bool, weapon: str = "plasma") -> int:
+    spec = WEAPONS[weapon]
+    reach = spec["radius"] + TURRET_R
     if distance >= reach:
         return 0
-    return round(BLAST_DAMAGE * (1 - distance / reach)) + (DIRECT_BONUS if direct else 0)
+    return round(spec["damage"] * (1 - distance / reach)) + (spec["direct"] if direct else 0)
+
+
+def take_damage(player: dict, amount: int) -> None:
+    """A shield soaks up damage first."""
+    soaked = min(player["shield"], amount)
+    player["shield"] -= soaked
+    player["hp"] -= amount - soaked
 
 
 def _start_timer(delay: float, callback: Callable[[], None]) -> None:
@@ -157,6 +211,7 @@ class PartyArcfall:
         self._rng = rng or random.Random()
         self._lock = threading.RLock()
         self._round: dict | None = None
+        self._preview: list[float] | None = None
         for name, handler, manager_only in (
             ("arcfall.state", self._state, False),
             ("arcfall.create", self._create, False),
@@ -168,6 +223,7 @@ class PartyArcfall:
             ("arcfall.rematch", self._rematch, False),
             ("arcfall.aim", self._aim, False),
             ("arcfall.fire", self._fire, False),
+            ("arcfall.weapon", self._weapon, False),
             ("arcfall.pause", self._pause, False),
             ("arcfall.stop", self._stop, False),
             ("arcfall.reset", self._reset, False),
@@ -185,8 +241,10 @@ class PartyArcfall:
         held = game["paused_at"] if gameflow.paused(game) else now
         players = []
         for client_id, player in sorted(game["players"].items(), key=lambda item: item[1]["slot"]):
-            entry = {key: player[key] for key in ("name", "slot", "bot", "auto", "hp", "alive", "place", "wins", "angle", "power")}
-            entry.update(client_id=client_id, x=round(player["x"], 1), y=round(player["y"], 1))
+            entry = {key: player[key] for key in ("name", "slot", "bot", "auto", "hp", "alive", "place", "wins", "angle",
+                                                  "power", "weapon", "shield")}
+            entry.update(client_id=client_id, x=round(player["x"], 1), y=round(player["y"], 1),
+                         ammo={key: count for key, count in player["ammo"].items() if count > 0})
             players.append(entry)
         active = game["status"] == "running" and game["phase"] == "aim"
         return {
@@ -197,7 +255,12 @@ class PartyArcfall:
             "turn_ms": round(TURN_SECONDS * 1000), "wind": game["wind"], "wind_max": WIND_MAX,
             "winner": game["winner"], "recorded": game["recorded"], "players": players,
             "terrain": list(game["terrain"]), "world": [WIDTH, HEIGHT], "column": COLUMN,
+            "crates": self._crates_view(game), "crate_r": CRATE_R,
         }
+
+    @staticmethod
+    def _crates_view(game: dict) -> list[list]:
+        return [[crate["id"], crate["kind"], crate["x"], crate["y"]] for crate in game["crates"]]
 
     def _changed(self) -> None:
         with self._lock:
@@ -206,10 +269,18 @@ class PartyArcfall:
 
     def _state(self, client: PartyClient, _payload: dict) -> dict:
         with self._lock:
-            return {
+            result = {
                 "ok": True, "message": "ok", "round": self._view_locked(),
                 "client_id": client.client_id, "can_manage": self._service.is_manager(client),
             }
+            if self._round is None:
+                # No duel open: the window shows an empty ridge (its own generator, so the
+                # games' random sequence does not depend on who looked at the window).
+                if self._preview is None:
+                    self._preview = generate_terrain(random.Random(390))
+                result["preview"] = {"terrain": self._preview, "world": [WIDTH, HEIGHT], "column": COLUMN,
+                                     "wind_max": WIND_MAX}
+            return result
 
     # -- lobby --------------------------------------------------------------
     def _current_locked(self, payload: dict, *statuses: str) -> dict:
@@ -221,7 +292,7 @@ class PartyArcfall:
     @staticmethod
     def _player(name: str, slot: int, bot: bool = False) -> dict:
         return {"name": name, "slot": slot, "bot": bot, "auto": False, "hp": HP, "alive": True, "place": 0, "wins": 0,
-                "x": 0.0, "y": 0.0, "angle": 45, "power": 60}
+                "x": 0.0, "y": 0.0, "angle": 45, "power": 60, "weapon": "plasma", "ammo": {}, "shield": 0}
 
     def _free_slot_locked(self, game: dict) -> int:
         taken = {player["slot"] for player in game["players"].values()}
@@ -241,6 +312,7 @@ class PartyArcfall:
                 "id": secrets.token_hex(8), "status": "lobby", "creator_id": client.client_id, "heat": 0,
                 "terrain": generate_terrain(self._rng), "order": [], "turn": 0, "turn_id": 0, "phase": "aim",
                 "wind": 0, "turn_ends": 0.0, "next_at": 0.0, "winner": "", "recorded": False,
+                "crates": [], "crate_seq": 0,
                 "players": {client.client_id: self._player(client.nickname, 1)}, **gameflow.fresh(),
             }
         self._changed()
@@ -331,10 +403,10 @@ class PartyArcfall:
             for column in range(max(0, math.floor((x - 18) / COLUMN)), min(COLUMNS - 1, math.ceil((x + 18) / COLUMN)) + 1):
                 terrain[column] = round(height, 1)
             player.update(x=x, y=height, hp=HP, alive=True, place=0, auto=False,
-                          angle=45 if x < WIDTH / 2 else 135, power=60)
+                          angle=45 if x < WIDTH / 2 else 135, power=60, weapon="plasma", ammo={}, shield=0)
         game.update(status="running", heat=game["heat"] + 1, terrain=terrain, winner="", recorded=False,
                     order=[key for key, _player in sorted(game["players"].items(), key=lambda item: self._rng.random())],
-                    turn=-1)
+                    turn=-1, crates=[], crate_seq=0)
 
     # -- turns --------------------------------------------------------------
     def _turn_player_locked(self, game: dict) -> dict:
@@ -364,6 +436,7 @@ class PartyArcfall:
         game["phase"] = "aim"
         game["wind"] = round(self._rng.uniform(-WIND_MAX, WIND_MAX))
         game["turn_ends"] = self._clock() + TURN_SECONDS
+        self._spawn_crate_locked(game)
         turn_id, round_id = game["turn_id"], game["id"]
         player = self._turn_player_locked(game)
         bot = player["bot"] or player["auto"]
@@ -374,6 +447,17 @@ class PartyArcfall:
                 self._later(BOT_DELAY_SECONDS, lambda: self._bot_turn(round_id, turn_id))
 
         return schedule
+
+    def _spawn_crate_locked(self, game: dict) -> None:
+        """Now and then a bonus crate appears in the air above the ridge."""
+        if len(game["crates"]) >= MAX_CRATES or self._rng.random() >= CRATE_CHANCE:
+            return
+        x = self._rng.uniform(80.0, WIDTH - 80.0)
+        y = min(HEIGHT - 90.0, ground(game["terrain"], x) + self._rng.uniform(110.0, 260.0))
+        kinds = list(CRATE_WEIGHTS)
+        kind = self._rng.choices(kinds, weights=[CRATE_WEIGHTS[key] for key in kinds])[0]
+        game["crate_seq"] += 1
+        game["crates"].append({"id": game["crate_seq"], "kind": kind, "x": round(x, 1), "y": round(y, 1)})
 
     def _same_turn_locked(self, round_id: str, turn_id: int) -> dict | None:
         game = self._round
@@ -455,23 +539,87 @@ class PartyArcfall:
         follow_up()
         return {"ok": True, "message": "ok"}
 
+    def _weapon(self, client: PartyClient, payload: dict) -> dict:
+        """Choose the charge for the next shots (any time, not only on the own turn)."""
+        weapon = payload.get("weapon")
+        if weapon not in WEAPONS:
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            game = self._current_locked(payload, "running")
+            player = game["players"].get(client.client_id)
+            if player is None or not player["alive"]:
+                raise ValueError("party_arcfall_not_playing")
+            if weapon != "plasma" and player["ammo"].get(weapon, 0) <= 0:
+                return {"ok": False, "message": "party_arcfall_no_ammo"}
+            player["weapon"] = weapon
+            data = {"round": game["id"], "slot": player["slot"], "weapon": weapon}
+        self._service.game_bus.publish("arcfall.weapon", data)
+        return {"ok": True, "message": "ok"}
+
+    def _collect_locked(self, game: dict, player: dict, taken: list[tuple[int, float]]) -> list[list]:
+        """Give the shooter what the charge flew through; returns [id, kind, seconds into the shot]."""
+        pickups = []
+        for crate_id, at in sorted(taken, key=lambda item: item[1]):
+            crate = next((item for item in game["crates"] if item["id"] == crate_id), None)
+            if crate is None:
+                continue
+            game["crates"].remove(crate)
+            kind = crate["kind"]
+            if kind == "shield":
+                player["shield"] = min(SHIELD_MAX, player["shield"] + SHIELD_POINTS)
+            elif kind == "repair":
+                player["hp"] = min(HP, player["hp"] + REPAIR_HP)
+            else:
+                player["ammo"][kind] = player["ammo"].get(kind, 0) + AMMO[kind]
+            pickups.append([crate_id, kind, round(at * 1000)])
+        return pickups
+
     def _shoot_locked(self, game: dict, client_id: str, angle: int, power: int) -> tuple[dict, Callable[[], None]]:
         player = game["players"][client_id]
         player["angle"], player["power"] = angle, power
+        weapon = player["weapon"] if player["weapon"] == "plasma" or player["ammo"].get(player["weapon"], 0) > 0 else "plasma"
+        spec = WEAPONS[weapon]
+        if weapon != "plasma":
+            player["ammo"][weapon] -= 1
+            if player["ammo"][weapon] <= 0:
+                player["weapon"] = "plasma"  # used up: back to the standard charge
         targets = [(other["slot"], other["x"], other["y"]) for other in game["players"].values() if other["alive"]]
-        shot = simulate(game["terrain"], targets, (player["slot"], player["x"], player["y"]), angle, power, game["wind"])
-        damage, deaths, crater = [], [], None
-        if shot["impact"] is not None:
-            x, y = shot["impact"]
-            crater = [round(x, 1), round(y, 1), BLAST_R]
-            carve(game["terrain"], x, y)
+        crates = tuple((crate["id"], crate["x"], crate["y"]) for crate in game["crates"])
+        shot = simulate(game["terrain"], targets, (player["slot"], player["x"], player["y"]), angle, power, game["wind"],
+                        crates=crates, split=bool(spec.get("parts")))
+        taken = list(shot["taken"])
+        parts = []
+        if shot["kind"] == "split":
+            # The parts fly on from the top of the arc, fanned out sideways; all of them
+            # meet the ground as it was before the first of them lands.
+            count = spec["parts"]
+            for index in range(count):
+                part = fly(game["terrain"], targets, player["slot"], shot["x"], shot["y"],
+                           shot["vx"] + (index - (count - 1) / 2) * SPLIT_SPREAD, shot["vy"], game["wind"], safe=0.0,
+                           crates=tuple(crate for crate in crates if all(crate[0] != found for found, _at in taken)))
+                taken += [(crate_id, shot["duration"] + at) for crate_id, at in part["taken"]]
+                parts.append(part)
+        pickups = self._collect_locked(game, player, taken)
+        damage, deaths = [], []
+        duration = shot["duration"] + max((part["duration"] for part in parts), default=0.0)
+
+        def explode(flight: dict) -> list | None:
+            if flight["impact"] is None:
+                return None
+            x, y = flight["impact"]
+            carve(game["terrain"], x, y, spec["radius"])
             for other in game["players"].values():
                 if not other["alive"]:
                     continue
-                hit = blast_damage(math.hypot(other["x"] - x, other["y"] + PIVOT * 0.8 - y), shot["hit"] == other["slot"])
+                hit = blast_damage(math.hypot(other["x"] - x, other["y"] + PIVOT * 0.8 - y), flight["hit"] == other["slot"], weapon)
                 if hit:
-                    other["hp"] -= hit
+                    take_damage(other, hit)
                     damage.append([other["slot"], hit])
+            return [round(x, 1), round(y, 1), spec["radius"]]
+
+        crater = explode(shot)
+        part_views = [{"path": part["path"], "crater": explode(part), "kind": part["kind"], "hit": part["hit"]}
+                      for part in parts]
         falls = []
         for other in game["players"].values():
             if not other["alive"]:
@@ -482,7 +630,7 @@ class PartyArcfall:
                 other["y"] = below
                 if drop > FALL_SAFE:
                     hurt = round((drop - FALL_SAFE) / 3)
-                    other["hp"] -= hurt
+                    take_damage(other, hurt)
                     damage.append([other["slot"], hurt])
                 falls.append([other["slot"], round(below, 1)])
         standing = sum(1 for other in game["players"].values() if other["alive"])
@@ -493,16 +641,19 @@ class PartyArcfall:
             if not other["bot"]:
                 self._playing(next(key for key, value in game["players"].items() if value is other), "")
         game["phase"] = "flight"
-        game["next_at"] = self._clock() + shot["duration"] + AFTER_SHOT_SECONDS
+        game["next_at"] = self._clock() + duration + AFTER_SHOT_SECONDS
         round_id, turn_id = game["id"], game["turn_id"]
         data = {
             "round": round_id, "heat": game["heat"], "turn_id": turn_id, "slot": player["slot"], "angle": angle,
             "power": power, "wind": game["wind"], "path": shot["path"], "kind": shot["kind"], "hit": shot["hit"],
             "crater": crater, "damage": damage, "falls": falls, "deaths": deaths,
             "hp": {str(other["slot"]): other["hp"] for other in game["players"].values()},
-            "duration_ms": round(shot["duration"] * 1000), "sample_ms": round(STEP * SAMPLE_EVERY * 1000, 3),
+            "duration_ms": round(duration * 1000), "sample_ms": round(STEP * SAMPLE_EVERY * 1000, 3),
+            "weapon": weapon, "parts": part_views, "part_ms": round(shot["duration"] * 1000), "pickups": pickups,
+            "crates": self._crates_view(game),
+            "shields": {str(other["slot"]): other["shield"] for other in game["players"].values()},
         }
-        delay = shot["duration"] + AFTER_SHOT_SECONDS
+        delay = duration + AFTER_SHOT_SECONDS
         return data, lambda: self._later(delay, lambda: self._after_flight(round_id, turn_id))
 
     # -- bots ---------------------------------------------------------------
@@ -561,6 +712,8 @@ class PartyArcfall:
             shooter = game["players"].get(client_id)
             if shooter is None or not (shooter["bot"] or shooter["auto"]):
                 return  # the player came back while the bot was aiming
+            # Bots fire the strongest charge they have collected.
+            shooter["weapon"] = next((key for key in ("nova", "splitter", "drill") if shooter["ammo"].get(key, 0) > 0), "plasma")
             angle = min(180, max(0, round(angle + self._rng.gauss(0, BOT_SPREAD[0]))))
             power = min(100, max(5, round(power + self._rng.gauss(0, BOT_SPREAD[1]))))
             data, follow_up = self._shoot_locked(game, client_id, angle, power)

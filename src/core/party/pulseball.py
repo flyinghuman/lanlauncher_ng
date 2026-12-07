@@ -437,7 +437,8 @@ class PartyPulseball:
             player = game["players"].get(client.client_id)
             if player is None:
                 return {"ok": False, "message": "party_pulseball_not_playing"}
-            player["left"], player["right"], player["jump"] = keys
+            if gameflow.newer_input(player, payload):
+                player["left"], player["right"], player["jump"] = keys
             player["auto"] = False
         return {"ok": True, "message": "ok"}
 

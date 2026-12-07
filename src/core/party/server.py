@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 from urllib.parse import parse_qs, quote, urlparse
 
+from src.core.party import masking
 from src.core.party.events import GAME_RESYNC_EVENT, RESYNC_EVENT
 from src.core.party.files import CHUNK_BYTES, FILE_ID_PATTERN
 from src.core.party.identity import PartyClient
@@ -30,6 +31,12 @@ HOST_HELLO_PATH = f"{API_PREFIX}/host/hello"
 # Game input (key changes, card moves) has its own budget next to the core actions.
 GAME_RATE_PER_SECOND = 40.0
 GAME_BURST = 80.0
+
+
+class _PartyHttpServer(ThreadingHTTPServer):
+    # Every action is its own connection; the default backlog of 5 drops or refuses
+    # connections as soon as a few players act at the same moment.
+    request_queue_size = 128
 
 
 class PartyLanServer:
@@ -60,7 +67,7 @@ class PartyLanServer:
         self._transfers = threading.BoundedSemaphore(MAX_TRANSFERS)
         self._limiter = rate_limiter or RateLimiter()
         self._game_limiter = game_rate_limiter or RateLimiter(GAME_RATE_PER_SECOND, GAME_BURST)
-        self._httpd = ThreadingHTTPServer((host, port), self._handler_class())
+        self._httpd = _PartyHttpServer((host, port), self._handler_class())
         self._httpd.daemon_threads = True
         self.port = int(self._httpd.server_address[1])
         self._thread = threading.Thread(
@@ -89,8 +96,29 @@ class PartyLanServer:
 
         class PartyHandler(BaseHTTPRequestHandler):
             server_version = "LLNG-Party/1"
+            # Keep-alive (LLNG-400): actions arrive over reused connections instead of a new
+            # connection and thread each. Every answer has a length or closes the connection;
+            # an idle connection ends with the socket timeout below.
+            protocol_version = "HTTP/1.1"
+            # Events are small and frequent: with Nagle's algorithm each one waits for
+            # the reader's (delayed) ACK of the one before, which arrives in bursts.
+            disable_nagle_algorithm = True
             # Socket timeout for reads and each write; longer than the heartbeat.
             timeout = HEARTBEAT_SECONDS * 2 + 5
+
+            def setup(self) -> None:
+                super().setup()
+                # Launchers mask the connection so HTTP scanners leave it alone (LLNG-401);
+                # plain HTTP from older ones is answered as before.
+                masking.accept(self)
+
+            def handle(self) -> None:
+                # A client that drops a kept-open connection ends it with a reset on
+                # Windows; that is the normal end of a connection, not an error to report.
+                try:
+                    super().handle()
+                except ConnectionError:
+                    self.close_connection = True
 
             def log_message(self, format: str, *args: object) -> None:  # noqa: A002
                 logging.getLogger(__name__).debug("party_http " + format, *args)
@@ -101,11 +129,13 @@ class PartyLanServer:
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(encoded)))
                 self.send_header("Cache-Control", "no-store")
+                if self.close_connection:
+                    self.send_header("Connection", "close")
                 self.end_headers()
                 try:
                     self.wfile.write(encoded)
                 except OSError:
-                    pass
+                    self.close_connection = True
 
             def _client(self) -> PartyClient | None:
                 header = self.headers.get("Authorization", "")
@@ -169,7 +199,7 @@ class PartyLanServer:
                     try:
                         self.wfile.write(data)
                     except OSError:
-                        pass
+                        self.close_connection = True
                     return
                 self._send({"ok": False, "message": "party_not_found"}, HTTPStatus.NOT_FOUND)
 
@@ -180,10 +210,14 @@ class PartyLanServer:
                     self._send({"ok": False, "message": "party_stream_limit"}, HTTPStatus.SERVICE_UNAVAILABLE)
                     return
                 self.close_connection = True
+                # A host's listener gives the party server's stream every event (ADR-0005).
+                token = self.headers.get("Authorization", "").partition(" ")[2].strip()
+                relay = games and getattr(owner.service.registry, "is_relay_ticket", lambda _token: False)(token)
                 try:
                     self.send_response(HTTPStatus.OK)
                     self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                     self.send_header("Cache-Control", "no-store")
+                    self.send_header("Connection", "close")  # no length: the stream ends with the connection
                     self.end_headers()
                     if not games:
                         owner.service.stream_opened(client)
@@ -203,6 +237,7 @@ class PartyLanServer:
                             authorized=lambda: owner.service.registry.get(client.client_id) is not None,
                             heartbeat_seconds=owner._heartbeat,
                             resync_event=GAME_RESYNC_EVENT if games else RESYNC_EVENT,
+                            relay=relay,
                         )
                     except OSError:
                         pass
@@ -290,12 +325,15 @@ class PartyLanServer:
 
             def do_POST(self) -> None:  # noqa: N802 - stdlib API signature
                 route = urlparse(self.path).path
+                # Only an action whose body was read keeps the connection: an unread body
+                # would be taken for the next request.
+                keep = not self.close_connection
+                self.close_connection = True
                 client = self._client()
                 if client is None:
                     self._send({"ok": False, "message": "party_unauthorized"}, HTTPStatus.UNAUTHORIZED)
                     return
                 if owner._games_only and route != f"{API_PREFIX}/actions":
-                    self.close_connection = True
                     self._send({"ok": False, "message": "party_not_found"}, HTTPStatus.NOT_FOUND)
                     return
                 if route == f"{API_PREFIX}/shared":
@@ -313,11 +351,12 @@ class PartyLanServer:
                     length = -1
                 limit = MAX_MANAGER_REQUEST_BYTES if owner.service.is_manager(client) else MAX_REQUEST_BYTES
                 if length < 0 or length > limit:
-                    self.close_connection = True
                     self._send({"ok": False, "message": "party_request_too_large"}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
                     return
+                raw = self.rfile.read(length) if length else b""
+                self.close_connection = not keep or len(raw) != length
                 try:
-                    body = json.loads(self.rfile.read(length).decode("utf-8") if length else "{}")
+                    body = json.loads(raw.decode("utf-8") if length else "{}")
                 except (UnicodeError, json.JSONDecodeError):
                     body = None
                 if not isinstance(body, dict):

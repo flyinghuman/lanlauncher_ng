@@ -163,6 +163,23 @@ class SkidfireTests(unittest.TestCase):
                              angle=S.wrap_angle(angle + (math.pi if reverse else 0)), speed=speed, spin=0.0)
         player["seg"] = index % len(points)
 
+    def test_the_window_gets_a_track_before_and_in_the_lobby(self) -> None:
+        # Without a race the first track is the preview; in the lobby everyone gets the chosen one.
+        state = self.act(self.c, "skidfire.state")
+        self.assertIsNone(state["round"])
+        first = next(iter(S.TRACKS))
+        self.assertEqual(state["preview"]["track"], S.TRACKS[first][0])
+        self.assertGreater(len(state["preview"]["geometry"]["points"]), 20)
+        self.assertTrue(state["preview"]["geometry"]["boxes"])
+        race_id = self.open_race(self.c)
+        self.assertNotIn("preview", self.act(self.c, "skidfire.state"))
+        other = next(key for key in S.TRACKS if key != self.race()["track"])
+        before = self.act(self.c, "skidfire.state")["round"]["geometry"]["points"]
+        self.assertTrue(self.act(self.b, "skidfire.configure", round=race_id, track=other, laps=3)["ok"])
+        lobby = self.act(self.c, "skidfire.state")["round"]
+        self.assertEqual((lobby["status"], lobby["track"]), ("lobby", other))
+        self.assertNotEqual(lobby["geometry"]["points"], before)
+
     def test_lobby_configuration_and_grid(self) -> None:
         race_id = self.open_race()
         self.assertEqual(self.act(self.b, "skidfire.start", round=race_id)["message"], "party_skidfire_too_few")
@@ -204,6 +221,10 @@ class SkidfireTests(unittest.TestCase):
         self.assertGreaterEqual(len(ticks), 29)
         self.assertEqual(len(ticks[-1]["cars"]), 2)
         self.assertEqual(len(ticks[-1]["cars"]["1"]), 10)
+        # A report that was overtaken on the way (older number) does not bring the key back.
+        self.act(self.b, "skidfire.input", round=race_id, throttle=False, brake=False, left=False, right=False, seq=8)
+        self.act(self.b, "skidfire.input", round=race_id, throttle=True, brake=False, left=True, right=False, seq=7)
+        self.assertEqual((self.player(self.b)["throttle"], self.player(self.b)["steer"]), (False, 0))
 
     def test_laps_count_forwards_only_and_the_race_ends_when_the_humans_are_home(self) -> None:
         race_id = self.open_race(self.c)

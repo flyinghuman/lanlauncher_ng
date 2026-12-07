@@ -179,6 +179,47 @@ class HostingTests(unittest.TestCase):
         tap.publish("arcfall.round", {"room": room, "host": HOST_ID, "round": None})
         self.assertTrue(self._events(blocked.bus, "arcfall.round"))
 
+    def test_events_for_some_players_reach_exactly_them_on_every_path(self) -> None:
+        # Rowstorm sends fields and attacks to the players only (audience).
+        room = self.act(self.host, "arcfall.create")["room"]
+        blocked = self._machine(OTHER_ID, "Dan", post=lambda *_args: None)
+        for machine, client_id in ((self.player, PLAYER_ID), (blocked, OTHER_ID)):
+            self.assertTrue(_wait(lambda: any(item["room"] == room for item in self.listing(client_id))))
+            machine.learn("arcfall.rooms", {}, {"rooms": self.listing(client_id)})
+            state = self.act(machine, "arcfall.state", room=room)
+            self.assertTrue(self.act(machine, "arcfall.join", room=room, round=state["round"]["id"])["ok"])
+        self.assertTrue(_wait(lambda: self.player._links[HOST_ID].connected()))
+        link = lambda: self.hosts._hosts[HOST_ID]["link"]  # noqa: E731 - the server's stream to the host
+        self.assertTrue(_wait(lambda: link() is not None and link().status()["state"] == "connected"))
+        channel = self.host.rooms["arcfall"]._rooms[room]["service"].game_bus
+        channel.publish("arcfall.note", {"n": 1}, audience={PLAYER_ID})
+        channel.publish("arcfall.note", {"n": 2}, audience={OTHER_ID, HOST_ID})
+        channel.publish("arcfall.note", {"n": 3})
+
+        def notes(bus: PartyEventBus) -> list[int]:
+            return [event.data["n"] for event in self._events(bus, "arcfall.note")]
+
+        # Direct stream: only what names the player; the host's own window likewise.
+        self.assertTrue(_wait(lambda: notes(self.player.bus) == [1, 3]), notes(self.player.bus))
+        self.assertEqual(notes(self.host.bus), [2, 3])
+        # Through the server: republished to the fallback players the host named.
+        self.assertTrue(_wait(lambda: len(self._events(self.service.game_bus, "arcfall.note")) == 2))
+        republished = self._events(self.service.game_bus, "arcfall.note")
+        self.assertEqual([(event.data["n"], event.audience) for event in republished],
+                         [(2, frozenset({OTHER_ID})), (3, frozenset({OTHER_ID}))])
+        self.assertNotIn("_to", republished[0].data)
+
+    def test_only_the_servers_ticket_opens_a_relay_stream(self) -> None:
+        client = PartyClient(client_id=PLAYER_ID, nickname="Cleo")
+        registry = H.TicketRegistry(lambda: KEY, lambda: HOST_ID, clock=lambda: 10.0)
+        plain = H.make_ticket(KEY, host=HOST_ID, client=client, manager=True, expires=1000)
+        relay = H.make_ticket(KEY, host=HOST_ID, client=client, manager=True, expires=1000, relay=True)
+        self.assertFalse(registry.is_relay_ticket(plain))
+        self.assertTrue(registry.is_relay_ticket(relay))
+        self.assertFalse(registry.is_relay_ticket(H.make_ticket(bytes(32), host=HOST_ID, client=client, manager=True,
+                                                                expires=1000, relay=True)))
+        self.assertEqual(H.read_ticket(KEY, relay, host=HOST_ID, now=10).client_id, PLAYER_ID)
+
     def test_the_server_falls_back_when_it_cannot_reach_the_host(self) -> None:
         # The listener answers the probe with a wrong proof: the game opens on the server.
         self.host._listen_port = 0
@@ -279,6 +320,33 @@ class HostingTests(unittest.TestCase):
         # The server itself never registers as a host.
         self.assertEqual(self.service.perform(self._server_identity(), "games.host",
                                               {"key": "0" * 64, "port": 1, "time": 1.0})["message"], "party_action_invalid")
+
+    def test_the_direct_path_comes_back_through_a_probe_not_through_a_players_action(self) -> None:
+        room = self.act(self.host, "arcfall.create")["room"]
+        clock, reachable, direct_posts = [100.0], [False], []
+
+        def post(address, port, token, name, payload, timeout):
+            direct_posts.append(name)
+            return H._post(address, port, token, name, payload, timeout) if reachable[0] else None
+
+        machine = self._machine(OTHER_ID, "Dan", clock=lambda: clock[0], post=post,
+                                probe=lambda *_args: {"ok": True} if reachable[0] else None)
+        self.assertTrue(_wait(lambda: any(item["room"] == room for item in self.listing(OTHER_ID))))
+        machine.learn("arcfall.rooms", {}, {"rooms": self.listing(OTHER_ID)})
+        self.assertEqual(self.act(machine, "arcfall.state", room=room)["room"], room)  # direct fails, the server answers
+        self.assertEqual(len(direct_posts), 1)
+        link = machine._links[HOST_ID]
+        # The retry is due, the host still unreachable: the probe fails, no action waits for a timeout.
+        clock[0] += H.DIRECT_RETRY_SECONDS + 1
+        self.act(machine, "arcfall.state", room=room)
+        self.assertTrue(_wait(lambda: not link.probing and link.failed_until > clock[0]))
+        self.assertEqual(len(direct_posts), 1)
+        # Reachable again: the probe finds out, the next action goes direct.
+        reachable[0] = True
+        clock[0] += H.DIRECT_RETRY_SECONDS + 1
+        self.assertTrue(_wait(lambda: link.use_direct()))
+        self.assertEqual(self.act(machine, "arcfall.state", room=room)["host"], HOST_ID)
+        self.assertEqual(len(direct_posts), 2)
 
     def test_a_host_without_games_closes_its_listener(self) -> None:
         clock = [100.0]

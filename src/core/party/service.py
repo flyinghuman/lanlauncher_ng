@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Callable
 
-from src.core.party.events import GAME_BUS_CAPACITY, RESYNC_EVENT, PartyEventBus, format_sse
+from src.core.party.events import AUDIENCE_KEY, GAME_BUS_CAPACITY, RESYNC_EVENT, PartyEventBus, format_sse
 from src.core.party.identity import PartyClient, PartyClientRegistry
 
 ACTION_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*){1,3}$")
@@ -55,8 +55,12 @@ def stream_events(
     authorized: Callable[[], bool] = lambda: True,
     heartbeat_seconds: float = HEARTBEAT_SECONDS,
     resync_event: str = RESYNC_EVENT,
+    relay: bool = False,
 ) -> None:
     """Write events visible to ``client_id`` until stop, bus close or write error.
+
+    ``relay`` streams carry every event and name the players of a restricted one
+    (``AUDIENCE_KEY``), so the reader can pass each event on to the right players.
 
     The heartbeat comment makes a dead TCP peer surface as a write error within
     one interval, so streams of vanished clients do not hold a thread forever.
@@ -76,7 +80,11 @@ def stream_events(
             continue
         for event in events:
             seq = event.seq
-            if event.visible_to(client_id):
+            if relay and event.audience is not None:
+                encoded = json.dumps({**event.data, AUDIENCE_KEY: sorted(event.audience)},
+                                     ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+                write(format_sse(bus.event_id(event.seq), event.type, encoded))
+            elif event.visible_to(client_id):
                 write(format_sse(bus.event_id(event.seq), event.type, event.encoded))
 
 

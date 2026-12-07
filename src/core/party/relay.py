@@ -11,8 +11,10 @@ import threading
 from dataclasses import dataclass
 from typing import Callable
 
+from src.core.party.connections import ConnectionPool
 from src.core.party.events import EVENT_TYPE_PATTERN, PartyEventBus
 from src.core.party.identity import TOKEN_PATTERN
+from src.core.party.masking import MaskedHTTPConnection
 from urllib.parse import quote, unquote, urlencode
 
 from src.core.party.server import (
@@ -104,7 +106,7 @@ class PartyRelay:
         on_connected: Callable[[], None] = lambda: None,
         heartbeat_seconds: float = HEARTBEAT_SECONDS,
         reconnect_min_seconds: float = RECONNECT_MIN_SECONDS,
-        connection_factory: Callable[..., http.client.HTTPConnection] = http.client.HTTPConnection,
+        connection_factory: Callable[..., http.client.HTTPConnection] = MaskedHTTPConnection,
         path: str = f"{API_PREFIX}/events",
         primary: bool = True,
     ) -> None:
@@ -118,6 +120,7 @@ class PartyRelay:
         self._heartbeat = float(heartbeat_seconds)
         self._reconnect_min = float(reconnect_min_seconds)
         self._connection_factory = connection_factory
+        self._pool = ConnectionPool(connection_factory)
         self._lock = threading.Lock()
         self._wake = threading.Event()
         self._closed = threading.Event()
@@ -149,6 +152,7 @@ class PartyRelay:
     def close(self) -> None:
         self._closed.set()
         self._interrupt()
+        self._pool.close()
         thread = self._thread
         if thread is not None and thread.is_alive():
             thread.join(timeout=2)
@@ -178,27 +182,21 @@ class PartyRelay:
         # The server applies the smaller limit to devices without admin rights.
         if len(body) > MAX_MANAGER_REQUEST_BYTES:
             return {"ok": False, "message": "party_request_too_large"}
-        connection = self._connection_factory(access.address, access.port, timeout=timeout)
         try:
-            connection.request(
-                "POST",
-                f"{API_PREFIX}/actions",
-                body=body,
-                headers={
-                    "Authorization": f"Bearer {access.token}",
-                    "Content-Type": "application/json",
-                },
+            # Actions share a few kept-open connections (LLNG-400) instead of one each.
+            status, raw = self._pool.request(
+                access.address, access.port, "POST", f"{API_PREFIX}/actions", body=body, timeout=timeout,
+                limit=MAX_RESPONSE_BYTES,
+                headers={"Authorization": f"Bearer {access.token}", "Content-Type": "application/json"},
             )
-            response = connection.getresponse()
-            raw = response.read(MAX_RESPONSE_BYTES)
             result = json.loads(raw.decode("utf-8"))
-        except (OSError, http.client.HTTPException, UnicodeError, json.JSONDecodeError):
+        except (OSError, http.client.HTTPException, UnicodeError, json.JSONDecodeError) as exc:
+            # Without this line a client that cannot send leaves no trace in its log.
+            logging.getLogger(__name__).info("party_action_send_failed action=%s error=%s", name, type(exc).__name__)
             return {"ok": False, "message": "party_server_unreachable"}
-        finally:
-            connection.close()
         if not isinstance(result, dict):
             return {"ok": False, "message": "party_server_unreachable"}
-        if response.status == 401:
+        if status == 401:
             with self._lock:
                 self._set_state_locked("unauthorized", "party_unauthorized")
         return result

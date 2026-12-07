@@ -46,6 +46,23 @@ def set_paused(game: dict, pause: bool, now: float, name: str = "", *, shift: It
     return True
 
 
+def newer_input(player: dict, payload: dict) -> bool:
+    """False for held keys that arrive after a newer report of the same player.
+
+    Every key change is its own request, and two requests can overtake each other
+    on the way: a "pressed" that arrives after its "released" would leave the key
+    down until the next change. Windows number their reports (``seq``, growing);
+    reports without a number (older windows) always count.
+    """
+    seq = payload.get("seq")
+    if type(seq) is not int:
+        return True
+    if seq <= player.get("input_seq", 0):
+        return False
+    player["input_seq"] = seq
+    return True
+
+
 def clear(game: dict, *, stopped: bool = False) -> None:
     game.update(fresh(), stopped=stopped)
 

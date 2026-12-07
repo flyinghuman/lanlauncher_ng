@@ -46,11 +46,11 @@ class _RoomBus:
     def close(self) -> None:
         self._closed = True
 
-    def publish(self, event_type: str, data: dict | None = None):
+    def publish(self, event_type: str, data: dict | None = None, *, audience: set[str] | None = None):
         if self._closed:
             raise RuntimeError("party_event_bus_closed")
         extra = self._tags() if self._tags else {}
-        result = self._bus.publish(event_type, {**(data or {}), **extra, "room": self._room_id})
+        result = self._bus.publish(event_type, {**(data or {}), **extra, "room": self._room_id}, audience=audience)
         if event_type in self._change_types:
             self._on_change()
         return result

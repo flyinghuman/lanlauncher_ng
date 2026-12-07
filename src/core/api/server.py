@@ -164,6 +164,10 @@ def make_handler(
                 timer.start()
 
     class ApiHandler(BaseHTTPRequestHandler):
+        # The event streams write many small events: without this each one waits for
+        # the browser's (delayed) ACK of the one before and they arrive in bursts.
+        disable_nagle_algorithm = True
+
         def _reject_non_local_client(self) -> bool:
             # Defense-in-depth: only local clients may access launcher control APIs.
             client_host = self.client_address[0] if self.client_address else ""
@@ -251,6 +255,7 @@ def make_handler(
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(encoded)))
+            self.send_header("Cache-Control", "no-store")  # state answers must never come from a cache
             self.end_headers()
             try:
                 self.wfile.write(encoded)
@@ -277,12 +282,19 @@ def make_handler(
             self.close_connection = True
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
+            # The browser must speak HTTP, so this hop cannot be masked like the LAN one
+            # (LLNG-401): tell scanners and proxies not to cache, rewrite or buffer, and
+            # start with a comment big enough to push the stream through small buffers.
+            self.send_header("Cache-Control", "no-store, no-transform")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
 
             def write(data: bytes) -> None:
                 self.wfile.write(data)
                 self.wfile.flush()
+
+            write(b":" + b" " * 2048 + b"\n\n")
 
             on_open()
             try:
@@ -1185,6 +1197,12 @@ def make_handler(
     return ApiHandler
 
 
+class _ApiHttpServer(ThreadingHTTPServer):
+    # The UI opens one connection per request; a backlog of 5 refuses some of them
+    # when a game sends several actions while the page polls.
+    request_queue_size = 128
+
+
 def create_server(
     host: str,
     port: int,
@@ -1341,4 +1359,4 @@ def create_server(
         firewall_repair=firewall_repair,
         ui_preferences_update=ui_preferences_update,
     )
-    return ThreadingHTTPServer((host, port), handler)
+    return _ApiHttpServer((host, port), handler)

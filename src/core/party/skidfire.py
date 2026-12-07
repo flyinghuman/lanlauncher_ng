@@ -349,11 +349,14 @@ class PartySkidfire:
             "snapshot": self._snapshot_locked(game) if game["status"] != "lobby" else None,
         }
         if geometry:
-            view["geometry"] = {
-                "points": [list(point) for point in self._tracks[game["track"]]], "width": TRACK_WIDTH,
-                "world": [WORLD_W, WORLD_H], "boxes": [list(box) for box in self._boxes(game["track"])],
-            }
+            view["geometry"] = self._geometry(game["track"])
         return view
+
+    def _geometry(self, track: str) -> dict:
+        return {
+            "points": [list(point) for point in self._tracks[track]], "width": TRACK_WIDTH,
+            "world": [WORLD_W, WORLD_H], "boxes": [list(box) for box in self._boxes(track)],
+        }
 
     def _changed(self) -> None:
         with self._lock:
@@ -362,10 +365,15 @@ class PartySkidfire:
 
     def _state(self, client: PartyClient, _payload: dict) -> dict:
         with self._lock:
-            return {
+            result = {
                 "ok": True, "message": "ok", "round": self._view_locked(geometry=True),
                 "client_id": client.client_id, "can_manage": self._service.is_manager(client),
             }
+            if self._race is None:
+                # No race open: the window shows the first track until somebody opens one.
+                key, (name, _controls) = next(iter(TRACKS.items()))
+                result["preview"] = {"track": name, "geometry": self._geometry(key)}
+            return result
 
     # -- lobby --------------------------------------------------------------
     def _current_locked(self, payload: dict, *statuses: str) -> dict:
@@ -528,8 +536,9 @@ class PartySkidfire:
             return {"ok": False, "message": "party_action_invalid"}
         with self._lock:
             player = self._driver_locked(client, payload)
-            player["throttle"], player["brake"] = keys[0], keys[1]
-            player["steer"] = int(keys[3]) - int(keys[2])
+            if gameflow.newer_input(player, payload):
+                player["throttle"], player["brake"] = keys[0], keys[1]
+                player["steer"] = int(keys[3]) - int(keys[2])
             player["auto"] = False
         return {"ok": True, "message": "ok"}
 

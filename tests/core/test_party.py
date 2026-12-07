@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import http.client
 import json
+import socket
 import tempfile
 import threading
 import time
+import types
 import unittest
 from pathlib import Path
 
+from src.core.party.connections import ConnectionPool
 from src.core.party.events import GAME_RESYNC_EVENT, RESYNC_EVENT, PartyEventBus
 from src.core.party.hub import PartyHub
 from src.core.party.identity import (
@@ -117,6 +120,14 @@ class EventBusTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "party_event_too_large"):
             bus.publish("chat.message", {"text": "x" * 17000})
 
+    def test_wait_returns_only_newer_events_in_order(self) -> None:
+        bus = PartyEventBus(capacity=4)
+        for number in range(6):
+            bus.publish("chat.message", {"n": number})
+        self.assertEqual([event.data["n"] for event in bus.wait(0, 0)], [2, 3, 4, 5])  # the buffer holds four
+        self.assertEqual([event.seq for event in bus.wait(4, 0)], [5, 6])
+        self.assertEqual(bus.wait(6, 0), [])
+
     def test_wait_wakes_on_publish_and_close(self) -> None:
         bus = PartyEventBus()
         threading.Timer(0.05, lambda: bus.publish("party.ping", {})).start()
@@ -202,6 +213,25 @@ class ServiceTests(unittest.TestCase):
         text = b"".join(written).decode("utf-8")
         self.assertIn('id: e1:3\nevent: chat.message\ndata: {"text":"hi"}', text)
         self.assertNotIn("secret", text)
+
+
+    def test_relay_streams_carry_every_event_with_its_audience(self) -> None:
+        written: list[bytes] = []
+        stop = threading.Event()
+
+        def write(data: bytes) -> None:
+            written.append(data)
+            if b"chat.message" in data:
+                stop.set()
+
+        seq = self.bus.head
+        self.bus.publish("chat.private", {"text": "secret"}, audience={CLIENT_B})
+        self.bus.publish("chat.message", {"text": "hi"})
+        stream_events(write, self.bus, client_id=CLIENT_A, last_event_id=self.bus.event_id(seq), stop=stop,
+                      heartbeat_seconds=0.05, relay=True)
+        text = b"".join(written).decode("utf-8")
+        self.assertIn('data: {"text":"secret","_to":["%s"]}' % CLIENT_B, text)
+        self.assertIn('data: {"text":"hi"}', text)
 
 
 class RateLimiterTests(unittest.TestCase):
@@ -382,6 +412,89 @@ class LanServerRelayIntegrationTests(unittest.TestCase):
         self.assertEqual((status, payload["message"]), (503, "party_stream_limit"))
         for connection in connections:
             connection.close()
+
+    def test_listener_sends_small_events_at_once_and_queues_many_connections(self) -> None:
+        # Nagle's algorithm would hold back every second game event until the reader's
+        # delayed ACK; the default backlog of 5 refuses connections under load.
+        handler = self.server._httpd.RequestHandlerClass
+        self.assertTrue(handler.disable_nagle_algorithm)
+        self.assertGreaterEqual(self.server._httpd.request_queue_size, 64)
+
+    def _count_connections(self) -> list[int]:
+        accepted = [0]
+        original = self.server._httpd.get_request
+
+        def counting():
+            accepted[0] += 1
+            return original()
+
+        self.server._httpd.get_request = counting
+        return accepted
+
+    def test_actions_reuse_one_connection(self) -> None:
+        # LLNG-400: a connection and a listener thread per action made games that report
+        # every key change slow; now the actions of a client share kept-open connections.
+        accepted = self._count_connections()
+        with self.relay._lock:
+            self.relay._access = PartyAccess("srv", "127.0.0.1", self.server.port, self.token)
+        for _ in range(5):
+            self.assertTrue(self.relay.post_action("party.ping")["ok"])
+        self.assertEqual(accepted[0], 1)
+        # An answer that leaves the request body unread closes its connection, and the
+        # next action still arrives (on a new one).
+        self.assertEqual(self.relay.post_action("chat.send", {"text": "x" * 20000})["message"], "party_request_too_large")
+        self.assertTrue(self.relay.post_action("party.ping")["ok"])
+        self.assertEqual(accepted[0], 2, "the refused request closed the first connection")
+
+    def test_an_action_survives_a_connection_the_listener_closed(self) -> None:
+        with self.relay._lock:
+            self.relay._access = PartyAccess("srv", "127.0.0.1", self.server.port, self.token)
+        self.assertTrue(self.relay.post_action("party.ping")["ok"])
+        (_since, pooled), = self.relay._pool._idle[("127.0.0.1", self.server.port)]
+        pooled.sock.shutdown(socket.SHUT_RDWR)  # as if the listener's idle timeout had ended it
+        self.assertTrue(self.relay.post_action("party.ping")["ok"])
+
+    def test_pool_drops_old_connections_and_keeps_few(self) -> None:
+        now = [0.0]
+        made = []
+
+        class Fake:
+            def __init__(self, *_args, **_kwargs) -> None:
+                self.closed = False
+                self.sock = None
+                made.append(self)
+
+            def request(self, *_args, **_kwargs) -> None:
+                pass
+
+            def getresponse(self):
+                return types.SimpleNamespace(status=200, will_close=False, read=lambda _limit: b"{}")
+
+            def close(self) -> None:
+                self.closed = True
+
+        pool = ConnectionPool(Fake, max_idle=1, idle_seconds=10.0, clock=lambda: now[0])
+        self.assertEqual(pool.request("h", 1, "POST", "/x"), (200, b"{}"))
+        pool.request("h", 1, "POST", "/x")
+        self.assertEqual(len(made), 1, "the idle connection is used again")
+        now[0] = 11.0
+        pool.request("h", 1, "POST", "/x")
+        self.assertEqual((len(made), made[0].closed), (2, True), "too old: closed and replaced")
+        extra = Fake()
+        pool._give(("h", 1), extra)
+        self.assertTrue(extra.closed, "more than max_idle are not kept")
+        pool.close()
+        self.assertTrue(made[1].closed)
+
+    def test_failed_sends_are_logged(self) -> None:
+        relay = PartyRelay(PartyEventBus())
+        self.addCleanup(relay.close)
+        self.server.close()
+        with relay._lock:
+            relay._access = PartyAccess("srv", "127.0.0.1", self.server.port, self.token)
+        with self.assertLogs("src.core.party.relay", level="INFO") as logs:
+            self.assertEqual(relay.post_action("chat.send", {"text": "hi"})["message"], "party_server_unreachable")
+        self.assertTrue(any("party_action_send_failed action=chat.send" in line for line in logs.output))
 
     def test_unreachable_server_reports_a_stable_key(self) -> None:
         port = self.server.port

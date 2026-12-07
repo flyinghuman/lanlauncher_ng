@@ -149,7 +149,7 @@ Der Abschnitt **Getränke & Kasse** im selben Tab funktioniert wie eine Strichli
 
 **Sicherheit:** Das Food-Admin-Passwort läuft wie der gesamte Party-Verkehr als einfaches HTTP durchs LAN. Ändere das Standardpasswort vor der Veranstaltung, wenn Teilnehmer nicht Food-Admin werden sollen.
 
-**Sicherheit:** Die Kopplungsantwort läuft wie der Ouisync-Katalogschlüssel unverschlüsselt über UDP. Der Party-Verkehr ist einfaches HTTP. Wer den LAN-Verkehr mitlesen kann oder den Kopplungscode kennt, kann teilnehmen. Nutze das nur in einem vertrauenswürdigen Veranstaltungsnetz. Der Server kann einem Client mit der Aktion `identity.revoke` den Zugang entziehen; dessen offener Stream endet beim nächsten Ereignis oder Lebenszeichen.
+**Sicherheit:** Die Kopplungsantwort läuft wie der Ouisync-Katalogschlüssel unverschlüsselt über UDP. Der Party-Verkehr ist einfaches HTTP ohne Verschlüsselung. Zwischen Launchern wird er maskiert, damit Virenscanner und Proxys, die HTTP untersuchen, ihn nicht erkennen und in Ruhe lassen (sie halten sonst gern Ereignisströme zurück oder antworten aus einem Cache); die Maskierung ist keine Verschlüsselung und verbirgt nichts vor jemandem, der gezielt mitliest. Wer den LAN-Verkehr mitlesen kann oder den Kopplungscode kennt, kann teilnehmen. Nutze das nur in einem vertrauenswürdigen Veranstaltungsnetz. Der Server kann einem Client mit der Aktion `identity.revoke` den Zugang entziehen; dessen offener Stream endet beim nächsten Ereignis oder Lebenszeichen.
 
 ### Dateiablage
 
@@ -220,7 +220,9 @@ Die Musik kommt aus dem Server-Rechner: Dort **Hier abspielen** drücken. Das La
 
 ![Minispiel Rowstorm vor einer Runde](../assets/screenshots/de/party-minigames.webp)
 
-Im Tab **Minispiele** liegen die eingebauten Mehrspielerspiele. Solange jemand spielt, zeigt die Teilnehmerliste das an („spielt Rowstorm seit …“), außer der Spieler hat das Teilen seiner Spiele abgeschaltet.
+Im Tab **Minispiele** liegen die eingebauten Mehrspielerspiele. Solange jemand spielt, zeigt die Teilnehmerliste das an („spielt Rowstorm seit …“), außer der Spieler hat das Teilen seiner Spiele abgeschaltet. Jedes Spiel zeigt seine Spielfläche, sobald du es öffnest: vor einer Runde die leere Arena, das Feld oder den Gebirgskamm, in der Lobby das, was der Host eingestellt hat.
+
+![Glowtrail ohne Runde geöffnet: die leere Arena](../assets/screenshots/de/party-glowtrail-idle.webp)
 
 #### Spielelisten
 
@@ -254,7 +256,7 @@ Stopp und Zurücksetzen fragen vorher nach. Stoppen und zurücksetzen darf nur, 
 
 #### Rowstorm
 
-Steine aus vier Blöcken fallen in ein Feld von 12 × 22; volle Reihen verschwinden. **Allein üben** braucht keine Gegner. Eine Runde hat 2 bis 6 Spieler: Einer eröffnet sie, andere steigen ein, der Eröffner oder ein Admin startet. Alle bekommen dieselben Steine, und wer als Letzter übrig ist, gewinnt.
+Steine aus vier Blöcken fallen in ein Feld von 12 × 22; volle Reihen verschwinden. **Allein üben** braucht keine Gegner. Eine Runde hat 2 bis 10 Spieler: Einer eröffnet sie, andere steigen ein, der Eröffner oder ein Admin startet. Alle bekommen dieselben Steine, und wer als Letzter übrig ist, gewinnt.
 
 | Taste | Wirkung |
 |---|---|
@@ -262,7 +264,7 @@ Steine aus vier Blöcken fallen in ein Feld von 12 × 22; volle Reihen verschwin
 | ↑ oder X / Z oder Y | rechts / links drehen |
 | ↓ / Leertaste | eine Reihe tiefer / fallen lassen |
 | C oder Umschalt | Stein halten |
-| 1 – 6 | aktuellen Sonderstein beim Spieler mit dieser Nummer einsetzen (auch bei dir) |
+| 1 – 9, 0 | aktuellen Sonderstein beim Spieler mit dieser Nummer einsetzen (auch bei dir); 0 ist der zehnte Platz |
 | D | aktuellen Sonderstein verwerfen |
 
 Ein Klick auf ein Feld setzt den Sonderstein bei diesem Spieler ein. **Größe** skaliert das Bild, **Landeplatz anzeigen** umrandet, wo der Stein landet. Unten liegt der Party-Chat (Enter sendet, Escape führt zurück ins Spiel).
@@ -318,13 +320,17 @@ Einer eröffnet ein Match, die anderen spielen mit (der Launcher füllt das klei
 | ← → oder A / D | nach links / rechts |
 | ↑, W oder Leertaste | springen |
 
-Auf Touchscreens erscheinen unter dem Spielfeld Tasten für links, springen und rechts. Der Server rechnet das Match mit 60 Schritten pro Sekunde und sendet 30-mal pro Sekunde einen Zwischenstand über den Spiele-Kanal; der Launcher sendet nur, welche Tasten gedrückt sind. Deine eigene Kuppel bewegt sich auf deinem Bildschirm sofort (der Launcher sagt sie mit derselben Physik wie der Server voraus und korrigiert sanft), und Ball und andere Kuppeln werden zwischen den Zwischenständen bis zur Gegenwart weitergerechnet. Bei einem Duell zweier Personen kann ein Admin **Ins Turnier eintragen** drücken, für ein Turnier mit dem Spiel `Pulseball`.
+Auf Touchscreens erscheinen unter dem Spielfeld Tasten für links, springen und rechts. Der Server rechnet das Match mit 60 Schritten pro Sekunde und sendet 30-mal pro Sekunde einen Zwischenstand über den Spiele-Kanal; der Launcher sendet nur, welche Tasten gedrückt sind, jede Meldung mit einer laufenden Nummer, damit eine unterwegs überholte Meldung keine neuere rückgängig macht. Deine eigene Kuppel bewegt sich auf deinem Bildschirm sofort (der Launcher sagt sie mit derselben Physik wie der Server voraus und korrigiert sanft), und Ball und andere Kuppeln werden zwischen den Zwischenständen bis zur Gegenwart weitergerechnet. Bei einem Duell zweier Personen kann ein Admin **Ins Turnier eintragen** drücken, für ein Turnier mit dem Spiel `Pulseball`.
 
 #### Skidfire
 
 ![Skidfire-Rennen mit Bots, Kamera auf dem Führenden](../assets/screenshots/de/party-skidfire.webp)
 
 Rennspiel mit Waffen in der Draufsicht für zwei bis acht Autos; freie Plätze füllen Bots. Wer das Rennen eröffnet, wählt eine von 23 Strecken und die Rundenzahl: schnelle wie Speedway Oval oder Orbit Ring, kurvige wie Serpent Pass oder Wave Coast und enge voller Spitzkehren wie Canyon Switchback, Hairpin Heights oder Fortress Walls. Nach drei Sekunden Countdown starten alle aus der Startaufstellung; wer zuerst alle Runden schafft, gewinnt. Neben dem Asphalt wird das Auto stark gebremst, und eine Runde zählt nur, wenn das Auto auch die hintere Hälfte der Strecke gefahren ist.
+
+![Skidfire-Lobby mit der gewählten Strecke](../assets/screenshots/de/party-skidfire-lobby.webp)
+
+Vor dem Start sehen alle, die das Rennen anzeigen, die gewählte Strecke mit ihren Item-Boxen; sie wechselt bei allen, sobald der Host eine andere auswählt.
 
 An drei Stellen liegen Item-Boxen auf der Strecke. Wer durchfährt und kein Item hat, bekommt eins; die Box ist nach ein paar Sekunden wieder da. Das Item feuerst du **nach vorn** oder **nach hinten**:
 
@@ -359,6 +365,18 @@ Auf Touchscreens erscheinen auf der Strecke Knöpfe für Lenkung, Gas, Bremse un
 Rundenbasierte Artillerie für zwei bis sechs Geschütze; freie Plätze füllen Bots. Jede Runde hat einen neuen, zufällig erzeugten Gebirgskamm, auf dem die Geschütze verteilt stehen, in zufälliger Reihenfolge. Wer dran ist, stellt **Winkel** (0° rechts, 90° senkrecht, 180° links) und **Kraft** ein und feuert. Das Geschoss fliegt eine echte Wurfparabel: Die Schwerkraft zieht es nach unten, und der **Wind** dieses Zuges drückt es zur Seite (oben mit Stärke und Pfeil angezeigt; er wechselt jeden Zug). Boden und Geschütze halten es auf.
 
 Die Explosion reißt einen runden Krater in den Kamm und beschädigt jedes Geschütz in ihrem Radius, je näher, desto mehr; ein Volltreffer gibt Zusatzschaden. Ein Geschütz, dem der Boden weggesprengt wird, fällt, und ein tiefer Sturz schadet ebenfalls. Bei 0 HP ist ein Geschütz draußen. Wer am Ende noch steht, gewinnt die Runde; fallen die letzten beiden durch denselben Schuss, gewinnt niemand. Jeder Zug dauert höchstens 30 Sekunden, sonst verfällt er. Die gepunktete Linie zeigt deinen letzten eigenen Schuss, damit du nachkorrigieren kannst. Dezente Schlieren am Himmel ziehen mit dem Wind: Je stärker er weht, desto mehr und desto schneller.
+
+Über dem Kamm erscheinen ab und zu **Bonus-Kisten**, höchstens drei gleichzeitig; das Zeichen auf der Kiste zeigt den Inhalt. Ein Geschoss, das durch eine Kiste fliegt, sammelt sie für den Schützen ein und fliegt weiter: Ein guter Schuss nimmt die Kiste mit und trifft trotzdem.
+
+| Kiste | Wirkung |
+|---|---|
+| Nova | eine Ladung mit breiter, schwerer Explosion |
+| Splitter | eine Ladung, die sich am höchsten Punkt der Flugbahn in drei kleine teilt |
+| Bohrer | zwei Ladungen mit wenig Schaden, aber tiefem Loch: Geschütze stürzen hinein |
+| Schild | 45 Schildpunkte (höchstens 90); der Schild fängt Schaden ab, bevor das Geschütz ihn nimmt |
+| Reparatur | 35 HP zurück, bis 100 |
+
+Unter dem Spielfeld listet **Ladung** auf, was du hast; wähle per Klick oder mit den Tasten **1** bis **4**, auch während andere zielen. Plasma ist die Standardladung und geht nie aus. Ist eine Sonderladung verbraucht, wechselt das Geschütz zurück auf Plasma. Bots verschießen die Sonderladungen, die sie einsammeln. Eine neue Runde beginnt ohne Kisten, Sonderladungen und Schilde.
 
 ![Arcfall-Winkelmesser am eigenen Geschütz](../assets/screenshots/de/party-arcfall-aim.webp)
 

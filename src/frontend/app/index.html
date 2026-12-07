@@ -28,12 +28,11 @@
 
         <header class="topbar">
             <!-- Traffic history drawn across the whole bar, behind its controls. -->
-            <svg
+            <canvas
                 id="top-traffic-chart"
                 class="top-traffic-backdrop"
-                preserveAspectRatio="none"
                 aria-hidden="true"
-            ></svg>
+            ></canvas>
             <div id="hud-topbar-title" class="hud-topbar-title" aria-hidden="true"></div>
             <div class="top-actions">
                 <button
@@ -1504,7 +1503,7 @@
                 <div id="glowtrail-controls" class="party-toolbar"></div>
                 <p id="glowtrail-status" class="settings-hint" role="status"></p>
                 <div class="glowtrail-area">
-                    <div id="glowtrail-stage" class="glowtrail-stage" hidden>
+                    <div id="glowtrail-stage" class="glowtrail-stage">
                         <canvas id="glowtrail-canvas" tabindex="0"></canvas>
                         <div id="glowtrail-overlay" class="glowtrail-overlay" hidden></div>
                         <div id="glowtrail-pad" class="glowtrail-pad" hidden>
@@ -1536,7 +1535,7 @@
                 <div id="pulseball-controls" class="party-toolbar"></div>
                 <p id="pulseball-status" class="settings-hint" role="status"></p>
                 <div class="pulseball-area">
-                    <div id="pulseball-stage" class="pulseball-stage" hidden>
+                    <div id="pulseball-stage" class="pulseball-stage">
                         <canvas id="pulseball-canvas" tabindex="0"></canvas>
                         <div id="pulseball-overlay" class="pulseball-overlay" hidden></div>
                         <div id="pulseball-pad" class="pulseball-pad" hidden>
@@ -1571,7 +1570,7 @@
                 <div id="skidfire-controls" class="party-toolbar"></div>
                 <p id="skidfire-status" class="settings-hint" role="status"></p>
                 <div class="skidfire-area">
-                    <div id="skidfire-stage" class="skidfire-stage" hidden>
+                    <div id="skidfire-stage" class="skidfire-stage">
                         <canvas id="skidfire-canvas" tabindex="0"></canvas>
                         <div id="skidfire-overlay" class="skidfire-overlay" hidden></div>
                         <div id="skidfire-pad" class="skidfire-pad" hidden>
@@ -1606,7 +1605,7 @@
                 <p id="arcfall-status" class="settings-hint" role="status"></p>
                 <div class="arcfall-area">
                     <div>
-                        <div id="arcfall-stage" class="arcfall-stage" hidden>
+                        <div id="arcfall-stage" class="arcfall-stage">
                             <canvas id="arcfall-canvas" tabindex="0"></canvas>
                             <div id="arcfall-overlay" class="arcfall-overlay" hidden></div>
                         </div>
@@ -1622,6 +1621,10 @@
                                 <button type="button" data-af-key="arrowup">+</button>
                                 <output id="arcfall-power-value">60</output></label>
                             <button id="arcfall-fire" type="button" class="arcfall-fire">Fire</button>
+                            <div class="arcfall-weapons" role="group" aria-labelledby="arcfall-weapons-label">
+                                <span id="arcfall-weapons-label">Charge</span>
+                                <span id="arcfall-weapon-list" class="arcfall-weapon-list"></span>
+                            </div>
                         </div>
                     </div>
                     <aside class="arcfall-side">

@@ -2661,6 +2661,9 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .rowstorm-stats dt, .rowstorm-stats dd { margin: 0; }
 .rowstorm-log { width: 100%; box-sizing: border-box; height: 8.5rem; overflow-y: auto; margin: 0; padding-left: 1.8rem; overflow-wrap: anywhere; }
 .rowstorm-opponents { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, calc(96px * var(--rs-scale) + 14px)); gap: 0.4rem; align-content: start; }
+/* More than six places (up to ten players): five small fields per row. */
+.rowstorm-opponents.is-many { grid-template-columns: repeat(5, calc(72px * var(--rs-scale) + 14px)); }
+.rowstorm-opponents.is-many .rowstorm-opponent canvas { width: calc(72px * var(--rs-scale)); height: calc(132px * var(--rs-scale)); }
 .rowstorm-opponent { display: grid; gap: 0.2rem; justify-items: center; padding: 4px; border-radius: 6px; overflow-wrap: anywhere; font-size: 0.75rem; }
 .rowstorm-opponent canvas { width: calc(96px * var(--rs-scale)); height: calc(176px * var(--rs-scale)); }
 .rowstorm-opponent:disabled { opacity: 0.55; }
@@ -2712,6 +2715,10 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .arcfall-aim input[type="range"] { width: 9rem; }
 .arcfall-aim output { min-width: 2.6rem; font-variant-numeric: tabular-nums; }
 .arcfall-aim button { min-width: 2rem; }
+.arcfall-weapons { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; flex-basis: 100%; }
+.arcfall-weapon-list { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; }
+.arcfall-weapon { font-variant-numeric: tabular-nums; }
+.arcfall-weapon[aria-pressed="true"] { border-color: var(--hud-accent, #22e5ff); box-shadow: 0 0 10px rgba(var(--hud-accent-rgb, 34, 229, 255), 0.55); color: #e9fbff; }
 .arcfall-fire { font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .arcfall-players { list-style: none; margin: 0 0 0.6rem; padding: 0; display: grid; gap: 0.3rem; }
 .arcfall-player { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; padding: 0.3rem 0.45rem; border-left: 3px solid var(--turret); background: linear-gradient(90deg, color-mix(in srgb, var(--turret) 18%, transparent), transparent); font-size: 0.9rem; }

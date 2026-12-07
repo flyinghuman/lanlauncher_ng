@@ -14,7 +14,7 @@ from src.core.party.service import PartyService
 from src.core.party.tournament import PartyTournaments
 
 ADMIN_ID = "-".join(["AAAAAAA"] * 8)
-CLIENTS = ["-".join([letter * 7] * 8) for letter in "BCDEFGH"]
+CLIENTS = ["-".join([letter * 7] * 8) for letter in "BCDEFGHIJKL"]
 FIELD = "0" * 260 + "5anz"
 
 
@@ -95,16 +95,17 @@ class RowstormTests(unittest.TestCase):
         self.assertEqual(len(self.timers), 2, "players who are not online drop out after the grace time")
         self.assertEqual(self.update(self.b, game)["message"], "party_rowstorm_round_gone")
 
-    def test_six_slots_that_stay_put(self) -> None:
+    def test_ten_slots_that_stay_put(self) -> None:
         self.act(self.b, "rowstorm.create")
         game = self.round()["id"]
-        for client in self.everyone[1:6]:
+        for client in self.everyone[1:10]:
             self.assertTrue(self.act(client, "rowstorm.join", round=game)["ok"])
-        self.assertEqual(self.act(self.everyone[6], "rowstorm.join", round=game)["message"], "party_rowstorm_full")
+        self.assertEqual(sorted(p["slot"] for p in self.round()["players"]), list(range(1, 11)))
+        self.assertEqual(self.act(self.everyone[10], "rowstorm.join", round=game)["message"], "party_rowstorm_full")
         self.act(self.c, "rowstorm.leave", round=game)
-        self.act(self.everyone[6], "rowstorm.join", round=game)
+        self.act(self.everyone[10], "rowstorm.join", round=game)
         slots = {p["client_id"]: p["slot"] for p in self.round()["players"]}
-        self.assertEqual((slots[self.everyone[6].client_id], slots[self.d.client_id]), (2, 3))
+        self.assertEqual((slots[self.everyone[10].client_id], slots[self.d.client_id]), (2, 3))
         self.assertEqual(self.round()["seed"], 0)
 
     def test_updates_are_checked_and_the_inventory_stays_private(self) -> None:

@@ -2,7 +2,8 @@
 // and the flight of every charge; a shot arrives as a finished path that this
 // file plays back, before it blows the crater into the shown ridge. The
 // player whose turn it is sets angle and power with keys, sliders or the
-// buttons and fires.
+// buttons and fires. Bonus crates hover over the ridge (LLNG-399): a charge
+// that flies through one collects other charges, a shield or a repair.
 (() => {
   const NODE = typeof module !== "undefined" && module.exports;
   const Controls = NODE ? require("./controls.js") : window.MinigameControls;
@@ -11,15 +12,27 @@
   const MAX_PLAYERS = 6;
   const PIVOT = 12;
   const BARREL = 22;
+  // Charges in key order (1–4): key, name, what it does.
+  const WEAPONS = [
+    ["plasma", "ui.arcfall_weapon_plasma", "Plasma", "ui.arcfall_weapon_plasma_hint", "The standard charge, never runs out."],
+    ["nova", "ui.arcfall_weapon_nova", "Nova", "ui.arcfall_weapon_nova_hint", "A wide, heavy blast."],
+    ["splitter", "ui.arcfall_weapon_splitter", "Splitter", "ui.arcfall_weapon_splitter_hint", "Splits into three small charges at the top of its arc."],
+    ["drill", "ui.arcfall_weapon_drill", "Drill", "ui.arcfall_weapon_drill_hint", "Little damage, but a deep hole: turrets fall into it."],
+  ];
+  const PICKUPS = {
+    nova: ["ui.arcfall_weapon_nova", "Nova", "#ff8a3d"], splitter: ["ui.arcfall_weapon_splitter", "Splitter", "#ff3df2"],
+    drill: ["ui.arcfall_weapon_drill", "Drill", "#ffd25a"], shield: ["ui.arcfall_pickup_shield", "Shield", "#5ab4ff"],
+    repair: ["ui.arcfall_pickup_repair", "Repair", "#7dff5a"],
+  };
   const STATIC_TEXT = [
-    ["arcfall-rules", "ui.arcfall_rules", "Artillery on a neon ridge for two to six turrets. Take turns: set angle and power, mind the wind and fire. Craters change the ground, turrets fall into them. The last turret standing wins."],
+    ["arcfall-rules", "ui.arcfall_rules", "Artillery on a neon ridge for two to six turrets. Take turns: set angle and power, mind the wind and fire. Craters change the ground, turrets fall into them. Shoot through the hovering crates to collect other charges, shields and repairs. The last turret standing wins."],
     ["arcfall-create", "ui.arcfall_create", "Open a duel"], ["arcfall-join", "ui.arcfall_join", "Join"],
     ["arcfall-leave", "ui.arcfall_leave", "Leave"], ["arcfall-add-bot", "ui.arcfall_add_bot", "Add bot"],
     ["arcfall-start", "ui.arcfall_start", "Start"], ["arcfall-rematch", "ui.arcfall_rematch", "Rematch"],
     ["arcfall-record", "ui.arcfall_record", "Enter into tournament"], ["arcfall-players-label", "ui.arcfall_players", "Turrets"],
     ["arcfall-angle-label", "ui.arcfall_angle", "Angle"], ["arcfall-power-label", "ui.arcfall_power", "Power"],
-    ["arcfall-fire", "ui.arcfall_fire", "Fire"],
-    ["arcfall-keys", "ui.arcfall_keys", "Drag the knob of the protractor at your turret: its direction is the angle, its distance the power (the mouse wheel changes the power). Or left/right turn the barrel, up/down change the power (with Shift in steps of 5). Space, Enter or a double-click on the protractor fires."],
+    ["arcfall-fire", "ui.arcfall_fire", "Fire"], ["arcfall-weapons-label", "ui.arcfall_weapons", "Charge"],
+    ["arcfall-keys", "ui.arcfall_keys", "Drag the knob of the protractor at your turret: its direction is the angle, its distance the power (the mouse wheel changes the power). Or left/right turn the barrel, up/down change the power (with Shift in steps of 5). Space, Enter or a double-click on the protractor fires. 1–4 choose the charge."],
   ];
 
   const fill = (text, params) => Object.entries(params || {}).reduce((out, [key, value]) => out.split(`{${key}}`).join(String(value)), text);
@@ -58,6 +71,23 @@
     const share = position - index;
     const [x1, y1] = path[index], [x2, y2] = path[index + 1];
     return { x: x1 + (x2 - x1) * share, y: y1 + (y2 - y1) * share, done: false, index };
+  }
+
+  // A shot with a split charge: first the whole charge, then its parts side by side.
+  function shotAt(shot, ms) {
+    const main = pathAt(shot, ms);
+    const parts = shot.parts || [];
+    if (!main.done || !parts.length) return { main, parts: [], done: main.done };
+    const start = (shot.path.length - 1) * shot.sample_ms;
+    const flights = parts.map((part) => pathAt({ path: part.path, sample_ms: shot.sample_ms }, ms - start));
+    return { main: null, parts: flights, done: flights.every((flight) => flight.done) };
+  }
+
+  // Which charge a number key chooses, if the player has it.
+  function weaponForKey(key, ammo) {
+    const entry = WEAPONS[Number(key) - 1];
+    if (!entry || !/^[1-9]$/.test(key)) return "";
+    return entry[0] === "plasma" || (ammo || {})[entry[0]] > 0 ? entry[0] : "";
   }
 
   // The protractor at the own turret (LLNG-393): the knob's direction from the
@@ -126,10 +156,14 @@
     let shared = { round: null, clientId: "", canManage: false };
     let controls = null;
     // terrain/turrets are what the window shows: during a flight they stay as before the shot.
-    const view = { terrain: null, terrainVersion: 0, hp: {}, ys: {}, shot: null, shotAt: 0, heldMs: 0, flightPaused: false, trace: null, effects: [], lastShot: "" };
+    const view = { terrain: null, terrainVersion: 0, hp: {}, ys: {}, shields: {}, crates: [], shot: null, shotAt: 0, heldMs: 0, flightPaused: false, trace: null, effects: [], lastShot: "" };
     const scene = { ctx2d: null, layers: null, overlayText: null, frame: 0, message: "", turnSeen: 0, tickSecond: 0, loadedAt: 0, aim: null, aimTimer: 0, turnShown: 0, windDots: [], windAt: 0, dragging: false, pointer: null };
 
+    let preview = null; // an empty ridge while no duel is open
     const me = () => shared.round?.players.find((player) => player.client_id === shared.clientId) || null;
+    // What the canvas shows: the duel, or the empty ridge.
+    const stage = () => shared.round
+      || (preview && { ...preview, players: [], crates: [], wind: 0, status: "", paused: false, crate_r: 20 });
     const canSteer = () => Boolean(shared.round) && (shared.round.creator_id === shared.clientId || shared.canManage);
     const myTurn = () => {
       const round = shared.round, mine = me();
@@ -184,22 +218,48 @@
       return view.flightPaused ? view.heldMs : view.heldMs + (now - view.shotAt);
     }
 
+    // One landing (the charge itself or one of its parts): crater, flash, sound, once.
+    function explode(flight) {
+      if (flight.exploded) return;
+      flight.exploded = true;
+      if (!flight.crater) return;
+      const [x, y, radius] = flight.crater;
+      carve(view.terrain, shared.round.column, x, y, radius);
+      view.terrainVersion += 1;
+      view.effects.push({ x, y, radius, at: performance.now() });
+      sound("explode");
+    }
+
+    // Crates the charge has reached by now leave the sky; the name of the find floats up.
+    function collect(shot, ms) {
+      for (const pickup of shot.pickups || []) {
+        const [id, kind, at] = pickup;
+        if (ms < at || pickup.done) continue;
+        pickup.done = true;
+        const crate = view.crates.find((item) => item[0] === id);
+        view.crates = view.crates.filter((item) => item[0] !== id);
+        if (!crate || !Number.isFinite(ms)) continue;
+        const [key, fallback, colour] = PICKUPS[kind] || ["", kind, "#e9fbff"];
+        view.effects.push({ x: crate[2], y: crate[3], radius: 26, at: performance.now(), colour, text: key ? t(key, fallback) : fallback });
+        sound(kind === "shield" ? "shield" : "pickup");
+      }
+    }
+
     function finishShot() {
       const shot = view.shot;
       view.shot = null;
       if (!shot) return;
-      if (shot.crater) {
-        const [x, y, radius] = shot.crater;
-        carve(view.terrain, shared.round.column, x, y, radius);
-        view.terrainVersion += 1;
-        view.effects.push({ x, y, radius, at: performance.now() });
-        sound("explode");
-      }
+      collect(shot, Infinity);
+      explode(shot);
+      for (const part of shot.parts || []) explode(part);
+      if (shot.crates) view.crates = shot.crates;
       for (const [slot, y] of shot.falls) view.ys[slot] = y;
       for (const [slot, hp] of Object.entries(shot.hp)) view.hp[slot] = hp;
+      for (const [slot, shield] of Object.entries(shot.shields || {})) view.shields[slot] = shield;
       const mine = me();
       if (mine && shot.damage.some(([slot]) => slot === mine.slot)) sound("hit");
-      if (mine && shot.slot === mine.slot) view.trace = shot.path;
+      if (mine && shot.slot === mine.slot) view.trace = [shot.path, ...(shot.parts || []).map((part) => part.path)].flat();
+      renderPlayers();
     }
 
     // Sky grid and ridge as offscreen layers, redrawn only when the ground or the size changes.
@@ -256,7 +316,8 @@
     function draw(now) {
       const g = scene.ctx2d;
       const canvas = g.canvas;
-      const round = shared.round;
+      const round = stage();
+      if (!round) return;
       const [worldW, worldH] = round.world;
       const scale = canvas.width / worldW;
       const sx = (x) => x * scale;
@@ -292,8 +353,9 @@
         for (const [x, y] of view.trace) { g.moveTo(sx(x) + dot, sy(y)); g.arc(sx(x), sy(y), dot, 0, Math.PI * 2); }
         g.fill();
       }
-      // Turrets.
-      for (const player of round.players) {
+      drawCrates(g, now, scale, sx, sy, round.crate_r || 20);
+      // Turrets (they have no place on the ridge before the start).
+      for (const player of round.status === "lobby" ? [] : round.players) {
         const hp = view.hp[player.slot] ?? player.hp;
         if (hp <= 0 && !view.shot) continue;
         const colour = COLOURS[(player.slot - 1) % COLOURS.length];
@@ -313,6 +375,20 @@
         g.arc(sx(x), sy(y), 14 * scale, Math.PI, 0);
         g.fill();
         g.restore();
+        const shield = view.shields[player.slot] ?? player.shield ?? 0;
+        if (shield > 0 && hp > 0) {
+          g.save();
+          g.strokeStyle = `rgba(90, 180, 255, ${Math.min(0.95, 0.35 + shield / 120)})`;
+          g.shadowColor = "#5ab4ff";
+          g.shadowBlur = 10 * scale;
+          g.lineWidth = Math.max(1.5, 2.5 * scale);
+          g.beginPath();
+          g.arc(sx(x), sy(y), 26 * scale, Math.PI, 0);
+          g.stroke();
+          g.restore();
+          g.fillStyle = "#5ab4ff";
+          g.fillRect(sx(x - 20), sy(y + 35), (40 * scale * Math.min(90, shield)) / 90, 2.5 * scale);
+        }
         if (round.status === "running" && player.slot === round.turn_slot) {
           g.strokeStyle = "#e9fbff";
           g.lineWidth = 1.5;
@@ -336,26 +412,22 @@
       if (myTurn() && !me().auto && scene.aim) drawDial(g, scale, sx, sy, now);
       // The charge in flight.
       if (view.shot) {
-        const position = pathAt(view.shot, shotMs(now));
-        const start = Math.max(0, position.index - 12);
-        g.strokeStyle = "rgba(255, 240, 160, 0.5)";
-        g.lineWidth = Math.max(1, 2 * scale);
-        g.beginPath();
-        for (let index = start; index <= position.index; index += 1) {
-          const [x, y] = view.shot.path[index];
-          (index === start ? g.moveTo : g.lineTo).call(g, sx(x), sy(y));
+        const shot = view.shot;
+        const ms = shotMs(now);
+        const state = shotAt(shot, ms);
+        collect(shot, ms);
+        const size = { nova: 7, splitter: 4.5, drill: 5.5 }[shot.weapon] || 5;
+        if (state.main) drawCharge(g, scale, sx, sy, shot.path, state.main, size);
+        else if (!shot.splitShown) {
+          shot.splitShown = true;
+          sound("special");
         }
-        g.lineTo(sx(position.x), sy(position.y));
-        g.stroke();
-        g.save();
-        g.shadowColor = "#fff0a0";
-        g.shadowBlur = 16 * scale;
-        g.fillStyle = "#fffbe0";
-        g.beginPath();
-        g.arc(sx(position.x), sy(position.y), Math.max(2.5, 5 * scale), 0, Math.PI * 2);
-        g.fill();
-        g.restore();
-        if (position.done) finishShot();
+        state.parts.forEach((position, index) => {
+          const part = shot.parts[index];
+          if (position.done) explode(part);
+          else drawCharge(g, scale, sx, sy, part.path, position, 3.5);
+        });
+        if (state.done) finishShot();
       }
       // Explosions fade out over 0.7 s.
       view.effects = view.effects.filter((effect) => now - effect.at < 700);
@@ -363,16 +435,88 @@
         const share = (now - effect.at) / 700;
         g.save();
         g.globalAlpha = 1 - share;
-        g.shadowColor = "#ffb020";
+        g.shadowColor = effect.colour || "#ffb020";
         g.shadowBlur = 30 * scale;
-        g.strokeStyle = "#ffdd77";
+        g.strokeStyle = effect.colour || "#ffdd77";
+        if (effect.text) {
+          g.font = `700 ${Math.max(11, Math.round(15 * scale))}px sans-serif`;
+          g.textAlign = "center";
+          g.fillStyle = effect.colour;
+          g.fillText(effect.text, sx(effect.x), sy(effect.y + 30 + share * 30));
+        }
         g.lineWidth = Math.max(2, 5 * scale * (1 - share));
         g.beginPath();
         g.arc(sx(effect.x), sy(effect.y), effect.radius * scale * (0.4 + share * 0.8), 0, Math.PI * 2);
         g.stroke();
         g.restore();
       }
-      drawHud(g, now, scale);
+      if (["running", "finished"].includes(round.status)) drawHud(g, now, scale);
+    }
+
+    function drawCharge(g, scale, sx, sy, path, position, size) {
+      const start = Math.max(0, position.index - 12);
+      g.strokeStyle = "rgba(255, 240, 160, 0.5)";
+      g.lineWidth = Math.max(1, 2 * scale);
+      g.beginPath();
+      for (let index = start; index <= position.index; index += 1) {
+        const [x, y] = path[index];
+        (index === start ? g.moveTo : g.lineTo).call(g, sx(x), sy(y));
+      }
+      g.lineTo(sx(position.x), sy(position.y));
+      g.stroke();
+      g.save();
+      g.shadowColor = "#fff0a0";
+      g.shadowBlur = 16 * scale;
+      g.fillStyle = "#fffbe0";
+      g.beginPath();
+      g.arc(sx(position.x), sy(position.y), Math.max(2.5, size * scale), 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+
+    // Bonus crates: a bobbing box in the colour of its content, with a small sign for it.
+    function drawCrates(g, now, scale, sx, sy, radius) {
+      for (const [id, kind, x, worldY] of view.crates) {
+        const colour = (PICKUPS[kind] || [])[2] || "#e9fbff";
+        const cx = sx(x), cy = sy(worldY + Math.sin(now / 600 + id) * 4);
+        const half = radius * 0.8 * scale, unit = radius * scale;
+        g.save();
+        g.shadowColor = colour;
+        g.shadowBlur = 10 * scale;
+        g.strokeStyle = colour;
+        g.fillStyle = "rgba(3, 6, 13, 0.8)";
+        g.lineWidth = Math.max(1.5, 2 * scale);
+        g.beginPath();
+        g.rect(cx - half, cy - half, half * 2, half * 2);
+        g.fill();
+        g.stroke();
+        g.shadowBlur = 0;
+        g.fillStyle = colour;
+        g.beginPath();
+        if (kind === "nova") {
+          g.arc(cx, cy, unit * 0.22, 0, Math.PI * 2);
+          g.fill();
+          g.beginPath();
+          g.arc(cx, cy, unit * 0.48, 0, Math.PI * 2);
+          g.stroke();
+        } else if (kind === "splitter") {
+          for (const dx of [-0.38, 0, 0.38]) { g.moveTo(cx + dx * unit + unit * 0.13, cy); g.arc(cx + dx * unit, cy + Math.abs(dx) * unit * 0.6 - unit * 0.1, unit * 0.13, 0, Math.PI * 2); }
+          g.fill();
+        } else if (kind === "drill") {
+          g.moveTo(cx - unit * 0.4, cy - unit * 0.4);
+          g.lineTo(cx + unit * 0.4, cy - unit * 0.4);
+          g.lineTo(cx, cy + unit * 0.5);
+          g.closePath();
+          g.fill();
+        } else if (kind === "shield") {
+          g.arc(cx, cy + unit * 0.3, unit * 0.5, Math.PI, 0);
+          g.stroke();
+        } else {
+          g.fillRect(cx - unit * 0.12, cy - unit * 0.45, unit * 0.24, unit * 0.9);
+          g.fillRect(cx - unit * 0.45, cy - unit * 0.12, unit * 0.9, unit * 0.24);
+        }
+        g.restore();
+      }
     }
 
     function pivotOf(player) {
@@ -549,10 +693,53 @@
     }
 
     function ensureLoop() {
-      if (!scene.frame && ctx.isActive() && shared.round && shared.round.status !== "lobby") {
-        scene.ctx2d = scene.ctx2d || node("arcfall-canvas").getContext("2d");
+      if (scene.frame || !ctx.isActive()) return;
+      scene.ctx2d = scene.ctx2d || node("arcfall-canvas").getContext("2d");
+      if (shared.round && shared.round.status !== "lobby") {
         scene.frame = window.requestAnimationFrame(frame);
+        return;
       }
+      // Without a duel, and in the lobby, the ridge is there as a still image.
+      resize();
+      draw(performance.now());
+      node("arcfall-overlay").hidden = true;
+      scene.overlayText = "";
+    }
+
+    // ---- charges ----
+    function chooseWeapon(weapon) {
+      const mine = me();
+      if (!weapon || !mine || !mine.alive || shared.round.status !== "running" || mine.weapon === weapon) return;
+      mine.weapon = weapon;
+      renderWeapons();
+      sound("rotate");
+      ctx.partyAction("arcfall.weapon", { round: shared.round.id, weapon }).catch((error) => {
+        scene.message = ctx.partyErrorText(error);
+        load().catch(() => {});
+      });
+    }
+
+    function renderWeapons() {
+      const bar = node("arcfall-weapon-list");
+      const mine = me();
+      const usable = Boolean(mine?.alive) && shared.round.status === "running";
+      const key = usable ? `${mine.weapon}|${JSON.stringify(mine.ammo || {})}` : "";
+      if (bar.dataset.shown === key && bar.childElementCount) return;
+      bar.dataset.shown = key;
+      bar.replaceChildren();
+      WEAPONS.forEach(([weapon, nameKey, name, hintKey, hint], index) => {
+        const count = weapon === "plasma" ? "∞" : String(mine?.ammo?.[weapon] || 0);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "arcfall-weapon";
+        button.dataset.weapon = weapon;
+        button.textContent = `${index + 1} · ${t(nameKey, name)} ${count}`;
+        button.title = t(hintKey, hint);
+        button.disabled = !usable || count === "0";
+        button.setAttribute("aria-pressed", String(usable && mine.weapon === weapon));
+        button.addEventListener("click", () => chooseWeapon(weapon));
+        bar.append(button);
+      });
     }
 
     // ---- panel ----
@@ -574,7 +761,9 @@
         const hp = document.createElement("span");
         hp.className = "arcfall-player-hp";
         const shownHp = view.hp[player.slot] ?? player.hp;
-        hp.textContent = round.status === "lobby" ? "" : shownHp > 0 ? `${shownHp} HP` : "✝";
+        const shield = view.shields[player.slot] ?? player.shield ?? 0;
+        hp.textContent = round.status === "lobby" ? "" : shownHp <= 0 ? "✝"
+          : `${shownHp} HP${shield > 0 ? ` · ${fill(t("ui.arcfall_shield", "shield {n}"), { n: shield })}` : ""}`;
         const wins = document.createElement("span");
         wins.className = "arcfall-player-wins";
         wins.textContent = fill(t("ui.arcfall_wins", "{n} wins"), { n: player.wins });
@@ -607,7 +796,8 @@
       const humans = (round?.players || []).filter((player) => !player.bot);
       show("arcfall-record", status === "finished" && shared.canManage && !round.recorded && !round.stopped
         && round.players.length === 2 && humans.length === 2);
-      show("arcfall-stage", Boolean(round) && status !== "lobby");
+      show("arcfall-stage", true); // the ridge shows as soon as the game is opened
+      renderWeapons();
       const turn = myTurn();
       show("arcfall-aim", Boolean(mine) && status === "running");
       for (const id of ["arcfall-angle", "arcfall-power", "arcfall-fire"]) node(id).disabled = !turn;
@@ -647,17 +837,21 @@
     function apply(result) {
       const previous = shared.round;
       shared = { round: result.round, clientId: result.client_id, canManage: Boolean(result.can_manage) };
+      if (result.preview) preview = result.preview;
       scene.loadedAt = performance.now();
       const round = shared.round;
       if (!view.shot) {
         view.terrain = round ? [...round.terrain] : null;
         view.hp = {};
         view.ys = {};
+        view.shields = {};
+        view.crates = round?.crates || [];
       }
       if (!round || previous?.id !== round.id || previous?.heat !== round.heat) {
         view.trace = null;
         view.shot = null;
         view.terrain = round ? [...round.terrain] : null;
+        view.crates = round?.crates || [];
       }
       roundSounds(previous, round);
       const mine = me();
@@ -700,7 +894,7 @@
       round.phase = "flight";
       const shooter = round.players.find((player) => player.slot === data.slot);
       if (shooter) Object.assign(shooter, { angle: data.angle, power: data.power });
-      sound("launch");
+      sound(data.weapon === "nova" ? "laser" : "launch");
       render();
       ensureLoop();
     }
@@ -710,6 +904,15 @@
       if (!round || data.round !== round.id) return;
       const player = round.players.find((item) => item.slot === data.slot);
       if (player && player.client_id !== shared.clientId) Object.assign(player, { angle: data.angle, power: data.power });
+    }
+
+    function onWeapon(data) {
+      const round = shared.round;
+      if (!round || data.round !== round.id) return;
+      const player = round.players.find((item) => item.slot === data.slot);
+      if (!player) return;
+      player.weapon = data.weapon;
+      if (player.client_id === shared.clientId) renderWeapons();
     }
 
     function onRound(data) {
@@ -753,6 +956,7 @@
       ctx.onPartyEvent("arcfall.round", onRound);
       ctx.onPartyEvent("arcfall.shot", onShot);
       ctx.onPartyEvent("arcfall.aim", onAim);
+      ctx.onPartyEvent("arcfall.weapon", onWeapon);
       for (const type of ["party.resync", "games.resync"]) ctx.onPartyEvent(type, () => load().catch(() => {}));
       for (const name of ["create", "join", "leave", "start", "rematch", "record"]) {
         node(`arcfall-${name}`).addEventListener("click", () => action(name));
@@ -774,6 +978,12 @@
       document.addEventListener("keydown", (event) => {
         if (!ctx.isActive() || !shared.round || event.ctrlKey || event.altKey || event.metaKey) return;
         if (event.target.closest?.("input, textarea, select")) return;
+        const chosen = weaponForKey(event.key, me()?.ammo);
+        if (chosen) {
+          event.preventDefault();
+          chooseWeapon(chosen);
+          return;
+        }
         if (!myTurn() || !scene.aim) return;
         const key = event.key.toLowerCase();
         if (key === " " || key === "enter") {
@@ -793,7 +1003,7 @@
     return { applyText, load, bind };
   }
 
-  const api = { create, aimStep, carve, pathAt, windText, statusLine, fill, aimFromPoint, knobFor, moveWindDots, DIAL, COLOURS };
+  const api = { create, aimStep, carve, pathAt, shotAt, weaponForKey, WEAPONS, windText, statusLine, fill, aimFromPoint, knobFor, moveWindDots, DIAL, COLOURS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.ArcfallUI = api;
 })();

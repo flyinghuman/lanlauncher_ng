@@ -134,5 +134,26 @@ class GlowtrailMarkupTests(unittest.TestCase):
                 self.assertIn(f'"status.error_{message}"', texts, f"{language}: {message}")
 
 
+class MinigameStageTests(unittest.TestCase):
+    def test_the_playing_field_shows_as_soon_as_a_game_is_opened(self) -> None:
+        # LLNG-399: no hidden stage before a round; without a round and in the lobby the
+        # field is one still image, the frame loop only runs while something moves.
+        html = Path("src/frontend/app/index.html").read_text(encoding="utf-8")
+        for game in ("glowtrail", "pulseball", "skidfire", "arcfall"):
+            self.assertRegex(html, rf'<div id="{game}-stage" class="{game}-stage">')
+            script = Path(f"src/frontend/app/minigames/{game}-ui.js").read_text(encoding="utf-8")
+            self.assertNotIn(f'node("{game}-stage").hidden = !round', script)
+            start = script.index("function ensureLoop()")
+            loop = script[start:script.index("\n    }\n", start)]
+            self.assertIn("if (scene.frame || !ctx.isActive()) return;", loop, game)
+            self.assertIn('shared.round.status !== "lobby"', loop, game)
+            self.assertEqual(loop.count("requestAnimationFrame"), 1, game)
+            frame = script[script.index("function frame(now)"):start]
+            self.assertIn('shared.round.status === "lobby"', frame, game)
+        skidfire = Path("src/frontend/app/minigames/skidfire-ui.js").read_text(encoding="utf-8")
+        self.assertIn("geometry = round?.geometry || (round ? geometry : preview.geometry) || geometry;", skidfire)
+        self.assertIn("trackName(shared.round, preview.track)", skidfire)
+
+
 if __name__ == "__main__":
     unittest.main()

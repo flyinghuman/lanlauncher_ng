@@ -95,12 +95,20 @@
     return false;
   }
 
+  // The name of the track a lobby shows, or of the preview without a race.
+  function trackName(round, previewKey) {
+    if (!round) return previewKey || "";
+    return (round.tracks || []).find((track) => track.key === round.track)?.name || "";
+  }
+
   function create(ctx) {
     const t = ctx.t;
     const sound = (name) => { if (ctx.isActive()) playSound(name); };
     const node = (id) => document.getElementById(id);
     let shared = { round: null, clientId: "", canManage: false };
     let geometry = null;
+    const preview = { track: "", geometry: null };
+    let shownTrack = ""; // the track key the geometry belongs to ("" for the preview)
     let controls = null;
     const held = new Set();
     const live = {
@@ -116,6 +124,11 @@
     const cameraMode = () => scene.camera || (playing() ? "follow" : "track");
 
     // ---- input ----
+    // Every report gets a growing number: two requests can overtake each other on
+    // the way, and the game then keeps the newer one (a time-based start survives a reload).
+    let inputSeq = 0;
+    const nextSeq = () => { inputSeq = Math.max(inputSeq + 1, Date.now()); return inputSeq; };
+
     function sendInput(force = false) {
       if (!playing()) return;
       const input = inputFrom(held);
@@ -124,7 +137,7 @@
       const mine = me();
       if (mine?.auto && (input.throttle || input.brake || input.left || input.right)) mine.auto = false; // back at the wheel
       const started = performance.now();
-      ctx.partyAction("skidfire.input", { round: shared.round.id, ...input }).then(() => {
+      ctx.partyAction("skidfire.input", { round: shared.round.id, ...input, seq: nextSeq() }).then(() => {
         live.rtt = live.rtt * 0.8 + Math.min(200, performance.now() - started) * 0.2;
       }).catch(() => { live.sent = null; });
     }
@@ -283,9 +296,10 @@
       }
       g.restore();
       // Item boxes, turning slowly.
-      const ready = live.base?.boxes || "";
+      // In the preview (no race data yet) every box is shown.
+      const ready = live.base ? live.base.boxes || "" : null;
       geometry.boxes.forEach(([x, y], index) => {
-        if (ready[index] !== "1") return;
+        if (ready !== null && ready[index] !== "1") return;
         g.save();
         g.translate(x, y);
         g.rotate(now / 600 + index);
@@ -569,9 +583,31 @@
     }
 
     function ensureLoop() {
-      if (!scene.frame && ctx.isActive() && shared.round && shared.round.status !== "lobby") {
-        scene.frame = window.requestAnimationFrame(frame);
+      if (scene.frame || !ctx.isActive()) return;
+      if (shared.round && shared.round.status !== "lobby") scene.frame = window.requestAnimationFrame(frame);
+      else idleFrame();
+    }
+
+    // Without a race, and in the lobby, the chosen track is there as a still image:
+    // everyone sees the layout the host picks before the start.
+    function idleFrame() {
+      scene.ctx2d = scene.ctx2d || node("skidfire-canvas").getContext("2d");
+      resize();
+      draw(performance.now());
+      const name = trackName(shared.round, preview.track);
+      if (name) {
+        const g = scene.ctx2d;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.font = `800 ${Math.max(16, Math.round(g.canvas.width / 40))}px system-ui, sans-serif`;
+        g.textAlign = "center";
+        g.textBaseline = "top";
+        g.fillStyle = "#e9fbff";
+        g.shadowColor = "#22e5ff";
+        g.shadowBlur = 10;
+        g.fillText(name, g.canvas.width / 2, 14);
+        g.shadowBlur = 0;
       }
+      node("skidfire-overlay").hidden = true;
     }
 
     // ---- panel ----
@@ -649,7 +685,7 @@
       node("skidfire-pad").hidden = !playing();
       node("skidfire-camera").textContent = t(...CAMERA_TEXT[cameraMode()]);
       node("skidfire-status").textContent = scene.message || statusLine(t, round, shared.clientId);
-      node("skidfire-stage").hidden = !round || status === "lobby";
+      node("skidfire-stage").hidden = false; // the track shows as soon as the game is opened
       const active = ["countdown", "running"].includes(status);
       controls?.update({
         pause: active && (Boolean(mine) || canSteer()), paused: Boolean(round?.paused),
@@ -666,18 +702,27 @@
     }
 
     async function load() {
+      let result;
       try {
-        const result = await ctx.partyAction("skidfire.state");
-        const previous = shared.round;
-        shared = { round: result.round, clientId: result.client_id, canManage: Boolean(result.can_manage) };
-        roundSounds(previous, shared.round);
+        result = await ctx.partyAction("skidfire.state");
       } catch (error) {
         scene.message = ctx.partyErrorText(error);
         render();
         return;
       }
+      apply(result);
+    }
+
+    // A state answer, or a round event of the race on the track this window already has.
+    function apply(result) {
+      const previous = shared.round;
+      shared = { round: result.round, clientId: result.client_id, canManage: Boolean(result.can_manage) };
+      roundSounds(previous, shared.round);
       const round = shared.round;
-      if (round?.geometry) geometry = round.geometry;
+      shownTrack = round ? round.track : "";
+      // No race open: the first track as a preview.
+      if (result.preview) Object.assign(preview, result.preview);
+      geometry = round?.geometry || (round ? geometry : preview.geometry) || geometry;
       if (round?.status === "countdown") scene.countdownEnd = performance.now() + (round.countdown_ms || 0);
       scene.resumeEnd = performance.now() + (round?.resume_ms || 0);
       if (round?.snapshot) {
@@ -744,7 +789,14 @@
         prefix: "skidfire", t, isActive: ctx.isActive,
         onPause: (paused) => action("pause", { paused }), onStop: () => action("stop"), onReset: () => action("reset"),
       });
-      ctx.onPartyEvent("skidfire.round", () => load().catch(() => {}));
+      ctx.onPartyEvent("skidfire.round", (data) => {
+        // Round events carry everything but the track layout: only a new track (or a
+        // closed race, for the preview) needs a request (LLNG-400).
+        const next = data?.round;
+        if (next && shared.clientId && geometry && next.track === shownTrack) {
+          apply({ round: next, client_id: shared.clientId, can_manage: shared.canManage });
+        } else load().catch(() => {});
+      });
       ctx.onPartyEvent("skidfire.tick", onTick);
       for (const type of ["party.resync", "games.resync"]) ctx.onPartyEvent(type, () => load().catch(() => {}));
       for (const name of ["create", "join", "leave", "start", "rematch", "record"]) {

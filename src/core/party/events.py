@@ -20,6 +20,9 @@ RESYNC_EVENT = "party.resync"
 # updates reloads the game state on "games.resync".
 GAME_BUS_CAPACITY = 256
 GAME_RESYNC_EVENT = "games.resync"
+# On a relay stream (the party server reading a host's games, ADR-0005) an event
+# for some players only carries their ids under this key; the reader removes it.
+AUDIENCE_KEY = "_to"
 
 
 @dataclass(frozen=True)
@@ -114,7 +117,15 @@ class PartyEventBus:
         with self._condition:
             if self._seq <= after_seq and not self._closed:
                 self._condition.wait(timeout=max(0.0, timeout))
-            return [event for event in self._events if event.seq > after_seq]
+            # Newest first and stop at the first known event: streams wake for every
+            # publish, so this must not walk the whole replay buffer each time.
+            fresh: list[PartyEvent] = []
+            for event in reversed(self._events):
+                if event.seq <= after_seq:
+                    break
+                fresh.append(event)
+            fresh.reverse()
+            return fresh
 
     def wake(self) -> None:
         """Wake all waiters without publishing, e.g. so streams notice a stop flag."""

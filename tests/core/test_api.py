@@ -442,6 +442,12 @@ class ApiServerTests(unittest.TestCase):
             body = json.loads(response.read().decode("utf-8"))
             return response.status, body
 
+    def test_event_streams_are_sent_without_delay_and_requests_are_queued(self) -> None:
+        # Small stream events must not wait for the browser's delayed ACK (Nagle), and
+        # the page's parallel requests need more than the default backlog of 5.
+        self.assertTrue(self.server.RequestHandlerClass.disable_nagle_algorithm)
+        self.assertGreaterEqual(self.server.request_queue_size, 64)
+
     def test_firewall_routes_without_platform_support(self) -> None:
         status, payload = self._get_json("/platform/firewall")
         self.assertEqual((status, payload["supported"]), (200, False))
@@ -471,6 +477,12 @@ class ApiServerTests(unittest.TestCase):
         # The local frontend stream sees server events as the admin client.
         with urlopen(f"http://127.0.0.1:{self.port}/party/events", timeout=3) as response:  # noqa: S310 local server
             self.assertTrue(response.headers["Content-Type"].startswith("text/event-stream"))
+            # LLNG-401: nothing between browser and launcher may cache or hold back the stream.
+            self.assertEqual(response.headers["Cache-Control"], "no-store, no-transform")
+            self.assertEqual(response.headers["X-Accel-Buffering"], "no")
+            padding = response.readline()
+            self.assertTrue(padding.startswith(b":") and len(padding) > 2000 and not padding.strip(b": \n"))
+            self.assertEqual(response.readline(), b"\n")
             self.assertEqual(response.readline(), b"retry: 3000\n")
             self.party_hub.service.bus.publish("chat.message", {"text": "hello"})
             lines = [response.readline() for _ in range(5)]
