@@ -323,7 +323,7 @@ class PackagingIconTests(unittest.TestCase):
             runtime_builder,
         )
         self.assertIn(
-            '[string]$PythonVersion = "3.14.0"',
+            '[string]$PythonVersion = "3.14.10"',
             runtime_builder,
         )
         self.assertIn(

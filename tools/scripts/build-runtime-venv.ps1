@@ -1,6 +1,6 @@
 param(
     [string]$RuntimePath = "vendor/bin/windows-amd64/python",
-    [string]$PythonVersion = "3.14.0",
+    [string]$PythonVersion = "3.14.10",
     [string]$CacheDir = ".cache/python-runtime-win",
     [switch]$ForceDownload
 )
