@@ -19,6 +19,10 @@ const t = (_key, fallback) => fallback;
 // Game list lines and order: own games first, then those waiting for players.
 const room = { room: "a", host: "Ada", status: "lobby", players: 2, max: 8, names: ["Ada", "Bo"], title: "", paused: false, mine: false };
 assert.strictEqual(rooms.roomLine(t, room), "Ada's game · waiting for players · 2/8 players");
+// The number on a minigame's tab (LLNG-403): finished games do not count.
+assert.strictEqual(rooms.openCount([room, { ...room, status: "running" }, { ...room, status: "finished" }]), 2);
+assert.strictEqual(rooms.openCount(undefined), 0);
+assert.strictEqual(rooms.badgeTitle(t, 2), "Games open or running: 2");
 assert.strictEqual(rooms.roomLine(t, { ...room, title: "Skat", status: "running", paused: true }), "Skat · Ada's game · paused · 2/8 players");
 const sorted = rooms.sortRooms([
   { ...room, room: "f", host: "Fe", status: "finished" }, { ...room, room: "r", host: "Ro", status: "running" },

@@ -2642,6 +2642,8 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .seat-offline { opacity: 0.55; }
 .seat-selected { outline: 2px solid var(--accent); }
 .seats-check { display: flex; gap: 0.4rem; align-items: center; }
+.minigame-tab-badge { display: inline-block; min-width: 1.2em; margin-left: 0.4em; padding: 0 0.35em; border-radius: 0.7em; background: var(--accent); color: var(--bg, #10131c); font-size: 0.72rem; font-weight: 700; line-height: 1.5; text-align: center; }
+.minigame-tab-badge[hidden] { display: none; }
 #minigames-panel[hidden], #tab-minigames-badge[hidden], #minigames-panel [data-minigame-panel][hidden] { display: none; }
 #minigame-rowstorm { --rs-scale: 1; }
 .rowstorm-area { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: flex-start; }
@@ -2660,18 +2662,18 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .rowstorm-stats { display: grid; grid-template-columns: auto auto; gap: 0 0.6rem; margin: 0.3rem 0; }
 .rowstorm-stats dt, .rowstorm-stats dd { margin: 0; }
 .rowstorm-log { width: 100%; box-sizing: border-box; height: 8.5rem; overflow-y: auto; margin: 0; padding-left: 1.8rem; overflow-wrap: anywhere; }
-.rowstorm-opponents { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, calc(96px * var(--rs-scale) + 14px)); gap: 0.4rem; align-content: start; }
-/* More than six places (up to ten players): five small fields per row. */
-.rowstorm-opponents.is-many { grid-template-columns: repeat(5, calc(72px * var(--rs-scale) + 14px)); }
-.rowstorm-opponents.is-many .rowstorm-opponent canvas { width: calc(72px * var(--rs-scale)); height: calc(132px * var(--rs-scale)); }
-.rowstorm-opponent { display: grid; gap: 0.2rem; justify-items: center; padding: 4px; border-radius: 6px; overflow-wrap: anywhere; font-size: 0.75rem; }
-.rowstorm-opponent canvas { width: calc(96px * var(--rs-scale)); height: calc(176px * var(--rs-scale)); }
+/* The nine other fields are always there (LLNG-403): five per row, two rows as high as the own field. */
+.rowstorm-opponents { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, calc(66px * var(--rs-scale) + 10px)); gap: 0.3rem; align-content: start; }
+.rowstorm-opponents li { position: relative; }
+.rowstorm-remove-bot { position: absolute; top: 2px; right: 2px; min-width: 0; padding: 0 0.3rem; line-height: 1.3; font-size: 0.75rem; }
+.rowstorm-opponent { display: grid; gap: 0.2rem; justify-items: center; padding: 4px; width: 100%; box-sizing: border-box; border-radius: 6px; overflow-wrap: anywhere; font-size: 0.75rem; }
+.rowstorm-opponent canvas { width: calc(66px * var(--rs-scale)); height: calc(121px * var(--rs-scale)); }
 .rowstorm-opponent:disabled { opacity: 0.55; }
 .rowstorm-chat-list { list-style: none; margin: 0.6rem 0 0.3rem; padding: 0.3rem 0.6rem; height: 5.5rem; overflow-y: auto; border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); border-radius: 8px; overflow-wrap: anywhere; font-size: 0.85rem; }
 #rowstorm-chat input { flex: 1; }
 .rowstorm-check { display: flex; gap: 0.35rem; align-items: center; }
 .rowstorm-legend { list-style: none; padding-left: 0; font-size: 0.85rem; }
-@media (max-width: 760px) { .rowstorm-opponents { grid-template-columns: repeat(3, 1fr); width: 100%; } .rowstorm-opponent canvas { width: 100%; height: auto; } }
+@media (max-width: 760px) { .rowstorm-opponents { grid-template-columns: repeat(5, 1fr); width: 100%; } .rowstorm-opponent canvas { width: 100%; height: auto; } }
 
 /* Glowtrail (LLNG-382) */
 .glowtrail-area { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 0.8rem; align-items: start; }

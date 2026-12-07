@@ -930,9 +930,10 @@ class PartySkidfire:
         if game["status"] in ("lobby", "finished"):
             del game["players"][client_id]
             humans = [key for key, player in game["players"].items() if not player["bot"]]
-            if not game["players"]:
+            if not humans:
+                # Bots alone do not keep a game in the list (LLNG-403).
                 self._race = None
-            elif game["creator_id"] == client_id and humans:
+            elif game["creator_id"] == client_id:
                 game["creator_id"] = humans[0]
             return
         # Mid-race a bot takes the wheel until the player is back.

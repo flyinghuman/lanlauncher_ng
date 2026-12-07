@@ -11,12 +11,12 @@ SCRIPT = r"""
 const assert = require("assert");
 const U = require(process.argv[2]);
 const players = [{ client_id: "a", slot: 1 }, { client_id: "b", slot: 3 }];
-assert.deepEqual(U.opponentSlots(players, "b").map((s) => s.slot), [1, 2, 4, 5, 6]);
-assert.deepEqual(U.opponentSlots(players, "b").map((s) => s.player?.client_id || ""), ["a", "", "", "", ""]);
-assert.equal(U.opponentSlots(players, "spectator").length, 6);
-// Places 7 to 10 appear once somebody has one; the tenth uses the key 0.
-const many = [...players, { client_id: "j", slot: 10 }];
-assert.deepEqual(U.opponentSlots(many, "b").map((s) => s.slot), [1, 2, 4, 5, 6, 7, 8, 9, 10]);
+// All ten places are always there (LLNG-403): the nine others next to the own field.
+assert.deepEqual(U.opponentSlots(players, "b").map((s) => s.slot), [1, 2, 4, 5, 6, 7, 8, 9, 10]);
+assert.deepEqual(U.opponentSlots(players, "b").map((s) => s.player?.client_id || ""), ["a", "", "", "", "", "", "", "", ""]);
+assert.equal(U.opponentSlots([], "b").length, 10);
+assert.deepEqual(U.opponentSlots(players, "spectator").slice(0, 3).map((s) => s.player?.client_id || ""), ["a", "", "b"]);
+// The tenth place uses the key 0.
 assert.deepEqual([U.slotKey(9), U.slotKey(10), U.slotOfKey("0"), U.slotOfKey("7"), U.slotOfKey("x")], ["9", "0", 10, 7, 0]);
 assert.deepEqual(U.logEntry("lines", { count: 2, from: "Bo" }), { key: "ui.rowstorm_log_lines", params: { n: 2, from: "Bo" } });
 assert.deepEqual(U.logEntry("special", { kind: "n", to: "Bo", from: "Bo" }).params, { special: "n", to: "Bo", from: "Bo" });

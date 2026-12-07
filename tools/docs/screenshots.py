@@ -83,6 +83,16 @@ SHOTS: dict[str, tuple[str, float]] = {
         1.5,
     ),
     "party-minigames": (_TAB.format(tab="minigames") + _MINIGAME.format(game="rowstorm"), 1.5),
+    # Rowstorm against bots (LLNG-403): the nine other fields, and the tab badges
+    # that show where games are open.
+    "party-rowstorm-bots": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="rowstorm") + _ACT +
+        "await act('rowstorm.create');"
+        "const id=(await act('rowstorm.state')).round.id;"
+        "for(let i=0;i<4;i++) await act('rowstorm.add_bot',{round:id});"
+        "await act('rowstorm.start',{round:id});",
+        14.0,
+    ),
     # A heat of bots, watched by the host from the chase camera of one rider.
     "party-glowtrail": (
         _TAB.format(tab="minigames") + _MINIGAME.format(game="glowtrail") + _ACT +

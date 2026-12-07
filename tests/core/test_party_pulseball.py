@@ -314,5 +314,24 @@ class PulseballTests(unittest.TestCase):
         self.assertEqual((self.match()["status"], self.match()["wins"]), ("countdown", [1, 0]))
 
 
+    def test_leaving_a_stopped_match_with_bots_ends_it(self) -> None:
+        # LLNG-403: the bots that stayed behind kept the match in the game list.
+        match_id = self.open_match()
+        self.act(self.b, "pulseball.add_bot", round=match_id)
+        self.start(match_id)
+        self.assertTrue(self.act(self.b, "pulseball.stop", round=match_id)["ok"])
+        self.assertEqual(self.match()["status"], "finished")
+        self.assertTrue(self.act(self.b, "pulseball.leave", round=match_id)["ok"])
+        self.assertIsNone(self.match())
+
+    def test_a_lobby_stays_while_a_person_is_left(self) -> None:
+        match_id = self.open_match(self.c)
+        self.act(self.b, "pulseball.add_bot", round=match_id)
+        self.act(self.b, "pulseball.leave", round=match_id)
+        self.assertEqual(self.match()["creator_id"], self.c.client_id)
+        self.act(self.c, "pulseball.leave", round=match_id)
+        self.assertIsNone(self.match())
+
+
 if __name__ == "__main__":
     unittest.main()

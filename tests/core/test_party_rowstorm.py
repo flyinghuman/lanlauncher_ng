@@ -35,7 +35,7 @@ class RowstormTests(unittest.TestCase):
         self.service = PartyService(registry, PartyEventBus(), admin_identity=_server, game_bus=self.bus)
         self.activity = PartyActivity(self.service)
         self.tournaments = PartyTournaments(self.service, Path(temp.name), shuffle=lambda _s: None)
-        PartyRowstorm(self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame,
+        self.game = PartyRowstorm(self.service, record_win=self.tournaments.record_game_win, playing=self.activity.set_minigame,
                       clock=lambda: self.now, later=lambda _delay, callback: self.timers.append(callback))
         self.everyone = [registry.get(client_id) for client_id in CLIENTS]
         self.b, self.c, self.d = self.everyone[:3]
@@ -45,6 +45,9 @@ class RowstormTests(unittest.TestCase):
 
     def round(self) -> dict:
         return self.act(_server(), "rowstorm.state")["round"]
+
+    def engine_round(self) -> dict:
+        return self.game._round
 
     def start(self, *others) -> str:
         self.act(self.b, "rowstorm.create")
@@ -218,6 +221,111 @@ class RowstormTests(unittest.TestCase):
         game = self.start(self.c)
         self.act(self.b, "rowstorm.topout", round=game)
         self.assertEqual(self.act(_server(), "rowstorm.record", round=game)["message"], "party_rowstorm_no_match")
+
+
+    # -- bots (LLNG-403) -------------------------------------------------------
+    def bot_round(self, bots: int = 1, *others) -> str:
+        self.act(self.b, "rowstorm.create")
+        game = self.round()["id"]
+        for client in others:
+            self.act(client, "rowstorm.join", round=game)
+        for _ in range(bots):
+            self.assertTrue(self.act(self.b, "rowstorm.add_bot", round=game)["ok"])
+        self.assertTrue(self.act(self.b, "rowstorm.start", round=game)["ok"])
+        return game
+
+    def run_bots(self, seconds: float) -> None:
+        """Advance the clock in tick steps and fire the timers the engine asked for."""
+        end = self.now + seconds
+        while self.now < end and self.timers:
+            self.now += 0.25
+            pending, self.timers[:] = list(self.timers), []
+            for callback in pending:
+                callback()
+
+    def test_bots_join_the_lobby_and_only_the_host_adds_them(self) -> None:
+        self.act(self.b, "rowstorm.create")
+        game = self.round()["id"]
+        self.act(self.c, "rowstorm.join", round=game)
+        self.assertEqual(self.act(self.c, "rowstorm.add_bot", round=game)["message"], "party_manager_required")
+        for _ in range(8):
+            self.assertTrue(self.act(self.b, "rowstorm.add_bot", round=game)["ok"])
+        self.assertEqual(self.act(self.b, "rowstorm.add_bot", round=game)["message"], "party_rowstorm_full")
+        players = self.round()["players"]
+        self.assertEqual([player["slot"] for player in players], list(range(1, 11)))
+        self.assertEqual(sum(player["bot"] for player in players), 8)
+        self.assertEqual(len({player["name"] for player in players}), 10)
+        self.assertTrue(self.act(self.b, "rowstorm.remove_bot", round=game, slot=3)["ok"])
+        self.assertEqual(self.act(self.b, "rowstorm.remove_bot", round=game, slot=1)["message"], "party_action_invalid")
+        self.assertEqual(len(self.round()["players"]), 9)
+
+    def test_bots_alone_do_not_keep_a_lobby(self) -> None:
+        self.act(self.b, "rowstorm.create")
+        game = self.round()["id"]
+        self.act(self.b, "rowstorm.add_bot", round=game)
+        self.act(self.b, "rowstorm.leave", round=game)
+        self.assertIsNone(self.round())
+
+    def test_one_person_plays_against_a_bot_that_builds_its_field(self) -> None:
+        game = self.bot_round()
+        self.run_bots(20)
+        bot = next(player for player in self.round()["players"] if player["bot"])
+        self.assertGreater(bot["pieces"], 8)
+        self.assertEqual(len(bot["field"]), 264)
+        self.assertGreater(sum(cell != "0" for cell in bot["field"]), 3)
+        fields = [event.data for event in self.events("rowstorm.field")]
+        self.assertTrue(fields and all(item["client_id"].startswith("bot-") for item in fields))
+        # The person tops out: the bot wins, the round ends and the ticks stop.
+        self.act(self.b, "rowstorm.topout", round=game, score=7)
+        view = self.round()
+        self.assertEqual(view["status"], "finished")
+        self.assertEqual({player["bot"]: player["place"] for player in view["players"]}, {True: 1, False: 2})
+        self.run_bots(2)
+        self.assertEqual(self.timers, [])
+
+    def test_bots_do_not_play_on_without_people_and_wait_while_paused(self) -> None:
+        game = self.bot_round(3)
+        self.assertTrue(self.act(self.b, "rowstorm.pause", round=game, paused=True)["ok"])
+        self.run_bots(10)
+        self.assertEqual([player["pieces"] for player in self.round()["players"]], [0, 0, 0, 0])
+        self.act(self.b, "rowstorm.pause", round=game, paused=False)
+        self.run_bots(10)
+        self.act(self.b, "rowstorm.topout", round=game)
+        view = self.round()
+        self.assertEqual(view["status"], "finished", "three bots would play on for a long time")
+        bots = sorted((player for player in view["players"] if player["bot"]), key=lambda player: player["place"])
+        self.assertEqual([player["place"] for player in bots], [1, 2, 3])
+        self.assertEqual([player["score"] for player in bots], sorted((player["score"] for player in bots), reverse=True))
+
+    def test_rows_and_specials_reach_a_bot_and_a_field_switch_answers_at_once(self) -> None:
+        game = self.bot_round()
+        bot = next(player for player in self.engine_round()["players"].values() if player["bot"])
+        self.act(self.b, "rowstorm.lines", round=game, count=4, nonce="a" * 12)
+        self.assertEqual(sum(cell != "0" for cell in bot["sim"].encode()), 4 * 11)
+        self.now += 1
+        self.assertTrue(self.act(self.b, "rowstorm.special", round=game, kind="n", target=bot["slot"], nonce="b" * 12)["ok"])
+        self.assertEqual(bot["sim"].encode(), "0" * 264)
+        self.now += 1
+        bot["sim"].grid[-1] = "3"
+        result = self.act(self.b, "rowstorm.special", round=game, kind="s", target=bot["slot"], nonce="c" * 12, field=FIELD)
+        self.assertTrue(result["ok"])
+        back = [event.data for event in self.events("rowstorm.switch_back")]
+        self.assertEqual([(item["id"], item["field"]) for item in back], [(result["id"], "0" * 263 + "3")])
+        self.assertEqual(bot["sim"].encode(), FIELD)
+        self.assertEqual(self.engine_round()["switches"], {})
+
+    def test_a_reset_keeps_the_bots_and_a_duel_with_a_bot_is_no_tournament_match(self) -> None:
+        game = self.bot_round()
+        self.run_bots(5)
+        self.assertTrue(self.act(self.b, "rowstorm.reset", round=game)["ok"])
+        view = self.round()
+        self.assertEqual([(player["bot"], player["pieces"], player["field"]) for player in view["players"]],
+                         [(False, 0, ""), (True, 0, "")])
+        self.now += 5  # not run_bots: the timer list also holds the offline check of the person
+        self.game._bot_tick(view["id"])
+        self.assertGreater(next(player for player in self.round()["players"] if player["bot"])["pieces"], 0)
+        self.act(self.b, "rowstorm.topout", round=view["id"])
+        self.assertEqual(self.act(_server(), "rowstorm.record", round=view["id"])["message"], "party_rowstorm_no_match")
 
 
 if __name__ == "__main__":

@@ -454,3 +454,13 @@ class ArcfallTests(unittest.TestCase):
         view = self.view()
         self.assertEqual((view["heat"], view["status"], view["stopped"]), (heat + 1, "running", False))
         self.assertEqual([player["wins"] for player in view["players"]], [0, 0])
+
+    def test_leaving_a_stopped_round_with_bots_ends_it(self) -> None:
+        # LLNG-403: the bots that stayed behind kept the round in the game list.
+        round_id = self.open_duel()
+        self.act(self.b, "arcfall.add_bot", round=round_id)
+        self.assertTrue(self.act(self.b, "arcfall.start", round=round_id)["ok"])
+        self.assertTrue(self.act(self.b, "arcfall.stop", round=round_id)["ok"])
+        self.assertEqual(self.view()["status"], "finished")
+        self.assertTrue(self.act(self.b, "arcfall.leave", round=round_id)["ok"])
+        self.assertIsNone(self.view())

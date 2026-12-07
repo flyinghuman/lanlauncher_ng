@@ -443,7 +443,8 @@ class PartyGlowtrail:
         if game["status"] in ("lobby", "finished"):
             del game["players"][client_id]
             humans = [key for key, player in game["players"].items() if not player["bot"]]
-            if not game["players"]:
+            if not game["players"] or (not humans and game["status"] == "finished"):
+                # A finished round nobody is left in leaves the list (LLNG-403).
                 self._round = None
             elif game["creator_id"] == client_id and humans:
                 game["creator_id"] = humans[0]

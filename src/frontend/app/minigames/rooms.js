@@ -17,6 +17,7 @@
     shown: ["ui.minigame_room_shown", "shown"],
     mine: ["ui.minigame_room_mine", "you play here"],
     remote: ["ui.minigame_room_remote", "runs on {name}'s computer"],
+    badge: ["ui.minigame_tab_badge", "Games open or running: {n}"],
   };
 
   const fill = (text, params) => Object.entries(params || {}).reduce((out, [key, value]) => out.split(`{${key}}`).join(String(value)), text);
@@ -43,6 +44,11 @@
     const rank = (room) => (room.mine ? 0 : room.status === "lobby" ? 1 : room.status === "finished" ? 3 : 2);
     return [...rooms].sort((a, b) => rank(a) - rank(b) || String(a.host).localeCompare(String(b.host)) || String(a.room).localeCompare(String(b.room)));
   }
+
+  // The number on a minigame's tab (LLNG-403): games one can join or watch right
+  // now. Finished ones stay in the list for a while but are no reason to look.
+  const openCount = (rooms) => (rooms || []).filter((room) => room.status !== "finished").length;
+  const badgeTitle = (t, count) => fill(t(...TEXT.badge), { n: count });
 
   function create(options) {
     const { game, ctx, onSelect } = options;
@@ -117,6 +123,7 @@
       } catch (_error) {
         rooms = [];
       }
+      options.onRooms?.(rooms);
       // Showing no game while one of the own games is open (opened in another window,
       // or before a reload): show that one.
       const own = ctx.room() ? null : sortRooms(rooms).find((room) => room.mine);
@@ -136,7 +143,7 @@
     return { refresh, render, applyText: render, isStale: () => stale };
   }
 
-  const api = { create, roomLine, sortRooms, statusText, TEXT };
+  const api = { create, roomLine, sortRooms, statusText, openCount, badgeTitle, TEXT };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.MinigameRooms = api;
 })();

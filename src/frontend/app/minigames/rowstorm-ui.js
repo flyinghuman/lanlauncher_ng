@@ -27,6 +27,7 @@
     ["rowstorm-rules", "ui.rowstorm_rules", "Complete rows disappear. Special blocks in a cleared row go into your inventory; use them on yourself or on others."],
     ["rowstorm-create", "ui.rowstorm_create", "Open a round"], ["rowstorm-join", "ui.rowstorm_join", "Join"],
     ["rowstorm-leave", "ui.rowstorm_leave", "Leave"], ["rowstorm-start", "ui.rowstorm_start", "Start"],
+    ["rowstorm-add-bot", "ui.rowstorm_add_bot", "Add bot"],
     ["rowstorm-record", "ui.rowstorm_record", "Enter into tournament"], ["rowstorm-scale-label", "ui.rowstorm_scale", "Size"],
     ["rowstorm-ghost-label", "ui.rowstorm_ghost", "Show landing place"], ["rowstorm-hold-label", "ui.rowstorm_hold", "Hold"],
     ["rowstorm-next-label", "ui.rowstorm_next", "Next two pieces"], ["rowstorm-log-label", "ui.rowstorm_log", "Attacks and defences"],
@@ -42,13 +43,12 @@
     return { key: "ui.rowstorm_log_special", params: { special: data.kind, to: data.to, from: data.from } };
   }
 
-  // Which place gets which player; the own one is shown large. Six places are
-  // always there, the places 7 to 10 only once somebody has one of them.
+  // Which place gets which player; the own one is shown large. All ten places are
+  // always there (LLNG-403), so the nine other fields keep their spot whoever joins.
   const MAX_PLAYERS = 10;
   function opponentSlots(players, selfId) {
     const mine = players.find((player) => player.client_id === selfId);
-    const count = Math.min(MAX_PLAYERS, Math.max(6, ...players.map((player) => player.slot || 0)));
-    const slots = Array.from({ length: count }, (_unused, index) => index + 1).filter((slot) => !mine || slot !== mine.slot);
+    const slots = Array.from({ length: MAX_PLAYERS }, (_unused, index) => index + 1).filter((slot) => !mine || slot !== mine.slot);
     return slots.map((slot) => ({ slot, player: players.find((player) => player.slot === slot) || null }));
   }
 
@@ -205,7 +205,8 @@
       const players = shared.round?.players || [];
       const list = node("rowstorm-opponents");
       const places = opponentSlots(players, shared.clientId);
-      list.classList.toggle("is-many", places.length > 6);
+      const lobby = shared.round?.status === "lobby";
+      const steering = lobby && (shared.canManage || shared.round.creator_id === shared.clientId);
       run.fieldCanvases = {};
       list.replaceChildren(...places.map(({ slot, player }) => {
         const item = document.createElement("li");
@@ -226,6 +227,14 @@
         button.append(element("span", label), canvas);
         button.addEventListener("click", () => { fire(slot); focusField(); });
         item.append(button);
+        if (player?.bot && steering) {
+          const remove = element("button", "✕", "rowstorm-remove-bot");
+          remove.type = "button";
+          remove.title = ctx.t("ui.rowstorm_remove_bot", "Remove bot");
+          remove.setAttribute("aria-label", `${remove.title}: ${player.name}`);
+          remove.addEventListener("click", () => action("remove_bot", { slot }));
+          item.append(remove);
+        }
         return item;
       }));
       const mine = me();
@@ -274,6 +283,7 @@
       node("rowstorm-join").hidden = !lobby || Boolean(mine);
       node("rowstorm-leave").hidden = !mine || round.status === "finished";
       node("rowstorm-start").hidden = !lobby || !(canManage || round.creator_id === clientId);
+      node("rowstorm-add-bot").hidden = !lobby || !(canManage || round.creator_id === clientId) || round.players.length >= MAX_PLAYERS;
       node("rowstorm-practice").hidden = round?.status === "running" && Boolean(mine?.alive);
       node("rowstorm-practice").textContent = practising
         ? ctx.t("ui.rowstorm_practice_stop", "Stop practising") : ctx.t("ui.rowstorm_practice", "Practise alone");
@@ -658,6 +668,7 @@
       for (const name of ["create", "join", "leave", "start", "record"]) {
         node(`rowstorm-${name}`).addEventListener("click", () => action(name));
       }
+      node("rowstorm-add-bot").addEventListener("click", () => action("add_bot"));
       node("rowstorm-practice").addEventListener("click", () => {
         if (run.roundId === "practice") {
           stop();

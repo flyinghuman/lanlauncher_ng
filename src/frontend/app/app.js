@@ -5589,18 +5589,70 @@
       onRoomChanged: (listener) => room.roomListeners.push(listener),
       onRoomsChanged: (listener) => onPartyEvent("games.rooms", (data) => { if (data?.game === name) listener(); }),
       isActive: () => state.activeTab === "minigames" && state.minigame === name,
-      // Every game reports its own lobby count; the tab shows the first one.
+      // A game's own lobby count; the tab shows it only while no game list was read yet.
       setBadge: (text) => {
         minigameBadges[name] = text;
-        const badge = document.getElementById("tab-minigames-badge");
-        if (!badge) return;
-        const shown = Object.values(minigameBadges).find(Boolean) || "";
-        badge.hidden = !shown;
-        badge.textContent = shown;
+        renderMinigameBadges();
       },
       chatMessages: () => state.partyChat.messages,
       chatPosted: onPartyChatMessage,
     };
+  }
+
+  // Badges on the minigame tabs (LLNG-403): how many games of each kind are open or
+  // running, and their sum on the Minigames tab, so nobody has to click through
+  // every game to find one. The counts follow the server's "games.rooms" events.
+  const minigameOpen = {};
+  const minigameBadgeTimers = {};
+
+  function renderMinigameBadges() {
+    let total = 0;
+    for (const button of document.querySelectorAll("[data-minigame]")) {
+      const count = minigameOpen[button.dataset.minigame] || 0;
+      total += count;
+      let badge = button.querySelector(".minigame-tab-badge");
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "minigame-tab-badge";
+        button.append(badge);
+      }
+      badge.hidden = !count;
+      badge.textContent = String(count);
+      badge.title = window.MinigameRooms?.badgeTitle(t, count) || "";
+    }
+    const badge = document.getElementById("tab-minigames-badge");
+    if (!badge) return;
+    const shown = total ? String(total) : Object.values(minigameBadges).find(Boolean) || "";
+    badge.hidden = !shown;
+    badge.textContent = shown;
+  }
+
+  function setMinigameRooms(name, rooms) {
+    minigameOpen[name] = window.MinigameRooms?.openCount(rooms) || 0;
+    renderMinigameBadges();
+  }
+
+  async function refreshMinigameBadge(name) {
+    if (!isPartyActive()) {
+      setMinigameRooms(name, []);
+      return;
+    }
+    try {
+      setMinigameRooms(name, (await partyAction(`${name}.rooms`, {})).rooms || []);
+    } catch (_error) {
+      setMinigameRooms(name, []);
+    }
+  }
+
+  // Round events come in bursts (every join, start and end): one request per game and burst.
+  function scheduleMinigameBadge(name) {
+    if (!Object.hasOwn(minigameList(), name)) return;
+    window.clearTimeout(minigameBadgeTimers[name]);
+    minigameBadgeTimers[name] = window.setTimeout(() => refreshMinigameBadge(name).catch(() => {}), 400);
+  }
+
+  function refreshMinigameBadges() {
+    for (const name of Object.keys(minigameList())) scheduleMinigameBadge(name);
   }
 
   function minigameList() {
@@ -5611,7 +5663,7 @@
         const game = factory(ctx);
         // The game list above each game; showing a game of another card game switches the card tab.
         const rooms = window.MinigameRooms?.create({
-          game: name, ctx, onSelect: (room) => { if (room.variant && game.showVariant) game.showVariant(room.variant); else game.load().catch(() => {}); },
+          game: name, ctx, onRooms: (list) => setMinigameRooms(name, list), onSelect: (room) => { if (room.variant && game.showVariant) game.showVariant(room.variant); else game.load().catch(() => {}); },
         });
         minigames[name] = {
           ...game,
@@ -5632,10 +5684,12 @@
   function applyMinigamesText() {
     applyStaticTextList([["tab-minigames-label", "ui.minigames_tab", "Minigames"]]);
     for (const game of Object.values(minigameList())) game.applyText();
+    renderMinigameBadges();
   }
 
   async function loadMinigames() {
     if (!isPartyActive()) return;
+    refreshMinigameBadges();
     await minigameList()[state.minigame]?.load();
   }
 
@@ -5654,6 +5708,9 @@
     for (const button of document.querySelectorAll("[data-minigame]")) {
       button.addEventListener("click", () => selectMinigame(button.dataset.minigame));
     }
+    onPartyEvent("games.rooms", (data) => { if (typeof data?.game === "string") scheduleMinigameBadge(data.game); });
+    for (const type of ["party.resync", "games.resync", "party.connection"]) onPartyEvent(type, refreshMinigameBadges);
+    refreshMinigameBadges();
   }
 
   // ---- jukebox (LLNG-351) ----

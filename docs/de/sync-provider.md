@@ -228,7 +228,7 @@ Im Tab **Minispiele** liegen die eingebauten Mehrspielerspiele. Solange jemand s
 
 ![Spieleliste von Skidfire mit dem eigenen Rennen und dem eines anderen Spielers](../assets/screenshots/de/party-minigame-rooms.webp)
 
-Jedes Minispiel kann mehrere Spiele gleichzeitig laufen lassen. Über jedem Spiel listet **Offene Spiele** sie auf, etwa „Spiel von Pixelfox · wartet auf Mitspieler · 3/8 Spieler“; die eigenen Spiele stehen oben, danach die, die noch Mitspieler suchen. **Anzeigen** holt ein Spiel in den Bereich darunter; dort trittst du mit dem Knopf des Spiels bei (Mitfahren, Hinsetzen) oder schaust einfach zu. Wer ein Spiel eröffnet, ist sein Host: er stellt es ein und startet es, wie bisher. Jeder Spieler hostet pro Minispiel (pro Kartenspiel) höchstens ein offenes Spiel; erneutes Eröffnen zeigt dieses Spiel an. Ein Spiel verschwindet aus der Liste, wenn der letzte Spieler gegangen ist, oder 15 Minuten nach seinem Ende. Höchstens 16 Spiele eines Minispiels können gleichzeitig offen sein. Zeigt dein Fenster gerade kein Spiel, während eines deiner eigenen offen ist (etwa nach einem Neuladen), zeigt es dieses.
+Jedes Minispiel kann mehrere Spiele gleichzeitig laufen lassen. Der Reiter jedes Minispiels zeigt eine kleine Zahl, solange davon Spiele offen sind oder laufen (beendete zählen nicht), und der Eintrag **Minispiele** in der Navigation zeigt deren Summe; so sieht man, wo gerade etwas los ist, ohne jedes Spiel zu öffnen. Über jedem Spiel listet **Offene Spiele** sie auf, etwa „Spiel von Pixelfox · wartet auf Mitspieler · 3/8 Spieler“; die eigenen Spiele stehen oben, danach die, die noch Mitspieler suchen. **Anzeigen** holt ein Spiel in den Bereich darunter; dort trittst du mit dem Knopf des Spiels bei (Mitfahren, Hinsetzen) oder schaust einfach zu. Wer ein Spiel eröffnet, ist sein Host: er stellt es ein und startet es, wie bisher. Jeder Spieler hostet pro Minispiel (pro Kartenspiel) höchstens ein offenes Spiel; erneutes Eröffnen zeigt dieses Spiel an. Ein Spiel verschwindet aus der Liste, wenn der letzte Spieler gegangen ist, oder 15 Minuten nach seinem Ende. Höchstens 16 Spiele eines Minispiels können gleichzeitig offen sein. Zeigt dein Fenster gerade kein Spiel, während eines deiner eigenen offen ist (etwa nach einem Neuladen), zeigt es dieses.
 
 #### Spiele auf den Rechnern der Spieler
 
@@ -257,6 +257,10 @@ Stopp und Zurücksetzen fragen vorher nach. Stoppen und zurücksetzen darf nur, 
 #### Rowstorm
 
 Steine aus vier Blöcken fallen in ein Feld von 12 × 22; volle Reihen verschwinden. **Allein üben** braucht keine Gegner. Eine Runde hat 2 bis 10 Spieler: Einer eröffnet sie, andere steigen ein, der Eröffner oder ein Admin startet. Alle bekommen dieselben Steine, und wer als Letzter übrig ist, gewinnt.
+
+![Rowstorm-Runde gegen vier Bots, mit den neun anderen Feldern und den Zahlen an den Reitern](../assets/screenshots/de/party-rowstorm-bots.webp)
+
+Die neun anderen Felder stehen immer neben dem eigenen, fünf pro Reihe, jedes mit der Taste seines Platzes. In der Lobby füllt der Eröffner oder ein Admin freie Plätze mit **Bot hinzufügen** (das ✕ am Feld eines Bots entfernt ihn wieder); so kann auch eine Person allein eine Runde spielen. Bots setzen ihre Steine selbst, werden mit jedem Level schneller, schicken und bekommen Reihen und setzen Sondersteine ein; sie machen ab und zu einen Fehler und sind damit schlagbar. Ist kein Mensch mehr in der Runde, endet sie sofort, und die übrigen Bots werden nach Punkten platziert. Eine Runde mit Bot lässt sich nicht in ein Turnier eintragen.
 
 | Taste | Wirkung |
 |---|---|

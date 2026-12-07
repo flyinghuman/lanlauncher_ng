@@ -228,7 +228,7 @@ The **Minigames** tab holds the built-in multiplayer games. While someone plays,
 
 ![Game list of Skidfire with the own race and another player's race](../assets/screenshots/en/party-minigame-rooms.webp)
 
-Every minigame can run several games at the same time. Above each game, **Open games** lists them, for example "Pixelfox's game · waiting for players · 3/8 players", with your own games first, then the ones still waiting for players. **Show** puts a game into the panel below; there you join it with the game's own button (Join, Sit down) or just watch. Opening a game makes you its host: you set it up and start it, as before. Each player hosts at most one open game per minigame (per card game); opening again shows that game. A game leaves the list when its last player has left, or 15 minutes after it finished. At most 16 games of one minigame can be open at once. If your window shows no game while one of your own games is open (for example after a reload), it shows that one.
+Every minigame can run several games at the same time. The tab of each minigame shows a small number while games of it are open or running (finished ones do not count), and the **Minigames** entry in the navigation shows their sum, so you see where something is going on without opening every game. Above each game, **Open games** lists them, for example "Pixelfox's game · waiting for players · 3/8 players", with your own games first, then the ones still waiting for players. **Show** puts a game into the panel below; there you join it with the game's own button (Join, Sit down) or just watch. Opening a game makes you its host: you set it up and start it, as before. Each player hosts at most one open game per minigame (per card game); opening again shows that game. A game leaves the list when its last player has left, or 15 minutes after it finished. At most 16 games of one minigame can be open at once. If your window shows no game while one of your own games is open (for example after a reload), it shows that one.
 
 #### Games on the players' computers
 
@@ -257,6 +257,10 @@ Stop and reset ask before they act. Only whoever opened the round, a party manag
 #### Rowstorm
 
 Pieces of four blocks fall into a field of 12 × 22; complete rows disappear. **Practise alone** needs no opponent. A round has 2 to 10 players: one opens it, others join, the opener or an admin starts. Everyone gets the same pieces, and the last one standing wins.
+
+![Rowstorm round against four bots, with the nine other fields and the tab badges](../assets/screenshots/en/party-rowstorm-bots.webp)
+
+The nine other fields are always shown next to your own, five per row, each with the key of its place. In the lobby the opener or an admin fills free places with **Add bot** (the ✕ on a bot's field removes it again), so one person can play a round too. Bots place their pieces by themselves, get faster with every level, send and receive rows and use special blocks; they make a mistake now and then, so they can be beaten. When no person is left in a round, it ends at once and the remaining bots are ranked by score. A round with a bot cannot be entered into a tournament.
 
 | Key | Effect |
 |---|---|
