@@ -17,7 +17,7 @@ import socket
 import subprocess
 import time
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from threading import Lock, Thread
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode, urlsplit
@@ -107,7 +107,20 @@ class _ProcessState:
     last_error: str = ""
 
 
+def _is_windows() -> bool:
+    return platform.system().lower().startswith("win")
+
+
+def _windows_process_image(pid: int) -> str | None:
+    from src.core.platform.windows.adapter import process_image_path
+
+    return process_image_path(pid)
+
+
 def _pid_running(pid: int) -> bool:
+    if _is_windows():
+        # os.kill(pid, 0) is no liveness test on Windows (LLNG-414).
+        return _windows_process_image(pid) is not None
     try:
         os.kill(pid, 0)
         return True
@@ -402,6 +415,11 @@ class ResilioSyncProvider:
                     pass
 
     def _pid_matches_configured_process(self, pid: int) -> bool:
+        if _is_windows():
+            # Windows reuses PIDs quickly: a stale pid file must not make another
+            # program count as Resilio, which would also be killed on restart (LLNG-414).
+            image = _windows_process_image(pid)
+            return image is not None and PureWindowsPath(image).name.lower() == self._binary_path.name.lower()
         if not _pid_running(pid):
             return False
         if platform.system().lower() != "linux":
@@ -1328,7 +1346,12 @@ class ResilioSyncProvider:
     def _fail_if_api_closed(self) -> None:
         # Each request below retries, and on Windows a refused local connection takes
         # about 2 s: the log view alone took 12 s per request without this.
-        if self._api_known_closed():
+        # Without a process of our own the port is looked at here (LLNG-414), not only
+        # trusted from an earlier look: the window asks for every game's folder state,
+        # nothing on that path looked at the port, and once the ten seconds were over
+        # each of those requests retried against the closed port again. An open port
+        # answers at once, so a Resilio taken over by its pid file pays nothing here.
+        if self._state.process is None and not self._api_port_open():
             raise RuntimeError("sync_api_unreachable")
 
     def _is_api_reachable(self, attempts: int | None = None) -> bool:

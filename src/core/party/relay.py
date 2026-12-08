@@ -8,11 +8,13 @@ import json
 import logging
 import socket
 import threading
+import time
 from dataclasses import dataclass
 from typing import Callable
 
 from src.core.party.connections import ConnectionPool
 from src.core.party.events import EVENT_TYPE_PATTERN, PartyEventBus
+from src.core.party.game_socket import GameSocketClient, GameSocketUnavailable
 from src.core.party.identity import TOKEN_PATTERN
 from src.core.party.masking import MaskedHTTPConnection
 from urllib.parse import quote, unquote, urlencode
@@ -20,6 +22,8 @@ from urllib.parse import quote, unquote, urlencode
 from src.core.party.server import (
     API_PREFIX,
     FILE_NAME_HEADER,
+    GAME_EVENTS_PATH,
+    GAME_SOCKET_PATH,
     MAX_MANAGER_REQUEST_BYTES,
     MAX_REQUEST_BYTES,
     MAX_UPLOAD_BYTES,
@@ -35,6 +39,11 @@ _MAX_LINE_BYTES = 64 * 1024
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 # The server may need a while to flush a large file to disk before it answers.
 TRANSFER_TIMEOUT_SECONDS = 120.0
+# A listener without the game socket (an older launcher) is asked again after this.
+SOCKET_UNSUPPORTED_SECONDS = 300.0
+
+_unsupported_lock = threading.Lock()
+_socket_unsupported: dict[tuple[str, int], float] = {}
 
 
 class RemoteFile:
@@ -132,6 +141,7 @@ class PartyRelay:
         self._last_event_id = ""
         self._connection: http.client.HTTPConnection | None = None
         self._stream_socket: socket.socket | None = None
+        self._game_socket: GameSocketClient | None = None
         self._thread: threading.Thread | None = None
 
     def configure(self, access: PartyAccess | None) -> None:
@@ -200,6 +210,23 @@ class PartyRelay:
             with self._lock:
                 self._set_state_locked("unauthorized", "party_unauthorized")
         return result
+
+    def request(self, name: str, payload: dict | None, *, timeout: float, token: str | None = None) -> dict | None:
+        """A game action over this relay's game socket (LLNG-415).
+
+        Raises GameSocketUnavailable when no socket is open (nothing was sent, so the
+        action may take the HTTP way); returns None when it was sent but no answer came.
+        """
+        client = self._game_socket
+        if client is None:
+            raise GameSocketUnavailable()
+        message: dict = {"type": name, "payload": payload or {}}
+        if token:
+            message["token"] = token
+        return client.request(message, timeout)
+
+    def socket_open(self) -> bool:
+        return self._game_socket is not None
 
     def upload(self, kind: str, data: bytes, params: dict, *, timeout: float = 30.0) -> dict:
         with self._lock:
@@ -386,6 +413,37 @@ class PartyRelay:
             delay = min(RECONNECT_MAX_SECONDS, delay * 2)
 
     def _stream_once(self, access: PartyAccess) -> str:
+        if self._path == GAME_EVENTS_PATH and not _known_unsupported((access.address, access.port)):
+            outcome = self._socket_once(access)
+            if outcome != "unsupported":
+                return outcome
+        return self._sse_once(access)
+
+    def _socket_once(self, access: PartyAccess) -> str:
+        """The game channel as a WebSocket: events in, and requests out on the same connection."""
+        status, client = GameSocketClient.connect(
+            self._connection_factory, access.address, access.port, GAME_SOCKET_PATH, access.token,
+            last_event_id=self._last_event_id, timeout=self._heartbeat * 2 + 5,
+        )
+        if status == "unsupported":
+            logging.getLogger(__name__).info("party_game_socket_unsupported address=%s", access.address)
+            with _unsupported_lock:
+                _socket_unsupported[(access.address, access.port)] = time.monotonic() + SOCKET_UNSUPPORTED_SECONDS
+            return "unsupported"
+        if client is None:
+            return "unauthorized" if status == "unauthorized" else "failed"
+        self._stream_socket = client.sock
+        self._game_socket = client
+        try:
+            self._set_state("connected")
+            client.run(self._publish)
+        finally:
+            self._game_socket = None
+            self._stream_socket = None
+            client.close()
+        return "streamed"
+
+    def _sse_once(self, access: PartyAccess) -> str:
         connection = self._connection_factory(
             access.address, access.port, timeout=self._heartbeat * 2 + 5
         )
@@ -443,16 +501,32 @@ class PartyRelay:
                 data_lines.append(value)
 
     def _dispatch(self, event_id: str, event_type: str, raw_data: str) -> None:
-        if event_id:
-            self._last_event_id = event_id
-        if not EVENT_TYPE_PATTERN.fullmatch(event_type or ""):
-            return
         try:
             data = json.loads(raw_data)
         except json.JSONDecodeError:
+            if event_id:
+                self._last_event_id = event_id
+            return
+        self._publish(event_id, event_type, data)
+
+    def _publish(self, event_id: str, event_type: str, data: object) -> None:
+        if event_id:
+            self._last_event_id = event_id
+        if not EVENT_TYPE_PATTERN.fullmatch(event_type or ""):
             return
         if isinstance(data, dict) and not self._bus.closed:
             try:
                 self._bus.publish(event_type, data)
             except ValueError:
                 return
+
+
+def _known_unsupported(key: tuple[str, int]) -> bool:
+    with _unsupported_lock:
+        return _socket_unsupported.get(key, 0.0) > time.monotonic()
+
+
+def forget_unsupported() -> None:
+    """Ask every listener for the game socket again (tests)."""
+    with _unsupported_lock:
+        _socket_unsupported.clear()

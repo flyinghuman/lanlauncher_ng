@@ -14,8 +14,14 @@ class LanPartyFrontendStaticTests(unittest.TestCase):
         html = Path("src/frontend/app/index.html").read_text(encoding="utf-8")
         app_js = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
         self.assertIn('id="lan-party-status"', html)
-        self.assertIn('const PARTY_STREAMS = ["/party/events", "/party/game-events"];', app_js)
-        self.assertIn("new EventSource(url)", app_js)
+        self.assertIn('const PARTY_STREAM = "/party/events";', app_js)
+        self.assertIn('const PARTY_GAME_STREAM = "/party/game-events";', app_js)
+        self.assertIn("new EventSource(PARTY_STREAM)", app_js)
+        # LLNG-415: minigame events and party actions use the window's WebSocket.
+        self.assertIn('<script src="/app/party-socket.js"></script>', html)
+        self.assertLess(html.index("party-socket.js"), html.index("/app/app.js"))
+        self.assertIn("/party/ws`", app_js)
+        self.assertIn("const response = await partyPost(type, payload);", app_js)
         self.assertIn('apiGet("/party/status")', app_js)
         self.assertIn("function onPartyEvent(type, handler)", app_js)
 
@@ -365,6 +371,7 @@ const providerErrorLabel = (key) => `label:${key}`;
 const calls = [];
 let actionResult = {ok: true};
 async function apiPost(path, payload) { calls.push(payload); return {result: actionResult}; }
+const partyPost = (type, payload) => apiPost("/party/action", { type, payload });
 const listeners = {};
 function onPartyEvent(type, fn) { (listeners[type] ||= []).push(fn); }
 const el = {};
@@ -783,6 +790,73 @@ const console = {error() {}};
 '''
         result = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_log_is_asked_only_while_the_log_view_is_shown(self) -> None:
+        # LLNG-415: the log takes 0.5 s with Resilio running and held a browser connection.
+        source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
+        self.assertIn('return state.activeTab === "logs" && !document.hidden;', source)
+        self.assertIn('if (logsViewVisible()) pollOnce("logs", loadLogs);', source)
+        self.assertIn('if (normalized === "logs") pollOnce("logs", loadLogs);', source)
+        self.assertNotIn('window.setInterval(() => pollOnce("logs", loadLogs), 3000);', source)
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_party_socket_requests_events_and_reconnects(self) -> None:
+        script = r"""
+const assert = require("assert");
+const api = require("./src/frontend/app/party-socket.js");
+const sockets = [];
+class FakeSocket {
+  constructor(url) { this.url = url; this.sent = []; sockets.push(this); }
+  send(text) { this.sent.push(JSON.parse(text)); }
+  close() { this.onclose && this.onclose(); }
+}
+const timers = [];
+const setTimer = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+const clearTimer = () => {};
+const events = []; const states = [];
+const retry = () => { const index = timers.findIndex((timer) => timer.ms < api.REQUEST_TIMEOUT_MS); timers.splice(index, 1)[0].fn(); };
+const channel = api.create({ url: "ws://h/party/ws", WebSocketImpl: FakeSocket, setTimer, clearTimer,
+  onEvent: (type, data, id) => events.push([type, data, id]), onState: (open, failures) => states.push([open, failures]) });
+(async () => {
+  await assert.rejects(channel.request("chat.send", {}), /party_socket_closed/);
+  channel.start();
+  const first = sockets[0];
+  first.onopen();
+  assert.equal(channel.isOpen(), true);
+  const answer = channel.request("pulseball.input", { k: 1 });
+  assert.deepEqual(first.sent[0], { id: 1, type: "pulseball.input", payload: { k: 1 } });
+  first.onmessage({ data: JSON.stringify({ reply: 1, result: { ok: true, n: 5 } }) });
+  assert.deepEqual(await answer, { ok: true, n: 5 });
+  first.onmessage({ data: JSON.stringify({ event: "pulseball.tick", id: "e1:7", data: { t: 1 } }) });
+  assert.deepEqual(events, [["pulseball.tick", { t: 1 }, "e1:7"]]);
+  // A dropped connection fails what is open and reconnects with the last event id.
+  const pending = channel.request("chat.send", {});
+  first.onclose();
+  await assert.rejects(pending, /party_socket_closed/);
+  assert.equal(channel.isOpen(), false);
+  retry();
+  assert.equal(sockets[1].url, "ws://h/party/ws?last=e1%3A7");
+  // Attempts that never open count as failures, so the window can fall back to the stream.
+  sockets[1].onclose(); retry(); sockets[2].onclose();
+  assert.deepEqual(states.slice(-2), [[false, 1], [false, 2]]);
+  channel.stop();
+  assert.equal(channel.isOpen(), false);
+  assert.equal(api.isNewer("e1:8", "e1:7"), true);
+  assert.equal(api.isNewer("e1:7", "e1:7"), false);
+  assert.equal(api.isNewer("e2:1", "e1:7"), true);
+})().catch((e) => { process.stderr.write(String(e.stack || e)); process.exit(1); });
+"""
+        result = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_game_status_poll_leaves_connections_for_party_actions(self) -> None:
+        # LLNG-414: eight status requests at once took every browser connection the
+        # event streams left, so key reports and chat waited for tens of seconds.
+        source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
+        start = source.index("async function refreshCatalogSyncProgress()")
+        body = source[start:source.index("\n  }\n", start)]
+        self.assertIn("const concurrency = 2;", body)
+        self.assertIn("/sync-status`, { timeoutMs: POLL_TIMEOUT_MS }", body)
 
     def test_server_search_can_be_cancelled_for_a_manual_address(self) -> None:
         source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")

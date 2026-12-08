@@ -28,6 +28,7 @@ from src.core.party.netprobe import ProbeGate, ProbeListener, run_probe
 from src.core.party.jukebox import PartyJukebox
 from src.core.party.identity import PartyClient, PartyClientRegistry, default_nickname
 from src.core.party.relay import PartyAccess, PartyRelay
+from src.core.party.game_socket import GameSocketUnavailable
 from src.core.party.server import GAME_EVENTS_PATH, PARTY_PORT, PartyLanServer
 from src.core.party.glowtrail import PartyGlowtrail
 from src.core.party.arcfall import PartyArcfall
@@ -43,6 +44,8 @@ from src.core.party.trace import PartyTrace, TraceCollector, clean_line
 from src.core.party.vote import PartyVote
 
 SERVER_RETRY_SECONDS = 30.0
+# As long as an action request to the server may take (PartyRelay.post_action).
+ACTION_TIMEOUT_SECONDS = 5.0
 # How long a test answered on the own party listener may take (accept, pings, throughput both ways).
 PROBE_SHARED_SECONDS = 30.0
 
@@ -503,6 +506,16 @@ class PartyHub:
             name = file_id
         return reader, size, name
 
+    def _server_game_action(self, name: str, payload: dict | None) -> tuple[str, dict | None]:
+        """A minigame action over the game socket to the server (LLNG-415); None: send it as a request."""
+        if not self.hosting.owns(name.partition(".")[0]):
+            return "server", None
+        try:
+            result = self.game_relay.request(name, payload, timeout=ACTION_TIMEOUT_SECONDS)
+        except GameSocketUnavailable:
+            return "server", None
+        return "server_socket", result if result is not None else {"ok": False, "message": "party_server_unreachable"}
+
     def _local_action(self, name: str, payload: dict) -> dict:
         if name == "local.share_activity":
             enabled = payload.get("enabled")
@@ -734,8 +747,10 @@ class PartyHub:
             if handled is not None:
                 self.tracer.action(name, "game_host", time.monotonic() - started, handled)
                 return handled
-            result = self.relay.post_action(name, payload)
-            self.tracer.action(name, "server", time.monotonic() - started, result)
+            route, result = self._server_game_action(name, payload)
+            if result is None:
+                route, result = "server", self.relay.post_action(name, payload)
+            self.tracer.action(name, route, time.monotonic() - started, result)
             self.hosting.learn(name, payload or {}, result)
             return result
         return {"ok": False, "message": "party_disabled"}

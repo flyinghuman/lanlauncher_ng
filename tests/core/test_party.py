@@ -305,6 +305,8 @@ class LanServerRelayIntegrationTests(unittest.TestCase):
         status, payload = self._request("POST", "/party/v1/actions", token=self.token, body=too_large)
         self.assertEqual((status, payload["message"]), (413, "party_request_too_large"))
         body = json.dumps({"type": "party.ping"}).encode()
+        # The budget's clock stands still: slow loopback requests (Windows) let it refill.
+        self.server._limiter = RateLimiter(clock=lambda: 0.0)
         statuses = [
             self._request("POST", "/party/v1/actions", token=self.token, body=body)[0] for _ in range(45)
         ]
@@ -361,12 +363,68 @@ class LanServerRelayIntegrationTests(unittest.TestCase):
         self.assertFalse(any(e.type == "demo.tick" for e in self.local_bus.wait(0, 0)))
         self.assertFalse(any(e.type == "chat.message" for e in game_bus.wait(0, 0)))
         self.assertFalse(any(e.type == "party.connection" for e in game_bus.wait(0, 0)), "only the core relay reports")
-        # Game input has its own budget: using it up leaves core actions untouched.
+        # Game input has its own budget: using it up leaves core actions untouched. The
+        # budget's clock stands still: on Windows 90 loopback requests took long enough
+        # for it to refill, so the test depended on the machine's speed.
+        from src.core.party.server import GAME_BURST, GAME_RATE_PER_SECOND
+
+        self.server._game_limiter = RateLimiter(GAME_RATE_PER_SECOND, GAME_BURST, clock=lambda: 0.0)
         body = json.dumps({"type": "demo.input", "payload": {}}).encode("utf-8")
         statuses = [self._request("POST", "/party/v1/actions", token=self.token, body=body)[0] for _ in range(90)]
         self.assertIn(429, statuses)
         ping = json.dumps({"type": "party.ping", "payload": {}}).encode("utf-8")
         self.assertEqual(self._request("POST", "/party/v1/actions", token=self.token, body=ping)[0], 200)
+
+    def test_game_relay_carries_actions_and_events_on_one_socket(self) -> None:
+        # LLNG-415: minigame actions and events between launchers on one WebSocket,
+        # inside the masked connection; older listeners keep the stream and requests.
+        from src.core.party import relay as relay_module
+        from src.core.party.game_socket import GameSocketUnavailable
+
+        self.addCleanup(relay_module.forget_unsupported)
+        self.service.register_game_action("demo.input", lambda client, _payload: {"ok": True, "message": "ok",
+                                                                                     "who": client.client_id})
+        token_b = self.registry.issue(CLIENT_B)
+        game_bus = PartyEventBus(epoch="local-games")
+        game_relay = PartyRelay(game_bus, heartbeat_seconds=0.2, reconnect_min_seconds=0.05,
+                                path=GAME_EVENTS_PATH, primary=False)
+        self.addCleanup(game_relay.close)
+        game_relay.configure(PartyAccess("srv", "127.0.0.1", self.server.port, self.token))
+        self.assertTrue(_wait_for(game_relay.socket_open))
+        self.assertEqual(game_relay.request("demo.input", {}, timeout=3)["who"], CLIENT_A)
+        self.assertEqual(game_relay.request("party.ping", {}, timeout=3)["message"], "party_action_unknown")
+        # The party server passes a player's action on with that player's ticket.
+        self.assertEqual(game_relay.request("demo.input", {}, timeout=3, token=token_b)["who"], CLIENT_B)
+        self.assertTrue(game_relay.request("demo.input", {}, timeout=3, token="z" * 43)["unauthorized"])
+        self.service.game_bus.publish("demo.secret", {"n": 1}, audience={CLIENT_B})
+        self.service.game_bus.publish("demo.tick", {"n": 2})
+        self.assertTrue(_wait_for(lambda: any(e.type == "demo.tick" for e in game_bus.wait(0, 0))))
+        self.assertFalse(any(e.type == "demo.secret" for e in game_bus.wait(0, 0)))
+        game_relay.close()
+        self.assertFalse(game_relay.socket_open())
+        with self.assertRaises(GameSocketUnavailable):
+            game_relay.request("demo.input", {}, timeout=1)
+
+    def test_game_relay_falls_back_to_the_stream_for_older_listeners(self) -> None:
+        from unittest.mock import patch
+
+        from src.core.party import relay as relay_module
+        from src.core.party.game_socket import GameSocketUnavailable
+
+        self.addCleanup(relay_module.forget_unsupported)
+        game_bus = PartyEventBus(epoch="local-games")
+        game_relay = PartyRelay(game_bus, heartbeat_seconds=0.2, reconnect_min_seconds=0.05,
+                                path=GAME_EVENTS_PATH, primary=False)
+        self.addCleanup(game_relay.close)
+        # A listener that does not know the socket path answers 404.
+        with patch.object(relay_module, "GAME_SOCKET_PATH", "/party/v1/not-there"):
+            game_relay.configure(PartyAccess("srv", "127.0.0.1", self.server.port, self.token))
+            self.assertTrue(_wait_for(lambda: game_relay.status()["state"] == "connected"))
+        self.assertFalse(game_relay.socket_open())
+        with self.assertRaises(GameSocketUnavailable):
+            game_relay.request("demo.input", {}, timeout=1)
+        self.service.game_bus.publish("demo.tick", {"n": 3})
+        self.assertTrue(_wait_for(lambda: any(e.type == "demo.tick" for e in game_bus.wait(0, 0))))
 
     def test_game_stream_resync_uses_its_own_event(self) -> None:
         chunks: list[bytes] = []

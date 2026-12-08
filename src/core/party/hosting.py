@@ -36,6 +36,7 @@ from typing import Callable
 from urllib.parse import quote
 
 from src.core.party.connections import ConnectionPool
+from src.core.party.game_socket import GameSocketUnavailable
 from src.core.party.events import AUDIENCE_KEY, GAME_BUS_CAPACITY, GAME_RESYNC_EVENT, PartyEventBus
 from src.core.party.identity import PartyClient
 from src.core.party.masking import MaskedHTTPConnection
@@ -431,9 +432,16 @@ class PartyGameHosts:
             if client.client_id not in host["direct"]:
                 host["fallback"].add(client.client_id)
             start = host["link"] is None and bool(host["fallback"])
+            link = host["link"]
         if start:
             self._start_link(host_id)
-        result = self._post(address, port, ticket, name, payload, FORWARD_TIMEOUT)
+        try:
+            # Over the game socket of the host's stream, with the player's ticket (LLNG-415).
+            if link is None:
+                raise GameSocketUnavailable()
+            result = link.request(name, payload, timeout=FORWARD_TIMEOUT, token=ticket)
+        except GameSocketUnavailable:
+            result = self._post(address, port, ticket, name, payload, FORWARD_TIMEOUT)
         if result is None:
             return {"ok": False, "message": "party_game_host_unreachable"}
         result.pop("unauthorized", None)
@@ -974,7 +982,14 @@ class GameHosting:
         ticket = link.fresh_ticket()
         if ticket is None:
             return None
-        result = self._post(link.address, link.port, ticket, name, payload, DIRECT_TIMEOUT)
+        relay = link.relay
+        try:
+            # The game socket of the direct stream carries the action too (LLNG-415).
+            if not relay:
+                raise GameSocketUnavailable()
+            result = relay.request(name, payload, timeout=DIRECT_TIMEOUT)
+        except GameSocketUnavailable:
+            result = self._post(link.address, link.port, ticket, name, payload, DIRECT_TIMEOUT)
         if result is not None and result.get("unauthorized"):
             with link.lock:
                 link.renew_at = 0.0

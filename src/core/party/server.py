@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import json
 import logging
+import socket
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 from urllib.parse import parse_qs, quote, urlparse
 
+from src.core.api.websocket import WebSocket, accept_key, valid_client_key
 from src.core.party import masking
-from src.core.party.events import GAME_RESYNC_EVENT, RESYNC_EVENT
+from src.core.party.events import AUDIENCE_KEY, GAME_RESYNC_EVENT, RESYNC_EVENT
+from src.core.party.game_socket import serve_game_socket
 from src.core.party.files import CHUNK_BYTES, FILE_ID_PATTERN
 from src.core.party.identity import PartyClient
 from src.core.party.netprobe import ProbeGate
@@ -27,6 +30,9 @@ MAX_TRANSFERS = 16
 FILE_NAME_HEADER = "X-LLNG-File-Name"
 API_PREFIX = "/party/v1"
 GAME_EVENTS_PATH = f"{API_PREFIX}/games"
+# Minigame actions and events on one WebSocket (LLNG-415); the two paths above stay for
+# launchers that do not know it.
+GAME_SOCKET_PATH = f"{API_PREFIX}/games/ws"
 # A player's machine that runs minigames proves its key here (ADR-0005).
 HOST_HELLO_PATH = f"{API_PREFIX}/host/hello"
 # Game input (key changes, card moves) has its own budget next to the core actions.
@@ -166,7 +172,7 @@ class PartyLanServer:
                 if client is None:
                     self._send({"ok": False, "message": "party_unauthorized"}, HTTPStatus.UNAUTHORIZED)
                     return
-                if owner._games_only and route != GAME_EVENTS_PATH:
+                if owner._games_only and route not in {GAME_EVENTS_PATH, GAME_SOCKET_PATH}:
                     self._send({"ok": False, "message": "party_not_found"}, HTTPStatus.NOT_FOUND)
                     return
                 if route == f"{API_PREFIX}/hello":
@@ -186,6 +192,9 @@ class PartyLanServer:
                     return
                 if route == GAME_EVENTS_PATH:
                     self._stream(client, games=True)
+                    return
+                if route == GAME_SOCKET_PATH:
+                    self._game_socket(client)
                     return
                 if route.startswith(f"{API_PREFIX}/shared/"):
                     self._send_shared(route[len(f"{API_PREFIX}/shared/") :])
@@ -256,6 +265,84 @@ class PartyLanServer:
                                     "games" if games else "core")
                 finally:
                     slots.release()
+
+            def _game_socket(self, client: PartyClient) -> None:
+                """Game actions and the game stream of one player or relay on one WebSocket (LLNG-415)."""
+                key = self.headers.get("Sec-WebSocket-Key")
+                if (
+                    (self.headers.get("Upgrade") or "").strip().lower() != "websocket"
+                    or (self.headers.get("Sec-WebSocket-Version") or "").strip() != "13"
+                    or not valid_client_key(key)
+                ):
+                    self.close_connection = True
+                    self._send({"ok": False, "message": "party_socket_invalid"}, HTTPStatus.BAD_REQUEST)
+                    return
+                slots = owner._game_streams
+                if not slots.acquire(blocking=False):
+                    self.close_connection = True
+                    self._send({"ok": False, "message": "party_stream_limit"}, HTTPStatus.SERVICE_UNAVAILABLE)
+                    return
+                self.close_connection = True
+                token = self.headers.get("Authorization", "").partition(" ")[2].strip()
+                # A host's listener gives the party server's socket every event (ADR-0005).
+                relay = getattr(owner.service.registry, "is_relay_ticket", lambda _token: False)(token)
+                service = owner.service
+
+                def encode(event) -> str | None:
+                    if relay and event.audience is not None:
+                        return json.dumps({**event.data, AUDIENCE_KEY: sorted(event.audience)},
+                                          ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+                    return event.encoded if (relay or event.visible_to(client.client_id)) else None
+
+                def perform(message: dict) -> dict:
+                    # The party server passes actions on for players who cannot reach the host
+                    # directly; each one carries that player's ticket.
+                    player = client
+                    if message.get("token") is not None:
+                        player = service.registry.authenticate(message.get("token"))
+                        if player is None:
+                            return {"ok": False, "message": "party_unauthorized", "unauthorized": True}
+                    name = message.get("type")
+                    if not service.is_game_action(name):
+                        return {"ok": False, "message": "party_action_unknown"}
+                    if not owner._game_limiter.allow(player.client_id):
+                        return {"ok": False, "message": "party_rate_limited"}
+                    return service.perform(player, name, message.get("payload"))
+
+                connection = self.connection
+
+                def shutdown() -> None:
+                    try:
+                        connection.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+
+                logger = logging.getLogger(__name__)
+                try:
+                    self.send_response(HTTPStatus.SWITCHING_PROTOCOLS)
+                    self.send_header("Upgrade", "websocket")
+                    self.send_header("Connection", "Upgrade")
+                    self.send_header("Sec-WebSocket-Accept", accept_key(key or ""))
+                    self.end_headers()
+                    logger.info("party_stream_opened client=%s channel=games_socket last_event_id=%s",
+                                client.client_id[:7], self.headers.get("Last-Event-ID") or "-")
+                    serve_game_socket(
+                        WebSocket(self.rfile, self.wfile),
+                        bus=service.game_bus,
+                        encode=encode,
+                        last_event_id=self.headers.get("Last-Event-ID"),
+                        perform=perform,
+                        stop=owner._stop,
+                        # Revoked clients lose their socket at the next event or ping.
+                        authorized=lambda: service.registry.get(client.client_id) is not None,
+                        shutdown=shutdown,
+                        max_request_chars=MAX_REQUEST_BYTES,
+                    )
+                except OSError:
+                    pass
+                finally:
+                    slots.release()
+                    logger.info("party_stream_closed client=%s channel=games_socket", client.client_id[:7])
 
             def _write(self, data: bytes) -> None:
                 self.wfile.write(data)

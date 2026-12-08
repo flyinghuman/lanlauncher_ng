@@ -489,6 +489,75 @@ class ApiServerTests(unittest.TestCase):
         self.assertIn(b"event: chat.message\n", lines)
         self.assertIn(b'data: {"text":"hello"}\n', lines)
 
+    def _open_party_socket(self, query: str = "", origin: str | None = None):
+        import base64
+        import os
+        import socket
+
+        connection = socket.create_connection(("127.0.0.1", self.port), timeout=3)
+        key = base64.b64encode(os.urandom(16)).decode("ascii")
+        headers = [
+            f"GET /party/ws{query} HTTP/1.1", f"Host: 127.0.0.1:{self.port}", "Upgrade: websocket",
+            "Connection: Upgrade", f"Sec-WebSocket-Key: {key}", "Sec-WebSocket-Version: 13",
+        ]
+        if origin:
+            headers.append(f"Origin: {origin}")
+        connection.sendall(("\r\n".join(headers) + "\r\n\r\n").encode("ascii"))
+        reader = connection.makefile("rb")
+        status = reader.readline()
+        while reader.readline() not in {b"\r\n", b""}:
+            pass
+        return connection, reader, status, key
+
+    def _socket_send(self, connection, message: dict) -> None:
+        from src.core.api.websocket import OP_TEXT, encode_frame
+
+        connection.sendall(encode_frame(OP_TEXT, json.dumps(message).encode("utf-8"), mask=b"\x07\x01\x02\x09"))
+
+    def _socket_read(self, reader) -> dict:
+        from src.core.api.websocket import OP_TEXT, read_frame
+
+        while True:
+            _final, opcode, payload = read_frame(reader, require_mask=False)
+            if opcode == OP_TEXT:
+                return json.loads(payload)
+
+    def test_party_socket_carries_actions_and_game_events(self) -> None:
+        # LLNG-415: the window's minigame channel does not take one of the browser's
+        # six HTTP connections; actions are answered and game events pushed on it.
+        connection, _reader, status, _key = self._open_party_socket()
+        connection.close()
+        self.assertIn(b" 503 ", status)  # no party yet
+
+        self.party_hub.refresh("server")
+        connection, reader, status, _key = self._open_party_socket(origin="https://example.test")
+        connection.close()
+        self.assertIn(b" 403 ", status)  # another web page through the local browser
+
+        connection, reader, status, _key = self._open_party_socket()
+        try:
+            self.assertIn(b" 101 ", status)
+            self._socket_send(connection, {"id": 1, "type": "presence.list", "payload": {}})
+            self.assertEqual(self._socket_read(reader)["reply"], 1)
+            self._socket_send(connection, {"id": "x2", "type": "no.such_action"})
+            reply = self._socket_read(reader)
+            self.assertEqual((reply["reply"], reply["result"]["ok"]), ("x2", False))
+            self.party_hub.service.game_bus.publish("pulseball.tick", {"t": 1})
+            event = self._socket_read(reader)
+            self.assertEqual((event["event"], event["data"]), ("pulseball.tick", {"t": 1}))
+            last_id = event["id"]
+        finally:
+            connection.close()
+
+        # A window that comes back gets what it missed, as with Last-Event-ID.
+        self.party_hub.service.game_bus.publish("pulseball.tick", {"t": 2})
+        connection, reader, status, _key = self._open_party_socket(f"?last={last_id}")
+        try:
+            self.assertIn(b" 101 ", status)
+            self.assertEqual(self._socket_read(reader)["data"], {"t": 2})
+        finally:
+            connection.close()
+
     def test_party_shared_files_are_uploaded_and_served_as_attachments(self) -> None:
         self.party_hub.refresh("server")
         url = f"http://127.0.0.1:{self.port}/party/shared"

@@ -20,7 +20,7 @@ from src.core.party.identity import PartyClient, PartyClientRegistry
 from src.core.party.relay import PartyAccess
 from src.core.party.service import PartyService
 from src.core.platform.linux.adapter import LinuxPlatformAdapter
-from src.core.platform.windows.adapter import enumerate_process_images
+from src.core.platform.windows.adapter import enumerate_process_images, process_image_path
 
 ADMIN_ID = "AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA"
 CLIENT_A = "BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB"
@@ -113,6 +113,38 @@ class WindowsProcessScanTests(unittest.TestCase):
             OpenProcess=open_process, QueryFullProcessImageNameW=query, CloseHandle=close_handle
         )
         self.assertEqual(enumerate_process_images(psapi, kernel32), [r"D:\LAN\openttd\openttd.exe"])
+        self.assertEqual(sorted(closed), [1234, 5678])
+
+
+class WindowsProcessImageTests(unittest.TestCase):
+    def test_only_running_processes_have_an_image(self) -> None:
+        # LLNG-414: replaces os.kill(pid, 0), which is no liveness test on Windows.
+        processes = {1234: (259, r"D:\Sync\btsync.exe"), 5678: (0, r"D:\Sync\btsync.exe")}
+        closed: list[int] = []
+
+        def open_process(_access, _inherit, pid):
+            return pid if pid in processes else 0
+
+        def exit_code(handle, code):
+            code._obj.value = processes[handle][0]
+            return 1
+
+        def query(handle, _flags, buffer, _size):
+            buffer.value = processes[handle][1]
+            return 1
+
+        def close_handle(handle):
+            closed.append(handle)
+            return 1
+
+        kernel32 = SimpleNamespace(
+            OpenProcess=open_process, GetExitCodeProcess=exit_code, QueryFullProcessImageNameW=query,
+            CloseHandle=close_handle,
+        )
+        self.assertEqual(process_image_path(1234, kernel32), r"D:\Sync\btsync.exe")
+        self.assertIsNone(process_image_path(5678, kernel32))  # exited, handle still open somewhere
+        self.assertIsNone(process_image_path(9999, kernel32))  # gone or not ours to ask
+        self.assertIsNone(process_image_path(0, kernel32))
         self.assertEqual(sorted(closed), [1234, 5678])
 
 

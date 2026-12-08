@@ -31,6 +31,21 @@ SPECS = (H.GameSpec("arcfall", lambda view, record, playing: PartyArcfall(view, 
                                                                           later=_no_timer), {"max_players": 6}),)
 
 
+def _unreachable(reachable=lambda: False):
+    """A relay factory whose connections to the host fail while ``reachable()`` is false.
+
+    Since LLNG-415 a player's actions also travel on the direct stream's game socket,
+    so a player cut off from the host needs its stream cut off as well, not only its requests.
+    """
+
+    def connect(address, port, timeout=None):
+        if not reachable():
+            raise ConnectionRefusedError("host unreachable (test)")
+        return H.MaskedHTTPConnection(address, port, timeout=timeout)
+
+    return lambda bus, renew: H._TicketRelay(bus, renew, connection_factory=connect)
+
+
 def _wait(condition, seconds: float = 5.0) -> bool:
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
@@ -159,7 +174,7 @@ class HostingTests(unittest.TestCase):
 
     def test_a_player_who_cannot_reach_the_host_plays_through_the_server(self) -> None:
         room = self.act(self.host, "arcfall.create")["room"]
-        blocked = self._machine(OTHER_ID, "Dan", post=lambda *_args: None)
+        blocked = self._machine(OTHER_ID, "Dan", post=lambda *_args: None, relay_factory=_unreachable())
         self.assertTrue(_wait(lambda: any(item["room"] == room for item in self.listing(OTHER_ID))))
         blocked.learn("arcfall.rooms", {}, {"rooms": self.listing(OTHER_ID)})
         state = self.act(blocked, "arcfall.state", room=room)
@@ -184,7 +199,7 @@ class HostingTests(unittest.TestCase):
     def test_events_for_some_players_reach_exactly_them_on_every_path(self) -> None:
         # Rowstorm sends fields and attacks to the players only (audience).
         room = self.act(self.host, "arcfall.create")["room"]
-        blocked = self._machine(OTHER_ID, "Dan", post=lambda *_args: None)
+        blocked = self._machine(OTHER_ID, "Dan", post=lambda *_args: None, relay_factory=_unreachable())
         for machine, client_id in ((self.player, PLAYER_ID), (blocked, OTHER_ID)):
             self.assertTrue(_wait(lambda: any(item["room"] == room for item in self.listing(client_id))))
             machine.learn("arcfall.rooms", {}, {"rooms": self.listing(client_id)})
@@ -332,6 +347,7 @@ class HostingTests(unittest.TestCase):
             return H._post(address, port, token, name, payload, timeout) if reachable[0] else None
 
         machine = self._machine(OTHER_ID, "Dan", clock=lambda: clock[0], post=post,
+                                relay_factory=_unreachable(lambda: reachable[0]),
                                 probe=lambda *_args: {"ok": True} if reachable[0] else None)
         self.assertTrue(_wait(lambda: any(item["room"] == room for item in self.listing(OTHER_ID))))
         machine.learn("arcfall.rooms", {}, {"rooms": self.listing(OTHER_ID)})
@@ -348,7 +364,8 @@ class HostingTests(unittest.TestCase):
         clock[0] += H.DIRECT_RETRY_SECONDS + 1
         self.assertTrue(_wait(lambda: link.use_direct()))
         self.assertEqual(self.act(machine, "arcfall.state", room=room)["host"], HOST_ID)
-        self.assertEqual(len(direct_posts), 2)
+        # Over the direct stream's game socket when it is open (LLNG-415), else as a request.
+        self.assertEqual(len(direct_posts), 1 if link.relay.socket_open() else 2)
 
     def test_a_host_without_games_closes_its_listener(self) -> None:
         clock = [100.0]

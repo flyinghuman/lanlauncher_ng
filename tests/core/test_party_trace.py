@@ -224,8 +224,10 @@ class WindowTests(unittest.TestCase):
         self.assertIn('partyDebug.setEnabled(payload.role === "client" && payload.debug === true);', app_js)
         # LLNG-408: every repeated request skips its turn while the last one is still out.
         timers = app_js.split("    refreshLanPartyStatus().catch(() => {});\n\n", 1)[1].split("bootstrap().catch", 1)[0]
-        for name in ("sync", "logs", "catalog", "install", "update", "site"):
+        for name in ("sync", "catalog", "install", "update", "site"):
             self.assertIn(f'window.setInterval(() => pollOnce("{name}", ', timers)
+        # LLNG-415: the log only while its view is shown, still guarded.
+        self.assertIn('if (logsViewVisible()) pollOnce("logs", loadLogs);', timers)
         self.assertEqual(timers.count("window.setInterval("), 8, "six guarded requests and the two debugging timers")
         self.assertIn('apiGet("/sync/status", { timeoutMs: POLL_TIMEOUT_MS })', app_js)
 

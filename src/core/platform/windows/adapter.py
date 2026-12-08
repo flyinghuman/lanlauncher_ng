@@ -397,6 +397,51 @@ def enumerate_process_images(psapi, kernel32, *, max_processes: int = 65536) -> 
     return paths
 
 
+_STILL_ACTIVE = 259
+
+
+def process_image_path(pid: int, kernel32=None) -> str | None:
+    """Image path of a running process, or None when it is gone or cannot be asked.
+
+    Replaces ``os.kill(pid, 0)``, which on Windows is no liveness test: Python sends a
+    console Ctrl+C event for signal 0, and that call also succeeds for foreign PIDs.
+    A stale pid file then named an unrelated process as running (LLNG-414). Windows
+    reuses PIDs quickly, so callers compare the image name as well.
+    """
+    if not isinstance(pid, int) or pid <= 0:
+        return None
+    if kernel32 is None:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    handle = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return None
+    try:
+        code = wintypes.DWORD(0)
+        # An exited process stays openable while anyone holds a handle to it.
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value != _STILL_ACTIVE:
+            return None
+        size = wintypes.DWORD(32768)
+        buffer = ctypes.create_unicode_buffer(size.value)
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+            return None
+        return buffer.value
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 _PROJECT_ROOT = Path(__file__).resolve().parents[4]
 _FIREWALL_POLICY_KEY = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy"
 

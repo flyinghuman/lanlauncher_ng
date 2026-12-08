@@ -6,6 +6,7 @@ import json
 import logging
 import threading
 import mimetypes
+import socket
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -15,6 +16,8 @@ from urllib.parse import parse_qs, quote, urlparse
 from src.core.catalog.repository import CatalogRepository, ListQuery
 from src.core.party.events import GAME_RESYNC_EVENT, RESYNC_EVENT
 from src.core.party.service import stream_events
+from src.core.api.websocket import WebSocket, accept_key, valid_client_key
+from src.core.party.game_socket import serve_game_socket
 from src.core.version import APP_NAME, APP_VERSION, BUILD_DATE, GIT_COMMIT
 
 
@@ -314,6 +317,49 @@ def make_handler(
             finally:
                 on_close()
 
+        def _party_socket(self, params: dict) -> None:
+            """The window's minigame channel (LLNG-415): actions and game events on one WebSocket."""
+            source = party_hub.game_stream_source() if party_hub is not None else None
+            key = self.headers.get("Sec-WebSocket-Key")
+            if source is None:
+                self._send_json({"ok": False, "message": "party_disabled"}, status=HTTPStatus.SERVICE_UNAVAILABLE)
+                return
+            if (
+                (self.headers.get("Upgrade") or "").strip().lower() != "websocket"
+                or (self.headers.get("Sec-WebSocket-Version") or "").strip() != "13"
+                or not valid_client_key(key)
+            ):
+                self._send_json({"ok": False, "message": "party_socket_invalid"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            bus, client_id = source
+            role = party_hub.role
+            self.close_connection = True
+            self.send_response(HTTPStatus.SWITCHING_PROTOCOLS)
+            self.send_header("Upgrade", "websocket")
+            self.send_header("Connection", "Upgrade")
+            self.send_header("Sec-WebSocket-Accept", accept_key(key or ""))
+            self.end_headers()
+            connection = self.connection
+
+            def shutdown() -> None:
+                try:
+                    connection.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+            serve_game_socket(
+                WebSocket(self.rfile, self.wfile),
+                bus=bus,
+                encode=lambda event: event.encoded if event.visible_to(client_id) else None,
+                last_event_id=(params.get("last", [""])[0] or None),
+                # The window acts as this launcher's own user; a token in its message means nothing here.
+                perform=lambda message: party_hub.action({"type": message.get("type"), "payload": message.get("payload")}),
+                stop=party_hub.stop_event,
+                # A LAN role change switches buses; end the channel so the window reconnects.
+                authorized=lambda: party_hub.role == role,
+                shutdown=shutdown,
+            )
+
         def _party_upload(self, kind: str, params: dict) -> None:
             if party_hub is None:
                 self._send_json({"result": {"ok": False, "message": "party_disabled"}}, status=HTTPStatus.BAD_REQUEST)
@@ -425,6 +471,10 @@ def make_handler(
 
             if route == "/party/game-events":
                 self._stream_party_events(games=True)
+                return
+
+            if route == "/party/ws":
+                self._party_socket(params)
                 return
 
             if route.startswith("/party/shared/"):

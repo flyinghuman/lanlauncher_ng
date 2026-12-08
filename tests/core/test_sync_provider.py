@@ -57,6 +57,63 @@ class ResilioProviderTests(unittest.TestCase):
                 self.assertEqual(connect.call_count, 4)
                 self.assertFalse(provider._api_known_closed())
 
+    def test_folder_status_without_resilio_does_not_retry_a_closed_port(self) -> None:
+        # LLNG-414: the window asks for every game's folder state; nothing on that path
+        # looked at the port, so after the remembered answer ran out each request retried
+        # against the closed port (seconds per game on Windows) and held a browser connection.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            provider = ResilioSyncProvider(
+                binary_path=str(base / "btsync.exe"), config_path=str(base / "config.json"),
+                pid_path=str(base / "rslsync.pid"), log_path=str(base / "resilio.log"),
+                license_key_path=str(base / "llng.btskey"), api_url="http://127.0.0.1:13338/api", api_key="",
+                request_timeout_seconds=0.1, retry_count=3, startup_retry_seconds=0.1,
+            )
+            clock = [100.0]
+            with patch("src.core.sync.resilio_provider.time.monotonic", side_effect=lambda: clock[0]), patch(
+                "src.core.sync.resilio_provider.socket.create_connection", side_effect=OSError("refused")
+            ) as connect, patch("src.core.sync.resilio_provider.urlopen") as request:
+                for _game in range(25):
+                    self.assertFalse(provider.folder_sync_status(str(base / "game"))["active"])
+                self.assertEqual(connect.call_count, 1)
+                clock[0] += provider.API_PORT_CLOSED_SECONDS + 0.1
+                for _game in range(25):
+                    provider.folder_sync_status(str(base / "game"))
+                self.assertEqual(connect.call_count, 2)
+                request.assert_not_called()
+                # Once something listens again (a Resilio taken over by its pid file), it is asked.
+                clock[0] += provider.API_PORT_CLOSED_SECONDS + 0.1
+                connect.side_effect = None
+                request.return_value.__enter__.return_value.read.return_value = b'{"folders": []}'
+                provider.folder_sync_status(str(base / "game"))
+                request.assert_called()
+
+    def test_windows_stale_pid_file_of_another_program_is_not_resilio(self) -> None:
+        # LLNG-414: os.kill(pid, 0) is no liveness test on Windows, and Windows reuses
+        # PIDs. A pid file naming another program made Resilio "failed" for good: the
+        # API was asked with full retries and the restart tried to kill that program.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            provider = ResilioSyncProvider(
+                binary_path=str(base / "btsync.exe"), config_path=str(base / "config.json"),
+                pid_path=str(base / "rslsync.pid"), log_path=str(base / "resilio.log"),
+                license_key_path=str(base / "llng.btskey"), api_url="http://127.0.0.1:13338/api", api_key="",
+                request_timeout_seconds=0.1, retry_count=3, startup_retry_seconds=0.1,
+            )
+            (base / "rslsync.pid").write_text("8076", encoding="utf-8")
+            images = {8076: r"C:\Windows\System32\svchost.exe"}
+            with patch("src.core.sync.resilio_provider.platform.system", return_value="Windows"), patch(
+                "src.core.sync.resilio_provider._windows_process_image", side_effect=images.get
+            ), patch("src.core.sync.resilio_provider.os.kill") as kill:
+                self.assertEqual(provider._is_running(), (False, None))
+                self.assertFalse((base / "rslsync.pid").exists())
+                kill.assert_not_called()
+                (base / "rslsync.pid").write_text("8076", encoding="utf-8")
+                images[8076] = r"C:\Program Files\LANLauncherNG\vendor\bin\windows-amd64\BTSync.exe"
+                self.assertEqual(provider._is_running(), (True, 8076))
+                del images[8076]
+                self.assertEqual(provider._is_running(), (False, None))
+
     def test_missing_optional_binary_is_blocked_without_launching(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -840,6 +897,9 @@ class ResilioProviderTests(unittest.TestCase):
                 patch.object(
                     provider, "_find_configured_process_pid_linux", return_value=None
                 ),
+                # Something listens on the port but refuses the API: one try only. Without
+                # this the outcome depended on what runs on the test machine (LLNG-414).
+                patch.object(provider, "_api_port_open", return_value=True),
                 patch(
                     "src.core.sync.resilio_provider.urlopen",
                     side_effect=OSError("connection refused"),
@@ -849,6 +909,15 @@ class ResilioProviderTests(unittest.TestCase):
                 status = provider.stop()
             self.assertEqual(mocked_urlopen.call_count, 1)
             self.assertFalse(status.running)
+            # Nothing listens at all: not even that one try.
+            with (
+                patch.object(provider, "_is_running", return_value=(False, None)),
+                patch.object(provider, "_find_configured_process_pid_linux", return_value=None),
+                patch.object(provider, "_api_port_open", return_value=False),
+                patch("src.core.sync.resilio_provider.urlopen") as mocked_urlopen,
+            ):
+                self.assertFalse(provider.stop().running)
+            mocked_urlopen.assert_not_called()
 
     def test_is_running_uses_linux_proc_fallback_when_pid_file_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -900,8 +900,8 @@
   const partyDebug = window.LLNGPartyDebug.create({
     now: () => performance.now(),
     about: () => `agent=${navigator.userAgent} hidden=${document.hidden} size=${window.innerWidth}x${window.innerHeight}`,
-    ping: (nonce) => apiPost("/party/action", { type: "local.debug_ping", payload: { nonce } }).then((response) => response?.result),
-    send: (lines) => apiPost("/party/action", { type: "local.debug_log", payload: { lines } }),
+    ping: (nonce) => partyPost("local.debug_ping", { nonce }).then((response) => response?.result),
+    send: (lines) => partyPost("local.debug_log", { lines }),
   });
 
   // LLNG-408: a browser opens at most six connections to the launcher, and the two
@@ -2821,6 +2821,7 @@
     if (normalized === "jukebox") loadJukebox().catch(() => {});
     if (normalized === "downloads") loadDownloads().catch(() => {});
     if (normalized === "diag") loadDiag().catch(() => {});
+    if (normalized === "logs") pollOnce("logs", loadLogs);
     if (
       normalized === "settings" &&
       String(state.settings.lan_mode || "").toLowerCase() ===
@@ -3497,24 +3498,67 @@
   }
 
   // LAN party event channel (ADR-0004): the local core relays server events over
-  // loopback SSE; features subscribe with onPartyEvent(type, handler). Minigames
-  // arrive on a second stream (/party/game-events) so their frequent updates never
-  // hold up chat and the rest; every handler listens on both streams.
+  // loopback SSE; features subscribe with onPartyEvent(type, handler). Minigame events
+  // and party actions use the window's WebSocket (LLNG-415, party-socket.js), which does
+  // not take one of the browser's six connections to the launcher; while it cannot be
+  // opened, minigame events come on a second stream (/party/game-events) as before.
   const partyEventHandlers = new Map();
   const PARTY_STATUS_EVENTS = ["party.connection", "party.resync", "presence.joined", "presence.left", "identity.updated", "identity.revoked"];
-  const PARTY_STREAMS = ["/party/events", "/party/game-events"];
+  const PARTY_STREAM = "/party/events";
+  const PARTY_GAME_STREAM = "/party/game-events";
+  // Failed connection attempts in a row before minigame events take the stream instead.
+  const PARTY_SOCKET_FALLBACK_AFTER = 3;
   let partyEventSources = [];
+  let partyGameSource = null;
   let partyStatusTimer = 0;
+  let partySocket = null;
+  let partyGameEventId = "";
+
+  // Created with the first party connection; null where the browser has no WebSocket.
+  function ensurePartySocket() {
+    if (partySocket || typeof WebSocket === "undefined") return partySocket;
+    partySocket = window.LLNGPartySocket.create({
+      url: `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/party/ws`,
+      WebSocketImpl: WebSocket,
+      onEvent: (type, data, id) => dispatchGameEvent(type, data, id),
+      onState: (open, failures) => {
+        if (open) closePartyGameStream();
+        else if (failures >= PARTY_SOCKET_FALLBACK_AFTER && partyEventSources.length) openPartyGameStream();
+      },
+    });
+    return partySocket;
+  }
 
   function onPartyEvent(type, handler) {
     if (!partyEventHandlers.has(type)) {
       partyEventHandlers.set(type, []);
       for (const source of partyEventSources) attachPartyEventType(source, type);
+      if (partyGameSource) attachPartyEventType(partyGameSource, type, true);
     }
     partyEventHandlers.get(type).push(handler);
   }
 
-  function attachPartyEventType(source, type) {
+  function dispatchPartyEvent(type, data) {
+    for (const handler of partyEventHandlers.get(type) || []) {
+      try {
+        handler(data, type);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  }
+
+  // Minigame events from the socket or the fallback stream; one seen on both counts once.
+  function dispatchGameEvent(type, data, id) {
+    if (id) {
+      if (!window.LLNGPartySocket.isNewer(id, partyGameEventId)) return;
+      partyGameEventId = id;
+      partySocket?.seen(id);
+    }
+    dispatchPartyEvent(type, data);
+  }
+
+  function attachPartyEventType(source, type, games = false) {
     source.addEventListener(type, (event) => {
       let data = {};
       try {
@@ -3522,32 +3566,49 @@
       } catch (_err) {
         return;
       }
-      for (const handler of partyEventHandlers.get(type) || []) {
-        try {
-          handler(data, type);
-        } catch (err) {
-          console.error(err);
-        }
-      }
+      if (games) dispatchGameEvent(type, data, event.lastEventId || "");
+      else dispatchPartyEvent(type, data);
     });
+  }
+
+  function openPartyGameStream() {
+    if (partyGameSource || typeof EventSource === "undefined") return;
+    partyGameSource = new EventSource(PARTY_GAME_STREAM);
+    for (const type of partyEventHandlers.keys()) attachPartyEventType(partyGameSource, type, true);
+  }
+
+  function closePartyGameStream() {
+    if (!partyGameSource) return;
+    partyGameSource.close();
+    partyGameSource = null;
   }
 
   function connectPartyEvents() {
     if (partyEventSources.length || typeof EventSource === "undefined") return;
-    partyEventSources = PARTY_STREAMS.map((url) => {
-      const source = new EventSource(url);
-      for (const type of partyEventHandlers.keys()) attachPartyEventType(source, type);
-      source.onerror = () => {
-        // EventSource retries on its own; stop retrying only when the party is off.
-        if (state.party.role === "off") disconnectPartyEvents();
-      };
-      return source;
-    });
+    const source = new EventSource(PARTY_STREAM);
+    for (const type of partyEventHandlers.keys()) attachPartyEventType(source, type);
+    source.onerror = () => {
+      // EventSource retries on its own; stop retrying only when the party is off.
+      if (state.party.role === "off") disconnectPartyEvents();
+    };
+    partyEventSources = [source];
+    if (ensurePartySocket()) partySocket.start();
+    else openPartyGameStream();
   }
 
   function disconnectPartyEvents() {
     for (const source of partyEventSources) source.close();
     partyEventSources = [];
+    partySocket?.stop();
+    closePartyGameStream();
+  }
+
+  // One party action: over the window's socket while it is open, otherwise as a request.
+  async function partyPost(type, payload) {
+    if (partySocket?.isOpen()) {
+      return { result: await partySocket.request(type, payload) };
+    }
+    return apiPost("/party/action", { type, payload });
   }
 
   function scheduleLanPartyStatusRefresh() {
@@ -3760,7 +3821,7 @@
     const started = performance.now();
     let ok = false;
     try {
-      const response = await apiPost("/party/action", { type, payload });
+      const response = await partyPost(type, payload);
       const result = response?.result || {};
       if (!result.ok) throw new Error(result.message || "party_action_failed");
       ok = true;
@@ -10546,6 +10607,10 @@
     renderLogsFromCache();
   }
 
+  function logsViewVisible() {
+    return state.activeTab === "logs" && !document.hidden;
+  }
+
   async function loadLogs(force = false) {
     if (state.logsPaused && !force) {
       return;
@@ -10946,11 +11011,14 @@
         .map((item) => String(item?.id || ""))
         .filter((id) => id.length > 0);
       const nextStatus = { ...state.listSyncStatus };
-      const concurrency = 8;
+      // LLNG-414: two at a time, each with a time limit. The browser has six connections
+      // to the launcher and the event streams hold two; eight at once took the rest,
+      // and party actions (game keys, chat) waited behind slow status answers.
+      const concurrency = 2;
       for (let index = 0; index < gameIds.length; index += concurrency) {
         const batch = gameIds.slice(index, index + concurrency);
         const requests = batch.map((gameId) =>
-          apiGet(`/catalog/games/${encodeURIComponent(gameId)}/sync-status`)
+          apiGet(`/catalog/games/${encodeURIComponent(gameId)}/sync-status`, { timeoutMs: POLL_TIMEOUT_MS })
             .then((payload) => ({ gameId, result: payload?.result || {} }))
             .catch(() => ({ gameId, result: null })),
         );
@@ -13470,7 +13538,11 @@
     refreshLanPartyStatus().catch(() => {});
 
     window.setInterval(() => pollOnce("sync", refreshSyncWidgets), 1500);
-    window.setInterval(() => pollOnce("logs", loadLogs), 3000);
+    // LLNG-415: the log gathers the sync programs' own logs too (Resilio's takes 0.5 s);
+    // asked every 3 s it held one of the browser's few connections to the launcher.
+    window.setInterval(() => {
+      if (logsViewVisible()) pollOnce("logs", loadLogs);
+    }, 3000);
     window.setInterval(() => pollOnce("catalog", refreshCatalogSyncProgress), 4000);
     window.setInterval(() => pollOnce("install", refreshInstallStateBackground), 30000);
     window.setInterval(() => pollOnce("update", refreshUpdateAvailabilityHint), 15000);
