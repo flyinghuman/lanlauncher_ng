@@ -156,10 +156,14 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 ; also drops the block rule Windows keeps after someone cancelled that prompt, which would override ours.
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\ouisync.exe"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG Ouisync"" dir=in action=allow program=""{app}\vendor\bin\windows-amd64\ouisync.exe"" profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+; Resilio Sync is a local drop-in (btsync.exe); trusted in advance so Windows does not ask (LLNG-412).
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\btsync.exe"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG Resilio Sync"" dir=in action=allow program=""{app}\vendor\bin\windows-amd64\btsync.exe"" profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{app}\{#MyAppExeName}"; Description: "Start LANLauncherNG"; Flags: nowait postinstall skipifsilent runminimized
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\ouisync.exe"""; Flags: runhidden; RunOnceId: "LLNGFirewallOuisyncProgram"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\btsync.exe"""; Flags: runhidden; RunOnceId: "LLNGFirewallResilioProgram"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 28384"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP28384"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG TCP 28385"""; Flags: runhidden; RunOnceId: "LLNGFirewallTCP28385"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 20209"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP20209"

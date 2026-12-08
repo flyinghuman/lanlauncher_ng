@@ -306,6 +306,14 @@ function Repair-FirewallRules([string]$targetPath) {
             $program = Join-Path $targetPath "vendor\bin\windows-amd64\python\$exe"
             & $netsh advfirewall firewall delete rule name=all dir=in "program=$program" | Out-Null
         }
+        # LLNG-412: allow the sync programs by program rule, like the setup, so Windows
+        # does not ask about them. Resilio's btsync.exe is a local drop-in; the rule may
+        # precede the file. Deleting first drops a block rule, which would win.
+        foreach ($trusted in @(@("LANLauncherNG Ouisync", "ouisync.exe"), @("LANLauncherNG Resilio Sync", "btsync.exe"))) {
+            $program = Join-Path $targetPath "vendor\bin\windows-amd64\$($trusted[1])"
+            & $netsh advfirewall firewall delete rule name=all dir=in "program=$program" | Out-Null
+            & $netsh advfirewall firewall add rule "name=$($trusted[0])" dir=in action=allow "program=$program" profile=any | Out-Null
+        }
     } catch {
         Write-Output "[updater] firewall rules not refreshed: $($_.Exception.Message)"
     }

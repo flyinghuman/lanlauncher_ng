@@ -80,6 +80,8 @@ class WindowsPlatformAdapter:
             "verifiable": True,
             "blocked": blocked,
             "missing": [rule.spec for rule in rules if blocked or rule.name not in found],
+            # Sync programs Windows would still ask about (LLNG-412).
+            "programs": untrusted_programs(values, _trusted_programs()),
         }
 
     def _firewall_status_via_netsh(self, rules: list) -> dict:
@@ -427,6 +429,40 @@ def _launcher_programs() -> list[str]:
     """The programs this launcher listens with: its Python, with and without a console."""
     folder = Path(sys.executable).parent
     return [str(folder / name) for name in ("python.exe", "pythonw.exe")]
+
+
+def _trusted_programs() -> list[str]:
+    """The sync programs that are there and need an allow rule of their own."""
+    from src.core.platform.common.firewall import TRUSTED_PROGRAMS
+
+    folder = Path(sys.executable).parent.parent
+    return [str(folder / file_name) for _name, file_name in TRUSTED_PROGRAMS if (folder / file_name).is_file()]
+
+
+def untrusted_programs(values: list[str], programs: list[str]) -> list[str]:
+    """File names of the programs without an enabled inbound allow rule, or with a block rule."""
+    allowed: set[str] = set()
+    blocked: set[str] = set()
+    for value in values:
+        if not isinstance(value, str):
+            continue
+        fields: dict[str, str] = {}
+        for part in value.split("|"):
+            key, separator, item = part.partition("=")
+            if separator and key not in fields:
+                fields[key] = item
+        if fields.get("Active", "").upper() != "TRUE" or fields.get("Dir", "").lower() != "in":
+            continue
+        app = os.path.expandvars(fields.get("App", "")).lower()
+        if fields.get("Action", "").lower() == "allow":
+            allowed.add(app)
+        elif fields.get("Action", "").lower() == "block":
+            blocked.add(app)
+    return [
+        program.replace("\\", "/").rsplit("/", 1)[-1]
+        for program in programs
+        if program.lower() in blocked or program.lower() not in allowed
+    ]
 
 
 def program_is_blocked(values: list[str], programs: list[str]) -> bool:

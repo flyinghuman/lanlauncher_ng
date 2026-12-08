@@ -1671,6 +1671,7 @@ class Application:
             "verifiable": bool(result.get("verifiable")),
             "required": required,
             "missing": [spec for spec in result.get("missing", []) if spec in required],
+            "programs": [str(name) for name in result.get("programs", [])],
         }
 
     def _firewall_repair(self) -> dict:
@@ -1685,7 +1686,8 @@ class Application:
         # Unverifiable firewalls (ufw without root) get every rule; adding is idempotent.
         if status.get("verifiable"):
             rules = [rule for rule in rules if rule.spec in status["missing"]]
-        if not rules:
+        # Windows: sync programs without an allow rule are repaired too, also without a missing port.
+        if not rules and not status.get("programs"):
             return {"ok": True, "message": "firewall_rules_present", "status": status}
         result = open_rules(rules)
         logging.getLogger(__name__).info(

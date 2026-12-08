@@ -3648,11 +3648,15 @@
     if (status.missing?.length) {
       return t("ui.firewall_missing", "Firewall: these ports are not open yet: {ports}.").replace("{ports}", ports);
     }
+    if (status.programs?.length) {
+      return t("ui.firewall_programs", "Firewall: these programs are not allowed yet, Windows will ask about them: {programs}.")
+        .replace("{programs}", status.programs.join(", "));
+    }
     return t("ui.firewall_ok", "Firewall: all ports LLNG needs are open ({ports}).").replace("{ports}", ports);
   }
 
   function firewallNeedsAction(status) {
-    return Boolean(status.supported && status.active && (!status.verifiable || status.missing?.length));
+    return Boolean(status.supported && status.active && (!status.verifiable || status.missing?.length || status.programs?.length));
   }
 
   function renderFirewall(status, { message = "" } = {}) {

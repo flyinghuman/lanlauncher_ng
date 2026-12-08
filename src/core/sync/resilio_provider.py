@@ -416,6 +416,7 @@ class ResilioSyncProvider:
         url = self._api_url_for_params(params)
         self._log_api_request_debug(method, url)
 
+        self._fail_if_api_closed()
         last_error = None
         for _ in range(attempts or self._retry_count):
             try:
@@ -457,6 +458,7 @@ class ResilioSyncProvider:
         url = self._api_url_for_params(params, raw_query=raw_query)
         self._log_api_request_debug(method, url)
 
+        self._fail_if_api_closed()
         last_error = None
         for _ in range(self._retry_count):
             try:
@@ -571,6 +573,7 @@ class ResilioSyncProvider:
         url = f"{self._api_url}?{query}"
         self._log_api_request_debug(method, url)
 
+        self._fail_if_api_closed()
         last_error = ""
         for _ in range(self._retry_count):
             try:
@@ -624,6 +627,7 @@ class ResilioSyncProvider:
             url = f"{base.rstrip('/')}/{path.lstrip('/')}"
         self._log_api_request_debug(path, url)
 
+        self._fail_if_api_closed()
         last_error = ""
         for _ in range(self._retry_count):
             try:
@@ -1026,6 +1030,11 @@ class ResilioSyncProvider:
     def debug_logs(self, limit: int = 200) -> list[dict]:
         safe_limit = max(1, min(1000, int(limit)))
         logger = logging.getLogger(__name__)
+        # The log view asks every few seconds. Without a process of our own, look at
+        # the port first (cheap, and a no is remembered) instead of letting the request
+        # retry against a closed port: about 5 s on Windows (LLNG-413).
+        if self._state.process is None and not self._is_running()[0] and not self._api_port_open():
+            return []
         try:
             payload = self._request_api_path("debug/log")
         except Exception as exc:  # noqa: BLE001
@@ -1284,15 +1293,43 @@ class ResilioSyncProvider:
                 return pid
         return None
 
+    # How long "nothing listens on the API port" is believed without asking again.
+    API_PORT_CLOSED_SECONDS = 10.0
+    _api_closed_until = 0.0
+
     def _api_port_open(self) -> bool:
+        """Ask whether anything listens on the local API port, remembering a no (LLNG-413).
+
+        Windows does not refuse a connection to a closed local port at once: the
+        attempt runs into its timeout. The window asks for status, speed and logs
+        every few seconds, so without Resilio every such request took 0.3 s and
+        more, kept the browser's few connections busy and made game inputs wait.
+        A no is therefore kept for a while. With a process of our own it is never
+        kept: its API may come up at any moment.
+        """
         parsed = urlsplit(self._api_url)
         if parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
             return True
+        if self._api_known_closed():
+            return False
         try:
             with socket.create_connection((parsed.hostname, parsed.port or 80), timeout=0.3):
+                self._api_closed_until = 0.0
                 return True
         except (OSError, ValueError):
+            if self._state.process is None:
+                self._api_closed_until = time.monotonic() + self.API_PORT_CLOSED_SECONDS
             return False
+
+    def _api_known_closed(self) -> bool:
+        """True while the last look at the API port found nothing and we started nothing since."""
+        return self._state.process is None and time.monotonic() < self._api_closed_until
+
+    def _fail_if_api_closed(self) -> None:
+        # Each request below retries, and on Windows a refused local connection takes
+        # about 2 s: the log view alone took 12 s per request without this.
+        if self._api_known_closed():
+            raise RuntimeError("sync_api_unreachable")
 
     def _is_api_reachable(self, attempts: int | None = None) -> bool:
         try:

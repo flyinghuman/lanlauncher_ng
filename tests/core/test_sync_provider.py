@@ -22,6 +22,41 @@ from src.core.sync.provider import SyncStatus
 
 
 class ResilioProviderTests(unittest.TestCase):
+    def test_a_closed_api_port_is_not_asked_again_for_a_while(self) -> None:
+        # LLNG-413: on Windows every look at a closed local port runs into its timeout;
+        # the window's status, speed and log requests each paid for it.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            provider = ResilioSyncProvider(
+                binary_path=str(base / "btsync.exe"), config_path=str(base / "config.json"),
+                pid_path=str(base / "rslsync.pid"), log_path=str(base / "resilio.log"),
+                license_key_path=str(base / "llng.btskey"), api_url="http://127.0.0.1:13338/api", api_key="",
+                request_timeout_seconds=0.1, retry_count=3, startup_retry_seconds=0.1,
+            )
+            clock = [100.0]
+            with patch("src.core.sync.resilio_provider.time.monotonic", side_effect=lambda: clock[0]), patch(
+                "src.core.sync.resilio_provider.socket.create_connection", side_effect=OSError("refused")
+            ) as connect, patch("src.core.sync.resilio_provider.urlopen") as request:
+                for _turn in range(5):
+                    self.assertFalse(provider.status().running)
+                    self.assertEqual(provider.debug_logs(), [])
+                self.assertEqual(connect.call_count, 1)
+                request.assert_not_called()
+                clock[0] += provider.API_PORT_CLOSED_SECONDS + 0.1
+                # The log view looks at the port itself when the remembered answer has run out.
+                self.assertEqual(provider.debug_logs(), [])
+                self.assertEqual(connect.call_count, 2)
+                request.assert_not_called()
+                provider.status()
+                self.assertEqual(connect.call_count, 2)
+                # With a process of our own the answer is never kept: its API may come up any moment.
+                provider._state.process = object()
+                with patch.object(provider, "_is_running", return_value=(False, None)):
+                    provider._api_port_open()
+                    provider._api_port_open()
+                self.assertEqual(connect.call_count, 4)
+                self.assertFalse(provider._api_known_closed())
+
     def test_missing_optional_binary_is_blocked_without_launching(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -1664,8 +1699,11 @@ class ResilioProviderTests(unittest.TestCase):
                 # Bound but not listening: the port refuses.
                 self.assertNotEqual(provider.status().state, "running")
                 probe.assert_not_called()
-                # An externally started instance is still detected.
+                # An externally started instance is still detected, once the remembered
+                # "closed" has run out (LLNG-413).
                 listener.listen()
+                self.assertNotEqual(provider.status().state, "running")
+                provider._api_closed_until = 0.0  # noqa: SLF001
                 self.assertEqual(provider.status().state, "running")
 
 

@@ -1041,6 +1041,7 @@
   "ui.firewall_inactive": "Firewall: not active, no rules needed.",
   "ui.firewall_unverifiable": "Firewall ({backend}) is active, but its rules cannot be read without administrator rights. LLNG needs: {ports}.",
   "ui.firewall_missing": "Firewall: these ports are not open yet: {ports}.",
+  "ui.firewall_programs": "Firewall: these programs are not allowed yet, Windows will ask about them: {programs}.",
   "ui.firewall_ok": "Firewall: all ports LLNG needs are open ({ports}).",
   "ui.firewall_banner": "Other LAN devices cannot reach LLNG on this computer: the firewall blocks {ports}.",
   "ui.firewall_repair": "Set up firewall rules",

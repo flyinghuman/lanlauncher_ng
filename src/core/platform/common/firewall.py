@@ -26,6 +26,15 @@ class FirewallRule:
         return f"{self.port}/{self.protocol}"
 
 
+# Windows: the sync programs listen on their own, so Windows asks "allow access?" for
+# each of them unless an inbound allow rule names the program (LLNG-412). File names
+# are relative to the bundled Windows folder; Resilio's btsync.exe is a local drop-in,
+# and a rule for a file that is not there yet is harmless.
+TRUSTED_PROGRAMS = (
+    ("LANLauncherNG Ouisync", "ouisync.exe"),
+    ("LANLauncherNG Resilio Sync", "btsync.exe"),
+)
+
 INSTALLER_RULES = (
     FirewallRule("udp", DISCOVERY_PORT),
     FirewallRule("tcp", PARTY_PORT),

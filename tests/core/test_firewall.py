@@ -98,7 +98,7 @@ class WindowsFirewallHelperTests(unittest.TestCase):
     def test_helper_validates_specs_and_calls_netsh_like_the_installer(self) -> None:
         from src.core.platform.windows import firewall_helper
 
-        for bad in (["add"], ["remove", "udp:1"], ["add", "udp:0"], ["add", "icmp:5"], ["add", "udp:1;calc"]):
+        for bad in ([], ["remove", "udp:1"], ["add", "udp:0"], ["add", "icmp:5"], ["add", "udp:1;calc"]):
             with self.subTest(argv=bad):
                 self.assertEqual(firewall_helper.main(bad), 2)
         with patch("src.core.platform.windows.firewall_helper.subprocess.run", return_value=SimpleNamespace(returncode=0)) as run:
@@ -107,8 +107,17 @@ class WindowsFirewallHelperTests(unittest.TestCase):
         cleared = [call.args[0] for call in run.call_args_list[:2]]
         self.assertEqual([call[:7] for call in cleared], [["netsh", "advfirewall", "firewall", "delete", "rule", "name=all", "dir=in"]] * 2)
         self.assertEqual([call[7].rsplit("python", 1)[1] for call in cleared], [".exe", "w.exe"])
+        # Then the sync programs are allowed by program rule, block rules first (LLNG-412).
+        trusted = [call.args[0] for call in run.call_args_list[2:6]]
+        self.assertEqual([call[3] for call in trusted], ["delete", "add", "delete", "add"])
+        self.assertEqual([call[-1] if call[3] == "delete" else call[5] for call in trusted],
+                         [trusted[0][-1], "name=LANLauncherNG Ouisync", trusted[2][-1], "name=LANLauncherNG Resilio Sync"])
+        for delete, add, file_name in ((trusted[0], trusted[1], "ouisync.exe"), (trusted[2], trusted[3], "btsync.exe")):
+            self.assertEqual(delete[4:7], ["rule", "name=all", "dir=in"])
+            self.assertTrue(delete[7].startswith("program=") and delete[7].endswith(file_name), delete)
+            self.assertEqual(add[6:], ["dir=in", "action=allow", delete[7], "profile=any"])
         self.assertEqual(
-            [call.args[0] for call in run.call_args_list[2:]],
+            [call.args[0] for call in run.call_args_list[6:]],
             [
                 ["netsh", "advfirewall", "firewall", "delete", "rule", "name=LANLauncherNG UDP 20209"],
                 ["netsh", "advfirewall", "firewall", "add", "rule", "name=LANLauncherNG UDP 20209", "dir=in",
@@ -117,6 +126,31 @@ class WindowsFirewallHelperTests(unittest.TestCase):
         )
         with patch("src.core.platform.windows.firewall_helper.subprocess.run", return_value=SimpleNamespace(returncode=1)):
             self.assertEqual(firewall_helper.main(["add", "tcp:28385"]), 1)
+        # Without a port only the program rules are refreshed.
+        with patch("src.core.platform.windows.firewall_helper.subprocess.run", return_value=SimpleNamespace(returncode=0)) as run:
+            self.assertEqual(firewall_helper.main(["add"]), 0)
+        self.assertEqual(len(run.call_args_list), 6)
+
+    def test_sync_programs_without_an_allow_rule_are_reported(self) -> None:
+        # LLNG-412: Windows asks "allow access?" for a program no inbound allow rule names.
+        from src.core.platform.windows.adapter import untrusted_programs
+
+        folder = "C:\\Program Files\\LANLauncherNG\\vendor\\bin\\windows-amd64\\"
+        programs = [folder + "ouisync.exe", folder + "btsync.exe"]
+        allow = "v2.30|Action=Allow|Active=TRUE|Dir=In|App={}|Name=x|"
+        self.assertEqual(untrusted_programs([], programs), ["ouisync.exe", "btsync.exe"])
+        self.assertEqual(untrusted_programs([allow.format(programs[0].upper())], programs), ["btsync.exe"])
+        both = [allow.format(program) for program in programs]
+        self.assertEqual(untrusted_programs(both, programs), [])
+        for broken in (both[1].replace("TRUE", "FALSE"), both[1].replace("Dir=In", "Dir=Out"), None):
+            self.assertEqual(untrusted_programs([both[0], broken], programs), ["btsync.exe"], broken)
+        # A block rule wins over an allow rule for the same program.
+        self.assertEqual(untrusted_programs(both + [both[1].replace("Allow", "Block")], programs), ["btsync.exe"])
+        adapter = WindowsPlatformAdapter()
+        with patch("src.core.platform.windows.adapter._read_firewall_registry", return_value=(True, [both[0]])), patch(
+            "src.core.platform.windows.adapter._trusted_programs", return_value=programs
+        ):
+            self.assertEqual(adapter.firewall_status([FirewallRule("udp", 28384)])["programs"], ["btsync.exe"])
 
 
 class WindowsInstallerProgramRuleTests(unittest.TestCase):
@@ -129,6 +163,26 @@ class WindowsInstallerProgramRuleTests(unittest.TestCase):
         # Deleting first drops an earlier block rule, which would win over the new one.
         self.assertLess(run.index(delete), run.index(add))
         self.assertIn(delete, uninstall)
+
+    def test_setup_updater_and_repair_trust_the_same_sync_programs(self) -> None:
+        # LLNG-412: btsync.exe (Resilio Sync) is trusted in advance like Ouisync.
+        from src.core.platform.common.firewall import TRUSTED_PROGRAMS
+
+        self.assertEqual(TRUSTED_PROGRAMS, (("LANLauncherNG Ouisync", "ouisync.exe"), ("LANLauncherNG Resilio Sync", "btsync.exe")))
+        script = Path("packaging/windows/inno/lanlauncherng.iss").read_text(encoding="utf-8-sig")
+        run, uninstall = script.split("\n[Run]")[1].split("\n[UninstallRun]")
+        updater = Path("scripts/wrappers/windows/llng-updater.ps1").read_text(encoding="utf-8-sig")
+        body = updater.split("function Repair-FirewallRules", 1)[1].split("\nfunction ", 1)[0]
+        for name, file_name in TRUSTED_PROGRAMS:
+            program = f'program=""{{app}}\\vendor\\bin\\windows-amd64\\{file_name}""'
+            delete = f"delete rule name=all dir=in {program}"
+            add = f'add rule name=""{name}"" dir=in action=allow {program} profile=any'
+            self.assertLess(run.index(delete), run.index(add), file_name)
+            self.assertIn(delete, uninstall)
+            self.assertIn(f'@("{name}", "{file_name}")', body)
+        self.assertIn('Join-Path $targetPath "vendor\\bin\\windows-amd64\\$($trusted[1])"', body)
+        self.assertLess(body.index('delete rule name=all dir=in "program=$program" | Out-Null\n            & $netsh advfirewall firewall add rule "name=$($trusted[0])"'.replace("\n", "\r\n" if "\r\n" in body else "\n")), len(body))
+        self.assertIn('add rule "name=$($trusted[0])" dir=in action=allow "program=$program" profile=any', body)
 
 
 class LinuxFirewallTests(unittest.TestCase):
@@ -234,6 +288,18 @@ class ApplicationFirewallTests(unittest.TestCase):
             result = app._firewall_repair()
             self.assertTrue(result["ok"])
             self.assertEqual([rule.spec for rule in adapter.firewall_open.call_args.args[0]], ["28385/tcp"])
+
+            # Windows: a sync program without an allow rule is repaired also when no port is missing.
+            adapter.firewall_status.return_value = {"backend": "windows", "active": True, "verifiable": True, "missing": [],
+                                                    "programs": ["btsync.exe"]}
+            self.assertEqual(app._firewall_status()["programs"], ["btsync.exe"])
+            adapter.firewall_open.reset_mock()
+            app._firewall_repair()
+            self.assertEqual(adapter.firewall_open.call_args.args[0], [])
+            adapter.firewall_status.return_value = {"backend": "windows", "active": True, "verifiable": True, "missing": []}
+            adapter.firewall_open.reset_mock()
+            self.assertEqual(app._firewall_repair()["message"], "firewall_rules_present")
+            adapter.firewall_open.assert_not_called()
 
             adapter.firewall_status.return_value = {"backend": "ufw", "active": True, "verifiable": False, "missing": []}
             app._firewall_repair()
