@@ -97,6 +97,26 @@ def _write_run_bat(path: Path) -> None:
     )
 
 
+# One payload updates Windows and Linux installs. Without these keys the launcher
+# picks the binaries of the platform it runs on; with the builder's values a Windows
+# client was told to start the Linux binaries after an update (LLNG-411).
+PLATFORM_BINARY_KEYS = ("sync_binary_path", "ouisync_binary_path")
+
+
+def _drop_platform_binary_paths(config_path: Path) -> None:
+    if not config_path.is_file():
+        return
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(config, dict) or not any(key in config for key in PLATFORM_BINARY_KEYS):
+        return
+    for key in PLATFORM_BINARY_KEYS:
+        config.pop(key, None)
+    config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+
+
 def _prepare_cross_platform_payload(package_root: Path, package_platform: str) -> Path:
     repo_root = _repo_root()
     staging_parent = Path(tempfile.mkdtemp(prefix="llng-update-payload-"))
@@ -110,6 +130,7 @@ def _prepare_cross_platform_payload(package_root: Path, package_platform: str) -
         # update payload must not ship the builder machine's .venv-runtime-lin.
         shutil.rmtree(staged_root / ".venv-runtime-lin", ignore_errors=True)
 
+    _drop_platform_binary_paths(staged_root / "config" / "core.json")
     # Ensure update payload can start on both OS families.
     run_sh = staged_root / "run.sh"
     run_bat = staged_root / "run.bat"

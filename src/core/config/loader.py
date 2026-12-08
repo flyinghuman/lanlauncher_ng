@@ -87,6 +87,28 @@ def _default_ouisync_binary_path(platform_override: str) -> str:
     return "vendor/bin/linux-x64/ouisync"
 
 
+_BUNDLED_PLATFORM_FOLDERS = ("vendor/bin/linux-x64/", "vendor/bin/windows-amd64/")
+
+
+def _native_bundled_path(value: str, default: str) -> str:
+    """Never run the bundled binary of the other platform (LLNG-411).
+
+    One update payload serves Windows and Linux and brings one ``config/core.json``;
+    built on Linux, it named the Linux binaries, and a Windows launcher then tried
+    to start ``vendor/bin/linux-x64/ouisync``. A path into the other platform's
+    bundled folder is therefore replaced by this platform's default. Paths outside
+    the bundled folders (a binary the operator chose) are kept.
+    """
+    normalized = value.strip().replace("\\", "/").lower()
+    while normalized.startswith("./"):
+        normalized = normalized[2:]
+    own = default.rsplit("/", 1)[0].lower() + "/"
+    for folder in _BUNDLED_PLATFORM_FOLDERS:
+        if folder != own and normalized.startswith(folder):
+            return default
+    return value
+
+
 def _int_or_default(value: str | None, default: int) -> int:
     if value is None:
         return default
@@ -200,6 +222,7 @@ def load_config(path: str | None = None) -> AppConfig:
         "LLNG_SYNC_BINARY_PATH",
         str(from_file.get("sync_binary_path", default_sync_binary_path)),
     )
+    sync_binary_path = _native_bundled_path(sync_binary_path, default_sync_binary_path)
     sync_config_path = os.getenv(
         "LLNG_SYNC_CONFIG_PATH",
         str(from_file.get("sync_config_path", AppConfig.sync_config_path)),
@@ -260,6 +283,9 @@ def load_config(path: str | None = None) -> AppConfig:
                 _default_ouisync_binary_path(platform_override),
             )
         ),
+    )
+    ouisync_binary_path = _native_bundled_path(
+        ouisync_binary_path, _default_ouisync_binary_path(platform_override)
     )
     ouisync_config_dir = os.getenv(
         "LLNG_OUISYNC_CONFIG_DIR",

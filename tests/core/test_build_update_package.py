@@ -64,6 +64,24 @@ class BuildUpdatePackageTests(unittest.TestCase):
             self.assertTrue((staged / "app" / "launcher.py").is_file())
             self.assertFalse((staged / "ng_provider").exists())
 
+    def test_update_payload_config_names_no_platform_binaries(self) -> None:
+        # LLNG-411: the payload's core.json reaches Windows and Linux installs alike.
+        import shutil
+
+        module = _load_builder_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            package_root = Path(tmp) / "package"
+            (package_root / "config").mkdir(parents=True)
+            (package_root / "config" / "core.json").write_text(json.dumps({
+                "bind_port": 18080, "sync_binary_path": "vendor/bin/linux-x64/rslsync",
+                "ouisync_binary_path": "vendor/bin/linux-x64/ouisync"}), encoding="utf-8")
+            staged = module._prepare_cross_platform_payload(package_root, "linux")
+            try:
+                config = json.loads((staged / "config" / "core.json").read_text(encoding="utf-8"))
+            finally:
+                shutil.rmtree(staged.parent, ignore_errors=True)
+        self.assertEqual(config, {"bind_port": 18080})
+
     def test_update_payload_ships_license_files_of_both_platforms(self) -> None:
         module = _load_builder_module()
         with tempfile.TemporaryDirectory() as temporary:

@@ -121,6 +121,29 @@ class ConfigLoaderTests(unittest.TestCase):
             self.assertEqual(cfg.update_manifest_path, "sync/update-manifest.json")
             self.assertEqual(cfg.feature_flags_path, "config/flags-override.json")
 
+    def test_bundled_binaries_of_the_other_platform_are_never_used(self) -> None:
+        # LLNG-411: an update built on Linux brought a core.json naming the Linux binaries.
+        from unittest.mock import patch
+
+        linux = {"sync_binary_path": "vendor/bin/linux-x64/rslsync", "ouisync_binary_path": "vendor/bin/linux-x64/ouisync"}
+        windows = {"sync_binary_path": "vendor\\bin\\windows-amd64\\btsync.exe",
+                   "ouisync_binary_path": "./vendor/bin/windows-amd64/ouisync.exe"}
+        with tempfile.TemporaryDirectory() as tmp:
+            file_path = Path(tmp) / "core.json"
+            for system, values, sync, ouisync in (
+                ("Windows", linux, "vendor/bin/windows-amd64/btsync.exe", "vendor/bin/windows-amd64/ouisync.exe"),
+                ("Linux", windows, "vendor/bin/linux-x64/rslsync", "vendor/bin/linux-x64/ouisync"),
+                ("Linux", linux, linux["sync_binary_path"], linux["ouisync_binary_path"]),
+                ("Windows", windows, windows["sync_binary_path"], windows["ouisync_binary_path"]),
+                # A binary the operator chose outside the bundled folders stays.
+                ("Windows", {"ouisync_binary_path": "D:/tools/ouisync.exe"}, "vendor/bin/windows-amd64/btsync.exe",
+                 "D:/tools/ouisync.exe"),
+            ):
+                file_path.write_text(json.dumps(values), encoding="utf-8")
+                with patch("src.core.config.loader.platform.system", return_value=system):
+                    cfg = load_config(str(file_path))
+                self.assertEqual((cfg.sync_binary_path, cfg.ouisync_binary_path), (sync, ouisync), (system, values))
+
     def test_legacy_syncthing_provider_setting_migrates_to_ouisync(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             file_path = Path(tmp) / "core.json"
