@@ -97,6 +97,11 @@ assert.equal(U.statusLine(t, { status: "running", heat: 2, players: [{ client_id
   "You are out – place 3.");
 assert.equal(U.statusLine(t, { status: "finished", winner: "B", heat: 2, players: [] }, "a"), "B wins heat 2.");
 assert.equal(U.statusLine(t, { status: "finished", winner: "", heat: 2, players: [] }, "a"), "Draw – nobody survived.");
+
+// The stage ends at the bottom of the window, whatever its size (LLNG-406).
+assert.strictEqual(U.stageHeight(300, 900, 44), 556);
+assert.strictEqual(U.stageHeight(300, 1440, 88), 1052);
+assert.strictEqual(U.stageHeight(500, 600, 44), 320, "never flatter than the minimum");
 """
 
 

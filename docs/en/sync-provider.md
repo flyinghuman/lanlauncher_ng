@@ -200,7 +200,21 @@ The **Network** tab helps to find connection problems.
 - **Check this device** measures the latency to the server and reads the local address and packet size (MTU). Admins can run **Check all devices** and see everyone's values, with hints for devices that share an address or use a reduced MTU.
 - **Connection test:** measures latency and throughput between two online devices (about 2 seconds per direction, one test at a time). Everyone can test from the own device; admins can choose both ends. Results are kept until the server restarts, at most 50; players only see tests they take part in.
 
-For a test, the receiving client listens on TCP `28385` for a few seconds and only accepts the announced peer with a one-time code. The installers already open this port; the server machine never needs to, because it always connects.
+For a test, the receiving client listens on TCP `28385` for a few seconds and only accepts the announced peer with a one-time code. The installers already open this port; the server machine never needs to, because it always connects. A client that hosts a minigame at that moment already listens on this port itself; then its game listener answers the test (before, the test ended with "The other device could not open the test port"). Both devices need this launcher version for that.
+
+#### Client debugging
+
+![Network tab on the server with client debugging switched on](../assets/screenshots/en/party-client-debugging.webp)
+
+A problem that shows on one machine only, such as late chat messages or a minigame that lags, cannot be found in the server's own log. The server and LAN admins can switch on **Client debugging** in the Network tab. Every connected launcher then collects extended log lines about its party connection and sends them to the server every few seconds:
+
+- `action`: each action of the window, where it went (`server` or `game_host`) and how long the launcher waited; frequent game reports only when they took more than 100 ms.
+- `probe_answer` and `probe_event`: every five seconds the launcher asks the server and measures the answer and the same question coming back as an event over its stream. A late or lost `probe_event` with a fast `probe_answer` points at the event stream; both slow point at the network.
+- `state`: stream state, whether plain HTTP is used instead of the masked connection, hosting state, open windows.
+- `log`: the launcher's own party log lines (stream ended, action could not be sent).
+- `window`: what the launcher's window measures: how long its requests took including the wait in the browser, how late its timers ran, repeated requests it skipped, and its own probe to the launcher.
+
+The server writes one file per device to `lan/party-debug/` in its data folder (`<device>-<name>.log`, at most 8 MB each); the Network tab on the server shows the folder and the files. Lines name actions, never their contents: no chat text and no passwords. Every client shows a note in its Network tab while debugging is on. The switch is off after a server restart; switch it off after the test.
 
 ### Who has what
 
@@ -247,7 +261,7 @@ A client runs the games it opens itself, and the other players connect to that c
 
 Every game has the same control bar above the playing field:
 
-- **Pause** / **Resume** (key **P**) holds the game for everyone. Every player in the round can pause; the status line says who did. After resuming, the game waits 1.5 seconds before it carries on, so nobody is caught off guard. Countdowns and the serve hold continue where they stopped.
+- **Pause** / **Resume** (key **P**) holds the game for everyone. Every player in the round can pause; the status line says who did. After resuming, the game waits 1.5 seconds before it carries on, so nobody is caught off guard. Countdowns and the serve hold continue where they stopped. Nobody drops out of a paused Rowstorm round: a player whose connection breaks during the pause gets the usual ten seconds only once the round runs again.
 - **Stop** ends the running game for everyone. A stopped game has no winner, adds no win and cannot be entered into a tournament; at the card tables the deal scores nothing and the next deal can follow.
 - **Reset** starts the game again from the beginning with the same players: a new heat or match, fresh fields or a fresh first deal, and the win count or score sheet starts at zero.
 - **Sound on** / **Sound off** (key **M**) switches the game sounds for all minigames in this window. The setting is remembered. Sounds are short synthesized tones and play only for the game that is in view.
@@ -309,7 +323,7 @@ One player opens a round, others join, and the opener (or an admin) can fill fre
 | V | camera: chase, overview or top-down (straight down on the whole arena, north up) |
 | F | follow the next rider while watching |
 
-On touch screens buttons for left, boost and right appear under the arena. The view uses WebGL; without it the launcher shows a flat top view. For a duel of two people an admin can press **Enter into tournament**, as with Rowstorm, for a tournament whose game is named `Glowtrail`.
+The arena takes the height the window has left below it, so a large window shows a large arena instead of a flat strip. On touch screens buttons for left, boost and right appear under the arena. The view uses WebGL; without it the launcher shows a flat top view. For a duel of two people an admin can press **Enter into tournament**, as with Rowstorm, for a tournament whose game is named `Glowtrail`.
 
 #### Pulseball
 
@@ -340,12 +354,14 @@ Item boxes lie on the track in three places. Driving through one gives you an it
 
 | Item | Forwards | Backwards |
 | --- | --- | --- |
-| Oil slick | thrown ahead onto the track | dropped behind the car; cars driving through spin |
-| Mine | thrown ahead | dropped behind; it arms after half a second and stops the car that hits it |
+| Oil slick | dropped behind the car; cars driving through spin | the same |
+| Mine | dropped behind the car; it arms after half a second and stops the car that hits it | the same |
 | Laser | straight beam ahead, hits the first car in line | the same towards the back |
 | Homing missile | steers towards the next car ahead in the race | towards the next car behind |
 | Boost | a short burst of speed | the same |
 | Shield | absorbs the next hit | the same |
+
+Oil and mines always land behind the car, whichever key fires them, so the driver does not run into the own one; behind is where the car comes from, also when it reverses. Cars that touch push each other away like two equal bodies: the car hit from behind gets faster and the one behind slower, a hit into the side makes the other car slide sideways, and cars driving door to door lose no speed.
 
 The further back a car is, the stronger its items (missiles and boosts instead of oil and mines). Bots follow the track on their own lane, back out when they get stuck and use items when a target is in reach. If a player leaves during a race, a bot takes over the car. The race ends when all human drivers are home, or 25 seconds after the winner. Each race counts a win for the winner; rematches keep the count. A duel between two players without bots can be entered into a waiting tournament match.
 
@@ -439,7 +455,7 @@ The **Seats** tab shows who sits where. An admin ticks **Draw the plan**, sets c
 | Port | Protocol | Needed on | Purpose |
 | --- | --- | --- | --- |
 | `28384` | UDP | server | LAN server search and pairing |
-| `28385` | TCP | server, only with `lan_party` on; clients while they host a minigame | LAN party (lobby, chat, votes, food & drinks, flyers); minigames on a player's computer |
+| `28385` | TCP | server and clients, only with `lan_party` on (clients: hosted minigames and the connection test) | LAN party (lobby, chat, votes, food & drinks, flyers); minigames on a player's computer |
 | `20209` | UDP | server and clients | Ouisync data transfer (catalog, games, peer seeding between clients) |
 | `28386` | UDP | clients | replies to the broadcast server search |
 

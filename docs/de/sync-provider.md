@@ -200,7 +200,21 @@ Der Tab **Netzwerk** hilft, Verbindungsprobleme zu finden.
 - **Dieses Gerät prüfen** misst die Latenz zum Server und liest lokale Adresse und Paketgröße (MTU). Admins können **Alle Geräte prüfen** und sehen die Werte aller, mit Hinweisen auf Geräte, die dieselbe Adresse oder eine verringerte MTU verwenden.
 - **Verbindungstest:** misst Latenz und Durchsatz zwischen zwei Geräten, die online sind (etwa 2 Sekunden je Richtung, ein Test zur Zeit). Jeder kann vom eigenen Gerät aus testen; Admins wählen beide Enden. Ergebnisse bleiben bis zum Neustart des Servers erhalten, höchstens 50; Spieler sehen nur Tests, an denen sie beteiligt sind.
 
-Für einen Test lauscht der empfangende Client einige Sekunden auf TCP `28385` und nimmt nur die angekündigte Gegenstelle mit einem Einmalcode an. Die Installer geben diesen Port bereits frei; der Server-Rechner braucht das nie, weil er immer selbst die Verbindung aufbaut.
+Für einen Test lauscht der empfangende Client einige Sekunden auf TCP `28385` und nimmt nur die angekündigte Gegenstelle mit einem Einmalcode an. Die Installer geben diesen Port bereits frei; der Server-Rechner braucht das nie, weil er immer selbst die Verbindung aufbaut. Ein Client, der in dem Moment ein Minispiel hostet, lauscht bereits selbst auf diesem Port; dann beantwortet sein Spiele-Listener den Test (vorher endete der Test mit „Das andere Gerät konnte den Testport nicht öffnen“). Dafür brauchen beide Geräte diese Launcher-Version.
+
+#### Client-Diagnose
+
+![Netzwerk-Tab am Server mit eingeschalteter Client-Diagnose](../assets/screenshots/de/party-client-debugging.webp)
+
+Ein Problem, das nur auf einem Rechner auftritt, etwa späte Chatnachrichten oder ein ruckelndes Minispiel, steht nicht im Log des Servers. Der Server und LAN-Admins können im Netzwerk-Tab die **Client-Diagnose** einschalten. Jeder verbundene Launcher sammelt dann erweiterte Logzeilen zu seiner Party-Verbindung und sendet sie alle paar Sekunden an den Server:
+
+- `action`: jede Aktion des Fensters, wohin sie ging (`server` oder `game_host`) und wie lange der Launcher gewartet hat; häufige Spielmeldungen nur, wenn sie länger als 100 ms brauchten.
+- `probe_answer` und `probe_event`: Alle fünf Sekunden fragt der Launcher den Server und misst die Antwort sowie dieselbe Frage, die als Ereignis über seinen Stream zurückkommt. Ein spätes oder fehlendes `probe_event` bei schnellem `probe_answer` deutet auf den Ereignis-Stream, beides langsam auf das Netzwerk.
+- `state`: Zustand der Streams, ob statt der maskierten Verbindung einfaches HTTP benutzt wird, Hosting-Zustand, offene Fenster.
+- `log`: die eigenen Party-Logzeilen des Launchers (Stream beendet, Aktion nicht gesendet).
+- `window`: Messwerte des Launcher-Fensters: wie lange seine Anfragen samt Wartezeit im Browser brauchten, wie verspätet seine Timer liefen, ausgelassene Wiederholungsanfragen und seine eigene Zeitmessung zum Launcher.
+
+Der Server schreibt eine Datei pro Gerät nach `lan/party-debug/` in seinem Datenordner (`<Gerät>-<Name>.log`, je höchstens 8 MB); der Netzwerk-Tab am Server zeigt Ordner und Dateien. Die Zeilen nennen Aktionen, nie deren Inhalt: kein Chattext, keine Passwörter. Jeder Client zeigt in seinem Netzwerk-Tab einen Hinweis, solange die Diagnose läuft. Nach einem Neustart des Servers ist der Schalter aus; nach dem Test wieder ausschalten.
 
 ### Wer hat was
 
@@ -247,7 +261,7 @@ Ein Client führt die Spiele, die er eröffnet, selbst aus, und die anderen Spie
 
 Jedes Spiel hat über dem Spielfeld dieselbe Steuerleiste:
 
-- **Pause** / **Weiter** (Taste **P**) hält das Spiel für alle an. Jeder Mitspieler der Runde darf pausieren; die Statuszeile zeigt, wer es war. Nach dem Fortsetzen wartet das Spiel noch 1,5 Sekunden, damit niemand überrascht wird. Countdowns und die Aufschlagzeit laufen dort weiter, wo sie standen.
+- **Pause** / **Weiter** (Taste **P**) hält das Spiel für alle an. Jeder Mitspieler der Runde darf pausieren; die Statuszeile zeigt, wer es war. Nach dem Fortsetzen wartet das Spiel noch 1,5 Sekunden, damit niemand überrascht wird. Countdowns und die Aufschlagzeit laufen dort weiter, wo sie standen. Aus einer pausierten Rowstorm-Runde fällt niemand heraus: Wessen Verbindung in der Pause abreißt, bekommt die üblichen zehn Sekunden erst, wenn die Runde wieder läuft.
 - **Stopp** beendet das laufende Spiel für alle. Ein gestopptes Spiel hat keinen Sieger, zählt keinen Sieg und kann nicht ins Turnier eingetragen werden; an den Kartentischen wird das Spiel nicht gewertet, das nächste kann direkt folgen.
 - **Zurücksetzen** beginnt das Spiel mit denselben Spielern von vorn: neuer Durchgang oder neues Match, leere Felder oder ein neues erstes Spiel, und Siegzähler oder Punkteliste beginnen bei null.
 - **Ton an** / **Ton aus** (Taste **M**) schaltet die Spielgeräusche aller Minispiele in diesem Fenster. Die Einstellung bleibt gespeichert. Die Geräusche sind kurze erzeugte Töne und erklingen nur für das Spiel, das gerade zu sehen ist.
@@ -309,7 +323,7 @@ Einer eröffnet eine Runde, andere machen mit, und wer eröffnet hat (oder ein A
 | V | Kamera: Verfolger, Übersicht oder Draufsicht (senkrecht von oben auf die ganze Arena, Norden oben) |
 | F | beim Zuschauen dem nächsten Fahrer folgen |
 
-Auf Touchscreens erscheinen unter der Arena Tasten für links, Turbo und rechts. Die Ansicht nutzt WebGL; ohne WebGL zeigt der Launcher eine flache Draufsicht. Für ein Duell zweier Personen kann ein Admin wie bei Rowstorm **Ins Turnier eintragen** drücken, für ein Turnier mit dem Spielnamen `Glowtrail`.
+Die Arena nimmt die Höhe, die das Fenster darunter noch hat; ein großes Fenster zeigt also eine große Arena statt eines flachen Streifens. Auf Touchscreens erscheinen unter der Arena Tasten für links, Turbo und rechts. Die Ansicht nutzt WebGL; ohne WebGL zeigt der Launcher eine flache Draufsicht. Für ein Duell zweier Personen kann ein Admin wie bei Rowstorm **Ins Turnier eintragen** drücken, für ein Turnier mit dem Spielnamen `Glowtrail`.
 
 #### Pulseball
 
@@ -340,12 +354,14 @@ An drei Stellen liegen Item-Boxen auf der Strecke. Wer durchfährt und kein Item
 
 | Item | Nach vorn | Nach hinten |
 | --- | --- | --- |
-| Ölfleck | vor das Auto geworfen | hinter dem Auto abgelegt; wer durchfährt, dreht sich |
-| Mine | nach vorn geworfen | hinten abgelegt; sie ist nach einer halben Sekunde scharf und stoppt das Auto, das sie trifft |
+| Ölfleck | hinter dem Auto abgelegt; wer durchfährt, dreht sich | ebenso |
+| Mine | hinter dem Auto abgelegt; sie ist nach einer halben Sekunde scharf und stoppt das Auto, das sie trifft | ebenso |
 | Laser | gerader Strahl nach vorn, trifft das erste Auto in der Linie | dasselbe nach hinten |
 | Lenkrakete | steuert auf das nächste Auto vor dir im Rennen zu | auf das nächste hinter dir |
 | Turbo | kurzer Geschwindigkeitsschub | ebenso |
 | Schild | fängt den nächsten Treffer ab | ebenso |
+
+Öl und Minen landen immer hinter dem Auto, egal mit welcher Taste, damit niemand in die eigenen fährt; hinten ist dort, wo das Auto herkommt, auch beim Rückwärtsfahren. Autos, die sich berühren, drängen einander weg wie zwei gleich schwere Körper: Das von hinten getroffene Auto wird schneller und das hintere langsamer, ein Stoß in die Seite lässt das andere Auto seitlich rutschen, und Tür an Tür verliert niemand Tempo.
 
 Je weiter hinten ein Auto liegt, desto stärker die Items (Raketen und Turbo statt Öl und Minen). Bots fahren die Strecke auf ihrer eigenen Spur, setzen zurück, wenn sie feststecken, und setzen Items ein, wenn ein Ziel in Reichweite ist. Verlässt jemand das laufende Rennen, übernimmt ein Bot das Auto. Das Rennen endet, wenn alle menschlichen Fahrer im Ziel sind, spätestens 25 Sekunden nach dem Sieger. Jedes Rennen zählt einen Sieg für den Gewinner; Revanchen behalten den Zähler. Ein Duell zweier Spieler ohne Bots kann in ein wartendes Turnierspiel eingetragen werden.
 
@@ -439,7 +455,7 @@ Der Tab **Sitzplan** zeigt, wer wo sitzt. Ein Admin setzt den Haken **Plan zeich
 | Port | Protokoll | Nötig auf | Zweck |
 | --- | --- | --- | --- |
 | `28384` | UDP | Server | Suche nach LAN-Servern und Kopplung |
-| `28385` | TCP | Server, nur mit `lan_party`; Clients, solange sie ein Minispiel hosten | LAN-Party (Lobby, Chat, Abstimmungen, Essen & Getränke, Flyer); Minispiele auf dem Rechner eines Spielers |
+| `28385` | TCP | Server und Clients, nur mit `lan_party` (Clients: gehostete Minispiele und der Verbindungstest) | LAN-Party (Lobby, Chat, Abstimmungen, Essen & Getränke, Flyer); Minispiele auf dem Rechner eines Spielers |
 | `20209` | UDP | Server und Clients | Ouisync-Datenübertragung (Katalog, Spiele, Weitergabe zwischen Clients) |
 | `28386` | UDP | Clients | Antworten auf die Broadcast-Suche nach Servern |
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import platform
 import tempfile
 import threading
 import time
@@ -23,14 +24,14 @@ from src.core.party.pages import PartyPages
 from src.core.party.tournament import PartyTournaments
 from src.core.party.events import GAME_BUS_CAPACITY, PartyEventBus
 from src.core.party.files import FILE_ID_PATTERN, PartyFiles, clean_file_name
-from src.core.party.netprobe import ProbeListener, run_probe
+from src.core.party.netprobe import ProbeGate, ProbeListener, run_probe
 from src.core.party.jukebox import PartyJukebox
 from src.core.party.identity import PartyClient, PartyClientRegistry, default_nickname
 from src.core.party.relay import PartyAccess, PartyRelay
 from src.core.party.server import GAME_EVENTS_PATH, PARTY_PORT, PartyLanServer
 from src.core.party.glowtrail import PartyGlowtrail
 from src.core.party.arcfall import PartyArcfall
-from src.core.party import arcfall, glowtrail, pulseball, rowstorm, skidfire
+from src.core.party import arcfall, glowtrail, masking, pulseball, rowstorm, skidfire
 from src.core.party.hosting import GameHosting, GameSpec, PartyGameHosts
 from src.core.party.rooms import PartyGameRooms
 from src.core.party.rowstorm import PartyRowstorm
@@ -38,9 +39,12 @@ from src.core.party.skidfire import PartySkidfire
 from src.core.party.seats import PartySeats
 from src.core.party.service import PartyService
 from src.core.party.tally import PartyTally
+from src.core.party.trace import PartyTrace, TraceCollector, clean_line
 from src.core.party.vote import PartyVote
 
 SERVER_RETRY_SECONDS = 30.0
+# How long a test answered on the own party listener may take (accept, pings, throughput both ways).
+PROBE_SHARED_SECONDS = 30.0
 
 # Every minigame with its engine and room options; the same list runs on the
 # server and, for games a player hosts (ADR-0005), on that player's machine.
@@ -96,6 +100,7 @@ class PartyHub:
         self._route_info = route_info
         self._probe_port = probe_port
         self._handled_events: dict[str, float] = {}
+        self._window_streams = 0
         self._last_activity: tuple[str, str] | None = None
         self._last_downloads: tuple[str, str] | None = None
         self._prefs_lock = threading.Lock()
@@ -134,6 +139,8 @@ class PartyHub:
             )
             setattr(self, spec.prefix, rooms)
         self.diagnostics = PartyDiagnostics(self.service)
+        # Client debugging the server switches on (LLNG-409): the switch and the files here...
+        self.trace = PartyTrace(self.service, self._state_dir)
         self.seats = PartySeats(self.service, self._state_dir, server_address=self._own_address)
         self.downloads = PartyDownloads(
             self.service, title_of=game_title or (lambda game_id: game_id), size_of=game_size or (lambda _game_id: 0.0)
@@ -152,6 +159,8 @@ class PartyHub:
             local_bus=self.local_game_bus, host=host, port=port, server_factory=server_factory,
         )
         self.game_relay = relay_factory(self.hosting.server_tap(), path=GAME_EVENTS_PATH, primary=False)
+        # ...and what this launcher collects and sends when it is a client.
+        self.tracer = TraceCollector(self._trace_send, about=self._trace_about, state=self._trace_state)
         for bus, role in ((self.service.bus, "server"), (self.local_bus, "client")):
             threading.Thread(
                 target=self._watch_events, args=(bus, role), daemon=True, name=f"party-{role}-events"
@@ -171,6 +180,31 @@ class PartyHub:
     def _server_connected(self) -> None:
         self._forget_reported_activity()
         self.hosting.server_reconnected()
+        # An older server does not know the question; then debugging stays off.
+        self.tracer.set_enabled(self.role == "client" and self.relay.post_action("debug.state").get("enabled") is True)
+
+    # -- client debugging (LLNG-409) -------------------------------------------
+    def _trace_send(self, name: str, payload: dict) -> dict:
+        if self.role != "client":
+            return {"ok": True, "message": "ok", "enabled": False}
+        return self.relay.post_action(name, payload)
+
+    def _trace_about(self) -> dict:
+        from src.core.version import APP_VERSION  # noqa: PLC0415 - only read when debugging starts
+
+        return {"version": APP_VERSION, "system": platform.platform(), "python": platform.python_version()}
+
+    def _trace_state(self) -> dict:
+        relay, games = self.relay.status(), self.game_relay.status()
+        access = self.read_access()
+        hosting = self.hosting.status()
+        return {
+            "stream": relay.get("state"), "stream_error": relay.get("last_error") or "-",
+            "game_stream": games.get("state"),
+            # True when the server did not answer the masked greeting and plain HTTP is used (LLNG-401).
+            "plain_http": bool(access and masking._known_plain((access.address, int(access.port)))),  # noqa: SLF001
+            "hosting": hosting.get("state"), "windows": self._window_streams,
+        }
 
     @property
     def role(self) -> str:
@@ -212,6 +246,7 @@ class PartyHub:
         with self._lock:
             self._stop_server_locked()
             self._role = "off"
+        self.tracer.close()
         self.hosting.close()
         self.game_hosts.close()
         self.relay.close()
@@ -484,6 +519,22 @@ class PartyHub:
             return {"ok": True, "message": "ok", "host_games": enabled}
         if name == "local.diag_check":
             return self._diag_collect()
+        if name == "local.debug_ping":
+            # The window times this answer and the event that follows it on its stream.
+            nonce = payload.get("nonce")
+            if not isinstance(nonce, str) or len(nonce) > 32:
+                return {"ok": False, "message": "party_action_invalid"}
+            bus = self.local_bus if self.role == "client" else self.service.bus
+            if self.tracer.enabled and not bus.closed:
+                bus.publish("debug.local_echo", {"nonce": nonce}, audience={self._device_id()})
+            return {"ok": True, "message": "ok", "enabled": self.tracer.enabled}
+        if name == "local.debug_log":
+            lines = payload.get("lines")
+            if not isinstance(lines, list) or len(lines) > 100:
+                return {"ok": False, "message": "party_action_invalid"}
+            for line in lines:
+                self.tracer.add("window", text=clean_line(line))
+            return {"ok": True, "message": "ok", "enabled": self.tracer.enabled}
         if name == "local.join":
             return self._join(payload)
         if name == "local.ready_respond":
@@ -496,6 +547,12 @@ class PartyHub:
         while not bus.closed and not self.stop_event.is_set():
             for event in bus.wait(seq, 1.0):
                 seq = event.seq
+                if role == "client" and self.role == role and event.type.startswith("debug."):
+                    if event.type == "debug.state":
+                        self.tracer.set_enabled(event.data.get("enabled") is True)
+                    elif event.type == "debug.echo":
+                        self.tracer.echoed(event.data.get("nonce"))
+                    continue
                 if self.role != role or not event.type.startswith("diag."):
                     continue
                 handler = {"diag.listen": self._diag_listen, "diag.connect": self._diag_connect,
@@ -535,23 +592,45 @@ class PartyHub:
 
     def _diag_listen(self, data: dict) -> None:
         peer = valid_join_address(data.get("peer")) or self._server_address()
+        token = str(data.get("token") or "")
         try:
             listener = ProbeListener(self._probe_port)
         except OSError as exc:
-            logging.getLogger(__name__).warning("party_diag_listen_failed error=%s", exc)
-            self._server_action("diag.failed", {"id": data.get("id"), "reason": "listen_failed"})
+            # The port is taken, usually by this launcher itself: as the party server, or
+            # as the host of a minigame. Then that listener answers the test (LLNG-410).
+            gate = self._own_probe_gate()
+            if gate is None:
+                logging.getLogger(__name__).warning("party_diag_listen_failed error=%s", exc)
+                self._server_action("diag.failed", {"id": data.get("id"), "reason": "listen_failed"})
+                return
+            done = gate.expect(peer, token)
+            try:
+                if self._server_action("diag.ready", {"id": data.get("id"), "shared": True}).get("ok"):
+                    done.wait(PROBE_SHARED_SECONDS)
+            finally:
+                gate.forget(token)
             return
         if not self._server_action("diag.ready", {"id": data.get("id")}).get("ok"):
             listener.close()
             return
-        listener.serve(peer, str(data.get("token") or ""))
+        listener.serve(peer, token)
+
+    def _own_probe_gate(self) -> ProbeGate | None:
+        with self._lock:
+            server = self._server
+        if server is None:
+            server = self.hosting.listener()
+        if server is None or getattr(server, "port", None) != self._probe_port:
+            return None
+        return getattr(server, "probes", None)
 
     def _diag_connect(self, data: dict) -> None:
         address = valid_join_address(data.get("address"))
         try:
             if not address:
                 raise ConnectionError("party_diag_address_invalid")
-            result = run_probe(address, self._probe_port, str(data.get("token") or ""), float(data.get("seconds") or 0))
+            result = run_probe(address, self._probe_port, str(data.get("token") or ""), float(data.get("seconds") or 0),
+                               shared=data.get("shared") is True)
         except (OSError, ValueError, TypeError) as exc:
             logging.getLogger(__name__).info("party_diag_connect_failed error=%s", exc)
             self._server_action("diag.failed", {"id": data.get("id"), "reason": "connect_failed"})
@@ -601,7 +680,7 @@ class PartyHub:
         if role == "client":
             relay = self.relay.status()
             return {"ok": True, "message": "ok", "role": "client", **relay, "share_activity": self.share_activity,
-                    "host_games": self.host_games, "hosting": self.hosting.status()}
+                    "host_games": self.host_games, "hosting": self.hosting.status(), "debug": self.tracer.enabled}
         return {"ok": True, "message": "ok", "role": "off", "state": "disabled", "last_error": ""}
 
     def stream_source(self) -> tuple[PartyEventBus, str, Callable[[], None], Callable[[], None]] | None:
@@ -616,8 +695,13 @@ class PartyHub:
                 lambda: self.service.stream_closed(admin),
             )
         if role == "client":
-            return self.local_bus, self._device_id(), lambda: None, lambda: None
+            return self.local_bus, self._device_id(), lambda: self._count_window(1), lambda: self._count_window(-1)
         return None
+
+    def _count_window(self, change: int) -> None:
+        with self._lock:
+            self._window_streams = max(0, self._window_streams + change)
+        self.tracer.add("window_stream", open=self._window_streams)
 
     def game_stream_source(self) -> tuple[PartyEventBus, str] | None:
         """Return (bus, client_id) for the local frontend's minigame stream."""
@@ -645,10 +729,13 @@ class PartyHub:
             payload = body.get("payload")
             if not isinstance(name, str) or (payload is not None and not isinstance(payload, dict)):
                 return {"ok": False, "message": "party_action_invalid"}
+            started = time.monotonic()
             handled = self.hosting.handle(name, payload or {})
             if handled is not None:
+                self.tracer.action(name, "game_host", time.monotonic() - started, handled)
                 return handled
             result = self.relay.post_action(name, payload)
+            self.tracer.action(name, "server", time.monotonic() - started, result)
             self.hosting.learn(name, payload or {}, result)
             return result
         return {"ok": False, "message": "party_disabled"}

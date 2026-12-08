@@ -881,12 +881,45 @@
     el.topLinksSelect.value = "";
   }
 
-  async function apiGet(path) {
-    const response = await fetch(path, { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+  async function apiGet(path, { timeoutMs = 0 } = {}) {
+    const controller = timeoutMs > 0 && typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : 0;
+    try {
+      const response = await fetch(path, { cache: "no-store", signal: controller?.signal });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      return await response.json();
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-    return response.json();
+  }
+
+  // Client debugging the server switched on (LLNG-409); see party-debug.js.
+  const partyDebugNonce = () => [...window.crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const partyDebug = window.LLNGPartyDebug.create({
+    now: () => performance.now(),
+    about: () => `agent=${navigator.userAgent} hidden=${document.hidden} size=${window.innerWidth}x${window.innerHeight}`,
+    ping: (nonce) => apiPost("/party/action", { type: "local.debug_ping", payload: { nonce } }).then((response) => response?.result),
+    send: (lines) => apiPost("/party/action", { type: "local.debug_log", payload: { lines } }),
+  });
+
+  // LLNG-408: a browser opens at most six connections to the launcher, and the two
+  // event streams hold two of them for good. The page asks for status, traffic,
+  // logs and more on timers; started again while the last answer was still out,
+  // these requests piled up on a slow machine and party actions (a game's key
+  // reports, a chat message) waited behind them. Each timer now skips a turn while
+  // its last one is still running, and the frequent requests give up after a while.
+  const POLL_TIMEOUT_MS = 6000;
+  const runningPolls = new Set();
+
+  function pollOnce(name, run) {
+    if (runningPolls.has(name)) {
+      partyDebug.skippedPoll();
+      return;
+    }
+    runningPolls.add(name);
+    Promise.resolve().then(run).catch(() => {}).finally(() => runningPolls.delete(name));
   }
 
   async function apiPost(path, payload, { timeoutMs = 0 } = {}) {
@@ -1266,6 +1299,31 @@
   // per sample forced a layout), and the series colours are read from the theme
   // every few seconds instead of per draw.
   const topTrafficView = { width: 0, height: 0, colors: null, colorsAt: 0 };
+  // LLNG-404: between two samples the history scrolls on at an even pace
+  // (traffic-motion.js), at most 30 pictures per second and only while there
+  // is something to see.
+  const TOP_TRAFFIC_FRAME_MS = 33;
+  const topTrafficMotion = window.LLNGTrafficMotion.create();
+  const topTrafficFrame = { pending: 0, at: 0, elapsed: 0 };
+  const topTrafficReducedMotion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+
+  function topTrafficStill() {
+    return Boolean(state.settings?.ui_preferences?.reduced_motion || topTrafficReducedMotion?.matches);
+  }
+
+  function stepTopTrafficChart(now) {
+    topTrafficFrame.pending = 0;
+    const elapsed = topTrafficFrame.at ? now - topTrafficFrame.at : TOP_TRAFFIC_FRAME_MS;
+    if (elapsed < TOP_TRAFFIC_FRAME_MS - 4) {
+      topTrafficFrame.pending = window.requestAnimationFrame(stepTopTrafficChart);
+      return;
+    }
+    topTrafficFrame.at = now;
+    // A window that was in the background does not catch up in one leap.
+    topTrafficFrame.elapsed = Math.min(elapsed, 250);
+    window.LLNGTrafficMotion.advance(topTrafficMotion, topTrafficFrame.elapsed);
+    drawTopTrafficChart(state.topTrafficMode === "bar" ? "bar" : "line");
+  }
 
   function measureTopTrafficChart() {
     const bar = el.topTrafficChart?.parentElement;
@@ -1289,7 +1347,12 @@
 
   function drawTopTrafficChart(mode) {
     const canvas = el.topTrafficChart;
-    if (!canvas?.getContext || document.hidden) return;
+    const elapsed = topTrafficFrame.elapsed;
+    topTrafficFrame.elapsed = 0;
+    if (!canvas?.getContext || document.hidden) {
+      topTrafficMotion.lag = 0;
+      return;
+    }
     if (!topTrafficView.width) measureTopTrafficChart();
     const { width, height } = topTrafficView;
     const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -1300,17 +1363,25 @@
     }
     const g = canvas.getContext("2d");
     if (!g) return;
-    const visibleCount = Math.max(12, Math.ceil(width / TOP_TRAFFIC_SAMPLE_PX) + 1);
+    // Three more than fit: one sliding in at the right, the others leaving at the left.
+    const visibleCount = Math.max(12, Math.ceil(width / TOP_TRAFFIC_SAMPLE_PX) + 4);
     // Samples are normalized when they are stored; only the visible ones are touched.
     const visibleHistory = state.topTrafficHistory.slice(-visibleCount);
+    const peak = topTrafficHistoryMax(visibleHistory);
     // Headroom so peaks do not touch the top edge.
-    const maxValue = topTrafficHistoryMax(visibleHistory) * 1.15;
+    const targetMax = peak * 1.15;
+    // Nothing moves visibly without traffic, so an idle launcher draws once per sample.
+    if (topTrafficStill() || peak <= 1) window.LLNGTrafficMotion.settle(topTrafficMotion, targetMax);
+    const maxValue = window.LLNGTrafficMotion.easeMax(topTrafficMotion, targetMax, elapsed);
+    const lag = topTrafficMotion.lag;
+    if ((lag > 0 || maxValue !== targetMax) && !topTrafficFrame.pending) {
+      if (!elapsed) topTrafficFrame.at = performance.now();
+      topTrafficFrame.pending = window.requestAnimationFrame(stepTopTrafficChart);
+    }
     const top = 4;
     const bottom = height - 1;
     const innerHeight = bottom - top;
-    // A short history is stretched over the full width; a long one scrolls in from the right.
-    const step = visibleHistory.length > 1 ? Math.max(TOP_TRAFFIC_SAMPLE_PX, width / (visibleHistory.length - 1)) : TOP_TRAFFIC_SAMPLE_PX;
-    const xAt = (index) => width - (visibleHistory.length - 1 - index) * step;
+    const { step, x: xAt } = window.LLNGTrafficMotion.layout(visibleHistory.length, lag, width, TOP_TRAFFIC_SAMPLE_PX);
     const yAt = (value) => bottom - Math.min(1, Math.max(0, Number(value || 0)) / maxValue) * innerHeight;
     const colors = topTrafficColors();
     const keys = trafficSeriesLegend().map((series) => series.key);
@@ -1365,7 +1436,7 @@
           g.fillStyle = fills[lane];
           g.beginPath();
           trace();
-          g.lineTo(width, bottom);
+          g.lineTo(xAt(visibleHistory.length - 1), bottom);
           g.lineTo(xAt(0), bottom);
           g.closePath();
           g.fill();
@@ -1428,6 +1499,7 @@
     if (state.topTrafficHistory.length > TOP_TRAFFIC_HISTORY_LIMIT + 256) {
       state.topTrafficHistory.splice(0, state.topTrafficHistory.length - TOP_TRAFFIC_HISTORY_LIMIT);
     }
+    window.LLNGTrafficMotion.sample(topTrafficMotion, performance.now());
     renderTopTrafficChart();
   }
 
@@ -3492,6 +3564,7 @@
     }
     const wasActive = isPartyActive();
     state.party = payload;
+    partyDebug.setEnabled(payload.role === "client" && payload.debug === true);
     renderLanPartyStatus();
     renderPartyDock();
     if (!isPartyActive()) {
@@ -3680,10 +3753,18 @@
   }
 
   async function partyAction(type, payload = {}) {
-    const response = await apiPost("/party/action", { type, payload });
-    const result = response?.result || {};
-    if (!result.ok) throw new Error(result.message || "party_action_failed");
-    return result;
+    const started = performance.now();
+    let ok = false;
+    try {
+      const response = await apiPost("/party/action", { type, payload });
+      const result = response?.result || {};
+      if (!result.ok) throw new Error(result.message || "party_action_failed");
+      ok = true;
+      return result;
+    } finally {
+      // Client debugging (LLNG-409): how long the page waited, the browser's queue included.
+      if (!type.startsWith("local.debug_")) partyDebug.action(type, performance.now() - started, ok);
+    }
   }
 
   function partyErrorText(error) {
@@ -5945,7 +6026,10 @@
   // ---- LAN diagnostics (LLNG-347) ----
   const DIAG_STATIC_TEXT = [
     ["tab-diag-label", "ui.diag_tab", "Network"], ["diag-check", "ui.diag_check", "Check this device"],
-    ["diag-collect", "ui.diag_collect", "Check all devices"], ["diag-devices-title", "ui.diag_devices", "Devices"],
+    ["diag-collect", "ui.diag_collect", "Check all devices"],
+    ["diag-debug-label", "ui.diag_debug_label", "Client debugging: connected launchers send extended logs to this server"],
+    ["diag-debug-active", "ui.diag_debug_active", "The server has switched on client debugging: this launcher sends extended logs about its party connection to the server. They name actions, never their contents."],
+    ["diag-devices-title", "ui.diag_devices", "Devices"],
     ["diag-test-title", "ui.diag_test", "Connection test"], ["diag-source-label", "ui.diag_from", "From"],
     ["diag-target-label", "ui.diag_to", "To"], ["diag-throughput-label", "ui.diag_throughput", "Measure throughput"],
     ["diag-start", "ui.diag_start", "Start test"],
@@ -5988,6 +6072,8 @@
     if (!isPartyActive()) return;
     try {
       state.diag = await partyAction("diag.state");
+      // An older server has no client debugging; then the switch stays hidden.
+      state.partyDebugState = await partyAction("debug.state").catch(() => null);
     } catch (error) {
       document.getElementById("diag-status").textContent = partyErrorText(error);
       return;
@@ -6039,6 +6125,7 @@
     if (!table || !data) return;
     const manage = Boolean(data.can_manage);
     document.getElementById("diag-collect").hidden = !manage;
+    renderPartyDebugSwitch();
     document.getElementById("diag-source-wrap").hidden = !manage;
     document.getElementById("diag-hints").replaceChildren(...data.hints.map((hint) => textElement("li", diagHintText(hint))));
     const shown = data.devices.filter((device) => manage || device.client_id === data.client_id);
@@ -6072,7 +6159,34 @@
     });
   }
 
+  function renderPartyDebugSwitch() {
+    const box = document.getElementById("diag-debug");
+    const debug = state.partyDebugState;
+    if (!box) return;
+    document.getElementById("diag-debug-active").hidden = !partyDebug.isEnabled();
+    box.hidden = !debug?.can_manage;
+    if (box.hidden) return;
+    document.getElementById("diag-debug-toggle").checked = Boolean(debug.enabled);
+    const files = debug.files || [];
+    const lines = [t("ui.diag_debug_hint", "Every connected launcher then collects extended log lines about its party connection (how long actions take and which way they go, its event streams, a timed probe to this server, what its window measures) and sends them here. They name actions, never their contents. Switch it off again after the test.")];
+    if (debug.folder) {
+      lines.push(t("ui.diag_debug_folder", "The lines are written to one file per device in: {folder}").replace("{folder}", debug.folder));
+      if (files.length) {
+        lines.push(files.map((file) => `${file.name} (${formatBytes(file.bytes)})`).join(", "));
+      }
+    }
+    document.getElementById("diag-debug-info").replaceChildren(...lines.map((line) => textElement("p", line, "settings-hint")));
+  }
+
   function bindDiagEvents() {
+    onPartyEvent("debug.state", () => {
+      refreshLanPartyStatus().catch(() => {});
+      if (state.activeTab === "diag") loadDiag().catch(() => {});
+    });
+    onPartyEvent("debug.local_echo", (data) => partyDebug.echoed(data?.nonce));
+    document.getElementById("diag-debug-toggle")?.addEventListener("change", (event) => {
+      runDiagAction("debug.set", { enabled: event.target.checked });
+    });
     onPartyEvent("diag.changed", () => { if (state.activeTab === "diag") loadDiag().catch(() => {}); });
     onPartyEvent("party.resync", () => { if (state.activeTab === "diag") loadDiag().catch(() => {}); });
     document.getElementById("diag-check")?.addEventListener("click", () => runDiagAction("local.diag_check"));
@@ -11485,9 +11599,9 @@
 
   async function refreshSyncWidgets() {
     const [statusResult, speedResult, providersResult] = await Promise.allSettled([
-      apiGet("/sync/status"),
-      apiGet("/sync/speed"),
-      apiGet("/sync/providers"),
+      apiGet("/sync/status", { timeoutMs: POLL_TIMEOUT_MS }),
+      apiGet("/sync/speed", { timeoutMs: POLL_TIMEOUT_MS }),
+      apiGet("/sync/providers", { timeoutMs: POLL_TIMEOUT_MS }),
     ]);
     const statusPayload = statusResult.status === "fulfilled" ? statusResult.value : null;
     const speedPayload = speedResult.status === "fulfilled" ? speedResult.value : null;
@@ -13351,22 +13465,16 @@
     loadFirewallStatus().catch(() => {});
     refreshLanPartyStatus().catch(() => {});
 
+    window.setInterval(() => pollOnce("sync", refreshSyncWidgets), 1500);
+    window.setInterval(() => pollOnce("logs", loadLogs), 3000);
+    window.setInterval(() => pollOnce("catalog", refreshCatalogSyncProgress), 4000);
+    window.setInterval(() => pollOnce("install", refreshInstallStateBackground), 30000);
+    window.setInterval(() => pollOnce("update", refreshUpdateAvailabilityHint), 15000);
+    window.setInterval(() => pollOnce("site", loadLauncherSite), 15000);
+    window.setInterval(() => partyDebug.timerTick(), window.LLNGPartyDebug.TIMER_MS);
     window.setInterval(() => {
-      refreshSyncWidgets().catch(() => {});
-    }, 1500);
-    window.setInterval(() => {
-      loadLogs().catch(() => {});
-    }, 3000);
-    window.setInterval(() => {
-      refreshCatalogSyncProgress().catch(() => {});
-    }, 4000);
-    window.setInterval(refreshInstallStateBackground, 30000);
-    window.setInterval(() => {
-      refreshUpdateAvailabilityHint().catch(() => {});
-    }, 15000);
-    window.setInterval(() => {
-      loadLauncherSite().catch(() => {});
-    }, 15000);
+      if (partyDebug.isEnabled()) partyDebug.report(partyDebugNonce()).catch(() => {});
+    }, window.LLNGPartyDebug.REPORT_MS);
   }
 
   bootstrap().catch((err) => {

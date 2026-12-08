@@ -213,6 +213,8 @@ class PartyDiagnostics:
             if session["ready"]:
                 return {"ok": True, "message": "ok"}
             session["ready"] = True
+            # The listener answers on its party listener, which holds the port (LLNG-410).
+            session["shared"] = payload.get("shared") is True
         self._service.bus.publish(
             "diag.connect",
             {
@@ -221,6 +223,7 @@ class PartyDiagnostics:
                 "token": session["token"],
                 "address": session["listener_address"],
                 "seconds": session["seconds"],
+                "shared": session["shared"],
             },
             audience={session["connector"]},
         )

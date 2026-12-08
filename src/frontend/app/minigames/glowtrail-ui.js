@@ -89,6 +89,16 @@
     }));
   }
 
+  // Room kept below the stage: the panel's own edge, and the jukebox spectrum when it shows.
+  const STAGE_BOTTOM_PX = 44;
+  const SPECTRUM_STRIP_PX = 44;
+  const STAGE_MIN_PX = 320;
+
+  // Height of the stage so that it ends at the bottom of the window (LLNG-406).
+  function stageHeight(top, viewport, reserve) {
+    return Math.max(STAGE_MIN_PX, Math.floor(viewport - top - reserve));
+  }
+
   function statusLine(t, round, selfId) {
     if (!round) return t("ui.glowtrail_no_round", "No round is open.");
     const names = round.players.map((player) => player.name).join(", ");
@@ -360,8 +370,19 @@
       context.globalAlpha = 1;
     }
 
+    // LLNG-406: the stage takes the height the window has left below it; with a
+    // fixed limit it was a flat strip in a large window.
+    function fitStage() {
+      const stage = node("glowtrail-stage");
+      const top = stage.getBoundingClientRect().top + window.scrollY;
+      const spectrum = document.body.classList.contains("fx-spectrum-on") ? SPECTRUM_STRIP_PX : 0;
+      const height = `${stageHeight(top, window.innerHeight, STAGE_BOTTOM_PX + spectrum)}px`;
+      if (stage.style.height !== height) stage.style.height = height;
+    }
+
     function resize() {
       const canvas = node("glowtrail-canvas");
+      fitStage();
       const box = canvas.parentElement.getBoundingClientRect();
       const ratio = Math.min(2, window.devicePixelRatio || 1);
       const width = Math.max(320, Math.round(box.width * ratio)), height = Math.max(240, Math.round(box.height * ratio));
@@ -620,7 +641,7 @@
     return { applyText, load: () => load().then(ensureLoop), bind };
   }
 
-  const api = { create, applyTick, ridersFrom, statusLine };
+  const api = { create, applyTick, ridersFrom, statusLine, stageHeight };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.GlowtrailUI = api;
 })();

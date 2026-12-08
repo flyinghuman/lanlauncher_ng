@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import tempfile
 import threading
 import time
@@ -13,6 +14,7 @@ from src.core.party.events import PartyEventBus
 from src.core.party.hub import PartyHub
 from src.core.party.identity import PartyClient, PartyClientRegistry
 from src.core.party.netprobe import ProbeListener, run_probe
+from src.core.party.server import PartyLanServer
 from src.core.party.service import PartyService
 from src.core.platform.common.netinfo import route_info
 
@@ -117,7 +119,78 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(state["results"][0]["reason"], "timeout")
 
 
+class SharedListenerTests(unittest.TestCase):
+    """A machine whose party port its own listener holds answers the test there (LLNG-410)."""
+
+    def setUp(self) -> None:
+        registry = PartyClientRegistry(None, admin_identity=_server)
+        self.service = PartyService(registry, PartyEventBus(), admin_identity=_server)
+        self.server = PartyLanServer(self.service, host="127.0.0.1", port=0)
+        self.server.start()
+        self.addCleanup(self.service.bus.close)
+        self.addCleanup(self.server.close)
+
+    def test_the_party_listener_serves_an_expected_test_and_nothing_else(self) -> None:
+        done = self.server.probes.expect("127.0.0.1", "right")
+        with self.assertRaises((OSError, ConnectionError)):
+            run_probe("127.0.0.1", self.server.port, "wrong", 0, shared=True)
+        self.assertFalse(done.is_set())
+        result = run_probe("127.0.0.1", self.server.port, "right", 0.2, shared=True)
+        self.assertTrue(done.wait(5))
+        self.assertGreater(result["up_mbit"], 0)
+        self.assertGreater(result["down_mbit"], 0)
+        # Used once; and without an expected test the listener is plain HTTP as before.
+        with self.assertRaises((OSError, ConnectionError)):
+            run_probe("127.0.0.1", self.server.port, "right", 0, shared=True)
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=5)
+        self.addCleanup(connection.close)
+        connection.request("GET", "/nothing")
+        self.assertIn(connection.getresponse().status, (401, 404))
+
+    def test_a_test_from_another_address_is_refused(self) -> None:
+        done = self.server.probes.expect("10.9.9.9", "right")
+        with self.assertRaises((OSError, ConnectionError)):
+            run_probe("127.0.0.1", self.server.port, "right", 0, shared=True)
+        self.assertFalse(done.is_set())
+
+
 class HubDiagnosticsTests(unittest.TestCase):
+    def test_a_device_that_holds_the_party_port_listens_on_its_own_listener(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            hub = PartyHub(Path(tmp), device_id=lambda: ADMIN_ID, nickname=lambda: "Host", host="127.0.0.1", port=0)
+            self.addCleanup(hub.close)
+            hub.refresh("server")
+            port = hub._server.port  # noqa: SLF001
+            hub._probe_port = port  # noqa: SLF001 - the port the listener holds
+            calls: list = []
+            hub._server_action = lambda name, payload: calls.append((name, payload)) or {"ok": True}  # noqa: SLF001
+            thread = threading.Thread(target=hub._diag_listen, args=({"id": "s1", "token": "tok", "peer": "127.0.0.1"},))  # noqa: SLF001
+            thread.start()
+            deadline = time.monotonic() + 5
+            while not calls and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertEqual(calls, [("diag.ready", {"id": "s1", "shared": True})])
+            self.assertGreaterEqual(run_probe("127.0.0.1", port, "tok", 0, shared=True)["latency_ms"], 0)
+            thread.join(5)
+            self.assertFalse(thread.is_alive())
+
+    def test_the_connector_learns_that_the_listener_shares_its_port(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            hub = PartyHub(Path(tmp), device_id=lambda: ADMIN_ID, nickname=lambda: "Host")
+            self.addCleanup(hub.close)
+            hub._role = "server"  # noqa: SLF001
+            hub.registry.issue(CLIENTS[0])
+            peer = hub.registry.get(CLIENTS[0])
+            hub.service.note_address(peer.client_id, "127.0.0.1")
+            hub.service.stream_opened(peer)
+            hub.service.stream_opened(hub.admin_identity())
+            hub._diag_connect = lambda data: None  # noqa: SLF001 - only the event is looked at
+            seq = hub.service.bus.head
+            session = hub.service.perform(hub.admin_identity(), "diag.test", {"target": peer.client_id})["id"]
+            self.assertTrue(hub.service.perform(peer, "diag.ready", {"id": session, "shared": True})["ok"])
+            event = next(item for item in hub.service.bus.wait(seq, 0) if item.type == "diag.connect")
+            self.assertIs(event.data["shared"], True)
+
     def test_the_server_device_carries_out_a_test_as_connector(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             hub = PartyHub(Path(tmp), device_id=lambda: ADMIN_ID, nickname=lambda: "Host")

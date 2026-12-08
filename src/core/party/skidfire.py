@@ -54,6 +54,10 @@ STEER_FULL_SPEED = 160.0
 SPIN_RATE = 9.0
 SPIN_DRAG = 2.5
 WALL_BOUNCE = 0.35
+# Two cars that touch (LLNG-407): how much of the closing speed bounces back, and
+# how fast the tyres take away the sideways slide a push leaves behind.
+CAR_BOUNCE = 0.3
+SLIDE_GRIP = 5.0
 BOT_POWER = 0.94
 
 # Items.
@@ -67,6 +71,9 @@ OIL_TICKS = 15 * 60
 MINE_R = 12.0
 MINE_ARM_TICKS = 30
 MINE_TICKS = 40 * 60
+# Oil and mines land this far behind the car, outside the reach they trigger at.
+OIL_DROP = CAR_R + OIL_R + 12.0
+MINE_DROP = CAR_R + MINE_R + 12.0
 LASER_RANGE = 520.0
 MISSILE_SPEED = 640.0
 MISSILE_TURN = 3.2
@@ -238,6 +245,56 @@ def step_car(car: dict, throttle: bool, brake: bool, steer: int, off_track: bool
         car["speed"] = -car["speed"] * WALL_BOUNCE
 
 
+def slide_car(car: dict, dt: float) -> None:
+    """Move the car by the slide a push left behind; the tyres wear it off."""
+    if not car["sx"] and not car["sy"]:
+        return
+    car["x"] = min(WORLD_W - CAR_R, max(CAR_R, car["x"] + car["sx"] * dt))
+    car["y"] = min(WORLD_H - CAR_R, max(CAR_R, car["y"] + car["sy"] * dt))
+    keep = math.exp(-SLIDE_GRIP * dt)
+    car["sx"], car["sy"] = car["sx"] * keep, car["sy"] * keep
+    if car["sx"] * car["sx"] + car["sy"] * car["sy"] < 1.0:
+        car["sx"] = car["sy"] = 0.0
+
+
+def bump_cars(a: dict, b: dict) -> bool:
+    """Two touching cars push each other away like two equal bodies; True when they touched.
+
+    They are moved apart, and the speed they close in with is exchanged along the
+    line between them (momentum is kept, a part bounces back). What that leaves
+    along a car's own heading stays its driven speed: the car hit from behind
+    gets faster, the one behind slower. The rest is a sideways slide. Cars side
+    by side do not close in, so they lose nothing (LLNG-407; before, every
+    touch took 8 % of both cars' speed per tick).
+    """
+    reach = CAR_R * 2
+    dx, dy = b["x"] - a["x"], b["y"] - a["y"]
+    distance_sq = dx * dx + dy * dy
+    if distance_sq >= reach * reach:
+        return False
+    distance = math.sqrt(distance_sq)
+    if distance > 0:
+        nx, ny = dx / distance, dy / distance
+    else:  # exactly on top of each other: apart across a's heading
+        nx, ny = -math.sin(a["angle"]), math.cos(a["angle"])
+    push = (reach - distance) / 2
+    a["x"], a["y"] = a["x"] - nx * push, a["y"] - ny * push
+    b["x"], b["y"] = b["x"] + nx * push, b["y"] + ny * push
+    velocity = []
+    for car in (a, b):
+        velocity.append((math.cos(car["angle"]) * car["speed"] + car["sx"], math.sin(car["angle"]) * car["speed"] + car["sy"]))
+    closing = (velocity[1][0] - velocity[0][0]) * nx + (velocity[1][1] - velocity[0][1]) * ny
+    if closing >= 0:
+        return True  # already moving apart
+    impulse = -(1 + CAR_BOUNCE) * closing / 2
+    for car, (vx, vy), sign in ((a, velocity[0], -1.0), (b, velocity[1], 1.0)):
+        vx, vy = vx + sign * impulse * nx, vy + sign * impulse * ny
+        hx, hy = math.cos(car["angle"]), math.sin(car["angle"])
+        car["speed"] = vx * hx + vy * hy
+        car["sx"], car["sy"] = vx - hx * car["speed"], vy - hy * car["speed"]
+    return True
+
+
 def item_weights(rank: int, cars: int) -> dict[str, float]:
     """Leaders get defensive items, the back of the field the strong ones."""
     share = (rank - 1) / (cars - 1) if cars > 1 else 0.0
@@ -384,7 +441,9 @@ class PartySkidfire:
 
     @staticmethod
     def _car() -> dict:
-        return {"x": 0.0, "y": 0.0, "angle": 0.0, "speed": 0.0, "spin": 0.0, "boost": 0.0, "shield": 0.0, "power": 1.0}
+        # sx/sy: sideways slide from a push by another car, on top of the driven speed.
+        return {"x": 0.0, "y": 0.0, "angle": 0.0, "speed": 0.0, "spin": 0.0, "boost": 0.0, "shield": 0.0, "power": 1.0,
+                "sx": 0.0, "sy": 0.0}
 
     def _player(self, name: str, slot: int, bot: bool = False) -> dict:
         car = self._car()
@@ -517,7 +576,7 @@ class PartySkidfire:
             x, y = points[index]
             car = player["car"]
             car.update(x=x + math.cos(angle + math.pi / 2) * side, y=y + math.sin(angle + math.pi / 2) * side, angle=angle,
-                       speed=0.0, spin=0.0, boost=0.0, shield=0.0)
+                       speed=0.0, spin=0.0, boost=0.0, shield=0.0, sx=0.0, sy=0.0)
             player.update(auto=False, place=0, seg=index, lap=0, half=True, finish_tick=0, item="", oil_cool=0,
                           throttle=False, brake=False, steer=0, lane=self._rng.uniform(-35.0, 35.0), stuck=0, reverse=0,
                           item_wait=0)
@@ -657,6 +716,7 @@ class PartySkidfire:
             if distance > TRACK_WIDTH * 1.5:  # far off the track (or teleported): search everywhere
                 seg, distance = nearest(points, car["x"], car["y"])
             step_car(car, player["throttle"], player["brake"], player["steer"], distance > half, TICK_SECONDS)
+            slide_car(car, TICK_SECONDS)
             car["shield"] = max(0.0, car["shield"] - TICK_SECONDS)
             if player["oil_cool"]:
                 player["oil_cool"] -= 1
@@ -708,22 +768,9 @@ class PartySkidfire:
     def _collide_cars_locked(self, game: dict) -> None:
         # Cars that are home drive on as ghosts, so they never block the line.
         cars = [player["car"] for player in game["players"].values() if not player["finish_tick"]]
-        reach = CAR_R * 2
         for index, a in enumerate(cars):
             for b in cars[index + 1:]:
-                dx, dy = b["x"] - a["x"], b["y"] - a["y"]
-                distance_sq = dx * dx + dy * dy
-                if distance_sq >= reach * reach:
-                    continue
-                distance = math.sqrt(distance_sq) or 1.0
-                push = (reach - distance) / 2
-                nx, ny = dx / distance, dy / distance
-                a["x"] -= nx * push
-                a["y"] -= ny * push
-                b["x"] += nx * push
-                b["y"] += ny * push
-                a["speed"] *= 0.92
-                b["speed"] *= 0.92
+                bump_cars(a, b)
 
     def _items_locked(self, game: dict, ranking: list[str]) -> None:
         boxes = self._boxes(game["track"])
@@ -758,11 +805,15 @@ class PartySkidfire:
         elif item == "shield":
             car["shield"] = SHIELD_SECONDS
         elif item in ("oil", "mine"):
-            reach = 90.0 if sign > 0 else 36.0
+            # Always behind the car, whichever key was used (LLNG-407): laid in front, the
+            # driver ran into the own oil or mine. Behind is where the car comes from,
+            # so a reversing car leaves it at its nose.
+            away = car["angle"] if car["speed"] < 0 else wrap_angle(car["angle"] + math.pi)
+            reach = OIL_DROP if item == "oil" else MINE_DROP
             game["hazards"].append({
                 "id": self._new_id(game), "kind": item, "born": game["tick"],
-                "x": min(WORLD_W, max(0.0, car["x"] + math.cos(heading) * reach)),
-                "y": min(WORLD_H, max(0.0, car["y"] + math.sin(heading) * reach)),
+                "x": min(WORLD_W, max(0.0, car["x"] + math.cos(away) * reach)),
+                "y": min(WORLD_H, max(0.0, car["y"] + math.sin(away) * reach)),
                 "until": game["tick"] + (OIL_TICKS if item == "oil" else MINE_TICKS),
             })
         elif item == "laser":

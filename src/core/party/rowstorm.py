@@ -590,7 +590,14 @@ class PartyRowstorm:
         with self._lock:
             if self._round is None or self._round["id"] != game_id or client_id not in self._round["players"]:
                 return
-            self._drop_locked(client_id)
+            # Nobody drops out of a paused round (LLNG-405): windows are quiet then, and a
+            # short break in a connection would end the round under the players' hands.
+            waiting = self._round["status"] == "running" and gameflow.frozen(self._round, self._clock())
+            if not waiting:
+                self._drop_locked(client_id)
+        if waiting:
+            self._later(OFFLINE_GRACE_SECONDS, lambda: self._drop_if_still_offline(client_id, game_id))
+            return
         self._changed()
 
     # -- tournaments (LLNG-346) ----------------------------------------------

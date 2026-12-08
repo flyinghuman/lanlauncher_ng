@@ -132,7 +132,8 @@ class HudShellStaticTests(unittest.TestCase):
         measure = self.app_js.split("function measureTopTrafficChart()", 1)[1].split("\n  }\n", 1)[0]
         self.assertIn("el.topTrafficChart?.parentElement", measure)
         draw = self.app_js.split("function drawTopTrafficChart(mode)", 1)[1].split("\n  }\n", 1)[0]
-        self.assertIn("width / (visibleHistory.length - 1)", draw)
+        # A short history is stretched over the full width (traffic-motion.js, LLNG-404).
+        self.assertIn("window.LLNGTrafficMotion.layout(visibleHistory.length, lag, width, TOP_TRAFFIC_SAMPLE_PX)", draw)
         css = Path("src/frontend/styles/hud.css").read_text(encoding="utf-8")
         backdrop = css.split(".top-traffic-backdrop {", 1)[1].split("}", 1)[0]
         for rule in ("position: absolute;", "inset: 0;", "pointer-events: none;", "opacity: 0.5;"):

@@ -287,6 +287,30 @@ function Write-UnelevatedJournal([string]$phase, [string]$status, [string]$detai
     }
 }
 
+function Repair-FirewallRules([string]$targetPath) {
+    # LLNG-410: an update never touched the firewall, so installs from before the
+    # setup created rules stayed without them. Same rules and names as the setup;
+    # only with administrator rights, and never a reason for the update to fail.
+    if (-not (Test-IsAdministrator)) {
+        return
+    }
+    try {
+        $netsh = Join-Path $env:SystemRoot "System32\netsh.exe"
+        foreach ($rule in @(@("UDP", 28384), @("TCP", 28385), @("UDP", 20209), @("UDP", 28386))) {
+            $name = "LANLauncherNG $($rule[0]) $($rule[1])"
+            & $netsh advfirewall firewall delete rule "name=$name" | Out-Null
+            & $netsh advfirewall firewall add rule "name=$name" dir=in action=allow "protocol=$($rule[0])" "localport=$($rule[1])" profile=any | Out-Null
+        }
+        # A block rule Windows kept for the launcher's Python would override the port rules.
+        foreach ($exe in @("python.exe", "pythonw.exe")) {
+            $program = Join-Path $targetPath "vendor\bin\windows-amd64\python\$exe"
+            & $netsh advfirewall firewall delete rule name=all dir=in "program=$program" | Out-Null
+        }
+    } catch {
+        Write-Output "[updater] firewall rules not refreshed: $($_.Exception.Message)"
+    }
+}
+
 function Restore-LauncherWriteAccess([string]$targetPath) {
     # The swapped-in folders inherit the read-only rights of their parent (under
     # "Program Files" that is read-only for users). The installer grants the Users
@@ -532,6 +556,7 @@ try {
             }
 
             Restore-LauncherWriteAccess $resolvedTargetPath
+            Repair-FirewallRules $resolvedTargetPath
             Write-Journal -phase "swap" -status "ok" -detail "directory_swap_complete"
             if (Test-PostUpdateHealth -basePath $resolvedTargetPath) {
                 Write-Journal -phase "health" -status "ok" -detail "health_check_passed"

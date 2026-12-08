@@ -40,6 +40,21 @@ class WindowsUpdaterWrapperTests(unittest.TestCase):
             parts.append(script[start:script.index("\n}\n", start) + 3])
         return "\n".join(parts)
 
+    def test_an_update_refreshes_the_firewall_rules_like_the_setup(self) -> None:
+        # LLNG-410: updates never touched the firewall, so old installs stayed without rules.
+        script = Path("scripts/wrappers/windows/llng-updater.ps1").read_text(encoding="utf-8-sig")
+        body = script.split("function Repair-FirewallRules", 1)[1].split("\nfunction ", 1)[0]
+        self.assertIn("if (-not (Test-IsAdministrator)) {\n        return", body.replace("\r\n", "\n"))
+        for protocol, port in (("UDP", 28384), ("TCP", 28385), ("UDP", 20209), ("UDP", 28386)):
+            self.assertIn(f'@("{protocol}", {port})', body)
+        self.assertIn('"name=$name" dir=in action=allow', body)
+        self.assertIn("delete rule name=all dir=in", body, "the block rule Windows may keep for the launcher program")
+        self.assertIn("} catch {", body, "never a reason for the update to fail")
+        self.assertIn("Repair-FirewallRules $resolvedTargetPath", script.split("function Repair-FirewallRules", 1)[1])
+        setup = Path("packaging/windows/inno/lanlauncherng.iss").read_text(encoding="utf-8-sig")
+        for exe in ("python.exe", "pythonw.exe"):
+            self.assertIn(f'delete rule name=all dir=in program=""{{app}}\\vendor\\bin\\windows-amd64\\python\\{exe}""', setup)
+
     def test_elevation_does_not_depend_on_a_folder_next_to_the_install_root(self) -> None:
         # LLNG-402: with UAC the unelevated updater died before the prompt, because it
         # created its journal folder under "Program Files"; and a swapped-in data

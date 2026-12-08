@@ -9,6 +9,7 @@ from __future__ import annotations
 import hmac
 import socket
 import struct
+import threading
 import time
 
 CHUNK = 64 * 1024
@@ -18,6 +19,8 @@ MAX_BYTES = 4 * 1024**3
 ACCEPT_TIMEOUT = 15.0
 IO_TIMEOUT = 10.0
 PINGS = 10
+# First bytes of a test that arrives on a party listener instead of an own socket (LLNG-410).
+SHARED_PREFIX = b"LLNG-PROBE/1 "
 _LENGTH = struct.Struct("!I")
 
 
@@ -59,6 +62,76 @@ def _receive_stream(sock: socket.socket) -> tuple[int, float]:
             raise ConnectionError("probe_protocol")
         _read_exact(sock, size)
         total += size
+
+
+def _serve(connection: socket.socket) -> None:
+    connection.sendall(b"OK\n")
+    for _ in range(PINGS + 8):
+        command, _, argument = _read_line(connection).partition(" ")
+        if command == "PING":
+            connection.sendall(b"PONG\n")
+        elif command == "UP":
+            total, elapsed = _receive_stream(connection)
+            connection.sendall(f"{total} {elapsed:.6f}\n".encode("ascii"))
+        elif command == "DOWN":
+            _send_for(connection, min(float(argument), MAX_SECONDS))
+        else:
+            return
+
+
+class ProbeGate:
+    """Tests answered on a party listener that already holds the port (LLNG-410).
+
+    A server, and a player who hosts minigames, listen on the party port
+    themselves; a second socket for the test cannot be opened there. Their
+    listener hands a connection that starts with ``SHARED_PREFIX`` to this
+    gate, which serves it when a test with that one-time token is expected.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._expected: dict[str, tuple[str, threading.Event]] = {}
+
+    def expect(self, peer: str, token: str) -> threading.Event:
+        done = threading.Event()
+        with self._lock:
+            self._expected[token] = (peer, done)
+        return done
+
+    def forget(self, token: str) -> None:
+        with self._lock:
+            self._expected.pop(token, None)
+
+    def take(self, connection: socket.socket, address: str) -> bool:
+        """True when the connection was a test (served or refused); False leaves it untouched."""
+        with self._lock:
+            if not self._expected:
+                return False
+        try:
+            seen = b""
+            deadline = time.monotonic() + 3.0
+            while len(seen) < len(SHARED_PREFIX):
+                seen = connection.recv(len(SHARED_PREFIX), socket.MSG_PEEK)
+                if not seen or seen != SHARED_PREFIX[:len(seen)]:
+                    return False
+                if len(seen) < len(SHARED_PREFIX):
+                    if time.monotonic() > deadline:
+                        return False
+                    time.sleep(0.005)
+            connection.settimeout(IO_TIMEOUT)
+            token = _read_line(connection)[len(SHARED_PREFIX):]
+            with self._lock:
+                peer, done = self._expected.get(token, ("", None))
+                if done is None or (peer and address != peer):
+                    return True
+                del self._expected[token]
+            try:
+                _serve(connection)
+            finally:
+                done.set()
+        except (OSError, ValueError, struct.error):
+            pass
+        return True
 
 
 class ProbeListener:
@@ -106,28 +179,18 @@ class ProbeListener:
             self.close()
         return False
 
-    @staticmethod
-    def _handle(connection: socket.socket) -> None:
-        connection.sendall(b"OK\n")
-        for _ in range(PINGS + 8):
-            command, _, argument = _read_line(connection).partition(" ")
-            if command == "PING":
-                connection.sendall(b"PONG\n")
-            elif command == "UP":
-                total, elapsed = _receive_stream(connection)
-                connection.sendall(f"{total} {elapsed:.6f}\n".encode("ascii"))
-            elif command == "DOWN":
-                _send_for(connection, min(float(argument), MAX_SECONDS))
-            else:
-                return
+    _handle = staticmethod(_serve)
 
 
-def run_probe(address: str, port: int, token: str, seconds: float) -> dict:
-    """Measure from the connecting side; ``seconds`` 0 measures latency only."""
+def run_probe(address: str, port: int, token: str, seconds: float, *, shared: bool = False) -> dict:
+    """Measure from the connecting side; ``seconds`` 0 measures latency only.
+
+    ``shared``: the other side answers on its party listener (see ProbeGate).
+    """
     seconds = max(0.0, min(float(seconds), MAX_SECONDS))
     with socket.create_connection((address, port), timeout=IO_TIMEOUT) as connection:
         connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        connection.sendall(token.encode("ascii") + b"\n")
+        connection.sendall((SHARED_PREFIX if shared else b"") + token.encode("ascii") + b"\n")
         if _read_line(connection) != "OK":
             raise ConnectionError("probe_protocol")
         samples = []

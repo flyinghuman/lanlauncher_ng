@@ -7,6 +7,8 @@ import json
 import re
 import time
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from src.core.party import hosting as H
 from src.core.party.arcfall import PartyArcfall
@@ -428,6 +430,35 @@ class HubHostingTests(unittest.TestCase):
         again = self.act(self.host, "arcfall.create")
         self.assertEqual(self.server.arcfall.room_ids(), [again["room"]])
         self.assertFalse(self.host.status()["host_games"])
+
+
+    def test_the_server_switches_client_debugging_on_and_gets_the_clients_lines(self) -> None:
+        # LLNG-409, through real connections: switch, event, probe both ways, report, file.
+        from src.core.party import trace
+
+        self.assertTrue(self.act(self.server, "debug.set", enabled=True)["ok"])
+        self.assertTrue(_wait(lambda: self.host.tracer.enabled and self.player.tracer.enabled))
+        self.assertFalse(self.server.tracer.enabled, "the server itself is not a client")
+        self.act(self.host, "chat.history")
+        with patch.object(trace, "PROBE_SECONDS", 0.0):
+            self.host.tracer._wake.set()  # noqa: SLF001 - do not wait for the next turn
+            folder = Path(self.temp.name) / "server" / "party-debug"
+            text = lambda: "".join(path.read_text(encoding="utf-8") for path in folder.glob("BBBBBBBB-*.log"))  # noqa: E731
+            self.assertTrue(_wait(lambda: " probe_event " in text() and " probe_answer " in text(), 10), text())
+            # Lines collected after a report go with the next one.
+            self.host.tracer._wake.set()  # noqa: SLF001
+            self.assertTrue(_wait(lambda: " action name=chat.history " in text(), 10), text())
+        report = text()
+        for part in (" start version=", " action name=chat.history route=server ms=", " state stream=connected ",
+                     "plain_http=False"):
+            self.assertIn(part, report)
+        # A client that connects while it is on starts at once; switching off stops everyone.
+        self.act(self.server, "debug.set", enabled=False)
+        self.assertTrue(_wait(lambda: not self.host.tracer.enabled and not self.player.tracer.enabled))
+        self.act(self.server, "debug.set", enabled=True)
+        self.player.tracer.set_enabled(False)
+        self.player._server_connected()  # noqa: SLF001 - what the relay calls after a (re)connect
+        self.assertTrue(self.player.tracer.enabled)
 
 
 class HostingMarkupTests(unittest.TestCase):

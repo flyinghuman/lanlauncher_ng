@@ -32,6 +32,12 @@ class RowstormWindowTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_a_paused_window_keeps_reporting(self) -> None:
+        # LLNG-405: the report every two seconds shows where the round runs that the player is there.
+        source = Path("src/frontend/app/minigames/rowstorm-ui.js").read_text(encoding="utf-8")
+        frozen = source.split("function loop()", 1)[1].split("return;", 1)[0]
+        self.assertIn("if (online() && !run.reported && now - run.sentAt >= 2000) sendUpdate(now);", frozen)
+
     def test_every_special_has_texts_in_both_languages(self) -> None:
         for language in ("en", "de"):
             texts = Path(f"src/frontend/app/locales/{language}/ui.json").read_text(encoding="utf-8")

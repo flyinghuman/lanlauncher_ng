@@ -401,6 +401,9 @@
       if (frozen()) {
         // The clock stands still too, so gravity does not catch up after the pause.
         run.last = now;
+        // Still report every two seconds (LLNG-405): where the round runs, this is
+        // the sign that the player is there; without it a pause could drop them.
+        if (online() && !run.reported && now - run.sentAt >= 2000) sendUpdate(now);
         renderOwn();
         return;
       }

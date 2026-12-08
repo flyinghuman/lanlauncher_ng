@@ -253,6 +253,12 @@ SHOTS: dict[str, tuple[str, float]] = {
     "party-info": (_TAB.format(tab="info"), 1.5),
     "providers": (_TAB.format(tab="providers"), 1.5),
     "party-diagnostics": (_TAB.format(tab="diag"), 1.5),
+    # Client debugging switched on at the server (LLNG-409).
+    "party-client-debugging": (
+        _TAB.format(tab="diag") + _ACT + "await act('debug.set',{enabled:true});"
+        "document.getElementById('diag-check').click();",
+        2.0,
+    ),
     "settings-look": (_SETTINGS.format(category="profile"), 1.2),
     "settings-network": (_SETTINGS.format(category="network"), 1.2),
 }

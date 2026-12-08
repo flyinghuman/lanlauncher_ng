@@ -2677,7 +2677,8 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 
 /* Glowtrail (LLNG-382) */
 .glowtrail-area { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 0.8rem; align-items: start; }
-.glowtrail-stage { position: relative; height: min(68vh, 640px); min-height: 320px; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.35); background: #03060d; overflow: hidden; }
+/* The height is set by the script to what the window has left (LLNG-406); this is the start value. */
+.glowtrail-stage { position: relative; height: 68vh; min-height: 320px; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.35); background: #03060d; overflow: hidden; }
 .glowtrail-stage canvas { display: block; width: 100%; height: 100%; outline: none; }
 .glowtrail-overlay { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: clamp(2.5rem, 7vw, 5rem); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #e9fbff; text-shadow: 0 0 18px var(--hud-accent, #22e5ff), 0 0 42px var(--hud-accent, #22e5ff); }
 .glowtrail-pad { position: absolute; left: 50%; bottom: 0.8rem; transform: translateX(-50%); display: flex; gap: 0.6rem; }
@@ -2822,3 +2823,6 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .pulseball-team button { padding: 0 0.4rem; min-height: 1.4rem; }
 @media (max-width: 900px) { .pulseball-area { grid-template-columns: 1fr; } }
 .pulseball-overlay[hidden], .pulseball-pad[hidden], .pulseball-stage[hidden] { display: none; }
+.diag-debug { margin: 0.4rem 0 0.8rem; padding: 0.5rem 0.7rem; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.3); }
+.diag-debug[hidden] { display: none; }
+.diag-debug p { margin: 0.3rem 0 0; overflow-wrap: anywhere; }

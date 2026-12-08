@@ -178,6 +178,24 @@ class RowstormTests(unittest.TestCase):
         alive = {p["client_id"]: p["alive"] for p in self.round()["players"]}
         self.assertEqual((alive[self.c.client_id], alive[self.d.client_id]), (True, False))
 
+    def test_nobody_drops_out_of_a_paused_round(self) -> None:
+        game = self.start(self.c)
+        self.service.stream_opened(self.c)
+        self.act(self.b, "rowstorm.pause", round=game, paused=True)
+        self.service.stream_closed(self.c)
+        for _wait in range(3):
+            self.now += 10
+            pending, self.timers[:] = list(self.timers), []
+            self.assertEqual(len(pending), 1, "asked again after the next grace time")
+            pending[0]()
+            self.assertEqual(self.round()["status"], "running")
+        self.act(self.b, "rowstorm.pause", round=game, paused=False)
+        self.now += 10
+        pending, self.timers[:] = list(self.timers), []
+        pending[0]()
+        self.assertEqual(self.round()["status"], "finished", "still gone once the round runs again")
+        self.assertEqual(self.timers, [])
+
     def test_running_games_show_in_the_lobby(self) -> None:
         for client in (self.b, self.c, self.d):
             self.service.stream_opened(client)

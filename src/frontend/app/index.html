@@ -1347,6 +1347,11 @@
                 <button id="diag-collect" type="button" hidden>Check all devices</button>
             </div>
             <p id="diag-status" class="settings-hint" role="status"></p>
+            <p id="diag-debug-active" class="settings-hint" hidden>The server has switched on client debugging: this launcher sends extended logs about its party connection to the server. They name actions, never their contents.</p>
+            <div id="diag-debug" class="diag-debug" hidden>
+                <label class="inline-check"><input id="diag-debug-toggle" type="checkbox" /> <span id="diag-debug-label">Client debugging: connected launchers send extended logs to this server</span></label>
+                <div id="diag-debug-info"></div>
+            </div>
             <ul id="diag-hints" class="diag-hints"></ul>
             <h3 id="diag-devices-title">Devices</h3>
             <div class="food-table-wrap"><table id="diag-devices" class="food-table"></table></div>
@@ -2406,6 +2411,8 @@
         <script src="/app/fx/fx-core.js"></script>
         <script src="/app/fx/fx-engine.js"></script>
         <script src="/app/fx/fx-ui.js"></script>
+        <script src="/app/traffic-motion.js"></script>
+        <script src="/app/party-debug.js"></script>
         <script src="/app/app.js"></script>
     </body>
 </html>

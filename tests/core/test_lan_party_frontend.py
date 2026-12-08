@@ -338,6 +338,7 @@ assert.match(lanPartyStatusText({role: "client", state: "disabled"}), /not paire
 
 
 DOM_STUB = r'''
+const partyDebug = {action() {}, setEnabled() {}, isEnabled: () => false, echoed() {}, skippedPoll() {}};
 const assert = require("assert");
 // HUD effects are not part of these tests (LLNG-380).
 function fxEmit() {}
@@ -759,6 +760,7 @@ async function apiGet(path) {
   if (path === "/sync/providers") return {providers: [{provider_type: "ouisync", running: true}, {provider_type: "resilio", running: false}]};
   return {speed: {}};
 }
+const POLL_TIMEOUT_MS = 0;
 const normalizeTrafficSample = (v) => v; const updateTopTrafficSample = () => {}; const trafficSummaryText = () => "";
 // Rendering the provider cards fails, as it can without Resilio.
 const renderTopProviderBadges = () => { throw new Error("no resilio card"); };

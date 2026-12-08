@@ -819,6 +819,11 @@ class GameHosting:
             # Games already running here go on for the players with a direct connection.
         self._wake.set()
 
+    def listener(self) -> PartyLanServer | None:
+        """The open game listener, if this machine hosts right now."""
+        with self._lock:
+            return self._listener
+
     def _stop_listener(self) -> None:
         with self._lock:
             listener, self._listener, self._key = self._listener, None, None

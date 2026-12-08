@@ -70,11 +70,16 @@ class WindowsPlatformAdapter:
         except OSError:
             return self._firewall_status_via_netsh(rules)
         found = parse_firewall_rule_values(values)
+        # A block rule for the launcher's own program wins over every port rule: Windows
+        # keeps one when its "allow access?" question was cancelled once (LLNG-410). Then
+        # all rules count as missing, and the repair removes the block.
+        blocked = program_is_blocked(values, _launcher_programs())
         return {
             "backend": "windows",
             "active": enabled,
             "verifiable": True,
-            "missing": [rule.spec for rule in rules if rule.name not in found],
+            "blocked": blocked,
+            "missing": [rule.spec for rule in rules if blocked or rule.name not in found],
         }
 
     def _firewall_status_via_netsh(self, rules: list) -> dict:
@@ -416,6 +421,33 @@ def parse_firewall_rule_values(values: list[str]) -> set[str]:
         ):
             names.add(fields["Name"])
     return names
+
+
+def _launcher_programs() -> list[str]:
+    """The programs this launcher listens with: its Python, with and without a console."""
+    folder = Path(sys.executable).parent
+    return [str(folder / name) for name in ("python.exe", "pythonw.exe")]
+
+
+def program_is_blocked(values: list[str], programs: list[str]) -> bool:
+    """True when an enabled inbound block rule names one of the programs."""
+    wanted = {program.lower() for program in programs}
+    for value in values:
+        if not isinstance(value, str):
+            continue
+        fields: dict[str, str] = {}
+        for part in value.split("|"):
+            key, separator, item = part.partition("=")
+            if separator and key not in fields:
+                fields[key] = item
+        if (
+            fields.get("Action", "").lower() == "block"
+            and fields.get("Active", "").upper() == "TRUE"
+            and fields.get("Dir", "").lower() == "in"
+            and fields.get("App", "").lower() in wanted
+        ):
+            return True
+    return False
 
 
 def _read_firewall_registry() -> tuple[bool, list[str]]:

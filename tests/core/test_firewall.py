@@ -19,8 +19,8 @@ class RequiredRulesTests(unittest.TestCase):
         specs = lambda rules: [rule.spec for rule in rules]  # noqa: E731
         self.assertEqual(specs(required_rules("server", party_enabled=True, ouisync_port=20209)), ["28384/udp", "28385/tcp", "20209/udp"])
         self.assertEqual(specs(required_rules("server", party_enabled=False, ouisync_port=31000)), ["28384/udp", "31000/udp"])
-        self.assertEqual(specs(required_rules("client", party_enabled=True, ouisync_port=0)), ["28386/udp"])
-        # A client that hosts its minigames listens on the party port (ADR-0005).
+        # A party client listens on the party port: hosted minigames (ADR-0005), connection test (LLNG-410).
+        self.assertEqual(specs(required_rules("client", party_enabled=True, ouisync_port=0)), ["28386/udp", "28385/tcp"])
         self.assertEqual(specs(required_rules("client", party_enabled=True, ouisync_port=0, host_games=True)),
                          ["28386/udp", "28385/tcp"])
         self.assertEqual(specs(required_rules("client", party_enabled=False, ouisync_port=0, host_games=True)), ["28386/udp"])
@@ -49,6 +49,25 @@ class WindowsFirewallTests(unittest.TestCase):
         self.assertEqual((status["active"], status["verifiable"], status["missing"]), (True, True, ["28385/tcp"]))
         with patch("src.core.platform.windows.adapter._read_firewall_registry", return_value=(False, [])):
             self.assertFalse(adapter.firewall_status(self.RULES)["active"])
+
+    def test_a_block_rule_for_the_launcher_program_makes_every_rule_missing(self) -> None:
+        from src.core.platform.windows.adapter import program_is_blocked
+
+        program = r"C:\Program Files\LANLauncherNG\vendor\bin\windows-amd64\python\python.exe"
+        block = f"v2.30|Action=Block|Active=TRUE|Dir=In|App={program.upper()}|Name=python|"
+        self.assertTrue(program_is_blocked([block], [program]))
+        for other in (block.replace("Block", "Allow"), block.replace("TRUE", "FALSE"), block.replace("Dir=In", "Dir=Out"),
+                      block.replace("PYTHON.EXE", "OTHER.EXE"), None):
+            self.assertFalse(program_is_blocked([other], [program]), other)
+        allowed = [value.replace("Active=FALSE", "Active=TRUE") for value in self.VALUES]
+        adapter = WindowsPlatformAdapter()
+        with patch("src.core.platform.windows.adapter._read_firewall_registry", return_value=(True, allowed + [block])), patch(
+            "src.core.platform.windows.adapter._launcher_programs", return_value=[program]
+        ):
+            status = adapter.firewall_status(self.RULES)
+        self.assertEqual((status["blocked"], status["missing"]), (True, ["28384/udp", "28385/tcp"]))
+        with patch("src.core.platform.windows.adapter._read_firewall_registry", return_value=(True, allowed)):
+            self.assertEqual(adapter.firewall_status(self.RULES)["missing"], [])
 
     def test_netsh_fallback_uses_exit_codes(self) -> None:
         adapter = WindowsPlatformAdapter()
@@ -84,8 +103,12 @@ class WindowsFirewallHelperTests(unittest.TestCase):
                 self.assertEqual(firewall_helper.main(bad), 2)
         with patch("src.core.platform.windows.firewall_helper.subprocess.run", return_value=SimpleNamespace(returncode=0)) as run:
             self.assertEqual(firewall_helper.main(["add", "udp:20209"]), 0)
+        # First the block rule Windows may have kept for the launcher's own program goes (LLNG-410).
+        cleared = [call.args[0] for call in run.call_args_list[:2]]
+        self.assertEqual([call[:7] for call in cleared], [["netsh", "advfirewall", "firewall", "delete", "rule", "name=all", "dir=in"]] * 2)
+        self.assertEqual([call[7].rsplit("python", 1)[1] for call in cleared], [".exe", "w.exe"])
         self.assertEqual(
-            [call.args[0] for call in run.call_args_list],
+            [call.args[0] for call in run.call_args_list[2:]],
             [
                 ["netsh", "advfirewall", "firewall", "delete", "rule", "name=LANLauncherNG UDP 20209"],
                 ["netsh", "advfirewall", "firewall", "add", "rule", "name=LANLauncherNG UDP 20209", "dir=in",

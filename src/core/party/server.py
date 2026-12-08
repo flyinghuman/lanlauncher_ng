@@ -14,6 +14,7 @@ from src.core.party import masking
 from src.core.party.events import GAME_RESYNC_EVENT, RESYNC_EVENT
 from src.core.party.files import CHUNK_BYTES, FILE_ID_PATTERN
 from src.core.party.identity import PartyClient
+from src.core.party.netprobe import ProbeGate
 from src.core.party.service import HEARTBEAT_SECONDS, PartyService, RateLimiter, stream_events
 
 PARTY_PORT = 28385
@@ -67,6 +68,8 @@ class PartyLanServer:
         self._transfers = threading.BoundedSemaphore(MAX_TRANSFERS)
         self._limiter = rate_limiter or RateLimiter()
         self._game_limiter = game_rate_limiter or RateLimiter(GAME_RATE_PER_SECOND, GAME_BURST)
+        # Connection tests for a machine whose party port this listener holds (LLNG-410).
+        self.probes = ProbeGate()
         self._httpd = _PartyHttpServer((host, port), self._handler_class())
         self._httpd.daemon_threads = True
         self.port = int(self._httpd.server_address[1])
@@ -108,6 +111,9 @@ class PartyLanServer:
 
             def setup(self) -> None:
                 super().setup()
+                self.probe_served = owner.probes.take(self.connection, self.client_address[0])
+                if self.probe_served:
+                    return
                 # Launchers mask the connection so HTTP scanners leave it alone (LLNG-401);
                 # plain HTTP from older ones is answered as before.
                 masking.accept(self)
@@ -115,6 +121,8 @@ class PartyLanServer:
             def handle(self) -> None:
                 # A client that drops a kept-open connection ends it with a reset on
                 # Windows; that is the normal end of a connection, not an error to report.
+                if self.probe_served:
+                    return  # a connection test, not HTTP
                 try:
                     super().handle()
                 except ConnectionError:

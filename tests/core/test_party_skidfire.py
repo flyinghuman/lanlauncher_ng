@@ -286,6 +286,81 @@ class SkidfireTests(unittest.TestCase):
         self.assertEqual(self.act(self.c, "skidfire.use", round=race_id, dir="front")["message"], "party_skidfire_no_item")
         self.assertEqual(self.act(self.b, "skidfire.use", round=race_id, dir="up")["message"], "party_action_invalid")
 
+    def test_oil_and_mines_always_land_behind_the_car(self) -> None:
+        race_id = self.open_race(self.c)
+        heat = self.start(race_id)
+        self.tick(race_id, heat)
+        b = self.player(self.b)
+        self.place_car(self.c, 5)
+        for item in ("oil", "mine"):
+            # Fired "forwards" while driving on: it still lies behind, and the driver stays clear of it.
+            self.game._race["hazards"].clear()
+            self.place_car(self.b, 60, speed=300.0)
+            b.update(item=item, throttle=True, oil_cool=0)
+            car = dict(b["car"])
+            self.assertTrue(self.act(self.b, "skidfire.use", round=race_id, dir="front")["ok"])
+            hazard = self.game._race["hazards"][0]
+            along = (hazard["x"] - car["x"]) * math.cos(car["angle"]) + (hazard["y"] - car["y"]) * math.sin(car["angle"])
+            self.assertLess(along, -(S.CAR_R + (S.OIL_R if item == "oil" else S.MINE_R)), item)
+            self.tick(race_id, heat, S.MINE_ARM_TICKS + 20)
+            self.assertEqual(b["car"]["spin"], 0, f"own {item} not hit")
+        # A reversing car comes from where its nose points.
+        self.game._race["hazards"].clear()
+        self.place_car(self.b, 60, speed=-100.0)
+        b["item"] = "oil"
+        car = dict(b["car"])
+        self.act(self.b, "skidfire.use", round=race_id, dir="back")
+        hazard = self.game._race["hazards"][0]
+        along = (hazard["x"] - car["x"]) * math.cos(car["angle"]) + (hazard["y"] - car["y"]) * math.sin(car["angle"])
+        self.assertGreater(along, S.CAR_R + S.OIL_R)
+
+    def test_touching_cars_push_each_other_away_without_braking(self) -> None:
+        def car(x, y, angle, speed):
+            return {**self.game._car(), "x": x, "y": y, "angle": angle, "speed": speed}
+
+        # Side by side at the same speed: moved apart, nobody slower.
+        a, b = car(100.0, 100.0, 0.0, 300.0), car(100.0, 120.0, 0.0, 300.0)
+        self.assertTrue(S.bump_cars(a, b))
+        self.assertEqual((a["speed"], b["speed"]), (300.0, 300.0))
+        self.assertAlmostEqual(b["y"] - a["y"], S.CAR_R * 2)
+        self.assertEqual((a["sx"], a["sy"], b["sx"], b["sy"]), (0.0, 0.0, 0.0, 0.0))
+        # From behind: the car in front gets faster, the one behind slower, the sum stays.
+        a, b = car(100.0, 100.0, 0.0, 400.0), car(125.0, 100.0, 0.0, 200.0)
+        S.bump_cars(a, b)
+        self.assertGreater(b["speed"], 200.0)
+        self.assertLess(a["speed"], 400.0)
+        self.assertGreater(b["speed"], a["speed"], "they part instead of sticking")
+        self.assertAlmostEqual(a["speed"] + b["speed"], 600.0)
+        # Into the side: the car that is hit slides sideways and keeps its own speed; grip ends the slide.
+        a, b = car(100.0, 100.0, math.pi / 2, 300.0), car(100.0, 125.0, 0.0, 250.0)
+        S.bump_cars(a, b)
+        self.assertAlmostEqual(b["speed"], 250.0)
+        self.assertGreater(b["sy"], 100.0)
+        self.assertAlmostEqual(a["speed"] + b["sy"], 300.0, msg="momentum across is kept")
+        y = b["y"]
+        for _ in range(120):
+            S.slide_car(b, S.TICK_SECONDS)
+        self.assertGreater(b["y"], y + 10)
+        self.assertEqual((b["sx"], b["sy"]), (0.0, 0.0))
+        # Apart already: nothing happens. On top of each other: still apart.
+        self.assertFalse(S.bump_cars(car(0.0, 0.0, 0.0, 0.0), car(40.0, 0.0, 0.0, 0.0)))
+        a, b = car(100.0, 100.0, 0.0, 0.0), car(100.0, 100.0, 0.0, 0.0)
+        S.bump_cars(a, b)
+        self.assertAlmostEqual(math.hypot(b["x"] - a["x"], b["y"] - a["y"]), S.CAR_R * 2)
+
+    def test_cars_driving_door_to_door_keep_their_speed(self) -> None:
+        race_id = self.open_race(self.c)
+        heat = self.start(race_id)
+        self.tick(race_id, heat)
+        self.place_car(self.b, 10, offset=-10.0, speed=300.0)
+        self.place_car(self.c, 10, offset=10.0, speed=300.0)
+        for client in (self.b, self.c):
+            self.player(client)["throttle"] = True
+        self.tick(race_id, heat, 30)
+        b, c = self.player(self.b)["car"], self.player(self.c)["car"]
+        self.assertGreater(min(b["speed"], c["speed"]), 300.0, "they accelerate while they touch")
+        self.assertGreaterEqual(math.hypot(b["x"] - c["x"], b["y"] - c["y"]), S.CAR_R * 2 - 1.0)
+
     def test_oil_mine_laser_missile_shield_and_boost(self) -> None:
         race_id = self.open_race(self.c)
         heat = self.start(race_id)
