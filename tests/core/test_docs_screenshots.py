@@ -1,15 +1,17 @@
-"""Documentation screenshots: demo content, doc references and automatic refresh."""
+"""Documentation screenshots: demo content and doc references.
+
+The images themselves are not rendered by the suite (too slow for every run); they are
+refreshed by hand with tools/docs/screenshots.py, selectively, when the UI changes.
+"""
 
 from __future__ import annotations
 
 import json
-import os
 import re
 import unittest
 from pathlib import Path
 from urllib.request import urlopen
 
-from src.core.platform.browser import find_browser_executable
 from tools.docs import screenshots
 from tools.docs.demo_backend import GAMES, DemoBackend
 
@@ -46,20 +48,6 @@ class DocReferenceTests(unittest.TestCase):
             text = "\n".join((REPO_ROOT / "docs" / locale / page).read_text(encoding="utf-8") for page in pages)
             used = set(re.findall(rf"\.\./assets/screenshots/{locale}/([a-z-]+)\.webp", text))
             self.assertEqual(used, set(screenshots.SHOTS), locale)
-
-
-class ScreenshotFreshnessTests(unittest.TestCase):
-    def test_screenshots_match_current_sources(self) -> None:
-        """Re-render the screenshots when the frontend or party code changed."""
-        if screenshots.is_current():
-            return
-        if os.environ.get("LLNG_SKIP_DOCS_SCREENSHOTS") == "1":
-            self.skipTest("docs screenshots are stale; refresh skipped by LLNG_SKIP_DOCS_SCREENSHOTS=1")
-        browser = os.environ.get("LLNG_DOCS_BROWSER") or find_browser_executable()
-        if not browser:
-            self.skipTest("docs screenshots are stale and no Chromium-based browser is installed")
-        screenshots.render(browser=browser)
-        self.assertTrue(screenshots.is_current())
 
 
 if __name__ == "__main__":

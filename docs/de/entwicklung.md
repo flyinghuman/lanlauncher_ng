@@ -51,7 +51,7 @@ Die Screenshots in den Seiten für Anwender und zur LAN-Party (`docs/assets/scre
 
 - `tools/docs/demo_backend.py` startet die echte lokale API mit einem Katalog aus Open-Source-Spielen (0 A.D., SuperTuxKart, Xonotic, …) mit erzeugten Covern und einem LAN-Party-Server mit Demo-Spielern, Chat, Turnieren, Essensbestellung, Jukebox, Sitzplan, Dateien und Info-Seiten. Alle Demo-Einträge laufen über die normalen Party-Aktionen.
 - `tools/docs/screenshots.py` öffnet die Seite in einem Headless-Chrome, -Chromium, -Edge oder -Brave, schaltet durch die Tabs und speichert WebP-Bilder auf Englisch und Deutsch. Es spricht über das DevTools-Protokoll mit einem kleinen Client aus der Standardbibliothek und braucht daher kein zusätzliches Paket.
-- `sources.sha256` enthält einen Hash über Frontend, Party-Backend, API-Server, Katalog-Repository und die Werkzeuge. `tests/core/test_docs_screenshots.py` rendert alle Bilder im normalen Testlauf neu, sobald der Hash nicht mehr passt. So aktualisieren Code-Änderungen die Doku. Die erneuerten Bilder mit der Änderung committen.
+- `sources.sha256` enthält einen Hash über Frontend, Party-Backend, API-Server, Katalog-Repository und die Werkzeuge. Die Testsuite rendert die Bilder nicht (das dauerte für jeden Lauf zu lange); `tests/core/test_docs_screenshots.py` prüft nur die Demo-Inhalte und dass jeder Screenshot in beiden Sprachen verwendet wird. Nach einer sichtbaren UI-Änderung die betroffenen Screenshots von Hand rendern und nur die geänderten Bilder mit der Änderung committen.
 
 Manuell:
 
@@ -61,4 +61,4 @@ Manuell:
 ./.venv/bin/python tools/docs/demo_backend.py --locale de   # Demo ansehen unter http://127.0.0.1:18990/
 ```
 
-Ohne unterstützten Browser wird der Aktualitätstest mit Hinweis übersprungen; `LLNG_DOCS_BROWSER` wählt einen Browser, `LLNG_SKIP_DOCS_SCREENSHOTS=1` überspringt die Erneuerung. Ein neuer Screenshot braucht einen Eintrag in `SHOTS` und einen Verweis in der englischen und der deutschen Doku; der Test prüft beides.
+`LLNG_DOCS_BROWSER` wählt einen Browser. Ein neuer Screenshot braucht einen Eintrag in `SHOTS` und einen Verweis in der englischen und der deutschen Doku; der Test prüft beides.
