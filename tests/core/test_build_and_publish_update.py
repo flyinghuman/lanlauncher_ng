@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 SCRIPT = Path("tools/scripts/build_and_publish_update.py").resolve()
@@ -16,6 +19,26 @@ SPEC.loader.exec_module(MODULE)
 
 
 class BuildAndPublishUpdateTests(unittest.TestCase):
+    def test_window_program_carries_the_launcher_version(self) -> None:
+        version = Path("VERSION").read_text(encoding="utf-8").strip()
+        cargo = Path("native/llng-window/Cargo.toml").read_text(encoding="utf-8")
+        self.assertEqual(re.search(r'^version = "([^"]+)"', cargo, re.M).group(1), version)
+        manifest = json.loads(Path("tools/manifest.json").read_text(encoding="utf-8"))
+        entry = next(tool for tool in manifest["tools"] if tool["name"] == "llng-window")
+        self.assertEqual(entry["version"], version)
+        notices = Path("vendor/licenses/llng-window/THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
+        self.assertTrue(notices.startswith(f"llng-window {version} "))
+
+    def test_window_program_rebuild_is_skipped_without_a_rust_toolchain(self) -> None:
+        with patch.object(MODULE.shutil, "which", return_value=None), patch.object(MODULE.subprocess, "run") as run:
+            self.assertFalse(MODULE.rebuild_window_program(MODULE.repo_root()))
+        run.assert_not_called()
+
+    def test_window_program_is_rebuilt_after_the_version_bump(self) -> None:
+        with patch.object(MODULE.shutil, "which", return_value="/usr/bin/tool"), patch.object(MODULE.subprocess, "run") as run:
+            self.assertTrue(MODULE.rebuild_window_program(MODULE.repo_root()))
+        self.assertTrue(run.call_args.args[0][1].endswith("build-llng-window.sh"))
+
     def test_bump_patch_version(self) -> None:
         self.assertEqual(MODULE.bump_patch_version("0.7.841"), "0.7.842")
 

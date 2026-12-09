@@ -3,6 +3,13 @@
 # manifest entry. Requires rust, the msvc target and cargo-xwin. Run from the repository root.
 set -euo pipefail
 
+# The window program carries the launcher's version (VERSION), so the file properties and
+# the tool manifest always match the release.
+VERSION_VALUE="$(tr -d '[:space:]' < VERSION)"
+sed -i "0,/^version = \".*\"/s//version = \"$VERSION_VALUE\"/" native/llng-window/Cargo.toml
+sed -i "/^name = \"llng-window\"/{n;s/^version = \".*\"/version = \"$VERSION_VALUE\"/}" native/llng-window/Cargo.lock
+sed -i "1s/^llng-window [^ ]*/llng-window $VERSION_VALUE/" vendor/licenses/llng-window/THIRD-PARTY-NOTICES.txt
+
 TARGET="x86_64-pc-windows-msvc"
 DEST="vendor/bin/windows-amd64/llng-window.exe"
 

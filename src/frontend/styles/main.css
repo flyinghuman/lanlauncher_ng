@@ -1250,6 +1250,36 @@ button.is-loading::after {
     border-color: rgba(255, 122, 24, 0.55);
 }
 
+/* Placeholder while the repository with the game list is still downloading. */
+.game-card-repo-loading,
+.game-row-repo-loading {
+    border-color: rgba(34, 230, 255, 0.45);
+    background:
+        radial-gradient(circle at 50% 30%, rgba(34, 230, 255, 0.16) 0%, rgba(0, 0, 0, 0.1) 100%),
+        linear-gradient(165deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+}
+
+.repo-loading-body {
+    display: grid;
+    gap: 0.4rem;
+    place-content: center;
+    justify-items: center;
+    height: 100%;
+    padding: 0.8rem;
+    text-align: center;
+}
+
+.repo-loading-percent {
+    font-size: clamp(1.6rem, 5vw, 2.6rem);
+    font-weight: 700;
+    color: var(--accent, #22e6ff);
+    font-variant-numeric: tabular-nums;
+}
+
+.repo-loading-body .list-sync-progress-track {
+    width: min(80%, 14rem);
+}
+
 .game-card-btn-add-local {
     display: grid;
     place-items: stretch;

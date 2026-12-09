@@ -104,6 +104,9 @@
     shutdownUpdateRecoveryRequired: false,
     shutdownSignalSent: false,
     shutdownRestartAfterUpdate: false,
+    catalogRepositoryLoading: null,
+    catalogRepositoryLoadingTimer: 0,
+    catalogRepositoryWasPending: false,
     updateAvailable: false,
     backendReady: false,
     storageLocations: [],
@@ -10864,6 +10867,110 @@
     return sortCatalogItemsBySyncProgress(items, state.order);
   }
 
+  // First start: the game list lives in a repository that is still downloading. A
+  // placeholder tile shows that, with the share already loaded.
+  function catalogRepositoryLoadingVisible() {
+    const loading = state.catalogRepositoryLoading;
+    const defaultFilters =
+      !state.query && state.genreId === "all" && state.installed === "all";
+    return Boolean(loading && loading.pending && defaultFilters);
+  }
+
+  function createRepositoryLoadingTile() {
+    const percent = Math.max(
+      0,
+      Math.min(100, Number(state.catalogRepositoryLoading?.percent || 0)),
+    );
+    const grid = state.viewMode === "grid";
+    const li = document.createElement("li");
+    li.className = grid
+      ? "game-card game-card-repo-loading"
+      : "game-row game-row-repo-loading";
+    li.dataset.gameId = "__repository_loading__";
+    const label = t("game.repository_loading", "Loading repository");
+    li.setAttribute("role", "progressbar");
+    li.setAttribute("aria-label", label);
+    li.setAttribute("aria-valuemin", "0");
+    li.setAttribute("aria-valuemax", "100");
+    li.setAttribute("aria-valuenow", String(percent));
+    const body = document.createElement("div");
+    body.className = "repo-loading-body";
+    const spinner = document.createElement("span");
+    spinner.className = "inline-spinner";
+    spinner.setAttribute("aria-hidden", "true");
+    const value = document.createElement("span");
+    value.className = "repo-loading-percent";
+    value.textContent = `${percent} %`;
+    const title = document.createElement("span");
+    title.className = "game-title";
+    title.textContent = label;
+    const note = document.createElement("span");
+    note.className = "meta-badge";
+    note.textContent = t(
+      "game.repository_loading_hint",
+      "The game list is being downloaded",
+    );
+    const track = document.createElement("div");
+    track.className = "list-sync-progress-track";
+    const fill = document.createElement("div");
+    fill.className = "list-sync-progress-fill";
+    fill.style.width = `${percent}%`;
+    track.append(fill);
+    body.append(spinner, value, title, note, track);
+    li.append(body);
+    return li;
+  }
+
+  function stopCatalogRepositoryLoadingPoll() {
+    if (state.catalogRepositoryLoadingTimer) {
+      window.clearTimeout(state.catalogRepositoryLoadingTimer);
+      state.catalogRepositoryLoadingTimer = 0;
+    }
+  }
+
+  // Polls the repository behind the game list while the catalog is empty; when the
+  // game index arrives the catalog is loaded again.
+  async function pollCatalogRepositoryLoading() {
+    stopCatalogRepositoryLoadingPoll();
+    if (state.catalogItems.length) {
+      state.catalogRepositoryLoading = null;
+      return;
+    }
+    let pending = false;
+    try {
+      const payload = await apiGet(
+        "/catalog/games/ng_provider/sync-status",
+        { timeoutMs: POLL_TIMEOUT_MS },
+      );
+      const result = payload?.result || {};
+      pending = result.ok !== false && !result.index_available;
+      state.catalogRepositoryLoading = {
+        pending,
+        percent: Math.max(0, Math.min(100, Number(result.progress_percent || 0))),
+      };
+    } catch (_err) {
+      pending = Boolean(state.catalogRepositoryLoading?.pending);
+    }
+    if (state.catalogItems.length) {
+      return;
+    }
+    if (!pending && state.catalogRepositoryLoading) {
+      // The index may have arrived since the last catalog load.
+      const arrived = state.catalogRepositoryWasPending;
+      state.catalogRepositoryWasPending = false;
+      renderGameList(catalogItemsForRender());
+      if (arrived) {
+        loadCatalog().catch(() => {});
+      }
+      return;
+    }
+    state.catalogRepositoryWasPending = pending;
+    renderGameList(catalogItemsForRender());
+    state.catalogRepositoryLoadingTimer = window.setTimeout(() => {
+      pollCatalogRepositoryLoading().catch(() => {});
+    }, 2000);
+  }
+
   function createLocalGameTile() {
     const li = document.createElement("li");
     li.className = "game-card game-card-add-local";
@@ -11234,13 +11341,17 @@
       el.gameList.append(li);
     }
 
+    if (!items.length && catalogRepositoryLoadingVisible()) {
+      el.gameList.append(createRepositoryLoadingTile());
+    }
+
     const localGameTile =
       state.viewMode === "grid" ? createLocalGameTile() : null;
     if (localGameTile && state.installed !== "hidden") {
       el.gameList.append(localGameTile);
     }
 
-    if (!items.length && state.viewMode !== "grid") {
+    if (!items.length && state.viewMode !== "grid" && !catalogRepositoryLoadingVisible()) {
       const empty = document.createElement("li");
       empty.className = "empty-row";
       empty.textContent = t("ui.no_results", "No games found.");
@@ -11282,6 +11393,12 @@
         Array.isArray(payload.items) ? payload.items : [],
       );
       renderGameList(catalogItemsForRender());
+      if (state.catalogItems.length) {
+        stopCatalogRepositoryLoadingPoll();
+        state.catalogRepositoryLoading = null;
+      } else if (!state.catalogRepositoryLoadingTimer) {
+        pollCatalogRepositoryLoading().catch(() => {});
+      }
       if (state.catalogSyncRefreshTimer) {
         window.clearTimeout(state.catalogSyncRefreshTimer);
       }

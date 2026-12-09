@@ -86,6 +86,16 @@ def publish_artifacts(payload: Path, manifest: Path, destination: Path) -> tuple
     return published[0], published[1]
 
 
+def rebuild_window_program(root: Path) -> bool:
+    """Rebuild llng-window.exe so it carries the new VERSION (needs rust and cargo-xwin)."""
+    script = root / "tools" / "scripts" / "build-llng-window.sh"
+    if not script.is_file() or shutil.which("cargo") is None or shutil.which("bash") is None:
+        print("warning: llng-window.exe not rebuilt (rust toolchain missing); its version stays behind VERSION")
+        return False
+    subprocess.run(["bash", str(script)], cwd=root, check=True)
+    return True
+
+
 def build_update(root: Path, version: str, package_platform: str) -> tuple[Path, Path]:
     output_dir = root / "dist" / package_platform / "update"
     package_root = root / "dist" / package_platform / "lanlauncherng"
@@ -143,6 +153,7 @@ def main(argv: list[str] | None = None) -> int:
         package_platform = "windows" if platform.system().lower().startswith("win") else "linux"
     write_version(version_file, new_version)
     try:
+        rebuild_window_program(root)
         payload, manifest = build_update(root, new_version, package_platform)
         if update_folder is not None:
             published_payload, published_manifest = publish_artifacts(payload, manifest, update_folder)

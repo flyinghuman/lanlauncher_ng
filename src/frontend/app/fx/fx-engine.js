@@ -75,6 +75,11 @@
           if (Math.abs((this.spectrumCanvas.clientWidth || 0) - (this.spectrumWidth || 0)) > 1) this.resize();
         }).observe(this.spectrumCanvas);
       }
+      // A top bar that changes height moves the snow area: check the layout at once.
+      const topbar = document.querySelector(".topbar");
+      if (topbar && window.ResizeObserver) {
+        new ResizeObserver(() => { this.surfaceCheck = 0; }).observe(topbar);
+      }
       window.addEventListener("pointermove", (event) => this.onPointer(event), { passive: true });
       this.resize();
     }
@@ -416,8 +421,16 @@
       const topbar = document.querySelector(".topbar");
       const sideRect = sidebar && !sidebar.hidden ? sidebar.getBoundingClientRect() : null;
       const topRect = topbar ? topbar.getBoundingClientRect() : null;
-      this.snowLeft = sideRect && sideRect.width < this.width * 0.5 ? sideRect.right : 0;
-      this.snowTop = topRect && topRect.top <= 4 ? topRect.bottom : 0;
+      const snowLeft = sideRect && sideRect.width < this.width * 0.5 ? sideRect.right : 0;
+      const snowTop = topRect && topRect.top <= 4 ? topRect.bottom : 0;
+      // The snow area moved (e.g. the top bar grew on a small screen when the update
+      // hint appeared): flakes and piles from the old layout would cut through the new
+      // bar, so start the snow afresh inside the new area.
+      const moved = this.snowTop !== undefined
+        && (Math.abs(snowTop - this.snowTop) > 2 || Math.abs(snowLeft - (this.snowLeft || 0)) > 2);
+      this.snowLeft = snowLeft;
+      this.snowTop = snowTop;
+      if (moved) this.restartSnow();
       const seen = new Set();
       const elements = document.querySelectorAll(".tab-panel:not([hidden]) .panel, .tab-panel.panel:not([hidden]), .party-dock:not([hidden]), .hud-toast");
       let count = 0;
@@ -440,6 +453,12 @@
         });
       }
       for (const element of [...this.surfaces.keys()]) if (!seen.has(element)) this.surfaces.delete(element);
+    }
+
+    restartSnow() {
+      this.surfaces.clear();
+      const scale = Math.max(0.35, this.plan.scale || 1);
+      this.flakes = Array.from({ length: Math.round(170 * scale) }, () => this.newFlake(true));
     }
 
     drawOverlay(dt, isStatic) {

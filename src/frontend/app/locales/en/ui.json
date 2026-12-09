@@ -285,6 +285,8 @@
   "game.install_error_archive_member_invalid": "The archive contains an unsafe path or unsupported entry type.",
   "game.install_error_archive_target_invalid": "The extraction target contains an unsafe path.",
   "game.install_error_archive_extract_failed": "The archive could not be extracted.",
+  "game.repository_loading": "Loading repository",
+  "game.repository_loading_hint": "The game list is being downloaded",
   "game.add_local_game": "Add local game",
   "game.add_local_game_hint": "Create a local launcher entry",
   "game.local_label": "Local",

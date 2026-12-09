@@ -4442,8 +4442,51 @@ class Application:
         eta_seconds = int(remaining / float(down_speed_bps))
         return max(1, eta_seconds)
 
+    def _catalog_repository_loading_status(self) -> dict:
+        """Loading state of the NG-Provider repository that carries the game index.
+
+        The launcher shows it as a placeholder tile while the catalog is still empty
+        (first start): ``progress_percent`` is the share of blocks already local.
+        """
+        folder = self._provider_root_path()
+        status: dict = {
+            "ok": True,
+            "message": "ok",
+            "active": False,
+            "progress_percent": 0,
+            "repository_present": False,
+            "index_available": (folder / "update" / "index.json").is_file(),
+        }
+        provider = self._state.sync_provider
+        if provider is None:
+            return status
+        try:
+            raw = provider.folder_sync_status(str(folder))
+        except Exception:  # noqa: BLE001
+            return status
+        status["active"] = bool(raw.get("active", False))
+        status["repository_present"] = bool(raw.get("repository_present", True))
+        percent = int(raw.get("progress_percent", 0) or 0)
+        game_provider = self._sync_provider_for_game("ng_provider")
+        get_materialization = getattr(game_provider, "game_materialization_status", None)
+        if callable(get_materialization):
+            try:
+                materialization = get_materialization("ng_provider")
+            except Exception:  # noqa: BLE001
+                materialization = {}
+            phase = str(materialization.get("phase", "idle"))
+            if phase in {"queued", "syncing"}:
+                status["active"] = True
+                percent = int(materialization.get("progress_percent", 0) or 0)
+            elif phase == "complete":
+                percent = 100
+        status["progress_percent"] = max(0, min(100, percent))
+        return status
+
     def _game_sync_status_payload(self, game_id: str) -> dict:
         logger = logging.getLogger(__name__)
+        if game_id == "ng_provider":
+            return self._catalog_repository_loading_status()
         if self._is_game_disabled(game_id):
             return {
                 "ok": False,

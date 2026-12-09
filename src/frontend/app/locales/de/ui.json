@@ -285,6 +285,8 @@
   "game.install_error_archive_member_invalid": "Das Archiv enthält einen unsicheren Pfad oder einen nicht unterstützten Eintragstyp.",
   "game.install_error_archive_target_invalid": "Das Entpackziel enthält einen unsicheren Pfad.",
   "game.install_error_archive_extract_failed": "Das Archiv konnte nicht entpackt werden.",
+  "game.repository_loading": "Repository wird geladen",
+  "game.repository_loading_hint": "Die Spieleliste wird heruntergeladen",
   "game.add_local_game": "Lokales Spiel hinzufügen",
   "game.add_local_game_hint": "Lokalen Launcher-Eintrag erstellen",
   "game.local_label": "Lokal",

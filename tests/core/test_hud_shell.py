@@ -166,6 +166,14 @@ class HudShellStaticTests(unittest.TestCase):
         self.assertIn("ctx.rect(this.snowLeft || 0, this.snowTop || 0, w, h);", engine)
         self.assertIn("C.depositSnow(surface.heights, column", engine)
 
+    def test_snow_restarts_when_the_top_bar_changes_its_height(self) -> None:
+        # On small screens the update hint makes the top bar taller; old flakes and piles
+        # would cut through it, so a moved snow area clears and rebuilds the snow.
+        engine = Path("src/frontend/app/fx/fx-engine.js").read_text(encoding="utf-8")
+        self.assertIn("if (moved) this.restartSnow();", engine)
+        self.assertIn("restartSnow() {\n      this.surfaces.clear();", engine)
+        self.assertIn("new ResizeObserver(() => { this.surfaceCheck = 0; }).observe(topbar);", engine)
+
     def test_settings_save_tracking_covers_moved_fields(self) -> None:
         # Fields moved out of the old General section must still mark Save as needed.
         self.assertIn("el.settingsBody?.addEventListener(\n      \"input\",\n      markGeneralSettingsDirty", self.app_js)
