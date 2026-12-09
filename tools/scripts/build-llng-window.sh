@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Cross-builds the native Windows window (ADR-0006) and refreshes the bundled binary plus its
+# manifest entry. Requires rust, the msvc target and cargo-xwin. Run from the repository root.
+set -euo pipefail
+
+TARGET="x86_64-pc-windows-msvc"
+DEST="vendor/bin/windows-amd64/llng-window.exe"
+
+# Panic locations embed source paths; remap the home folder, the workspace and the sysroot so
+# the shipped binary names no path of the build machine.
+SYSROOT="$(rustc --print sysroot)"
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/src --remap-path-prefix=$SYSROOT=/rust"
+(cd native/llng-window && cargo xwin build --release --locked --target "$TARGET")
+cp "native/llng-window/target/$TARGET/release/llng-window.exe" "$DEST"
+
+python3 - "$DEST" <<'PY'
+import hashlib, json, re, sys
+dest = sys.argv[1]
+sha = hashlib.sha256(open(dest, "rb").read()).hexdigest()
+version = re.search(r'^version = "([^"]+)"', open("native/llng-window/Cargo.toml").read(), re.M).group(1)
+manifest = json.load(open("tools/manifest.json"))
+for tool in manifest["tools"]:
+    if tool["name"] == "llng-window":
+        tool["sha256"], tool["version"] = sha, version
+        break
+else:
+    raise SystemExit("llng-window entry missing in tools/manifest.json")
+open("tools/manifest.json", "w").write(json.dumps(manifest, indent=2) + "\n")
+print(f"llng-window {version} sha256={sha}")
+PY

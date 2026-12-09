@@ -396,6 +396,9 @@ class BuildUpdatePackageTests(unittest.TestCase):
             self.assertIn("run.bat", entries)
             self.assertIn(".venv-runtime-lin/bin/python", run_sh)
             self.assertIn("vendor\\bin\\windows-amd64\\python\\python.exe", run_bat)
+            # The native window is the default start; "console" keeps the plain Python start.
+            self.assertIn("llng-window.exe", run_bat)
+            self.assertIn('"%~1"=="console"', run_bat)
 
     def test_build_update_package_payload_contains_windows_vendor_bin_folder(
         self,

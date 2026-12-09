@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Callable
 
 from src.core.catalog.game_index import OuisyncRepositoryAccess
+from src.core.sync.ouisync_orphans import reap_orphaned_ouisync
 from src.core.sync.ouisync_session import load_session_api
 from src.core.sync.ouisync_repository import (
     ensure_repository_synced,
@@ -114,7 +115,12 @@ class OuisyncSyncProvider:
         poll_interval_seconds: float = 0.1,
         process_factory: Callable[..., subprocess.Popen] = subprocess.Popen,
         listen_port: int = 20209,
+        orphan_reaper: Callable[[Path], Any] | None = None,
     ) -> None:
+        # Tests inject a fake process_factory; only the real spawn path scans the system.
+        if orphan_reaper is None and process_factory is subprocess.Popen:
+            orphan_reaper = reap_orphaned_ouisync
+        self._orphan_reaper = orphan_reaper
         self._repo_root = Path(repo_root).expanduser().resolve(strict=False)
         self._binary_path = self._resolve_path(binary_path)
         self._config_dir = self._resolve_path(config_dir)
@@ -233,6 +239,9 @@ class OuisyncSyncProvider:
         if os.name != "nt" and not os.access(binary_path, os.X_OK):
             raise PermissionError("ouisync_binary_not_executable")
 
+        # Leftovers of a crashed launcher would block this start (ouisync_process_exited).
+        if self._orphan_reaper is not None:
+            self._orphan_reaper(binary_path)
         self._config_dir.mkdir(parents=True, exist_ok=True)
         self._log_path.parent.mkdir(parents=True, exist_ok=True)
         self._process_log = self._log_path.open("a", encoding="utf-8", errors="replace")

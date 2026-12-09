@@ -79,3 +79,7 @@ Mit einem Gamepad bewegt Stick oder Steuerkreuz den Fokus zwischen Schaltfläche
 | Ein Windows-Spiel startet unter Linux nicht | In den Einstellungen eine passende Wine- oder Proton-Laufzeit einrichten und sie bei Bedarf für das Spiel auswählen. |
 
 Weitere Informationen zu Freigaben und Providern stehen in der [Sync-Provider-Referenz](sync-provider.md). Linux-Laufzeiten beschreibt die [Referenz zum Spieleablauf](game-workflow.md).
+
+## Launcher-Fenster unter Windows
+
+Unter Windows öffnet sich der Launcher in einem eigenen Fenster (Startmenü- und Desktop-Verknüpfung starten `llng-window.exe`); das Backend läuft unsichtbar ohne Konsolenfenster. Das Schließen des Fensters blendet es nur aus: Der Launcher läuft weiter und zeigt ein Tray-Symbol. Über das Tray-Menü **Öffnen** erscheint das Fenster wieder, **Beenden** (oder **App stoppen** auf der Seite) beendet den Launcher. Ein zweiter Start zeigt das vorhandene Fenster. Fehlt die Microsoft-Edge-WebView2-Runtime, öffnet sich der Launcher stattdessen in einem App-Fenster von Edge, Chrome oder Brave. Linux nutzt wie bisher das Browser-App-Fenster. `run.bat console` startet das Backend zur Fehlersuche in einer sichtbaren Konsole.

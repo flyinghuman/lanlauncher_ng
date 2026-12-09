@@ -357,3 +357,7 @@ At service bootstrap, required bundled tools are validated from `tools/manifest.
 3. Generate `SHA256SUMS.txt`.
 4. Run smoke tests on clean machines.
 5. Publish artifacts + checksums + bilingual release notes.
+
+## Native window binary
+
+Rebuild `llng-window.exe` after changes in `native/llng-window` with `tools/scripts/build-llng-window.sh` (needs Rust, the `x86_64-pc-windows-msvc` target and `cargo-xwin`); it copies the binary to `vendor/bin/windows-amd64/` and updates version and SHA-256 in `tools/manifest.json`. Licenses: `vendor/licenses/llng-window/`. The installer's shortcuts and the post-install start use `llng-window.exe`; `run.bat` starts it too and falls back to the console start when it is absent or when called as `run.bat console`.

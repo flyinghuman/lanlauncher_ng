@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, quote, urlparse
 
+from src.core.api.http_server import ExclusiveThreadingHTTPServer
 from src.core.catalog.repository import CatalogRepository, ListQuery
 from src.core.party.events import GAME_RESYNC_EVENT, RESYNC_EVENT
 from src.core.party.service import stream_events
@@ -1247,7 +1248,7 @@ def make_handler(
     return ApiHandler
 
 
-class _ApiHttpServer(ThreadingHTTPServer):
+class _ApiHttpServer(ExclusiveThreadingHTTPServer):
     # The UI opens one connection per request; a backlog of 5 refuses some of them
     # when a game sends several actions while the page polls.
     request_queue_size = 128

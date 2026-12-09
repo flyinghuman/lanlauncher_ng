@@ -60,6 +60,29 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _follow_window_process(environ, request_shutdown, wait_for_exit=None) -> bool:
+    """Windows: started by llng-window.exe (ADR-0006), which shows the UI itself.
+
+    Opens no browser then and shuts down once that window program has ended (the
+    user chose Quit). Returns False when the launcher was started some other way.
+    """
+    raw = str(environ.get("LLNG_WINDOW_PID", "")).strip()
+    if not raw.isdigit() or int(raw) <= 0:
+        return False
+    if wait_for_exit is None:
+        if sys.platform != "win32":
+            return False
+        from src.core.platform.windows.adapter import wait_for_process_exit as wait_for_exit
+    pid = int(raw)
+
+    def _watch() -> None:
+        wait_for_exit(pid)
+        request_shutdown("ui_window_closed")
+
+    Thread(target=_watch, name="llng-window-watch", daemon=True).start()
+    return True
+
+
 def main() -> int:
     args = build_parser().parse_args()
     config = load_config(args.config)
@@ -179,7 +202,9 @@ def main() -> int:
         run_thread = Thread(target=app.run, daemon=True)
         run_thread.start()
 
-        if os.environ.get("LLNG_NO_BROWSER", "0") != "1":
+        if not _follow_window_process(os.environ, _request_shutdown) and (
+            os.environ.get("LLNG_NO_BROWSER", "0") != "1"
+        ):
             from src.core.platform.browser import launch_ui_async
 
             host = (

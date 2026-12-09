@@ -9612,8 +9612,22 @@
     el.saveSettingsBtn?.classList.toggle("is-dirty", state.settingsDirty);
   }
 
+  // Windows: the WebView2 window program (ADR-0006) has no texts of its own; it
+  // takes its tray menu and notice from the page, in the current language.
+  function sendWindowShellTexts() {
+    const shell = window.chrome?.webview;
+    if (!shell || typeof shell.postMessage !== "function") return;
+    shell.postMessage([
+      "llng-window:texts",
+      t("window.tray_open", "Open"),
+      t("window.tray_quit", "Quit"),
+      t("window.tray_hidden", "LANLauncherNG keeps running in the notification area."),
+    ].map((text) => String(text).replace(/\n/g, " ")).join("\n"));
+  }
+
   function applyStaticText() {
     document.documentElement.lang = state.locale;
+    sendWindowShellTexts();
     applyPartyDockText();
     applyLauncherSiteBranding();
     el.appSubtitle.textContent = t(

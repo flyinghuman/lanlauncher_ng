@@ -21,7 +21,11 @@ class PackagingIconTests(unittest.TestCase):
         self.assertIn("SetupIconFile=", script)
         self.assertIn("IconFilename:", script)
         self.assertIn("lanlauncherng.ico", script)
-        self.assertIn('#define MyAppExeName "run.bat"', script)
+        self.assertIn(
+            '#define MyAppExeName "vendor\\bin\\windows-amd64\\llng-window.exe"',
+            script,
+        )
+        self.assertIn('WorkingDir: "{app}"', script)
 
     def test_windows_installer_grants_write_access_only_to_runtime_state(self) -> None:
         script = Path("packaging/windows/inno/lanlauncherng.iss").read_text(

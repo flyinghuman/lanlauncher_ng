@@ -28,3 +28,8 @@ dist/releases/
 /.codex
 # Local changelog is maintained outside Git.
 changelog.md
+
+# Rust build output of the native programs (ADR-0006)
+native/*/target/
+# Local session handoff notes
+.goon

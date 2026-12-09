@@ -400,6 +400,35 @@ def enumerate_process_images(psapi, kernel32, *, max_processes: int = 65536) -> 
 _STILL_ACTIVE = 259
 
 
+_SYNCHRONIZE = 0x00100000
+_INFINITE = 0xFFFFFFFF
+
+
+def wait_for_process_exit(pid: int, kernel32=None) -> None:
+    """Block until the process ends; return at once when it cannot be opened (gone).
+
+    The launcher window (llng-window.exe, ADR-0006) starts the backend and passes its
+    own pid; the backend shuts down when that window program has ended.
+    """
+    if not isinstance(pid, int) or pid <= 0:
+        return
+    if kernel32 is None:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    handle = kernel32.OpenProcess(_SYNCHRONIZE, False, pid)
+    if not handle:
+        return
+    try:
+        kernel32.WaitForSingleObject(handle, _INFINITE)
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def process_image_path(pid: int, kernel32=None) -> str | None:
     """Image path of a running process, or None when it is gone or cannot be asked.
 

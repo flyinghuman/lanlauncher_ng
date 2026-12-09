@@ -87,6 +87,11 @@ def _write_run_bat(path: Path) -> None:
         "@echo off\r\n"
         "setlocal\r\n"
         "cd /d %~dp0\r\n"
+        # The native window starts the backend itself and hides the console; "console" forces the plain start.
+        'if /i not "%~1"=="console" if exist ".\\vendor\\bin\\windows-amd64\\llng-window.exe" (\r\n'
+        '  start "" ".\\vendor\\bin\\windows-amd64\\llng-window.exe"\r\n'
+        "  exit /b 0\r\n"
+        ")\r\n"
         'if not exist ".\\vendor\\bin\\windows-amd64\\python\\python.exe" (\r\n'
         "  echo Missing bundled Python runtime: vendor\\bin\\windows-amd64\\python\\python.exe\r\n"
         "  exit /b 1\r\n"

@@ -7,10 +7,11 @@ import logging
 import socket
 import threading
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from typing import Callable
 from urllib.parse import parse_qs, quote, urlparse
 
+from src.core.api.http_server import ExclusiveThreadingHTTPServer
 from src.core.api.websocket import WebSocket, accept_key, valid_client_key
 from src.core.party import masking
 from src.core.party.events import AUDIENCE_KEY, GAME_RESYNC_EVENT, RESYNC_EVENT
@@ -40,7 +41,7 @@ GAME_RATE_PER_SECOND = 40.0
 GAME_BURST = 80.0
 
 
-class _PartyHttpServer(ThreadingHTTPServer):
+class _PartyHttpServer(ExclusiveThreadingHTTPServer):
     # Every action is its own connection; the default backlog of 5 drops or refuses
     # connections as soon as a few players act at the same moment.
     request_queue_size = 128

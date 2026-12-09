@@ -301,5 +301,33 @@ class MainStartupTests(unittest.TestCase):
         )
 
 
+class WindowProcessTests(unittest.TestCase):
+    """ADR-0006: llng-window.exe starts the backend and shows the UI itself."""
+
+    def test_backend_follows_the_window_program_instead_of_opening_a_browser(self) -> None:
+        import threading
+
+        waited: list[int] = []
+        reasons: list[str] = []
+        done = threading.Event()
+
+        def wait_for_exit(pid: int) -> None:
+            waited.append(pid)
+
+        def request_shutdown(reason: str) -> None:
+            reasons.append(reason)
+            done.set()
+
+        self.assertTrue(
+            main_module._follow_window_process({"LLNG_WINDOW_PID": "4321"}, request_shutdown, wait_for_exit)
+        )
+        self.assertTrue(done.wait(5))
+        self.assertEqual((waited, reasons), ([4321], ["ui_window_closed"]))
+
+    def test_without_a_window_pid_the_browser_path_stays(self) -> None:
+        for environ in ({}, {"LLNG_WINDOW_PID": ""}, {"LLNG_WINDOW_PID": "abc"}, {"LLNG_WINDOW_PID": "0"}):
+            self.assertFalse(main_module._follow_window_process(environ, Mock(), Mock()), environ)
+
+
 if __name__ == "__main__":
     unittest.main()

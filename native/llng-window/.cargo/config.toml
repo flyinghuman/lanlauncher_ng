@@ -1,0 +1,3 @@
+[target.x86_64-pc-windows-msvc]
+# No VCRUNTIME140.dll next to the program: link the C runtime statically.
+rustflags = ["-C", "target-feature=+crt-static"]

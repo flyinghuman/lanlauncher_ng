@@ -79,3 +79,7 @@ With a gamepad, the stick or d-pad moves between buttons, A activates, B goes ba
 | A Windows game will not start on Linux | Install/configure a compatible Wine or Proton runtime in Settings, then select it for the game if needed. |
 
 For folder sharing and provider behavior, see the [sync provider reference](sync-provider.md). For Linux runtime options, see the [game workflow reference](game-workflow.md).
+
+## Launcher window on Windows
+
+On Windows the launcher opens in its own window (Start menu and desktop shortcut start `llng-window.exe`); the backend runs hidden, without a console window. Closing the window only hides it: the launcher keeps running and shows a tray icon. Use the tray menu **Open** to show the window again and **Quit** (or **Stop app** on the page) to end the launcher. Starting the launcher a second time shows the existing window. If the Microsoft Edge WebView2 runtime is missing, the launcher opens in an Edge, Chrome or Brave app window instead. Linux uses the browser app window as before. `run.bat console` starts the backend in a visible console for troubleshooting.

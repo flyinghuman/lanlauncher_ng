@@ -288,6 +288,10 @@ echo.
 echo  LANLauncherNG is running in this window.
 echo  Do NOT close this window while the launcher is active.
 echo.
+if /i not "%~1"=="console" if exist ".\vendor\bin\windows-amd64\llng-window.exe" (
+  start "" ".\vendor\bin\windows-amd64\llng-window.exe"
+  exit /b 0
+)
 if not exist ".\vendor\bin\windows-amd64\python\python.exe" (
   echo Missing bundled Python runtime: vendor\bin\windows-amd64\python\python.exe
   exit /b 1

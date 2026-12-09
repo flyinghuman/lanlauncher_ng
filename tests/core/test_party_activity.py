@@ -20,7 +20,7 @@ from src.core.party.identity import PartyClient, PartyClientRegistry
 from src.core.party.relay import PartyAccess
 from src.core.party.service import PartyService
 from src.core.platform.linux.adapter import LinuxPlatformAdapter
-from src.core.platform.windows.adapter import enumerate_process_images, process_image_path
+from src.core.platform.windows.adapter import enumerate_process_images, process_image_path, wait_for_process_exit
 
 ADMIN_ID = "AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA-AAAAAAA"
 CLIENT_A = "BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB"
@@ -117,6 +117,22 @@ class WindowsProcessScanTests(unittest.TestCase):
 
 
 class WindowsProcessImageTests(unittest.TestCase):
+    def test_waiting_for_a_process_closes_its_handle_and_skips_gone_ones(self) -> None:
+        # ADR-0006: the backend waits for the window program that started it.
+        calls: list[tuple] = []
+        kernel32 = SimpleNamespace(
+            OpenProcess=lambda access, _inherit, pid: calls.append(("open", access, pid)) or (77 if pid == 10 else 0),
+            WaitForSingleObject=lambda handle, timeout: calls.append(("wait", handle, timeout)) or 0,
+            CloseHandle=lambda handle: calls.append(("close", handle)) or 1,
+        )
+        wait_for_process_exit(10, kernel32)
+        wait_for_process_exit(11, kernel32)  # gone already: returns without waiting
+        wait_for_process_exit(0, kernel32)
+        self.assertEqual(
+            calls,
+            [("open", 0x00100000, 10), ("wait", 77, 0xFFFFFFFF), ("close", 77), ("open", 0x00100000, 11)],
+        )
+
     def test_only_running_processes_have_an_image(self) -> None:
         # LLNG-414: replaces os.kill(pid, 0), which is no liveness test on Windows.
         processes = {1234: (259, r"D:\Sync\btsync.exe"), 5678: (0, r"D:\Sync\btsync.exe")}

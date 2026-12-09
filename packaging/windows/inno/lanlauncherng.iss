@@ -6,7 +6,9 @@
   #define PackageRoot "dist\\windows\\lanlauncher"
 #endif
 #define MyAppPublisher "LANLauncherNG"
-#define MyAppExeName "run.bat"
+; ADR-0006: the native window program starts the backend hidden and shows the UI;
+; run.bat stays for a start with a console window (troubleshooting).
+#define MyAppExeName "vendor\bin\windows-amd64\llng-window.exe"
 
 [Setup]
 AppId={{D2B0736A-8A7E-4FC1-B3C8-2C93EE34F4E1}
@@ -134,8 +136,8 @@ begin
 end;
 
 [Icons]
-Name: "{autoprograms}\LANLauncherNG"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app\src\frontend\assets\icons\lanlauncherng.ico"
-Name: "{autodesktop}\LANLauncherNG"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; IconFilename: "{app}\app\src\frontend\assets\icons\lanlauncherng.ico"
+Name: "{autoprograms}\LANLauncherNG"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\app\src\frontend\assets\icons\lanlauncherng.ico"
+Name: "{autodesktop}\LANLauncherNG"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon; IconFilename: "{app}\app\src\frontend\assets\icons\lanlauncherng.ico"
 
 [Run]
 ; Inbound rules named like the runtime check in src/core/platform/common/firewall.py (LLNG-355).
@@ -159,7 +161,7 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""L
 ; Resilio Sync is a local drop-in (btsync.exe); trusted in advance so Windows does not ask (LLNG-412).
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\btsync.exe"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG Resilio Sync"" dir=in action=allow program=""{app}\vendor\bin\windows-amd64\btsync.exe"" profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
-Filename: "{app}\{#MyAppExeName}"; Description: "Start LANLauncherNG"; Flags: nowait postinstall skipifsilent runminimized
+Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "Start LANLauncherNG"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\ouisync.exe"""; Flags: runhidden; RunOnceId: "LLNGFirewallOuisyncProgram"

@@ -331,3 +331,7 @@ Beim Service-Bootstrap werden erforderliche gebündelte Tools aus `tools/manifes
 3. `SHA256SUMS.txt` generieren.
 4. Smoke-Tests auf frischen Maschinen ausführen.
 5. Artefakte + Checksummen + zweisprachige Release-Notes veröffentlichen.
+
+## Natives Fensterprogramm
+
+`llng-window.exe` nach Änderungen in `native/llng-window` mit `tools/scripts/build-llng-window.sh` neu bauen (benötigt Rust, das Target `x86_64-pc-windows-msvc` und `cargo-xwin`); das Skript kopiert das Binary nach `vendor/bin/windows-amd64/` und aktualisiert Version und SHA-256 in `tools/manifest.json`. Lizenzen: `vendor/licenses/llng-window/`. Die Verknüpfungen des Installers und der Start nach der Installation nutzen `llng-window.exe`; auch `run.bat` startet es und fällt auf den Konsolenstart zurück, wenn es fehlt oder `run.bat console` aufgerufen wird.
