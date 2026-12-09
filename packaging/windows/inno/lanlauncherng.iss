@@ -43,6 +43,15 @@ german.FirewallStatus=Windows-Firewall-Regeln für LAN-Suche, LAN-Party und Ouis
 english.DokanInstallFailed=The Dokany driver could not be installed. Temporary Ouisync mounts will not work.
 german.DokanInstallFailed=Der Dokany-Treiber konnte nicht installiert werden. Temporäre Ouisync-Mounts funktionieren dann nicht.
 
+english.UninstallKeepData=Keep your data (settings, game library state, logs) in the program folder?%n%nYes: only the program is removed and your data stays.%nNo: the whole program folder is deleted, including your data.
+german.UninstallKeepData=Ihre Daten (Einstellungen, Spielebibliothek-Status, Protokolle) im Programmordner behalten?%n%nJa: Nur das Programm wird entfernt, Ihre Daten bleiben erhalten.%nNein: Der gesamte Programmordner wird gelöscht, auch Ihre Daten.
+english.UninstallRemoveDokan=Also uninstall the Dokany filesystem driver?%n%nOther programs may use it as well. Choose No if you are not sure.
+german.UninstallRemoveDokan=Soll auch der Dokany-Dateisystemtreiber deinstalliert werden?%n%nAndere Programme können ihn ebenfalls nutzen. Wählen Sie Nein, wenn Sie unsicher sind.
+english.UninstallStopping=Stopping LANLauncherNG...
+german.UninstallStopping=LANLauncherNG wird beendet...
+english.UninstallRemovingDokan=Uninstalling the Dokany filesystem driver...
+german.UninstallRemovingDokan=Dokany-Dateisystemtreiber wird deinstalliert...
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "dokan"; Description: "{cm:InstallDokan}"; GroupDescription: "Ouisync"
@@ -135,6 +144,108 @@ begin
   );
 end;
 
+
+var
+  UninstallKeepData: Boolean;
+  UninstallRemoveDokan: Boolean;
+
+// Both questions are asked before anything is removed. A silent uninstall keeps the
+// data and leaves the driver alone: Dokany is shared with other programs.
+function InitializeUninstall(): Boolean;
+begin
+  UninstallKeepData :=
+    SuppressibleMsgBox(ExpandConstant('{cm:UninstallKeepData}'), mbConfirmation, MB_YESNO, IDYES) = IDYES;
+  UninstallRemoveDokan := False;
+  if IsDokanDriverInstalled() then begin
+    UninstallRemoveDokan :=
+      SuppressibleMsgBox(ExpandConstant('{cm:UninstallRemoveDokan}'), mbConfirmation, MB_YESNO, IDNO) = IDYES;
+  end;
+  Result := True;
+end;
+
+// Asks the launcher to shut down (so Ouisync is stopped cleanly), then ends whatever still
+// runs from the program folder; open files would block the removal.
+procedure StopLauncherProcesses();
+var
+  ResultCode: Integer;
+  AppDir: string;
+  Script: string;
+begin
+  AppDir := ExpandConstant('{app}');
+  StringChangeEx(AppDir, '''', '''''', True);
+  Script :=
+    '$r=''' + AppDir + '''; ' +
+    'try { $p=18080; $c=Get-Content -LiteralPath (Join-Path $r ''config\core.json'') -Raw | ConvertFrom-Json; ' +
+    'if ($c.bind_port) { $p=[int]$c.bind_port }; ' +
+    'Invoke-WebRequest -UseBasicParsing -TimeoutSec 20 (''http://127.0.0.1:'' + $p + ''/app/shutdown'') | Out-Null } catch {}; ' +
+    'Start-Sleep -Seconds 6; ' +
+    'Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($r, [System.StringComparison]::OrdinalIgnoreCase) } | ' +
+    'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }';
+  Exec(
+    ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' + Script + '"',
+    '',
+    SW_HIDE,
+    ewWaitUntilTerminated,
+    ResultCode
+  );
+end;
+
+// Deletes everything in the program folder except the user's data and configuration.
+procedure RemoveProgramFolderKeepingData(const Root: string);
+var
+  FindRec: TFindRec;
+  Name: string;
+begin
+  if FindFirst(Root + '\*', FindRec) then begin
+    try
+      repeat
+        Name := FindRec.Name;
+        if (Name <> '.') and (Name <> '..') and (CompareText(Name, 'data') <> 0) and (CompareText(Name, 'config') <> 0) then begin
+          if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then begin
+            DelTree(Root + '\' + Name, True, True, True);
+          end else begin
+            DeleteFile(Root + '\' + Name);
+          end;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
+  AppDir: string;
+begin
+  AppDir := ExpandConstant('{app}');
+  if CurUninstallStep = usUninstall then begin
+    UninstallProgressForm.StatusLabel.Caption := ExpandConstant('{cm:UninstallStopping}');
+    StopLauncherProcesses();
+    if UninstallRemoveDokan then begin
+      UninstallProgressForm.StatusLabel.Caption := ExpandConstant('{cm:UninstallRemovingDokan}');
+      // The package is still in the program folder at this point.
+      Exec(
+        ExpandConstant('{sys}\msiexec.exe'),
+        '/x "' + AppDir + '\vendor\bin\windows-amd64\Dokan_x64.msi" /qn /norestart',
+        '',
+        SW_HIDE,
+        ewWaitUntilTerminated,
+        ResultCode
+      );
+    end;
+  end;
+  if CurUninstallStep = usPostUninstall then begin
+    if UninstallKeepData then begin
+      RemoveProgramFolderKeepingData(AppDir);
+    end else begin
+      DelTree(AppDir, True, True, True);
+    end;
+  end;
+end;
+
 [Icons]
 Name: "{autoprograms}\LANLauncherNG"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\app\src\frontend\assets\icons\lanlauncherng.ico"
 Name: "{autodesktop}\LANLauncherNG"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon; IconFilename: "{app}\app\src\frontend\assets\icons\lanlauncherng.ico"
@@ -163,7 +274,17 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG Resilio Sync"" dir=in action=allow program=""{app}\vendor\bin\windows-amd64\btsync.exe"" profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "Start LANLauncherNG"; Flags: nowait postinstall skipifsilent
 
+[UninstallDelete]
+; Shortcuts of the setup and any made later (the updater repoints old ones, users copy them).
+Type: files; Name: "{commondesktop}\LANLauncherNG.lnk"
+Type: files; Name: "{userdesktop}\LANLauncherNG.lnk"
+Type: files; Name: "{commonprograms}\LANLauncherNG.lnk"
+Type: files; Name: "{userprograms}\LANLauncherNG.lnk"
+
 [UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\python\python.exe"""; Flags: runhidden; RunOnceId: "LLNGFirewallPython"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\python\pythonw.exe"""; Flags: runhidden; RunOnceId: "LLNGFirewallPythonw"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\llng-window.exe"""; Flags: runhidden; RunOnceId: "LLNGFirewallWindow"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\ouisync.exe"""; Flags: runhidden; RunOnceId: "LLNGFirewallOuisyncProgram"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\btsync.exe"""; Flags: runhidden; RunOnceId: "LLNGFirewallResilioProgram"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 28384"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP28384"

@@ -361,3 +361,7 @@ At service bootstrap, required bundled tools are validated from `tools/manifest.
 ## Native window binary
 
 Rebuild `llng-window.exe` after changes in `native/llng-window` with `tools/scripts/build-llng-window.sh` (needs Rust, the `x86_64-pc-windows-msvc` target and `cargo-xwin`); it copies the binary to `vendor/bin/windows-amd64/` and updates version and SHA-256 in `tools/manifest.json`. Licenses: `vendor/licenses/llng-window/`. The installer's shortcuts and the post-install start use `llng-window.exe`; `run.bat` starts it too and falls back to the console start when it is absent or when called as `run.bat console`.
+
+## Windows uninstaller
+
+The uninstaller asks two questions before it removes anything: whether to **keep your data** (the `data` and `config` folders of the program folder; default yes) and, only when the Dokany driver is installed, whether to **uninstall the Dokany filesystem driver** as well (default no, because other programs may use it). A silent uninstall keeps the data and leaves the driver. It then asks the launcher to shut down (`/app/shutdown`, so Ouisync stops cleanly), ends whatever still runs from the program folder, removes the Start menu and desktop shortcuts (all users and current user), deletes the firewall rules (port rules and the program rules for the bundled Python, `llng-window.exe`, Ouisync and Resilio Sync) and finally deletes the rest of the program folder. Without keeping data the whole folder goes. The game library outside the program folder is never touched.
