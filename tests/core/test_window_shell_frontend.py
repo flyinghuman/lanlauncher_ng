@@ -18,7 +18,7 @@ class WindowShellTextTests(unittest.TestCase):
         source = APP_JS.read_text(encoding="utf-8")
         start = source.index("  function sendWindowShellTexts()")
         end = source.index("  function applyStaticText()", start)
-        texts = {"window.tray_open": "Öffnen", "window.tray_quit": "Beenden", "window.tray_hidden": "Läuft\nweiter"}
+        texts = {"window.tray_open": "Öffnen", "window.tray_quit": "Beenden", "window.tray_hidden": "Läuft\nweiter", "window.update_title": "Update"}
         script = f"""
 const sent = [];
 const window = {{chrome: {"{webview: {postMessage: (m) => sent.push(m)}}" if has_shell else "undefined"}}};
@@ -32,7 +32,11 @@ console.log(JSON.stringify(sent));
         return json.loads(result.stdout)
 
     def test_texts_go_to_the_window_program_one_per_line(self) -> None:
-        self.assertEqual(self._run(True), ["llng-window:texts\nÖffnen\nBeenden\nLäuft weiter"])
+        self.assertEqual(self._run(True), [
+            "llng-window:texts\nÖffnen\nBeenden\nLäuft weiter\nUpdate\n"
+            "Installing the update. Please wait...\nUpdate installed. LANLauncherNG is starting...\n"
+            "The update failed. LANLauncherNG restores the previous version where possible and starts it.\nClose"
+        ])
 
     def test_nothing_is_sent_in_a_browser(self) -> None:
         self.assertEqual(self._run(False), [])

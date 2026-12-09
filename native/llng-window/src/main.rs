@@ -8,6 +8,8 @@
 //! Without the WebView2 runtime the backend is started the same way but opens the
 //! browser app mode itself (no LLNG_WINDOW_PID), and this program exits.
 //!
+//! `--update` starts the update window instead (updater.rs, LLNG-418).
+//!
 //! Exit codes: 0 quit, 2 bad arguments, 3 WebView2 runtime missing (backend started
 //! with the browser), 4 WebView2 failed to start, 5 another window was already open
 //! (it was shown instead), 6 the backend could not be started.
@@ -24,7 +26,18 @@ fn main() {
 }
 
 #[cfg(windows)]
+mod updater;
+
+#[cfg(windows)]
 fn main() {
+    // `--update ... -- <command>`: the update window (LLNG-418), not the launcher.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--update") {
+        match updater::parse(&args[1..]) {
+            Ok(options) => std::process::exit(updater::run(options)),
+            Err(_) => std::process::exit(2),
+        }
+    }
     std::process::exit(win::run());
 }
 
@@ -680,9 +693,14 @@ mod win {
                     let message = CoTaskMemPWSTR::from(message).to_string();
                     let mut lines = message.split('\n');
                     if lines.next() == Some(TEXTS_MESSAGE) {
-                        let texts: Vec<String> = lines.map(|line| line.chars().take(200).collect()).collect();
+                        let texts: Vec<String> = lines.map(|line| line.chars().take(300).collect()).collect();
                         STATE.with(|state| {
                             if let Some(state) = state.try_borrow_mut().ok().as_deref_mut().and_then(Option::as_mut) {
+                                // The backend starts the update window with these texts (LLNG-418).
+                                let _ = std::fs::write(
+                                    Path::new(&state.options.data_dir).join("shell-texts.txt"),
+                                    texts.join("\n"),
+                                );
                                 let fields = [
                                     &mut state.options.text_open,
                                     &mut state.options.text_quit,

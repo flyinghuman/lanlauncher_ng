@@ -9622,6 +9622,11 @@
       t("window.tray_open", "Open"),
       t("window.tray_quit", "Quit"),
       t("window.tray_hidden", "LANLauncherNG keeps running in the notification area."),
+      t("window.update_title", "LANLauncherNG update"),
+      t("window.update_working", "Installing the update. Please wait..."),
+      t("window.update_done", "Update installed. LANLauncherNG is starting..."),
+      t("window.update_failed", "The update failed. LANLauncherNG restores the previous version where possible and starts it."),
+      t("window.update_close", "Close"),
     ].map((text) => String(text).replace(/\n/g, " ")).join("\n"));
   }
 

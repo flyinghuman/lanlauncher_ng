@@ -714,6 +714,120 @@ class ApplicationShutdownUpdateTests(unittest.TestCase):
             finally:
                 app._server.server_close()  # noqa: SLF001
 
+    def test_detached_windows_swap_runs_in_native_update_window(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime_root = Path(tmp) / "runtime"
+            script_path = (
+                runtime_root / "scripts" / "wrappers" / "windows" / "llng-updater.ps1"
+            )
+            script_path.parent.mkdir(parents=True, exist_ok=True)
+            script_path.write_text("Write-Host test\n", encoding="utf-8")
+            window_exe = (
+                runtime_root / "vendor" / "bin" / "windows-amd64" / "llng-window.exe"
+            )
+            window_exe.parent.mkdir(parents=True, exist_ok=True)
+            window_exe.write_bytes(b"MZ")
+            shell_texts = runtime_root / "data" / "webview2" / "shell-texts.txt"
+            shell_texts.parent.mkdir(parents=True, exist_ok=True)
+            shell_texts.write_text(
+                "Open\nQuit\nHidden\nUpdate-Titel\nArbeitet\nFertig\nFehler\nSchließen",
+                encoding="utf-8",
+            )
+
+            app = Application(AppConfig(bind_port=0))
+            app._state.platform_adapter = self._Platform("windows")  # noqa: SLF001
+            app._state.shutdown_update_state = {  # noqa: SLF001
+                "session_id": "sess-native-window",
+                "manifest_path": "C:/tmp/update-manifest.json",
+                "payload_path": "C:/tmp/update.zip",
+                "payload_sha256": "a" * 64,
+                "target_version": "9.9.9",
+                "install_mode": "directory_swap",
+                "install_target_path": str(runtime_root),
+                "health_check_type": "none",
+                "health_check_path": "",
+                "console_lines": [],
+            }
+            captured: dict[str, object] = {}
+
+            def _fake_popen(cmd, **kwargs):  # noqa: ANN001
+                captured["cmd"] = cmd
+                captured["kwargs"] = kwargs
+
+                class _Proc:
+                    stdout = None
+
+                return _Proc()
+
+            class _Thread:
+                def __init__(self, target, daemon=True):  # noqa: ANN001
+                    _ = (target, daemon)
+
+                def start(self) -> None:
+                    pass
+
+            try:
+                with (
+                    patch("src.core.service.app.Path.cwd", return_value=runtime_root),
+                    patch.object(
+                        app,
+                        "_resolve_shutdown_updater_script_path",
+                        return_value=script_path,
+                    ),
+                    patch(
+                        "src.core.service.app.subprocess.Popen",
+                        side_effect=_fake_popen,
+                    ),
+                    patch("src.core.service.app.Thread", side_effect=_Thread),
+                ):
+                    app._run_shutdown_update_apply()  # noqa: SLF001
+                cmd = captured["cmd"]
+                staged = Path(cmd[0])
+                self.assertEqual(staged.name, "llng-window.exe")
+                self.assertTrue(staged.is_file())
+                # The copy runs outside the install folder, which the update renames.
+                self.assertFalse(
+                    str(staged.resolve(strict=False)).startswith(
+                        str(runtime_root.resolve(strict=False))
+                    )
+                )
+                self.assertEqual(cmd[1], "--update")
+                self.assertEqual(cmd[cmd.index("--title") + 1], "Update-Titel")
+                self.assertEqual(cmd[cmd.index("--text-close") + 1], "Schließen")
+                self.assertEqual(cmd[cmd.index("--launch") + 1], str(window_exe))
+                separator = cmd.index("--")
+                self.assertEqual(cmd[separator + 1], "powershell")
+                self.assertIn("-ParentProcessId", cmd[separator:])
+                # No console window of its own: the update window shows the progress.
+                self.assertEqual(captured["kwargs"]["creationflags"], 0)
+                self.assertEqual(
+                    app._state.shutdown_update_state["phase"],  # noqa: SLF001
+                    "handoff",
+                )
+            finally:
+                app._server.server_close()  # noqa: SLF001
+
+    def test_update_window_texts_fall_back_to_the_english_locale(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime_root = Path(tmp)
+            locale = runtime_root / "src" / "frontend" / "app" / "locales" / "en"
+            locale.mkdir(parents=True)
+            (locale / "ui.json").write_text(
+                '{"window.update_title": "T", "window.update_working": "W", '
+                '"window.update_done": "D", "window.update_failed": "F", '
+                '"window.update_close": "C"}',
+                encoding="utf-8",
+            )
+            app = Application(AppConfig(bind_port=0))
+            try:
+                with patch("src.core.service.app.Path.cwd", return_value=runtime_root):
+                    self.assertEqual(
+                        app._window_update_texts(),  # noqa: SLF001
+                        ["T", "W", "D", "F", "C"],
+                    )
+            finally:
+                app._server.server_close()  # noqa: SLF001
+
     def test_shutdown_apply_marks_windows_handoff_for_frontend_countdown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             runtime_root = Path(tmp) / "runtime"

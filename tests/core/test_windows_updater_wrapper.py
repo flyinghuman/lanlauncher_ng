@@ -70,6 +70,20 @@ class WindowsUpdaterWrapperTests(unittest.TestCase):
         self.assertIn('/grant "*S-1-5-32-545:(OI)(CI)M"', script)
         self.assertIn("Remove-Item -LiteralPath $externalSessionRoot -Recurse", script)
 
+    def test_updater_moves_old_shortcuts_and_runs_quietly_in_the_update_window(self) -> None:
+        script = self.script_path.read_text(encoding="utf-8-sig")
+        # Shortcuts that still start run.bat get the native window (ADR-0006) as target.
+        self.assertIn("function Update-LauncherShortcuts", script)
+        self.assertIn('-ieq "run.bat"', script)
+        self.assertLess(
+            script.index("Update-LauncherShortcuts $resolvedTargetPath"),
+            script.index("Repair-FirewallRules $resolvedTargetPath"),
+        )
+        # The elevated child opens no console window, and no waits for a closing window
+        # happen when the update window shows the progress (LLNG-418).
+        self.assertIn("-Verb RunAs -Wait -PassThru -WindowStyle Hidden", script)
+        self.assertIn("$env:LLNG_UPDATE_WINDOW", script)
+
     @unittest.skipUnless(shutil.which("pwsh") or shutil.which("powershell"), "PowerShell is needed")
     def test_elevated_argument_line_keeps_paths_with_spaces_and_drops_empty_values(self) -> None:
         # Start-Process neither quotes array elements nor accepts empty ones.

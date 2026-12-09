@@ -271,7 +271,7 @@ function Get-ElevatedArgumentLine {
 }
 
 function Invoke-ElevatedSelf {
-    $process = Start-Process -FilePath "powershell" -ArgumentList (Get-ElevatedArgumentLine) -Verb RunAs -Wait -PassThru
+    $process = Start-Process -FilePath "powershell" -ArgumentList (Get-ElevatedArgumentLine) -Verb RunAs -Wait -PassThru -WindowStyle Hidden
     return [int]$process.ExitCode
 }
 
@@ -284,6 +284,39 @@ function Write-UnelevatedJournal([string]$phase, [string]$status, [string]$detai
         Write-Journal -phase $phase -status $status -detail $detail
     } catch {
         Write-Output "[updater] journal not written: $($_.Exception.Message)"
+    }
+}
+
+function Update-LauncherShortcuts([string]$targetPath) {
+    # Installs older than the native window (ADR-0006) have shortcuts that start run.bat in
+    # a console; point them at llng-window.exe. Best effort: a failure never fails the update.
+    $window = Join-Path $targetPath "vendor\bin\windows-amd64\llng-window.exe"
+    if (-not (Test-Path -LiteralPath $window)) {
+        return
+    }
+    try {
+        $shell = New-Object -ComObject WScript.Shell
+        $folders = @(
+            [Environment]::GetFolderPath("CommonPrograms"),
+            [Environment]::GetFolderPath("Programs"),
+            [Environment]::GetFolderPath("CommonDesktopDirectory"),
+            [Environment]::GetFolderPath("Desktop")
+        ) | Where-Object { $_ }
+        foreach ($folder in $folders) {
+            $link = Join-Path $folder "LANLauncherNG.lnk"
+            if (-not (Test-Path -LiteralPath $link)) {
+                continue
+            }
+            $shortcut = $shell.CreateShortcut($link)
+            if ($shortcut.TargetPath -and ([System.IO.Path]::GetFileName($shortcut.TargetPath) -ieq "run.bat")) {
+                $shortcut.TargetPath = $window
+                $shortcut.WorkingDirectory = $targetPath
+                $shortcut.Save()
+                Write-Output "[updater] shortcut now starts the launcher window: $link"
+            }
+        }
+    } catch {
+        Write-Output "[updater] shortcut update skipped: $($_.Exception.Message)"
     }
 }
 
@@ -470,7 +503,7 @@ if ($InstallMode -eq "directory_swap") {
             Write-Output "[updater] elevation failed: $($_.Exception.Message)"
             Write-UnelevatedJournal "elevate" "failed" "elevation_denied"
             Write-Output "[updater] update failed: elevation denied"
-            Start-Sleep -Seconds 10
+            if (-not $env:LLNG_UPDATE_WINDOW) { Start-Sleep -Seconds 10 }
             exit 12
         }
         if ($elevatedExit -eq 0) {
@@ -564,6 +597,7 @@ try {
             }
 
             Restore-LauncherWriteAccess $resolvedTargetPath
+            Update-LauncherShortcuts $resolvedTargetPath
             Repair-FirewallRules $resolvedTargetPath
             Write-Journal -phase "swap" -status "ok" -detail "directory_swap_complete"
             if (Test-PostUpdateHealth -basePath $resolvedTargetPath) {
@@ -640,7 +674,9 @@ try {
         if ($finalStatusMessage) {
             Write-Output "[updater] $finalStatusMessage"
         }
-        Write-Output "[updater] this window will close in 10 seconds"
-        Start-Sleep -Seconds 10
+        if (-not $env:LLNG_UPDATE_WINDOW) {
+            Write-Output "[updater] this window will close in 10 seconds"
+            Start-Sleep -Seconds 10
+        }
     }
 }

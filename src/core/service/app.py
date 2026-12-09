@@ -7969,6 +7969,89 @@ class Application:
         shutil.copy2(script_path, staged_script)
         return staged_script
 
+    def _window_update_texts(self) -> list[str]:
+        """Texts of the update window: the page's current language, else English.
+
+        The window program writes them to ``data/webview2/shell-texts.txt`` when the
+        page hands over its tray texts (lines 4-8 belong to the update window).
+        """
+        keys = [
+            "window.update_title",
+            "window.update_working",
+            "window.update_done",
+            "window.update_failed",
+            "window.update_close",
+        ]
+        try:
+            lines = (
+                (Path.cwd() / "data" / "webview2" / "shell-texts.txt")
+                .read_text(encoding="utf-8")
+                .split("\n")
+            )
+            texts = [line.strip() for line in lines[3:8]]
+            if len(texts) == len(keys) and all(texts):
+                return texts
+        except (OSError, UnicodeError):
+            pass
+        for base in (Path.cwd() / "app", Path.cwd()):
+            locale_path = base / "src" / "frontend" / "app" / "locales" / "en" / "ui.json"
+            try:
+                catalog = json.loads(locale_path.read_text(encoding="utf-8-sig"))
+                return [str(catalog.get(key, key)) for key in keys]
+            except (OSError, ValueError):
+                continue
+        return keys
+
+    def _native_update_window_command(
+        self, updater_command: list[str], session_id: str
+    ) -> list[str] | None:
+        """Command line that runs the updater inside the native update window.
+
+        The window program is copied out of the install folder first, because the
+        update renames that folder. None when the program is not bundled.
+        """
+        source = (
+            Path.cwd() / "vendor" / "bin" / "windows-amd64" / "llng-window.exe"
+        )
+        if not source.is_file():
+            return None
+        try:
+            staged_dir = (
+                Path(tempfile.gettempdir())
+                / "llng-updater-runtime"
+                / str(session_id).strip()
+            )
+            staged_dir.mkdir(parents=True, exist_ok=True)
+            staged = staged_dir / source.name
+            shutil.copy2(source, staged)
+        except OSError:
+            return None
+        title, working, done, failed, close = self._window_update_texts()
+        command = [
+            str(staged),
+            "--update",
+            "--title",
+            title,
+            "--text-working",
+            working,
+            "--text-done",
+            done,
+            "--text-failed",
+            failed,
+            "--text-close",
+            close,
+            "--launch",
+            str(source),
+            "--cwd",
+            str(Path.cwd()),
+        ]
+        for base in (Path.cwd() / "app", Path.cwd()):
+            icon = base / "src" / "frontend" / "assets" / "icons" / "lanlauncherng.ico"
+            if icon.is_file():
+                command.extend(["--icon", str(icon)])
+                break
+        return [*command, "--", *updater_command]
+
     def _run_shutdown_update_apply(self) -> None:
         logger = logging.getLogger(__name__)
         state = self._state.shutdown_update_state or {}
@@ -8103,10 +8186,17 @@ class Application:
             if detached_windows_swap:
                 # Windows cannot rename the install root while this process is
                 # still running from inside it, so hand off to an external copy.
+                # The native update window (LLNG-418) shows the progress and runs the
+                # PowerShell updater hidden; without it the updater gets a console.
+                window_command = self._native_update_window_command(command, session_id)
                 subprocess.Popen(  # noqa: S603 updater wrapper path is controlled by local config
-                    command,
+                    window_command or command,
                     cwd=str(script_path.parent),
-                    creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
+                    creationflags=(
+                        0
+                        if window_command
+                        else getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+                    ),
                 )
                 self._append_shutdown_update_console_line(
                     "detached updater launched; stopping app for Windows file swap"
