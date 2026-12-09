@@ -148,17 +148,44 @@ end;
 var
   UninstallKeepData: Boolean;
   UninstallRemoveDokan: Boolean;
+  UninstallRestartRequired: Boolean;
+
+function UninstallNeedRestart(): Boolean;
+begin
+  Result := UninstallRestartRequired;
+end;
+
+function UninstallSwitchGiven(const Name: string): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do begin
+    if CompareText(ParamStr(I), '/' + Name) = 0 then begin
+      Result := True;
+    end;
+  end;
+end;
 
 // Both questions are asked before anything is removed. A silent uninstall keeps the
-// data and leaves the driver alone: Dokany is shared with other programs.
+// data and leaves the driver alone (Dokany is shared with other programs) unless the
+// switches /DELETEDATA and /REMOVEDOKAN say otherwise.
 function InitializeUninstall(): Boolean;
 begin
-  UninstallKeepData :=
-    SuppressibleMsgBox(ExpandConstant('{cm:UninstallKeepData}'), mbConfirmation, MB_YESNO, IDYES) = IDYES;
+  if UninstallSwitchGiven('DELETEDATA') then begin
+    UninstallKeepData := False;
+  end else begin
+    UninstallKeepData :=
+      SuppressibleMsgBox(ExpandConstant('{cm:UninstallKeepData}'), mbConfirmation, MB_YESNO, IDYES) = IDYES;
+  end;
   UninstallRemoveDokan := False;
   if IsDokanDriverInstalled() then begin
-    UninstallRemoveDokan :=
-      SuppressibleMsgBox(ExpandConstant('{cm:UninstallRemoveDokan}'), mbConfirmation, MB_YESNO, IDNO) = IDYES;
+    if UninstallSwitchGiven('REMOVEDOKAN') then begin
+      UninstallRemoveDokan := True;
+    end else begin
+      UninstallRemoveDokan :=
+        SuppressibleMsgBox(ExpandConstant('{cm:UninstallRemoveDokan}'), mbConfirmation, MB_YESNO, IDNO) = IDYES;
+    end;
   end;
   Result := True;
 end;
@@ -235,6 +262,11 @@ begin
         ewWaitUntilTerminated,
         ResultCode
       );
+      Log('Dokany uninstall exit code ' + IntToStr(ResultCode));
+      // 3010/1641: removed, the driver goes after the next restart.
+      if (ResultCode = 3010) or (ResultCode = 1641) then begin
+        UninstallRestartRequired := True;
+      end;
     end;
   end;
   if CurUninstallStep = usPostUninstall then begin

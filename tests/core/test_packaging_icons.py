@@ -33,8 +33,11 @@ class PackagingIconTests(unittest.TestCase):
         )
         # Two questions before anything is removed; silent runs keep data and driver.
         self.assertIn("function InitializeUninstall", script)
+        self.assertIn("function UninstallNeedRestart", script)
         self.assertIn("{cm:UninstallKeepData}", script)
         self.assertIn("{cm:UninstallRemoveDokan}", script)
+        self.assertIn("UninstallSwitchGiven('DELETEDATA')", script)
+        self.assertIn("UninstallSwitchGiven('REMOVEDOKAN')", script)
         self.assertIn("MB_YESNO, IDYES", script)
         self.assertIn("MB_YESNO, IDNO", script)
         # Stops the launcher (clean shutdown first), removes the program folder, keeps data/config on request.
@@ -73,6 +76,8 @@ class PackagingIconTests(unittest.TestCase):
 
     def test_windows_packaging_script_uses_console_python(self) -> None:
         script = Path("tools/scripts/package-windows.ps1").read_text(encoding="utf-8")
+        # The window program's license folder ships with it (tool_license_missing otherwise).
+        self.assertIn("vendor/licenses/llng-window", script)
         self.assertIn("run.bat", script)
         self.assertIn("vendor\\bin\\windows-amd64\\python\\python.exe", script)
         self.assertIn(

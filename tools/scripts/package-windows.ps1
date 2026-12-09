@@ -173,6 +173,7 @@ $dirs = @(
     (Join-Path $out "vendor/python"),
     (Join-Path $out "vendor/licenses"),
     (Join-Path $out "vendor/licenses/ouisync"),
+    (Join-Path $out "vendor/licenses/llng-window"),
     (Join-Path $out "vendor/licenses/msgpack"),
     (Join-Path $out "vendor/licenses/python"),
     (Join-Path $out "vendor/licenses/resilio"),
@@ -201,6 +202,7 @@ if (Test-Path (Join-Path $root "vendor/python")) {
     Remove-PythonBuildArtifacts -RootPath (Join-Path $out "vendor/python")
 }
 Copy-Item -Force (Join-Path $root "vendor/licenses/ouisync/*") (Join-Path $out "vendor/licenses/ouisync")
+Copy-Item -Force (Join-Path $root "vendor/licenses/llng-window/*") (Join-Path $out "vendor/licenses/llng-window")
 Copy-Item -Force (Join-Path $root "vendor/licenses/msgpack/LICENSE.txt") (Join-Path $out "vendor/licenses/msgpack/LICENSE.txt")
 if (Test-Path (Join-Path $root "vendor/licenses/python/LICENSE.txt")) {
     Copy-Item -Force (Join-Path $root "vendor/licenses/python/LICENSE.txt") (Join-Path $out "vendor/licenses/python/LICENSE.txt")
