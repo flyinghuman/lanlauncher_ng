@@ -7233,7 +7233,9 @@ class Application:
         current = self._state.shutdown_update_state or prepared
         return dict(current)
 
-    def _app_shutdown_apply(self, session_id: str, action: str = "start") -> dict:
+    def _app_shutdown_apply(
+        self, session_id: str, action: str = "start", restart: bool = False
+    ) -> dict:
         action_key = str(action or "start").strip().lower()
         if action_key not in {"start", "resume", "abort"}:
             action_key = "start"
@@ -7300,6 +7302,9 @@ class Application:
             self._state.shutdown_update_state = {
                 **state,
                 "phase": "running",
+                # "Stop app" ends the launcher after the update; only the update hint
+                # asks for the restart.
+                "restart_after_update": bool(restart),
                 "recovery_required": False,
                 "recovery_action": "resume" if phase == "recovery_required" else "",
                 "detached_handoff_pending": (
@@ -7981,6 +7986,7 @@ class Application:
             "window.update_done",
             "window.update_failed",
             "window.update_close",
+            "window.update_done_stopped",
         ]
         try:
             lines = (
@@ -7988,7 +7994,7 @@ class Application:
                 .read_text(encoding="utf-8")
                 .split("\n")
             )
-            texts = [line.strip() for line in lines[3:8]]
+            texts = [line.strip() for line in lines[3:9]]
             if len(texts) == len(keys) and all(texts):
                 return texts
         except (OSError, UnicodeError):
@@ -8003,7 +8009,7 @@ class Application:
         return keys
 
     def _native_update_window_command(
-        self, updater_command: list[str], session_id: str
+        self, updater_command: list[str], session_id: str, restart: bool = False
     ) -> list[str] | None:
         """Command line that runs the updater inside the native update window.
 
@@ -8026,7 +8032,7 @@ class Application:
             shutil.copy2(source, staged)
         except OSError:
             return None
-        title, working, done, failed, close = self._window_update_texts()
+        title, working, done, failed, close, done_stopped = self._window_update_texts()
         command = [
             str(staged),
             "--update",
@@ -8035,16 +8041,16 @@ class Application:
             "--text-working",
             working,
             "--text-done",
-            done,
+            done if restart else done_stopped,
             "--text-failed",
             failed,
             "--text-close",
             close,
-            "--launch",
-            str(source),
             "--cwd",
             str(Path.cwd()),
         ]
+        if restart:
+            command.extend(["--launch", str(source)])
         for base in (Path.cwd() / "app", Path.cwd()):
             icon = base / "src" / "frontend" / "assets" / "icons" / "lanlauncherng.ico"
             if icon.is_file():
@@ -8188,7 +8194,9 @@ class Application:
                 # still running from inside it, so hand off to an external copy.
                 # The native update window (LLNG-418) shows the progress and runs the
                 # PowerShell updater hidden; without it the updater gets a console.
-                window_command = self._native_update_window_command(command, session_id)
+                window_command = self._native_update_window_command(
+                    command, session_id, bool(state.get("restart_after_update", False))
+                )
                 subprocess.Popen(  # noqa: S603 updater wrapper path is controlled by local config
                     window_command or command,
                     cwd=str(script_path.parent),

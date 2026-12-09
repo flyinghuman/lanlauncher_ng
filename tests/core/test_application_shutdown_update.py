@@ -730,7 +730,7 @@ class ApplicationShutdownUpdateTests(unittest.TestCase):
             shell_texts = runtime_root / "data" / "webview2" / "shell-texts.txt"
             shell_texts.parent.mkdir(parents=True, exist_ok=True)
             shell_texts.write_text(
-                "Open\nQuit\nHidden\nUpdate-Titel\nArbeitet\nFertig\nFehler\nSchließen",
+                "Open\nQuit\nHidden\nUpdate-Titel\nArbeitet\nFertig\nFehler\nSchließen\nBeendet",
                 encoding="utf-8",
             )
 
@@ -738,6 +738,7 @@ class ApplicationShutdownUpdateTests(unittest.TestCase):
             app._state.platform_adapter = self._Platform("windows")  # noqa: SLF001
             app._state.shutdown_update_state = {  # noqa: SLF001
                 "session_id": "sess-native-window",
+                "restart_after_update": True,
                 "manifest_path": "C:/tmp/update-manifest.json",
                 "payload_path": "C:/tmp/update.zip",
                 "payload_sha256": "a" * 64,
@@ -807,6 +808,48 @@ class ApplicationShutdownUpdateTests(unittest.TestCase):
             finally:
                 app._server.server_close()  # noqa: SLF001
 
+    def test_stop_app_updates_without_restarting_the_launcher(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime_root = Path(tmp)
+            window_exe = runtime_root / "vendor" / "bin" / "windows-amd64" / "llng-window.exe"
+            window_exe.parent.mkdir(parents=True)
+            window_exe.write_bytes(b"MZ")
+            locale = runtime_root / "src" / "frontend" / "app" / "locales" / "en"
+            locale.mkdir(parents=True)
+            (locale / "ui.json").write_text("{}", encoding="utf-8")
+            app = Application(AppConfig(bind_port=0))
+            try:
+                with patch("src.core.service.app.Path.cwd", return_value=runtime_root):
+                    stop = app._native_update_window_command(["powershell"], "sess-stop")  # noqa: SLF001
+                    restart = app._native_update_window_command(["powershell"], "sess-restart", True)  # noqa: SLF001
+                self.assertNotIn("--launch", stop)
+                self.assertEqual(stop[stop.index("--text-done") + 1], "window.update_done_stopped")
+                self.assertEqual(restart[restart.index("--launch") + 1], str(window_exe))
+                self.assertEqual(restart[restart.index("--text-done") + 1], "window.update_done")
+            finally:
+                app._server.server_close()  # noqa: SLF001
+
+    def test_apply_remembers_whether_the_launcher_restarts(self) -> None:
+        app = Application(AppConfig(bind_port=0))
+        app._state.platform_adapter = self._Platform("linux")  # noqa: SLF001
+        app._state.shutdown_update_state = {  # noqa: SLF001
+            "session_id": "sess-r", "phase": "ready", "install_mode": "noop", "console_lines": [],
+        }
+
+        class _Thread:
+            def __init__(self, target, daemon=True):  # noqa: ANN001
+                _ = (target, daemon)
+
+            def start(self) -> None:
+                pass
+
+        try:
+            with patch("src.core.service.app.Thread", side_effect=_Thread):
+                payload = app._app_shutdown_apply("sess-r", "start", True)  # noqa: SLF001
+            self.assertTrue(payload["restart_after_update"])
+        finally:
+            app._server.server_close()  # noqa: SLF001
+
     def test_update_window_texts_fall_back_to_the_english_locale(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             runtime_root = Path(tmp)
@@ -815,7 +858,7 @@ class ApplicationShutdownUpdateTests(unittest.TestCase):
             (locale / "ui.json").write_text(
                 '{"window.update_title": "T", "window.update_working": "W", '
                 '"window.update_done": "D", "window.update_failed": "F", '
-                '"window.update_close": "C"}',
+                '"window.update_close": "C", "window.update_done_stopped": "S"}',
                 encoding="utf-8",
             )
             app = Application(AppConfig(bind_port=0))
@@ -823,7 +866,7 @@ class ApplicationShutdownUpdateTests(unittest.TestCase):
                 with patch("src.core.service.app.Path.cwd", return_value=runtime_root):
                     self.assertEqual(
                         app._window_update_texts(),  # noqa: SLF001
-                        ["T", "W", "D", "F", "C"],
+                        ["T", "W", "D", "F", "C", "S"],
                     )
             finally:
                 app._server.server_close()  # noqa: SLF001

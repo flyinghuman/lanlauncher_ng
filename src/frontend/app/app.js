@@ -103,6 +103,7 @@
     shutdownUpdateLines: [],
     shutdownUpdateRecoveryRequired: false,
     shutdownSignalSent: false,
+    shutdownRestartAfterUpdate: false,
     updateAvailable: false,
     backendReady: false,
     storageLocations: [],
@@ -9625,8 +9626,9 @@
       t("window.update_title", "LANLauncherNG update"),
       t("window.update_working", "Installing the update. Please wait..."),
       t("window.update_done", "Update installed. LANLauncherNG is starting..."),
-      t("window.update_failed", "The update failed. LANLauncherNG restores the previous version where possible and starts it."),
+      t("window.update_failed", "The update failed. The previous version is restored where possible."),
       t("window.update_close", "Close"),
+      t("window.update_done_stopped", "Update installed. Start LANLauncherNG to use it."),
     ].map((text) => String(text).replace(/\n/g, " ")).join("\n"));
   }
 
@@ -9645,6 +9647,12 @@
         "Restart to install update",
       );
       el.topUpdateHint.hidden = !state.updateAvailable;
+      const restartTip = t(
+        "app.update_restart_tooltip",
+        "Click to close LANLauncherNG, install the update and start it again.",
+      );
+      el.topUpdateHint.title = restartTip;
+      el.topUpdateHint.setAttribute("aria-label", restartTip);
     }
     updateTopbarUpdateState();
     if (el.topHelpDocs) {
@@ -12840,8 +12848,10 @@
   }
 
   async function startShutdownUpdateAction(sessionId, action = "start") {
+    // Only the update hint restarts the launcher after the update; "Stop app" ends it.
+    const restart = state.shutdownRestartAfterUpdate ? "&restart=1" : "";
     const payload = await apiGet(
-      `/app/shutdown/apply?session_id=${encodeURIComponent(sessionId)}&action=${encodeURIComponent(action)}`,
+      `/app/shutdown/apply?session_id=${encodeURIComponent(sessionId)}&action=${encodeURIComponent(action)}${restart}`,
     );
     const shutdown = payload?.shutdown || {};
     setShutdownUpdateRecoveryButtonsVisible(false);
@@ -12849,7 +12859,8 @@
     return shutdown;
   }
 
-  async function onStopApp() {
+  async function onStopApp(restartAfterUpdate = false) {
+    state.shutdownRestartAfterUpdate = restartAfterUpdate === true;
     state.shutdownSignalSent = true;
     el.stopAppBtn.disabled = true;
     el.stopAppBtn.textContent = t("app.stopping", "Stopping...");
@@ -13480,7 +13491,17 @@
         el.topLinksSelect.value = "";
       });
     }
-    el.stopAppBtn.addEventListener("click", onStopApp);
+    el.stopAppBtn.addEventListener("click", () => onStopApp(false));
+    if (el.topUpdateHint) {
+      const restartNow = () => onStopApp(true);
+      el.topUpdateHint.addEventListener("click", restartNow);
+      el.topUpdateHint.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          restartNow();
+        }
+      });
+    }
     if (el.shutdownUpdateResumeBtn) {
       el.shutdownUpdateResumeBtn.addEventListener(
         "click",

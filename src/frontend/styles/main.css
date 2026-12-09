@@ -420,6 +420,13 @@ body.topbar-update-available .top-traffic-toggle {
     background: rgba(255, 122, 24, 0.2);
     color: #ffe5d1;
     white-space: nowrap;
+    cursor: pointer;
+}
+
+.top-update-hint:hover,
+.top-update-hint:focus-visible {
+    background: rgba(255, 122, 24, 0.34);
+    outline: none;
 }
 
 #stop-app-btn {

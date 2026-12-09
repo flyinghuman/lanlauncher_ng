@@ -184,6 +184,19 @@ class WindowProgramTests(unittest.TestCase):
         source = (Path(__file__).resolve().parents[2] / "native" / "llng-window" / "src" / "main.rs").read_text(encoding="utf-8")
         self.assertIn("SetIsReputationCheckingRequired(false)", source)
 
+    def test_the_update_notice_is_a_focus_free_toast_at_the_bottom_right(self) -> None:
+        source = (Path(__file__).resolve().parents[2] / "native" / "llng-window" / "src" / "updater.rs").read_text(encoding="utf-8")
+        for needle in ("WS_EX_TOPMOST", "WS_EX_NOACTIVATE", "SPI_GETWORKAREA", "SW_SHOWNOACTIVATE", "work.right - width - margin", "work.bottom - height - margin"):
+            self.assertIn(needle, source)
+
+    def test_a_second_start_asks_the_running_window_to_show_itself(self) -> None:
+        # Showing the hidden window from another process left the WebView2 controller hidden
+        # (white window on Windows 10); the owner must make it visible again.
+        source = (Path(__file__).resolve().parents[2] / "native" / "llng-window" / "src" / "main.rs").read_text(encoding="utf-8")
+        self.assertIn("WM_LLNG_SHOW", source)
+        self.assertIn("PostMessageW(Some(existing), WM_LLNG_SHOW", source)
+        self.assertNotIn("show_window(existing)", source)
+
 
 class StartupHookTests(unittest.TestCase):
     def _root(self, with_exe: bool) -> tuple[tempfile.TemporaryDirectory, Path]:

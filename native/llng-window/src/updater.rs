@@ -2,9 +2,10 @@
 //!
 //! The backend copies this program out of the install folder (which the update
 //! renames) and starts it with the PowerShell updater command. The updater runs
-//! without a console window; its output lines are shown in a window in the
-//! launcher's colours. When it ends, the launcher is started again (the new version,
-//! or the restored one after a rollback). All texts come from the backend.
+//! without a console window. A small toast in the launcher's colours at the bottom right
+//! of the screen says that the launcher is being updated; it never takes the focus.
+//! When the updater ends, the launcher is started again (the new version, or the
+//! restored one after a rollback). All texts come from the backend.
 
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader};
@@ -16,9 +17,9 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
-use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
+use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, SetProcessDpiAwarenessContext};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, HSTRING, PCWSTR, w};
+use windows::core::{HSTRING, PCWSTR, w};
 
 const CLASS_NAME: PCWSTR = w!("LANLauncherNG.Updater");
 const WM_LINE: u32 = WM_APP + 10;
@@ -28,9 +29,10 @@ const TIMER_CLOSE: usize = 2;
 /// After a successful update the window closes by itself.
 const AUTO_CLOSE_MS: u32 = 4000;
 const MAX_LINES: usize = 200;
-const SHOWN_LINES: usize = 6;
-const WIDTH: i32 = 620;
-const HEIGHT: i32 = 330;
+/// Toast size and margin at 96 dpi.
+const WIDTH: i32 = 380;
+const HEIGHT: i32 = 104;
+const MARGIN: i32 = 16;
 
 #[derive(Default, Clone)]
 pub struct Options {
@@ -59,6 +61,7 @@ struct State {
     tick: u32,
     lines: Vec<String>,
     launched: bool,
+    dpi: i32,
 }
 
 thread_local! {
@@ -121,8 +124,12 @@ pub fn run(options: Options) -> i32 {
             ..Default::default()
         };
         RegisterClassW(&class);
-        let screen_w = GetSystemMetrics(SM_CXSCREEN);
-        let screen_h = GetSystemMetrics(SM_CYSCREEN);
+        let dpi = (GetDpiForSystem() as i32).max(96);
+        let mut work = RECT::default();
+        if SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut work as *mut RECT as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).is_err() {
+            work = RECT { left: 0, top: 0, right: GetSystemMetrics(SM_CXSCREEN), bottom: GetSystemMetrics(SM_CYSCREEN) };
+        }
+        let (width, height, margin) = (scaled(WIDTH, dpi), scaled(HEIGHT, dpi), scaled(MARGIN, dpi));
         let title = HSTRING::from(options.title.as_str());
         STATE.with(|state| {
             *state.borrow_mut() = Some(State {
@@ -131,17 +138,19 @@ pub fn run(options: Options) -> i32 {
                 tick: 0,
                 lines: Vec::new(),
                 launched: false,
+                dpi,
             })
         });
         let Ok(hwnd) = CreateWindowExW(
-            WINDOW_EX_STYLE::default(),
+            // A toast: always on top, no taskbar button, never takes the focus.
+            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             CLASS_NAME,
             &title,
-            WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
-            (screen_w - WIDTH) / 2,
-            (screen_h - HEIGHT) / 2,
-            WIDTH,
-            HEIGHT,
+            WS_POPUP,
+            work.right - width - margin,
+            work.bottom - height - margin,
+            width,
+            height,
             None,
             None,
             Some(instance.into()),
@@ -149,13 +158,8 @@ pub fn run(options: Options) -> i32 {
         ) else {
             return 4;
         };
-        let dark = BOOL(1);
-        let _ = windows::Win32::Graphics::Dwm::DwmSetWindowAttribute(
-            hwnd,
-            windows::Win32::Graphics::Dwm::DWMWA_USE_IMMERSIVE_DARK_MODE,
-            &dark as *const BOOL as *const _,
-            std::mem::size_of::<BOOL>() as u32,
-        );
+        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        let _ = UpdateWindow(hwnd);
         SetTimer(Some(hwnd), TIMER_ANIMATE, 40, None);
         spawn_updater(hwnd, &options);
 
@@ -245,8 +249,8 @@ fn launch_launcher() {
     }
 }
 
-fn close_rect() -> RECT {
-    RECT { left: WIDTH - 36 - 120, top: HEIGHT - 52 - 40, right: WIDTH - 36, bottom: HEIGHT - 52 }
+fn scaled(value: i32, dpi: i32) -> i32 {
+    value * dpi / 96
 }
 
 unsafe fn paint(hwnd: HWND) {
@@ -267,9 +271,10 @@ unsafe fn paint(hwnd: HWND) {
         STATE.with(|state| {
             let state = state.borrow();
             let Some(state) = state.as_ref() else { return };
+            let k = |value: i32| scaled(value, state.dpi);
             let font = |size: i32, weight: i32| {
                 CreateFontW(
-                    -size, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                    -k(size), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                     CLEARTYPE_QUALITY, 0, w!("Segoe UI"),
                 )
             };
@@ -286,13 +291,21 @@ unsafe fn paint(hwnd: HWND) {
                 SelectObject(buffer, old);
                 let _ = DeleteObject(font.into());
             };
-            let mut title = RECT { left: 36, top: 28, right: WIDTH - 36, bottom: 64 };
-            draw(&state.options.title, &mut title, font(26, 600), rgb(0xe8, 0xf4, 0xff), DT_LEFT | DT_SINGLELINE);
-            let mut status_rect = RECT { left: 36, top: 72, right: WIDTH - 36, bottom: 122 };
-            draw(status, &mut status_rect, font(15, 400), accent, DT_LEFT | DT_WORDBREAK);
+            // Accent strip on the left and a thin frame in the launcher's colours.
+            let outline = CreateSolidBrush(rgb(0x1c, 0x2c, 0x44));
+            FrameRect(buffer, &client, outline);
+            let _ = DeleteObject(outline.into());
+            let strip = CreateSolidBrush(accent);
+            FillRect(buffer, &RECT { left: 0, top: 0, right: k(4), bottom: client.bottom }, strip);
+            let _ = DeleteObject(strip.into());
+
+            let mut title = RECT { left: k(20), top: k(12), right: client.right - k(14), bottom: k(36) };
+            draw(&state.options.title, &mut title, font(15, 600), rgb(0xe8, 0xf4, 0xff), DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+            let mut status_rect = RECT { left: k(20), top: k(38), right: client.right - k(14), bottom: client.bottom - k(26) };
+            draw(status, &mut status_rect, font(12, 400), accent, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
 
             // Progress bar: a travelling segment while working, full when finished.
-            let bar = RECT { left: 36, top: 128, right: WIDTH - 36 - 16, bottom: 134 };
+            let bar = RECT { left: k(20), top: client.bottom - k(16), right: client.right - k(14), bottom: client.bottom - k(12) };
             let track = CreateSolidBrush(rgb(0x12, 0x1a, 0x2b));
             FillRect(buffer, &bar, track);
             let _ = DeleteObject(track.into());
@@ -301,7 +314,7 @@ unsafe fn paint(hwnd: HWND) {
             let part = if state.phase == Phase::Working {
                 let segment = span / 4;
                 let travel = span + segment;
-                let start = ((state.tick as i32 * 7) % travel) - segment;
+                let start = ((state.tick as i32 * k(5)) % travel) - segment;
                 RECT { left: bar.left + start.max(0), top: bar.top, right: bar.left + (start + segment).min(span), bottom: bar.bottom }
             } else {
                 bar
@@ -311,19 +324,10 @@ unsafe fn paint(hwnd: HWND) {
             }
             let _ = DeleteObject(fill.into());
 
-            // The last lines of the updater, dimmed.
-            let skip = state.lines.len().saturating_sub(SHOWN_LINES);
-            let text = state.lines[skip..].join("\n");
-            let mut log = RECT { left: 36, top: 148, right: WIDTH - 36 - 16, bottom: HEIGHT - 110 };
-            draw(&text, &mut log, font(12, 400), rgb(0x7a, 0x8a, 0xa6), DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS | DT_NOPREFIX);
-
-            if state.phase != Phase::Working {
-                let button = close_rect();
-                let outline = CreateSolidBrush(accent);
-                FrameRect(buffer, &button, outline);
-                let _ = DeleteObject(outline.into());
-                let mut label = button;
-                draw(&state.options.close, &mut label, font(14, 600), accent, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            // After a failure the toast stays until clicked.
+            if state.phase == Phase::Failed {
+                let mut label = RECT { left: client.right - k(110), top: k(12), right: client.right - k(14), bottom: k(36) };
+                draw(&state.options.close, &mut label, font(11, 600), accent, DT_RIGHT | DT_SINGLELINE);
             }
         });
 
@@ -370,6 +374,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
             }
             WM_LINE => {
                 let pending: Vec<String> = std::mem::take(&mut *PENDING.lock().unwrap());
+                // Kept for diagnostics only; the toast shows no log lines.
                 STATE.with(|state| {
                     if let Some(state) = state.borrow_mut().as_mut() {
                         state.lines.extend(pending);
@@ -399,12 +404,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
             WM_LBUTTONUP => {
                 let done = STATE.with(|state| state.borrow().as_ref().map(|s| s.phase != Phase::Working));
                 if done == Some(true) {
-                    let x = (lparam.0 & 0xffff) as i16 as i32;
-                    let y = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
-                    let button = close_rect();
-                    if x >= button.left && x <= button.right && y >= button.top && y <= button.bottom {
-                        finish_window(hwnd);
-                    }
+                    finish_window(hwnd);
                 }
                 LRESULT(0)
             }

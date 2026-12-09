@@ -643,7 +643,8 @@ class ApiServerTests(unittest.TestCase):
             "console_lines": ["checking update manifest..."],
         }
 
-    def _shutdown_apply(self, session_id: str, action: str) -> dict:
+    def _shutdown_apply(self, session_id: str, action: str, restart: bool = False) -> dict:
+        self.shutdown_apply_restart = restart
         self.shutdown_apply_session_id = session_id
         self.shutdown_apply_action = action
         return {
@@ -1448,6 +1449,12 @@ class ApiServerTests(unittest.TestCase):
         self.assertEqual(self.shutdown_apply_session_id, "sess-1")
         self.assertEqual(self.shutdown_apply_action, "start")
         self.assertEqual(payload["shutdown"]["phase"], "running")
+
+    def test_app_shutdown_apply_endpoint_passes_the_restart_request(self) -> None:
+        self._get_json("/app/shutdown/apply?session_id=sess-1")
+        self.assertFalse(self.shutdown_apply_restart)
+        self._get_json("/app/shutdown/apply?session_id=sess-1&restart=1")
+        self.assertTrue(self.shutdown_apply_restart)
 
     def test_app_shutdown_apply_endpoint_with_resume_action(self) -> None:
         status, payload = self._get_json(

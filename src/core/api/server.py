@@ -125,7 +125,7 @@ def make_handler(
     debug_logs_read: Callable[[int], dict],
     app_shutdown: Callable[[], dict],
     app_shutdown_prepare: Callable[[], dict],
-    app_shutdown_apply: Callable[[str, str], dict],
+    app_shutdown_apply: Callable[[str, str, bool], dict],
     app_shutdown_status: Callable[[str], dict],
     app_shutdown_finalize: Callable[[str], dict],
     app_update_check: Callable[[], dict],
@@ -689,7 +689,10 @@ def make_handler(
             if route == "/app/shutdown/apply":
                 session_id = params.get("session_id", [""])[0]
                 action = params.get("action", ["start"])[0]
-                self._send_json({"shutdown": app_shutdown_apply(session_id, action)})
+                restart = params.get("restart", ["0"])[0] in {"1", "true"}
+                self._send_json(
+                    {"shutdown": app_shutdown_apply(session_id, action, restart)}
+                )
                 return
             if route == "/app/shutdown/status":
                 session_id = params.get("session_id", [""])[0]
@@ -1305,7 +1308,7 @@ def create_server(
     debug_logs_read: Callable[[int], dict],
     app_shutdown: Callable[[], dict],
     app_shutdown_prepare: Callable[[], dict],
-    app_shutdown_apply: Callable[[str, str], dict],
+    app_shutdown_apply: Callable[[str, str, bool], dict],
     app_shutdown_status: Callable[[str], dict],
     app_shutdown_finalize: Callable[[str], dict],
     app_update_check: Callable[[], dict],

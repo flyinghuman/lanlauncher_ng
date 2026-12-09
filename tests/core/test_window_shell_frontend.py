@@ -35,7 +35,8 @@ console.log(JSON.stringify(sent));
         self.assertEqual(self._run(True), [
             "llng-window:texts\nÖffnen\nBeenden\nLäuft weiter\nUpdate\n"
             "Installing the update. Please wait...\nUpdate installed. LANLauncherNG is starting...\n"
-            "The update failed. LANLauncherNG restores the previous version where possible and starts it.\nClose"
+            "The update failed. The previous version is restored where possible.\nClose\n"
+            "Update installed. Start LANLauncherNG to use it."
         ])
 
     def test_nothing_is_sent_in_a_browser(self) -> None:

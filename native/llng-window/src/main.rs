@@ -78,6 +78,9 @@ mod win {
     const ID_QUIT: usize = 1002;
     /// Posted by the port watcher once the backend accepts connections.
     const WM_LLNG_READY: u32 = WM_APP + 4;
+    /// Posted by a second start: the running instance shows itself (it owns the WebView2
+    /// controller, which another process cannot make visible again).
+    const WM_LLNG_SHOW: u32 = WM_APP + 5;
     const PORT_POLL: Duration = Duration::from_millis(250);
     /// Shown while the backend starts (or is gone), instead of WebView2's white
     /// "connection refused" page: the launcher's background and accent colours, no text.
@@ -301,7 +304,9 @@ mod win {
             let Ok(mutex) = CreateMutexW(None, true, MUTEX_NAME) else { return 4 };
             if GetLastError() == ERROR_ALREADY_EXISTS {
                 if let Ok(existing) = FindWindowW(CLASS_NAME, PCWSTR::null()) {
-                    show_window(existing);
+                    // The foreground right of this fresh start passes to the running window.
+                    let _ = AllowSetForegroundWindow(ASFW_ANY);
+                    let _ = PostMessageW(Some(existing), WM_LLNG_SHOW, WPARAM(0), LPARAM(0));
                     return 5;
                 }
                 // No window: the other instance is quitting and waits for its backend.
@@ -910,6 +915,10 @@ mod win {
             }
             WM_CLOSE => {
                 hide_window(hwnd);
+                LRESULT(0)
+            }
+            WM_LLNG_SHOW => {
+                show_window(hwnd);
                 LRESULT(0)
             }
             WM_TRAY => {
