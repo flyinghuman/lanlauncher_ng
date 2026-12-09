@@ -1267,6 +1267,15 @@ class ApiServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertFalse(payload["result"]["active"])
 
+    def test_game_sync_status_batch_endpoint(self) -> None:
+        # One request answers for many games; duplicates and empty ids are skipped.
+        status, payload = self._get_json("/catalog/games/sync-status?ids=demo,other,demo,,")
+        self.assertEqual(status, 200)
+        self.assertEqual(sorted(payload["results"]), ["demo", "other"])
+        self.assertFalse(payload["results"]["demo"]["active"])
+        status, payload = self._get_json("/catalog/games/sync-status")
+        self.assertEqual(payload["results"], {})
+
     def test_game_launch_settings_get_endpoint(self) -> None:
         status, payload = self._get_json("/catalog/games/demo/launch-settings")
         self.assertEqual(status, 200)

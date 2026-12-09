@@ -15,6 +15,7 @@ LLNG checks a new game ID against the local catalog, the LAN snapshot, and avail
 - `GET /catalog/games` returns visible entries and supports `locale`, `q`, `genre_id`, `installed`, `sort`, `order`, `page`, and `page_size`.
 - `GET /catalog/games/{id}` returns details and metadata for one entry.
 - `GET /catalog/games/{id}/sync-status` reports provider and installation progress.
+- `GET /catalog/games/sync-status?ids=a,b,c` returns the same result for up to 500 games in `results`, keyed by id.
 - `GET /catalog/genres?locale=en|de` returns available genres.
 - `GET /catalog/games?visibility=hidden` returns hidden entries; the default list excludes them.
 - Hiding a game that comes from the signed Ouisync index is persistent: periodic index refreshes update its metadata but keep the hidden flag.

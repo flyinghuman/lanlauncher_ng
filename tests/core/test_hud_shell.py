@@ -196,6 +196,18 @@ class HudPreferenceConsistencyTests(unittest.TestCase):
         self.assertEqual(payload["d"], default_ui_preferences())
         self.assertEqual(tuple(payload["a"]), UI_PREFERENCE_CHOICES["accent"])
 
+    def test_background_polls_pause_while_hidden_and_renders_skip_unchanged(self) -> None:
+        # UI performance: a hidden window asks nothing; unchanged data redraws nothing.
+        source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
+        poll = source[source.index("function pollOnce(name, run) {"):]
+        poll = poll[:poll.index("\n  }\n")]
+        self.assertIn("document.hidden", poll)
+        self.assertIn('document.addEventListener("visibilitychange"', source)
+        for key in ("top-provider-badges", "status-panel", "game-list"):
+            self.assertIn(f'"{key}"', source)
+        self.assertIn("function gameListSignature(items)", source)
+        self.assertIn("el.statusOverview.offsetParent === null", source)
+
 
 if __name__ == "__main__":
     unittest.main()

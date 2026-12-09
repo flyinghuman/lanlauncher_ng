@@ -44,7 +44,8 @@ The frontend does not edit SQLite or LAN index files directly. It submits user a
 - `/settings` loads and saves launcher settings, including Launcher mode and platform runtime options.
 - `/settings/ui` saves the HUD look (`ui_preferences`: effect quality, accent colour, seasonal effects, sounds, spectrum, network graph, cursor trail, gamepad, boot sequence, reduced motion) without the side effects of a full settings save.
 - `/catalog/games` loads catalog entries and accepts search, locale, filter, and sort values.
-- `/catalog/games/{game_id}/sync-status` and game action routes provide synchronization, installation, and launch state.
+- `/catalog/games/{game_id}/sync-status` and game action routes provide synchronization, installation, and launch state. `GET /catalog/games/sync-status?ids=a,b,c` answers for several games at once (`results` by id); the list's progress poll uses it.
+- Performance: background polls pause while the page is hidden (tray, minimized) and run once when it is shown again; the game list, the provider badges and the status panel redraw only when their data changed.
 - `/sync/providers` and `/sync/status` provide provider availability, state, and traffic information.
 - `/lan/games` handles server folder inventory, share selection, discovery, pairing, and server metadata/settings actions.
 - `/logs` provides the merged in-app log view.

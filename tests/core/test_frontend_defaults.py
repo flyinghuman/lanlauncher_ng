@@ -51,7 +51,7 @@ class FrontendDefaultsTests(unittest.TestCase):
         self.assertIn("catalogLoaded: false", app_js)
         self.assertIn("catalogSyncRefreshTimer: 0", app_js)
         self.assertIn('"ui.catalog_loading",', app_js)
-        self.assertIn('"Loading catalog...",', app_js)
+        self.assertIn('t("ui.catalog_loading", "Loading catalog...")', app_js)
         self.assertIn("state.catalogLoadAttempts >= 10", app_js)
         self.assertIn("state.catalogLoaded = true", app_js)
         self.assertIn('linux_install_path: "/media/library"', app_js)

@@ -855,8 +855,10 @@ const channel = api.create({ url: "ws://h/party/ws", WebSocketImpl: FakeSocket, 
         source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
         start = source.index("async function refreshCatalogSyncProgress()")
         body = source[start:source.index("\n  }\n", start)]
-        self.assertIn("const concurrency = 2;", body)
-        self.assertIn("/sync-status`, { timeoutMs: POLL_TIMEOUT_MS }", body)
+        # One request per chunk of games instead of one per game.
+        self.assertIn("const chunkSize = 40;", body)
+        self.assertIn("/catalog/games/sync-status?ids=", body)
+        self.assertNotIn("/sync-status`, { timeoutMs: POLL_TIMEOUT_MS }", body)
 
     def test_server_search_can_be_cancelled_for_a_manual_address(self) -> None:
         source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")

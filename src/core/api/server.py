@@ -797,6 +797,21 @@ def make_handler(
                 self._send_json(payload)
                 return
 
+            if route == "/catalog/games/sync-status":
+                # One answer for many games: the list's progress poll used to send one
+                # request per game.
+                results: dict[str, dict] = {}
+                for raw_id in params.get("ids", [""])[0].split(",")[:500]:
+                    game_id = raw_id.strip()
+                    if not game_id or game_id in results or is_game_disabled(game_id):
+                        continue
+                    try:
+                        results[game_id] = game_sync_status(game_id)
+                    except Exception:  # noqa: BLE001 one broken game must not fail the rest
+                        continue
+                self._send_json({"results": results})
+                return
+
             if route.startswith("/catalog/games/"):
                 game_id = route.replace("/catalog/games/", "", 1)
                 if game_id.endswith("/install-script"):

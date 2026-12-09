@@ -44,7 +44,8 @@ Das Frontend bearbeitet SQLite- oder LAN-Indexdateien nicht direkt. Es sendet Ak
 - `/settings` lädt und speichert Launcher-Einstellungen einschließlich Launcher-Modus und Plattform-Laufzeiten.
 - `/settings/ui` speichert die HUD-Optik (`ui_preferences`: Effektqualität, Akzentfarbe, saisonale Effekte, Sounds, Spektrometer, Netzwerkgraph, Mausschweif, Gamepad, Boot-Sequenz, weniger Bewegung) ohne die Nebenwirkungen eines vollständigen Speicherns.
 - `/catalog/games` lädt Katalogeinträge und verarbeitet Suche, Sprache, Filter und Sortierung.
-- `/catalog/games/{game_id}/sync-status` und Spielaktionen liefern Synchronisierungs-, Installations- und Startstatus.
+- `/catalog/games/{game_id}/sync-status` und Spielaktionen liefern Synchronisierungs-, Installations- und Startstatus. `GET /catalog/games/sync-status?ids=a,b,c` antwortet für mehrere Spiele auf einmal (`results` nach ID); der Fortschritts-Poll der Liste nutzt es.
+- Performance: Hintergrund-Abfragen pausieren, solange die Seite versteckt ist (Tray, minimiert), und laufen beim erneuten Anzeigen einmal sofort; Spieleliste, Provider-Badges und Statusbereich werden nur neu gezeichnet, wenn sich ihre Daten geändert haben.
 - `/sync/providers` und `/sync/status` liefern Verfügbarkeit, Status und Datenverkehr der Provider.
 - `/lan/games` verwaltet Serverordner, Freigaben, Suche, Kopplung sowie Metadaten- und Servereinstellungen.
 - `/logs` liefert die zusammengeführte In-App-Logansicht.

@@ -916,13 +916,29 @@
   const POLL_TIMEOUT_MS = 6000;
   const runningPolls = new Set();
 
+  // Background refreshes only matter while the page is shown: a window hidden to the
+  // tray (or minimized) would otherwise keep asking the launcher every second or two.
+  // Showing the page again refreshes at once (see bootstrap).
   function pollOnce(name, run) {
+    if (document.hidden) {
+      return;
+    }
     if (runningPolls.has(name)) {
       partyDebug.skippedPoll();
       return;
     }
     runningPolls.add(name);
     Promise.resolve().then(run).catch(() => {}).finally(() => runningPolls.delete(name));
+  }
+
+  // Render gates: a renderer skips its DOM work when what it would draw is unchanged.
+  const renderSignatures = new Map();
+  function renderChanged(key, signature) {
+    if (renderSignatures.get(key) === signature) {
+      return false;
+    }
+    renderSignatures.set(key, signature);
+    return true;
   }
 
   async function apiPost(path, payload, { timeoutMs = 0 } = {}) {
@@ -8099,6 +8115,9 @@
       return;
     }
     const providers = providerInterfaceList();
+    if (!renderChanged("top-provider-badges", JSON.stringify([providers, state.locale]))) {
+      return;
+    }
     el.topProviderBadges.innerHTML = "";
     if (!providers.length) {
       const placeholder = document.createElement("span");
@@ -8152,6 +8171,16 @@
     const download = formatSpeed(state.topTrafficSample?.download_bps || 0);
     const upload = formatSpeed(state.topTrafficSample?.upload_bps || 0);
     const disk = formatSpeed(state.topTrafficSample?.disk_total_bps || 0);
+    // Not shown (another tab): nothing to draw; the tab renders it when it opens.
+    if (el.statusOverview.offsetParent === null) {
+      return;
+    }
+    if (!renderChanged(
+      "status-panel",
+      JSON.stringify([providers, overall, download, upload, disk, state.activeStatusProvider, state.locale]),
+    )) {
+      return;
+    }
     const runningCount = providers.filter((item) => item.running).length;
     const availableCount = providers.filter((item) => item.available).length;
     const activeProvider = providerInterfaceForType(state.activeStatusProvider);
@@ -11144,31 +11173,35 @@
         .map((item) => String(item?.id || ""))
         .filter((id) => id.length > 0);
       const nextStatus = { ...state.listSyncStatus };
-      // LLNG-414: two at a time, each with a time limit. The browser has six connections
-      // to the launcher and the event streams hold two; eight at once took the rest,
-      // and party actions (game keys, chat) waited behind slow status answers.
-      const concurrency = 2;
-      for (let index = 0; index < gameIds.length; index += concurrency) {
-        const batch = gameIds.slice(index, index + concurrency);
-        const requests = batch.map((gameId) =>
-          apiGet(`/catalog/games/${encodeURIComponent(gameId)}/sync-status`, { timeoutMs: POLL_TIMEOUT_MS })
-            .then((payload) => ({ gameId, result: payload?.result || {} }))
-            .catch(() => ({ gameId, result: null })),
-        );
-        const settled = await Promise.all(requests);
-        for (const row of settled) {
-          if (!row || !row.gameId || !row.result) {
+      // One request for many games (chunks keep the URL short and the answer quick); the
+      // list used to send one request per game, two at a time (LLNG-414).
+      const chunkSize = 40;
+      for (let index = 0; index < gameIds.length; index += chunkSize) {
+        const ids = gameIds.slice(index, index + chunkSize);
+        let results = null;
+        try {
+          const payload = await apiGet(
+            `/catalog/games/sync-status?ids=${encodeURIComponent(ids.join(","))}`,
+            { timeoutMs: POLL_TIMEOUT_MS },
+          );
+          results = payload?.results || null;
+        } catch (_err) {
+          results = null;
+        }
+        for (const gameId of ids) {
+          const result = results?.[gameId];
+          if (!result) {
             continue;
           }
-          nextStatus[row.gameId] = {
-            active: Boolean(row.result.active),
+          nextStatus[gameId] = {
+            active: Boolean(result.active),
             progress_percent: Math.max(
               0,
-              Math.min(100, Number(row.result.progress_percent || 0)),
+              Math.min(100, Number(result.progress_percent || 0)),
             ),
-            install_state: String(row.result.install_state || "").toLowerCase(),
+            install_state: String(result.install_state || "").toLowerCase(),
             sync_state: String(
-              row.result.sync_state || row.result.install_state || "",
+              result.sync_state || result.install_state || "",
             ).toLowerCase(),
           };
         }
@@ -11180,8 +11213,42 @@
     }
   }
 
+  // A message row replaces the list; the next render must not be skipped as unchanged.
+  function setGameListMessage(text) {
+    renderSignatures.delete("game-list");
+    const row = document.createElement("li");
+    row.className = "empty-row";
+    row.textContent = text;
+    el.gameList.replaceChildren(row);
+  }
+
+  // Everything renderGameList draws, as one string: polls that bring no change leave the
+  // cards (and their images and listeners) alone instead of rebuilding them.
+  function gameListSignature(items) {
+    const grid = state.viewMode === "grid";
+    const rows = items.map((item) => {
+      const sync = state.listSyncStatus?.[String(item?.id || "")] || {};
+      return [
+        item.id,
+        item.title,
+        item.max_players,
+        item.size_gb,
+        item.genre,
+        item.game_provider_type,
+        item.needs_update,
+        item.hidden,
+        effectiveInstallState(item),
+        effectiveSyncState(item),
+        grid ? "" : listSyncProgressState(item).show ? sync.progress_percent : -1,
+      ].join("|");
+    });
+    const loading = catalogRepositoryLoadingVisible()
+      ? `load:${state.catalogRepositoryLoading?.percent || 0}`
+      : "";
+    return [state.viewMode, state.locale, state.installed === "hidden", loading, ...rows].join("\n");
+  }
+
   function renderGameList(items) {
-    el.gameList.innerHTML = "";
     const transitions = window.LLNGFxCore
       ? window.LLNGFxCore.installTransitions(state.fxInstallStates, items.map((item) => ({
         id: item.id,
@@ -11201,6 +11268,12 @@
         }, 0);
       }
     }
+
+    if (el.gameList.childElementCount && !renderChanged("game-list", gameListSignature(items))) {
+      highlightSelectedGameInList();
+      return;
+    }
+    el.gameList.innerHTML = "";
 
     for (const item of items) {
       const li = document.createElement("li");
@@ -11374,10 +11447,7 @@
   async function loadCatalog() {
     if (!state.catalogLoaded && state.catalogLoadAttempts < 10) {
       state.catalogLoadAttempts += 1;
-      el.gameList.innerHTML = `<li class="empty-row">${t(
-        "ui.catalog_loading",
-        "Loading catalog...",
-      )}</li>`;
+      setGameListMessage(t("ui.catalog_loading", "Loading catalog..."));
     }
     try {
       const payload = await apiGet(buildCatalogQuery());
@@ -11408,12 +11478,9 @@
     } catch (err) {
       if (!state.catalogLoaded) {
         if (state.catalogLoadAttempts >= 10) {
-          el.gameList.innerHTML = `<li class="empty-row">${t("ui.catalog_error", "Catalog unavailable.")}</li>`;
+          setGameListMessage(t("ui.catalog_error", "Catalog unavailable."));
         } else {
-          el.gameList.innerHTML = `<li class="empty-row">${t(
-            "ui.catalog_loading",
-            "Loading catalog...",
-          )}</li>`;
+          setGameListMessage(t("ui.catalog_loading", "Loading catalog..."));
         }
       }
       // Repository initialization can outlast the initial readiness window.
@@ -13672,6 +13739,14 @@
     loadFirewallStatus().catch(() => {});
     refreshLanPartyStatus().catch(() => {});
 
+    // Polls pause while the page is hidden; showing it again catches up at once.
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) return;
+      pollOnce("sync", refreshSyncWidgets);
+      pollOnce("catalog", refreshCatalogSyncProgress);
+      pollOnce("update", refreshUpdateAvailabilityHint);
+      pollOnce("install", refreshInstallStateBackground);
+    });
     window.setInterval(() => pollOnce("sync", refreshSyncWidgets), 1500);
     // LLNG-415: the log gathers the sync programs' own logs too (Resilio's takes 0.5 s);
     // asked every 3 s it held one of the browser's few connections to the launcher.
