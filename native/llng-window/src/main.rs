@@ -463,6 +463,13 @@ mod win {
             let settings = webview.Settings()?;
             settings.SetAreDevToolsEnabled(debug)?;
             settings.SetAreDefaultContextMenusEnabled(debug)?;
+            // The window only shows the launcher's own local pages and leaves other links to the
+            // default browser, so no reputation lookup at Microsoft is needed (and its notice
+            // duty under the runtime license, section 9a, does not arise). Older runtimes
+            // without this setting keep their default.
+            if let Ok(settings8) = settings.cast::<ICoreWebView2Settings8>() {
+                let _ = settings8.SetIsReputationCheckingRequired(false);
+            }
             settings.SetIsStatusBarEnabled(false)?;
             let origin = origin_of(&url);
             add_navigation_guard(&webview, origin.clone())?;

@@ -6,6 +6,7 @@ import argparse
 import logging
 import signal
 import sys
+from pathlib import Path
 from threading import Event, Thread
 
 from src.core.config.loader import load_config
@@ -80,6 +81,41 @@ def _follow_window_process(environ, request_shutdown, wait_for_exit=None) -> boo
         request_shutdown("ui_window_closed")
 
     Thread(target=_watch, name="llng-window-watch", daemon=True).start()
+    return True
+
+
+def _offer_webview2_install(
+    environ, request_shutdown, library=lambda: None, platform=None, root=None, offer=None, relaunch=None
+) -> bool:
+    """Windows: the browser fallback runs because the WebView2 runtime is missing (LLNG-421).
+
+    Asks once whether to install it; after a successful install the launcher restarts
+    into the native window. Does nothing without the bundled window program, when the
+    window program already started this backend, or on other systems.
+    """
+    if (platform or sys.platform) != "win32" or str(environ.get("LLNG_WINDOW_PID", "")).strip():
+        return False
+    base = Path(root) if root is not None else Path.cwd()
+    window_exe = base / "vendor" / "bin" / "windows-amd64" / "llng-window.exe"
+    if not window_exe.is_file():
+        return False
+    if offer is None or relaunch is None:
+        from src.core.platform.windows import webview2
+
+        offer = offer or webview2.offer_installation
+        relaunch = relaunch or webview2.relaunch_into_window
+
+    def _run() -> None:
+        try:
+            # The offer starts the restart itself (before it says "restarting"), then this
+            # backend ends; the helper waits for that and starts the window.
+            result = offer(base, library, relaunch=lambda: relaunch(window_exe, base))
+            if result == "installed":
+                request_shutdown("webview2_installed")
+        except Exception:  # the question must never take the launcher down
+            logging.getLogger(__name__).exception("webview2_offer_failed")
+
+    Thread(target=_run, name="llng-webview2-offer", daemon=True).start()
     return True
 
 
@@ -217,6 +253,11 @@ def main() -> int:
                 url,
                 delay=0.15,
                 on_closed=lambda: _request_shutdown("ui_window_closed"),
+            )
+            _offer_webview2_install(
+                os.environ,
+                _request_shutdown,
+                library=lambda: Path(app._effective_library_path()),  # noqa: SLF001
             )
 
         app.bootstrap()
