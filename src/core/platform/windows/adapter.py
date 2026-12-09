@@ -229,6 +229,7 @@ class WindowsPlatformAdapter:
         script_path: str,
         sync_binary_path: str,
         mode: str,
+        provider: str = "resilio",
     ) -> ActionResult:
         script = Path(script_path)
         if not script.exists():
@@ -251,6 +252,8 @@ class WindowsPlatformAdapter:
             mode,
             "-ProgramPath",
             str(Path(sync_binary_path)),
+            "-Provider",
+            provider,
         ]
         try:
             completed = subprocess.run(

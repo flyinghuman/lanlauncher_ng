@@ -1482,6 +1482,31 @@ class OuisyncSyncProvider:
             "address": normalized,
         }
 
+    def apply_network_mode(self, mode: str) -> dict[str, Any]:
+        """LAN mode: no DHT or peer exchange (local discovery only); internet mode: both on."""
+        internet = str(mode or "").strip().lower() == "internet"
+        if self.status().state != "running" or self._session is None:
+            return {"ok": False, "message": "ouisync_session_unavailable"}
+
+        async def apply() -> int:
+            updated = 0
+            repositories = await self._session.list_repositories()
+            for repository in repositories.values():
+                if not await repository.is_sync_enabled():
+                    continue
+                await repository.set_dht_enabled(enabled=internet)
+                await repository.set_pex_enabled(enabled=internet)
+                updated += 1
+            return updated
+
+        try:
+            updated = self._submit(
+                apply(), timeout=max(10.0, self._request_timeout_seconds)
+            )
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "message": self._error_key(exc)}
+        return {"ok": True, "message": "ouisync_network_mode_applied", "updated": updated}
+
     def update_repository_settings(
         self, repository_hash: str, settings: dict[str, Any]
     ) -> dict[str, Any]:

@@ -284,6 +284,7 @@ class LinuxPlatformAdapter:
         script_path: str,
         sync_binary_path: str,
         mode: str,
+        provider: str = "resilio",
     ) -> ActionResult:
         _ = sync_binary_path
         script = Path(script_path)
@@ -296,7 +297,7 @@ class LinuxPlatformAdapter:
 
         # Linux firewall updates require root; sudo will prompt for password if needed.
         bash_binary = shutil.which("bash") or "/bin/bash"
-        command = [sudo_binary, bash_binary, str(script), mode]
+        command = [sudo_binary, bash_binary, str(script), mode, provider]
         try:
             completed = subprocess.run(
                 command, capture_output=True, text=True, check=False

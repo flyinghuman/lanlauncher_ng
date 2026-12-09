@@ -246,7 +246,6 @@ class FrontendDefaultsTests(unittest.TestCase):
         self.assertIn('sync.provider_starting', app_js)
         self.assertIn('sync.provider_stopping', app_js)
         self.assertIn('sync.provider_failed', app_js)
-        self.assertIn('sync.open_status_details', app_js)
         self.assertIn('status.lan_games_title', app_js)
         self.assertIn('status.lan_refresh_folders', app_js)
         self.assertIn('status.lan_game_updated', app_js)

@@ -61,6 +61,7 @@ class PlatformAdapter(Protocol):
         script_path: str,
         sync_binary_path: str,
         mode: str,
+        provider: str = "resilio",
     ) -> ActionResult:
         """Apply LAN/internet network restrictions for the sync service."""
 

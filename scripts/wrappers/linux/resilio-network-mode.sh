@@ -2,6 +2,12 @@
 set -euo pipefail
 
 MODE="${1:-}"
+# The same rules serve both sync providers; each keeps its own chain.
+PROVIDER="${2:-resilio}"
+if [[ "$PROVIDER" != "resilio" && "$PROVIDER" != "ouisync" ]]; then
+  echo "invalid_provider" >&2
+  exit 1
+fi
 if [[ "$MODE" != "lan" && "$MODE" != "internet" ]]; then
   echo "invalid_network_mode" >&2
   exit 1
@@ -12,7 +18,7 @@ if ! command -v iptables >/dev/null 2>&1; then
   exit 1
 fi
 
-CHAIN="LLNG_RESILIO_LAN"
+CHAIN="LLNG_${PROVIDER^^}_LAN"
 TARGET_UID="${SUDO_UID:-$(id -u)}"
 
 remove_rules() {

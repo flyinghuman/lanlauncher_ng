@@ -3123,6 +3123,22 @@ class Application:
                 "mode": mode,
                 "detail": "",
             }
+        # The same firewall rules serve Resilio (default) and Ouisync.
+        provider_type = str(payload.get("provider", "resilio")).strip().lower()
+        if provider_type not in {"resilio", "ouisync"}:
+            return {
+                "ok": False,
+                "message": "invalid_network_provider",
+                "mode": mode,
+                "detail": "",
+            }
+        binary_path = (
+            self._config.ouisync_binary_path
+            if provider_type == "ouisync"
+            else self._config.sync_binary_path
+        )
+        if provider_type == "ouisync":
+            self._apply_ouisync_discovery_mode(mode)
 
         platform_name = self._state.platform_adapter.platform_name()
         if platform_name == "windows":
@@ -3139,8 +3155,9 @@ class Application:
 
         result = self._state.platform_adapter.configure_sync_network_mode(
             script_path=script_path,
-            sync_binary_path=self._config.sync_binary_path,
+            sync_binary_path=binary_path,
             mode=mode,
+            provider=provider_type,
         )
         return {
             "ok": result.ok,
@@ -3148,6 +3165,22 @@ class Application:
             "mode": mode,
             "detail": result.detail,
         }
+
+    def _apply_ouisync_discovery_mode(self, mode: str) -> None:
+        """LAN mode also turns internet peer discovery (DHT, peer exchange) off."""
+        router = self._state.sync_provider
+        provider_for_type = getattr(router, "provider_for_type", None)
+        try:
+            provider = provider_for_type("ouisync") if callable(provider_for_type) else router
+            apply_mode = getattr(provider, "apply_network_mode", None)
+            if callable(apply_mode):
+                apply_mode(mode)
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).warning(
+                "ouisync_network_mode_discovery_failed mode=%s error=%s",
+                mode,
+                type(exc).__name__,
+            )
 
     def _set_local_network_private(self, payload: dict) -> dict:
         _ = payload

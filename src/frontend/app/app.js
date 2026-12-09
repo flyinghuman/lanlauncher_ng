@@ -582,9 +582,8 @@
     syncModeLanBtn: document.getElementById("sync-mode-lan-btn"),
     syncModeInternetBtn: document.getElementById("sync-mode-internet-btn"),
     setNetworkPrivateBtn: document.getElementById("set-network-private-btn"),
-    serviceSyncStart: document.getElementById("service-sync-start"),
-    serviceSyncStop: document.getElementById("service-sync-stop"),
-    serviceSyncWebui: document.getElementById("service-sync-webui"),
+    ouisyncModeLanBtn: document.getElementById("ouisync-mode-lan-btn"),
+    ouisyncModeInternetBtn: document.getElementById("ouisync-mode-internet-btn"),
     extraSyncTitle: document.getElementById("extra-sync-title"),
     extraSyncAddBtn: document.getElementById("extra-sync-add-btn"),
     extraSyncImportBtn: document.getElementById("extra-sync-import-btn"),
@@ -1904,8 +1903,6 @@
     }
     el.syncStart.disabled = !canStartSync || isLocalGame;
     el.syncStop.disabled = !canStopSync || isLocalGame;
-    el.serviceSyncStart.disabled = syncBlocked || state.syncRunning;
-    el.serviceSyncStop.disabled = !state.syncRunning;
     el.openGameFolder.disabled = !hasSelectedGame || gameBusy;
     if (el.installAnywayBtn) {
       el.installAnywayBtn.hidden = !manualInstallNeeded;
@@ -2265,6 +2262,12 @@
     }
     if (el.syncModeInternetBtn) {
       el.syncModeInternetBtn.disabled = disabled;
+    }
+    if (el.ouisyncModeLanBtn) {
+      el.ouisyncModeLanBtn.disabled = disabled;
+    }
+    if (el.ouisyncModeInternetBtn) {
+      el.ouisyncModeInternetBtn.disabled = disabled;
     }
     if (el.setNetworkPrivateBtn) {
       el.setNetworkPrivateBtn.disabled = state.settings.platform !== "windows";
@@ -10245,6 +10248,14 @@
       "settings.sync_mode_internet_btn",
       "Resilio Internet Mode",
     );
+    el.ouisyncModeLanBtn.textContent = t(
+      "settings.ouisync_mode_lan_btn",
+      "Ouisync LAN Mode",
+    );
+    el.ouisyncModeInternetBtn.textContent = t(
+      "settings.ouisync_mode_internet_btn",
+      "Ouisync Internet Mode",
+    );
     el.setNetworkPrivateBtn.textContent = t(
       "settings.network_private_btn",
       "Set Local Network To Private",
@@ -10397,18 +10408,6 @@
       "Cancel",
     );
     el.extraSyncSaveBtn.textContent = t("settings.extra_sync_save", "Save");
-    el.serviceSyncStart.textContent = t(
-      "sync.start_service",
-      "Start Sync Service",
-    );
-    el.serviceSyncStop.textContent = t(
-      "sync.stop_service",
-      "Stop Sync Service",
-    );
-    el.serviceSyncWebui.textContent = t(
-      "sync.open_status_details",
-      "Open Status Details",
-    );
     renderTopTrafficChart();
     el.logsTitle.textContent = t("logs.title", "Logs");
     el.logsPauseBtn.textContent = state.logsPaused
@@ -12223,26 +12222,6 @@
     }
   }
 
-  async function onServiceSyncStart() {
-    const payload = await apiGet("/sync/start");
-    if (payload?.sync?.state === "blocked") {
-      el.settingsStatus.textContent = t(
-        "settings.first_run_path_required",
-        "First run: save library path in settings before starting sync.",
-      );
-    }
-    await refreshSyncWidgets();
-    await loadLogs();
-    await loadSelectedGameSyncStatus();
-  }
-
-  async function onServiceSyncStop() {
-    await apiGet("/sync/stop");
-    await refreshSyncWidgets();
-    await loadLogs();
-    await loadSelectedGameSyncStatus();
-  }
-
   async function onProviderServiceAction(providerType, action, sourceButton) {
     if (!sourceButton) {
       return;
@@ -12876,39 +12855,35 @@
     }
   }
 
-  async function onSetResilioNetworkMode(mode, sourceButton) {
+  // Resilio and Ouisync share the handler: LAN mode keeps the provider off the
+  // internet (firewall rules; Ouisync also turns DHT and peer exchange off).
+  async function onSetResilioNetworkMode(mode, sourceButton, provider = "resilio") {
     if (!sourceButton) {
       return;
     }
+    const ouisync = provider === "ouisync";
+    const prefix = ouisync ? "settings.ouisync_mode" : "settings.sync_mode";
+    const name = ouisync ? "Ouisync" : "Resilio";
     sourceButton.disabled = true;
     sourceButton.classList.add("is-loading");
     sourceButton.setAttribute("aria-busy", "true");
     try {
-      const payload = await apiPost("/platform/resilio-network-mode", { mode });
+      const payload = await apiPost(
+        ouisync ? "/platform/ouisync-network-mode" : "/platform/resilio-network-mode",
+        { mode },
+      );
       if (payload?.result?.ok) {
         el.settingsStatus.textContent =
           mode === "lan"
-            ? t(
-                "settings.sync_mode_lan_ok",
-                "Resilio LAN mode has been enabled.",
-              )
-            : t(
-                "settings.sync_mode_internet_ok",
-                "Resilio Internet mode has been enabled.",
-              );
+            ? t(`${prefix}_lan_ok`, `${name} LAN mode has been enabled.`)
+            : t(`${prefix}_internet_ok`, `${name} Internet mode has been enabled.`);
       } else {
         const backendMessage = String(payload?.result?.message || "error");
-        el.settingsStatus.textContent = `${t(
-          "settings.sync_mode_apply_failed",
-          "Could not apply Resilio network mode.",
-        )} (${t(`settings.sync_mode_error_${backendMessage}`, backendMessage)})`;
+        el.settingsStatus.textContent = `${t(`${prefix}_apply_failed`, `Could not apply ${name} network mode.`)} (${t(`settings.sync_mode_error_${backendMessage}`, backendMessage)})`;
       }
     } catch (err) {
       const backendMessage = String(err.message || "error");
-      el.settingsStatus.textContent = `${t(
-        "settings.sync_mode_apply_failed",
-        "Could not apply Resilio network mode.",
-      )} (${t(`settings.sync_mode_error_${backendMessage}`, backendMessage)})`;
+      el.settingsStatus.textContent = `${t(`${prefix}_apply_failed`, `Could not apply ${name} network mode.`)} (${t(`settings.sync_mode_error_${backendMessage}`, backendMessage)})`;
     } finally {
       sourceButton.classList.remove("is-loading");
       sourceButton.setAttribute("aria-busy", "false");
@@ -13450,6 +13425,12 @@
     el.syncModeLanBtn.addEventListener("click", () =>
       onSetResilioNetworkMode("lan", el.syncModeLanBtn),
     );
+    el.ouisyncModeLanBtn.addEventListener("click", () =>
+      onSetResilioNetworkMode("lan", el.ouisyncModeLanBtn, "ouisync"),
+    );
+    el.ouisyncModeInternetBtn.addEventListener("click", () =>
+      onSetResilioNetworkMode("internet", el.ouisyncModeInternetBtn, "ouisync"),
+    );
     el.syncModeInternetBtn.addEventListener("click", () =>
       onSetResilioNetworkMode("internet", el.syncModeInternetBtn),
     );
@@ -13477,9 +13458,6 @@
     el.wizardNicknameInput.addEventListener("keydown", onWizardEnterSubmit);
     el.wizardStorageInput.addEventListener("keydown", onWizardEnterSubmit);
     el.wizardStorageSelect.addEventListener("keydown", onWizardEnterSubmit);
-    el.serviceSyncStart.addEventListener("click", onServiceSyncStart);
-    el.serviceSyncStop.addEventListener("click", onServiceSyncStop);
-    el.serviceSyncWebui.addEventListener("click", () => openStatusTab());
     if (el.tabHomeBtn) {
       el.tabHomeBtn.addEventListener("click", () => setActiveTab("home"));
     }

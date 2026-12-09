@@ -231,9 +231,10 @@ class _FakePlatformAdapter:
         return []
 
     def configure_sync_network_mode(
-        self, script_path: str, sync_binary_path: str, mode: str
+        self, script_path: str, sync_binary_path: str, mode: str, provider: str = "resilio"
     ) -> ActionResult:
         self.requests.append((script_path, sync_binary_path, mode))
+        self.providers = [*getattr(self, "providers", []), provider]
         return ActionResult(ok=True, message="network_mode_applied")
 
     def set_local_network_private(self, script_path: str) -> ActionResult:
@@ -566,6 +567,33 @@ class ApplicationSyncWatchdogTests(unittest.TestCase):
             self.assertEqual(adapter.requests[0][2], "lan")
         finally:
             app._server.server_close()  # noqa: SLF001 explicit cleanup for bound test server
+
+    def test_ouisync_network_mode_uses_the_ouisync_binary_and_switches_discovery(self) -> None:
+        app = Application(AppConfig(bind_port=0))
+        adapter = _FakePlatformAdapter()
+        app._state.platform_adapter = adapter  # noqa: SLF001
+        modes: list[str] = []
+
+        class _Ouisync:
+            def apply_network_mode(self, mode: str) -> dict:
+                modes.append(mode)
+                return {"ok": True}
+
+        class _Router:
+            def provider_for_type(self, provider_type: str):
+                return _Ouisync() if provider_type == "ouisync" else None
+
+        app._state.sync_provider = _Router()  # noqa: SLF001
+        try:
+            result = app._set_resilio_network_mode({"mode": "lan", "provider": "ouisync"})  # noqa: SLF001
+            self.assertTrue(result["ok"])
+            self.assertEqual(adapter.providers, ["ouisync"])
+            self.assertEqual(adapter.requests[0][1], app._config.ouisync_binary_path)  # noqa: SLF001
+            self.assertEqual(modes, ["lan"])
+            bad = app._set_resilio_network_mode({"mode": "lan", "provider": "other"})  # noqa: SLF001
+            self.assertEqual(bad["message"], "invalid_network_provider")
+        finally:
+            app._server.server_close()  # noqa: SLF001
 
     def test_set_local_network_private_uses_platform_adapter(self) -> None:
         app = Application(AppConfig(bind_port=0))

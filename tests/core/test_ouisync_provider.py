@@ -668,6 +668,40 @@ class OuisyncProviderTests(unittest.TestCase):
             self.assertTrue(result["settings"]["peer_exchange_enabled"])
             self.assertTrue(result["settings"]["cache_servers_enabled"])
 
+    def test_network_mode_switches_dht_and_peer_exchange_on_every_synced_repository(self) -> None:
+        class Repository:
+            def __init__(self, synced):
+                self.synced, self.dht, self.pex = synced, None, None
+
+            async def is_sync_enabled(self):
+                return self.synced
+
+            async def set_dht_enabled(self, *, enabled):
+                self.dht = enabled
+
+            async def set_pex_enabled(self, *, enabled):
+                self.pex = enabled
+
+        class Session:
+            def __init__(self, repos):
+                self.repos = repos
+
+            async def list_repositories(self):
+                return dict(enumerate(self.repos))
+
+        with tempfile.TemporaryDirectory() as temporary:
+            provider = self._provider(Path(temporary))
+            synced, idle = Repository(True), Repository(False)
+            provider._session = Session([synced, idle])
+            provider.status = Mock(return_value=SyncStatus("ouisync", True, "running"))
+            provider._submit = lambda coroutine, **_kwargs: asyncio.run(coroutine)
+            self.assertEqual(provider.apply_network_mode("lan")["updated"], 1)
+            self.assertEqual((synced.dht, synced.pex, idle.dht), (False, False, None))
+            provider.apply_network_mode("internet")
+            self.assertEqual((synced.dht, synced.pex), (True, True))
+            provider.status = Mock(return_value=SyncStatus("ouisync", False, "stopped"))
+            self.assertFalse(provider.apply_network_mode("lan")["ok"])
+
     def test_update_repository_settings_rejects_cache_for_read_only_repo(self) -> None:
         class Repository:
             async def get_info_hash(self):

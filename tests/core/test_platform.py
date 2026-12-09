@@ -346,12 +346,27 @@ class PlatformAdapterTests(unittest.TestCase):
                     script_path=str(script),
                     sync_binary_path=str(binary),
                     mode="lan",
+                    provider="ouisync",
                 )
             self.assertTrue(result.ok)
             self.assertEqual(result.message, "network_mode_applied")
             args, _kwargs = mocked_run.call_args
             self.assertIn(str(script), args[0])
             self.assertIn("lan", args[0])
+            # The rule set is scoped to the provider.
+            command = args[0]
+            self.assertEqual(command[command.index("-Provider") + 1], "ouisync")
+
+    def test_network_mode_scripts_keep_a_rule_set_per_provider(self) -> None:
+        windows = Path("scripts/wrappers/windows/resilio-network-mode.ps1").read_text(encoding="utf-8")
+        linux = Path("scripts/wrappers/linux/resilio-network-mode.sh").read_text(encoding="utf-8")
+        self.assertIn('[ValidateSet("resilio", "ouisync")]', windows)
+        self.assertIn('"LANLauncherNG $providerName LAN"', windows)
+        self.assertIn('CHAIN="LLNG_${PROVIDER^^}_LAN"', linux)
+        setup = Path("packaging/windows/inno/lanlauncherng.iss").read_text(encoding="utf-8")
+        for provider in ("Resilio", "Ouisync"):
+            for direction in ("Inbound", "Outbound"):
+                self.assertIn(f"LANLauncherNG {provider} LAN {direction} Block Non-LAN", setup)
 
     def test_linux_configure_sync_network_mode_requires_sudo(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

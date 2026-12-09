@@ -3,13 +3,17 @@ param(
     [ValidateSet("lan", "internet")]
     [string]$Mode,
     [Parameter(Mandatory = $true)]
-    [string]$ProgramPath
+    [string]$ProgramPath,
+    # The same firewall rules serve both sync providers; each keeps its own rule set.
+    [ValidateSet("resilio", "ouisync")]
+    [string]$Provider = "resilio"
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$rulePrefix = "LANLauncherNG Resilio LAN"
+$providerName = if ($Provider -eq "ouisync") { "Ouisync" } else { "Resilio" }
+$rulePrefix = "LANLauncherNG $providerName LAN"
 $nonLanRanges = @(
     "0.0.0.0-9.255.255.255",
     "11.0.0.0-126.255.255.255",

@@ -198,6 +198,7 @@ class ApiServerTests(unittest.TestCase):
                 if payload.get("mode") in {"lan", "internet"}
                 else "invalid_network_mode",
                 "mode": payload.get("mode", ""),
+                "provider": payload.get("provider", "resilio"),
                 "detail": "",
             },
             set_local_network_private=lambda _payload: {
@@ -1201,6 +1202,13 @@ class ApiServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(payload["result"]["ok"])
         self.assertEqual(payload["result"]["mode"], "lan")
+
+    def test_ouisync_network_mode_endpoint_is_scoped_to_ouisync(self) -> None:
+        status, payload = self._post_json("/platform/ouisync-network-mode", {"mode": "internet"})
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["result"]["ok"])
+        self.assertEqual(payload["result"]["mode"], "internet")
+        self.assertEqual(payload["result"]["provider"], "ouisync")
 
     def test_set_resilio_network_mode_endpoint_rejects_invalid_mode(self) -> None:
         req = Request(

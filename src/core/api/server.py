@@ -996,6 +996,7 @@ def make_handler(
                 "/catalog/games/local-settings",
                 "/app/log-level",
                 "/platform/resilio-network-mode",
+                "/platform/ouisync-network-mode",
                 "/platform/set-local-network-private",
                 "/sync/providers/ouisync/debug",
                 "/sync/providers/ouisync/settings",
@@ -1133,6 +1134,9 @@ def make_handler(
                 result = extra_sync_item_delete_data(body)
             elif route == "/platform/resilio-network-mode":
                 result = set_resilio_network_mode(body)
+            elif route == "/platform/ouisync-network-mode":
+                # Same handler and firewall rules as Resilio, scoped to Ouisync.
+                result = set_resilio_network_mode({**body, "provider": "ouisync"})
             elif route == "/platform/set-local-network-private":
                 result = set_local_network_private(body)
             elif route == "/sync/providers/ouisync/debug":

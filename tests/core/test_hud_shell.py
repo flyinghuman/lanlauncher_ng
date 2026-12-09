@@ -107,7 +107,11 @@ class HudShellStaticTests(unittest.TestCase):
         self.assertIn('id="ouisync-storage-input"', blocks["storage"])
         self.assertIn('id="linux-proton-ge-path-input"', blocks["storage"])
         self.assertNotIn('id="linux-runtime-select"', blocks["storage"])
-        self.assertIn('id="service-sync-start"', blocks["network"])
+        # Start/stop/status details live under Sync & Provider; the network block has the mode buttons.
+        self.assertNotIn('id="service-sync-start"', self.html)
+        self.assertIn('id="ouisync-mode-lan-btn"', blocks["network"])
+        self.assertIn('id="ouisync-mode-internet-btn"', blocks["network"])
+        self.assertIn('id="sync-mode-lan-btn"', blocks["network"])
         self.assertIn('id="install-prereq-btn"', blocks["library"])
         self.assertIn('t("settings.more", "More")', self.app_js)
         self.assertIn('item.tagName === "DETAILS") item.open = true', self.app_js)
