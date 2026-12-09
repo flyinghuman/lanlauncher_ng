@@ -10,6 +10,7 @@ The test lab runs several LLNG instances on one development machine so the clean
 | `client-debian` (Debian 13) | 10.77.0.11 | http://127.0.0.1:18082 |
 | `client-ubuntu` (Ubuntu 24.04) | 10.77.0.12 | http://127.0.0.1:18083 |
 | `client-windows` (Windows 11 Enterprise Evaluation, German, libvirt VM) | 10.77.0.50 (DHCP) | http://127.0.0.1:18084 via `windows/vm.sh tunnel` |
+| `client-windows10` (Windows 10 22H2, German, libvirt VM, optional) | 10.77.0.51 (DHCP) | http://127.0.0.1:18085 via `LLNG_LAB_WINDOWS=win10 windows/vm.sh tunnel` |
 
 All instances share the Docker bridge `llnglab0` (10.77.0.0/24), so LAN broadcast discovery, pairing, the party channel and Ouisync work like on a real LAN. The bundled Ouisync CLI requires glibc 2.39 or newer, which both images provide. The launcher API only answers loopback clients; inside each container `socat` forwards the published port to `127.0.0.1:18080`, and the host publishes it on `127.0.0.1` only.
 
@@ -63,3 +64,11 @@ Requirements on the host: `qemu-desktop`, `edk2-ovmf`, a running `libvirtd` and 
 `tools/lab/lab.sh smoke --windows` runs all four steps and includes the Windows client in every chat check. Rebuild the Windows setup after code changes with `pwsh tools/scripts/build-installer-windows.ps1 -PackageRoot dist/windows/lanlauncherng`.
 
 Interact with the VM in virt-manager (`vm.sh console`), over RDP (`xfreerdp3 /v:10.77.0.50 /u:player`) or SSH (`vm.sh ssh`). The lab never starts, stops or changes the WinBoat container or its storage. The base image has User Account Control switched off and runs everything with administrator rights; to test anything that depends on rights (the self-update under `Program Files`, firewall setup), set `EnableLUA` to 1 under `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System` and reboot (`ConsentPromptBehaviorAdmin` 0 confirms prompts without a click).
+
+### Windows 10 variant
+
+`LLNG_LAB_WINDOWS=win10` makes `windows/vm.sh`, `windows/build-base.sh` and `windows/deploy.sh` work on a second VM (libvirt domain `llng-lab-win10`, MAC ...:51, address 10.77.0.51, files under `~/llng-lab/windows/win10`). Without the variable everything targets the Windows 11 VM as before. Both VMs share the bridge and the lab DHCP service; start only the one you test (`lab.sh up` restarts `dhcp` with the second address entry).
+
+1. `LLNG_LAB_WINDOWS=win10 LLNG_LAB_WIN10_ISO=<path to the German Windows 10 22H2 x64 ISO> tools/lab/windows/build-base.sh` installs it unattended with the same dockur/windows container approach (`llng-lab-win10-install`, viewer on `http://127.0.0.1:18007`) and the same OEM script (user `player`, password `llng-lab`, auto-logon, OpenSSH, no BitLocker, private networks). Windows 10 needs no TPM or Secure Boot. The result is `base.qcow2` in the win10 folder; unlike the Windows 11 evaluation the installation does not expire by itself but is unlicensed.
+2. `LLNG_LAB_WINDOWS=win10 tools/lab/windows/vm.sh reset|start|stop|status|wait|ssh|tunnel|destroy` and `LLNG_LAB_WINDOWS=win10 tools/lab/windows/deploy.sh [setup.exe]` behave as for Windows 11 (tunnel on port 18085).
+3. WebView2: the native launcher window `llng-window.exe` needs the Evergreen WebView2 runtime; without it the launcher falls back to a browser app window. The plain base image is left as installed, so both cases can be tested. `LLNG_LAB_WINDOWS=win10 tools/lab/windows/vm.sh webview2` reports whether the runtime is present in the running VM. `... vm.sh webview2-image` (needs internet in the VM) resets the VM, installs the runtime silently and stores `base-webview2.qcow2`; `LLNG_LAB_BASE=webview2 ... vm.sh reset` then boots from it. The same variable works for Windows 11.

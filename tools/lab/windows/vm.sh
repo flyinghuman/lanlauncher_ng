@@ -1,18 +1,14 @@
 #!/usr/bin/env bash
 # Windows client VM of the LLNG test lab (LLNG-362), run by the system libvirt on the
 # lab bridge llnglab0. Every "reset" starts from base.qcow2 with a fresh throw-away
-# overlay, so each run is a clean machine. Only the domain "llng-lab-win" and files under
-# $LLNG_LAB_STORAGE/windows are touched; the productive WinBoat instance stays untouched.
+# overlay, so each run is a clean machine. Only the domain "llng-lab-win" (or "llng-lab-win10"
+# with LLNG_LAB_WINDOWS=win10) and files under $LLNG_LAB_STORAGE/windows are touched; the productive WinBoat instance stays untouched.
 set -euo pipefail
 
-STORAGE="${LLNG_LAB_STORAGE:-$HOME/llng-lab}"
-DIR="$STORAGE/windows"
-BASE="$DIR/base.qcow2"
-RUN="$DIR/run.qcow2"
-DOMAIN=llng-lab-win
-MAC=52:54:00:77:00:50
-ADDRESS=10.77.0.50
-KEY="$HOME/.ssh/llng_lab_ed25519"
+# shellcheck source=profile.sh
+source "$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)/profile.sh"
+TUNNEL_PORT=18084
+[[ "$LLNG_LAB_WINDOWS" == win10 ]] && TUNNEL_PORT=18085
 # LC_ALL=C: domstate must be compared in English, not in the user locale.
 VIRSH=(env LC_ALL=C virsh -c qemu:///system)
 SSH=(ssh -i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR
@@ -28,9 +24,15 @@ Usage: tools/lab/windows/vm.sh <command>
   status   Show VM state and whether SSH answers
   wait     Wait until SSH answers
   ssh      Open PowerShell on the VM (or run the given command)
-  tunnel   Forward the VM's launcher UI to http://127.0.0.1:18084 (background SSH)
+  tunnel   Forward the VM's launcher UI to http://127.0.0.1:18084, win10: 18085 (background SSH)
   console  Open the VM screen in virt-manager
+  webview2        Report whether the WebView2 runtime is installed in the running VM
+  webview2-image  Make base-webview2.qcow2: plain base + Evergreen WebView2 runtime (needs
+                  internet in the VM); use it with LLNG_LAB_BASE=webview2
   destroy  Stop the VM and remove its definition and overlay (base image stays)
+
+Environment: LLNG_LAB_WINDOWS=win11 (default) or win10 selects the VM, LLNG_LAB_BASE=plain
+(default) or webview2 the base image (see profile.sh).
 
 Requires: qemu-desktop, edk2-ovmf, libvirt; base image from build-base.sh;
 the lab network (tools/lab/lab.sh up) for DHCP on llnglab0.
@@ -38,7 +40,7 @@ TXT
 }
 
 require_base() {
-    [[ -f "$BASE" ]] || { echo "Base image missing; run tools/lab/windows/build-base.sh" >&2; exit 1; }
+    [[ -f "$BASE" ]] || { echo "Base image missing; run tools/lab/windows/build-base.sh (LLNG_LAB_WINDOWS=$LLNG_LAB_WINDOWS)" >&2; exit 1; }
     ip link show llnglab0 >/dev/null 2>&1 || { echo "Lab network missing; run tools/lab/lab.sh up" >&2; exit 1; }
 }
 
@@ -143,6 +145,12 @@ wait_ssh() {
     return 1
 }
 
+run_webview2() {
+    scp -i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+        "$(dirname "${BASH_SOURCE[0]}")/webview2.ps1" "player@$ADDRESS:webview2.ps1"
+    "${SSH[@]}" "powershell -NoProfile -ExecutionPolicy Bypass -File \"\$HOME\\webview2.ps1\" $1"
+}
+
 cmd="${1:-}"
 shift || true
 case "$cmd" in
@@ -181,11 +189,25 @@ ssh)
     ;;
 tunnel)
     # The launcher API only answers loopback clients; an SSH tunnel keeps that intact.
-    pkill -f "ssh .*-L 127.0.0.1:18084:127.0.0.1:18080 .*player@$ADDRESS" 2>/dev/null || true
+    pkill -f "ssh .*-L 127.0.0.1:${TUNNEL_PORT}:127.0.0.1:18080 .*player@$ADDRESS" 2>/dev/null || true
     ssh -i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
         -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 \
-        -f -N -L 127.0.0.1:18084:127.0.0.1:18080 "player@$ADDRESS"
-    echo "Windows launcher UI: http://127.0.0.1:18084"
+        -f -N -L 127.0.0.1:${TUNNEL_PORT}:127.0.0.1:18080 "player@$ADDRESS"
+    echo "Windows launcher UI: http://127.0.0.1:${TUNNEL_PORT}"
+    ;;
+webview2)
+    run_webview2 status
+    ;;
+webview2-image)
+    [[ "${LLNG_LAB_BASE:-plain}" == plain ]] || { echo "Run without LLNG_LAB_BASE" >&2; exit 2; }
+    "$0" reset
+    run_webview2 install
+    "$0" stop
+    out="$DIR/base-webview2.qcow2"
+    rm -f "$out"
+    qemu-img convert -O qcow2 "$RUN" "$out"
+    chmod 0444 "$out"
+    echo "WebView2 base image ready: $out (use LLNG_LAB_BASE=webview2)"
     ;;
 console)
     exec virt-manager --connect qemu:///system --show-domain-console "$DOMAIN"

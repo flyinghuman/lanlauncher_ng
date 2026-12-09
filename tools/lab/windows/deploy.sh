@@ -7,8 +7,8 @@ set -euo pipefail
 LAB_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$LAB_DIR/../../.." && pwd)"
 SETUP="${1:-$REPO_ROOT/dist/windows/installer/lanlauncherng-setup-$(tr -d '[:space:]' < "$REPO_ROOT/VERSION").exe}"
-KEY="$HOME/.ssh/llng_lab_ed25519"
-ADDRESS=10.77.0.50
+# shellcheck source=profile.sh
+source "$LAB_DIR/profile.sh"
 SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5)
 
 [[ -f "$SETUP" ]] || { echo "Windows setup missing: $SETUP" >&2; exit 1; }
