@@ -1,4 +1,4 @@
-llng-window 0.7.987 third-party notices (LANLauncherNG is AGPL-3.0-or-later; see ADR-0006)
+llng-window 0.7.988 third-party notices (LANLauncherNG is AGPL-3.0-or-later; see ADR-0006)
 
 Direct Rust dependencies of the Windows build (versions pinned in native/llng-window/Cargo.lock):
 - windows 0.62.2, windows-core 0.62.2 and the windows-* support crates — MIT OR Apache-2.0 — https://github.com/microsoft/windows-rs
