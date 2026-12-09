@@ -9,7 +9,8 @@ DEST="vendor/bin/windows-amd64/llng-window.exe"
 # Panic locations embed source paths; remap the home folder, the workspace and the sysroot so
 # the shipped binary names no path of the build machine.
 SYSROOT="$(rustc --print sysroot)"
-export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/src --remap-path-prefix=$SYSROOT=/rust"
+# RUSTFLAGS replaces the config file flags, so crt-static (no VCRUNTIME140.dll needed) is repeated here.
+export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static --remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/src --remap-path-prefix=$SYSROOT=/rust"
 (cd native/llng-window && cargo xwin build --release --locked --target "$TARGET")
 cp "native/llng-window/target/$TARGET/release/llng-window.exe" "$DEST"
 
