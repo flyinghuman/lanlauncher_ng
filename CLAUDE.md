@@ -24,7 +24,7 @@ Use the repository skills in `.agents/skills` when applicable:
 - Keep the documentation screenshots current: the test suite does not render them; after a visible UI change, render the affected images with `tools/docs/screenshots.py` and commit only those that changed. Extend the open-source demo content in `tools/docs/demo_backend.py` and add a screenshot for new visible features.
 - Return stable backend message keys for user-facing errors.
 - Add concise comments only for non-obvious algorithms, platform edge cases, retry/failure behavior, and security-sensitive logic.
-- Update the relevant `TODO.md` ticket and prepend a timestamped summary to `changelog.md` for every repository change.
+- Update the relevant `TODO.md` ticket and add an entry to `changelog.md` for every repository change: newest first, grouped by `## <version>` (open work under `## Unreleased`), then by `### YYYY-MM-DD`, one bullet per change with its ticket. The changelog is published with the repository, so keep it free of local or sensitive details (host names, IP addresses, local paths, machine or lab setup, secrets, passwords).
 - Update `context.md` when behavior, architecture, contracts, or durable project decisions change materially.
 
 ## Repository Boundaries

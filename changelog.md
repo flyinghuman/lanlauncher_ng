@@ -1,0 +1,362 @@
+# Changelog
+
+Newest first. Entries are grouped by version, then by date. Work after the latest release is listed
+under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list.
+
+## Unreleased
+
+### 2026-12-15
+
+- Collapsed side menu: the schedule badge shows as a small dot instead of covering the icon (LLNG-434).
+
+## 0.7.990
+
+### 2026-12-15
+
+- Schedule: export (.ics) and print are shown only with admin rights (LLNG-433).
+- The glowing line under the top bar sweeps right and back left without jumping (LLNG-432).
+- Schedule: the game of an entry is optional; without one the game features (start, join, install check, ready check, list highlight) are left out (LLNG-431).
+- Settings → LAN mode: the admin password entry for clients moved behind "More" and is visible in client and server mode; a note separates it from the food admin password (LLNG-430).
+- Saving the LAN mode now switches the LAN party on at once, so the party tabs appear on the server without waiting for a client (LLNG-429); the Schedule tab sits in the Play group directly under Start.
+- LAN party schedule (LLNG-425 to LLNG-428): new Schedule tab with a calendar for games, breaks and meals (server and admin logins edit by drag and drop, resize, editor; grid 2 h / 1 h / 30 / 15 min; plan up to 7 days), planned games start, join or open from the plan, the game list highlights the game that is in the plan now, reminders and optional ready check at the start, delay buttons, install check per device, iCalendar export and print view. Tests, EN/DE texts and docs, demo data and screenshots added.
+
+## 0.7.989
+
+### 2026-12-10
+
+- UI performance (LLNG-424): background polls pause while the window is hidden and run once when it is shown; game list, provider badges and status panel redraw only on changed data; list progress uses one batch request (`GET /catalog/games/sync-status?ids=`) instead of one per game. Tests, docs EN/DE.
+
+## 0.7.984 – 0.7.988
+
+### 2026-12-09
+
+- Settings → Network and Service: the sync service start/stop/status buttons are gone (they live under Sync & Provider); Ouisync LAN/Internet mode added like Resilio's (`POST /platform/ouisync-network-mode`, per-provider firewall rule set, LAN mode also turns DHT and peer exchange off); the Windows uninstaller removes the LAN block rules (LLNG-423).
+- Snow restarts when the top bar changes its height (update hint on small screens); `llng-window` carries the launcher version and is rebuilt with every update build; first start shows a "Loading repository" placeholder tile with the percentage until the game list arrives (LLNG-417, LLNG-422).
+- "Stop App" installs a waiting update without restarting the launcher; the update hint in the top bar is clickable (tooltip) and restarts it after the update (`restart=1` on `/app/shutdown/apply`); toast text for the no-restart case (LLNG-418).
+- The Windows update notice is a small toast at the bottom right instead of a centered window (no focus, short EN/DE texts, auto-close after success, click to close after a failure); llng-window 0.2.3 (LLNG-418).
+- Starting LANLauncherNG a second time asks the running window to show itself (llng-window 0.2.2); before, Windows 10 showed an empty white window because another process cannot make the hidden WebView2 view visible again (LLNG-417).
+- The WebView2 install offer restarts the launcher into the native window (the helper start used invalid process flags before); the native window turns the SmartScreen reputation check off; WebView2 stays unbundled (LLNG-421).
+- Windows without the WebView2 runtime: the launcher asks once at the start whether to install it (offline installer from vendor/installers or the library's ng_provider/tools/webview2, else Microsoft's bootstrapper; administrator approval), then restarts in its own window; docs for offline LAN parties (LLNG-421).
+- Verified on Windows 11 and Windows 10 test machines: install, native window (Windows 11) and browser fallback (Windows 10 without WebView2), uninstaller (keep data / delete data, Dokany kept / removed). Fixes: the setup now ships the llng-window license folder (no more tool_license_missing), the uninstaller accepts /DELETEDATA and /REMOVEDOKAN and reports the restart Dokany needs (LLNG-420). Windows 10 without WebView2 starts slowly through an old Edge (see LLNG-421).
+- Windows uninstaller asks whether to keep the data and whether to uninstall the Dokany driver, stops the launcher, removes shortcuts, firewall rules and the rest of the program folder (LLNG-420).
+- Test environment: optional Windows 10 22H2 machine and an optional WebView2 base image for `tools/lab` (LLNG-419); docs EN/DE.
+- Windows updates show their progress in a native LLNG-styled window instead of a PowerShell console, restart the launcher afterwards and repoint old run.bat shortcuts to the launcher window (LLNG-418).
+- Windows: native launcher window (llng-window.exe, WebView2, tray, no console) bundled as a tool with manifest entry, licenses and build script; run.bat and installer shortcuts start it; orphaned bundled Ouisync processes of a crashed launcher are ended before Ouisync starts; docs EN/DE (LLNG-417).
+
+## 0.7.983
+
+### 2026-12-08
+
+- The test suite no longer re-renders the documentation screenshots; they are rendered by hand after visible UI changes (LLNG-416).
+- Minigames run over WebSockets between window and launcher and between launchers (server and game hosts), so they no longer use the browser's limited connections and actions and events share one connection; older launchers fall back to the previous stream; the log view is asked only while it is shown (LLNG-415).
+- Windows: the game list no longer holds the window's connections to the launcher with slow sync status requests, which delayed minigame inputs and chat by many seconds; Resilio API requests look at the port first when no Resilio runs; on Windows a stale Resilio pid file naming another program no longer makes Resilio "failed" or gets that program killed (LLNG-414).
+
+## 0.7.982
+
+### 2026-12-08
+
+- Windows: status, speed and log requests no longer wait for a closed Resilio API port, which delayed minigame inputs and chat (LLNG-413).
+- Setup, updater and firewall repair trust Resilio Sync (btsync.exe) by a Windows firewall program rule so Windows no longer asks; the firewall check names sync programs without a rule (LLNG-412).
+
+## 0.7.981
+
+### 2026-12-08
+
+- Docs no longer name a host path for the index draft; the helper writes it next to the script (follow-up to LLNG-411).
+
+## 0.7.980
+
+### 2026-12-08
+
+- Windows installs no longer start the Linux binaries after an update: the loader ignores bundled binary paths of the other platform and update payloads name none (LLNG-411).
+
+## 0.7.979
+
+### 2026-12-08
+
+- Client debugging switched on from the server, logs per device on the server (LLNG-409); repeated status requests of the window no longer pile up in front of party actions (LLNG-408); connection test works on a machine that holds the party port itself, setup, updater and repair remove a firewall block rule for the launcher program, the updater refreshes the port rules (LLNG-410).
+- Skidfire: oil and mines always land behind the car, touching cars push each other away instead of braking (LLNG-407). Glowtrail arena fills the window height (LLNG-406). Rowstorm: nobody drops out of a paused round, the window keeps reporting during a pause (LLNG-405).
+- The traffic chart in the top bar scrolls at an even pace between samples and eases its scale instead of moving in jerks every 1.5 seconds (LLNG-404).
+
+## 0.7.978
+
+### 2026-12-07
+
+- Minigame tabs show how many games are open or running; Rowstorm gets bots and always shows the nine other fields; games of Pulseball, Arcfall and Skidfire no longer stay in the list when the last person leaves and only bots remain (LLNG-403).
+
+## 0.7.977
+
+### 2026-12-07
+
+- Windows self-update works with User Account Control (LLNG-402): the updater no longer ends before the administrator prompt, passes paths with spaces to its elevated copy, gives the launcher write access to its data folder again after the swap and removes its working folder.
+
+## 0.7.976
+
+### 2026-12-07
+
+- LAN party traffic between launchers is masked so that HTTP virus scanners and proxies leave it alone (LLNG-401); older launchers stay compatible. Event streams to the launcher window are marked as not to be cached, rewritten or buffered.
+- Minigames respond faster in the LAN (LLNG-400): party and game actions reuse kept-open connections instead of opening one per action, key reports are numbered so late ones cannot undo newer ones, the direct path to a host is checked in the background, and Pulseball and Skidfire no longer ask for the state after every round event.
+- Minigames (LLNG-399): the playing field shows as soon as a game is opened, the Skidfire lobby shows the chosen track to everyone, Rowstorm takes up to 10 players, and Arcfall has bonus crates with the charges Nova, Splitter and Drill, shields and repairs.
+- The traffic chart in the top bar is drawn on a canvas and no longer makes the interface stutter with every new sample (LLNG-398).
+- Bundled Windows Python runtime updated from 3.14.0 to 3.14.10 (LLNG-397).
+- Rowstorm shows the other players' fields again and row attacks and special blocks arrive (LLNG-396): since the game lists these actions failed on the server or host. Game and party events are sent without delay (TCP_NODELAY on the local API and the LAN listener), both servers queue more waiting connections, the event buffer is read faster, and a client logs actions it could not send.
+
+## 0.7.975
+
+### 2026-12-06
+
+- Minigames run on the computer of the player who opens them (LLNG-394, ADR-0005 accepted): game-only listener on TCP 28385 while hosting, server check with key proof, signed tickets instead of pairing, direct path for players with the server as fallback (actions passed on, events republished to fallback players), lobby switch "Host my minigames on this computer", list note "runs on ...'s computer". Arcfall stutters less: cached ridge layer, round events without extra requests, capped canvas size, bot aiming outside the game lock (LLNG-395).
+- Minigames get game lists (LLNG-392): several games of each minigame at once, each with its host; a list above every game shows them to watch or join. Pulseball domes wobble and the ball drops after 2 s instead of 4 s; Arcfall aims with a protractor at the own turret and shows the wind in the sky (LLNG-393). ADR-0005 proposes host-run minigames (LLNG-394).
+- Skidfire gets 20 more tracks (LLNG-391), 23 in all, from fast ovals to hairpin layouts; the whole-track view no longer draws the minimap over the track.
+- New minigame Arcfall (LLNG-390): turn-based artillery for 2-6 turrets with bots on a destructible ridge; angle, power, wind and real ballistic flight, craters and fall damage.
+- New minigame Skidfire (LLNG-389): top-down combat racing for 2-8 cars with bots, three tracks and items fired forwards or backwards (oil, mines, laser, homing missiles, boost, shield).
+- Glowtrail top-down camera (LLNG-388): V now cycles chase camera, overview and a straight top-down view of the whole arena.
+- Pause, stop and reset in every minigame, plus switchable game sounds (LLNG-387): one control bar for Rowstorm, Glowtrail, Pulseball and the card tables; stopped games count nothing, reset starts again from zero.
+- New minigame Pulseball (LLNG-386): volleyball with glowing domes for one or two players per team, server-side physics with client prediction, bots, rematches and tournament entry.
+- Minigames on their own event channel (LLNG-385): separate bus, stream, relay and rate limit, so game traffic never delays chat, orders or other party events.
+- Skat at the card table (LLNG-384): international rules with bidding, skat, hand, null and ouvert games, schneider/schwarz, game value and score sheet; bots fill free seats.
+- Card games (LLNG-383): card tables with bots and score sheet, first game Mau-Mau.
+- Minigame Glowtrail (LLNG-382): 3D light cycles in WebGL for 2-8 riders with bots, boost, rematch, spectator cameras and tournament entry; the server runs the simulation.
+- Documentation screenshots (LLNG-381): demo backend with open-source games and LAN party demo content, headless renderer, 28 WebP screenshots in the EN/DE docs.
+
+## 0.7.974
+
+### 2026-12-06
+
+- HUD polish (LLNG-380): angular controls instead of pills (status chips, dropdowns, help, stop, sub-tabs), no "Language" label in the top bar, server approval code back under Network & LAN, December snow piles up on panels and no longer falls over them; paused effects keep the last frame.
+- Top bar traffic chart redesigned (LLNG-380): semi-transparent history across the whole bar with a HUD speed readout; paused effects keep a still background instead of going blank.
+- New HUD interface (LLNG-380): side navigation in Play/Party/System, glass panels, Status merged into Sync & providers, settings in categories with search, and an Interface & effects section (animated background with live network graph, jukebox spectrum, December snow, New Year fireworks, boot sequence, transmission toasts, gamepad control, UI sounds, LAN stats widget with GB shared in the party); rarely used settings fold under More, the approval code moved to Advanced; no new dependency.
+- Minigames tab with Rowstorm (LLNG-379) replacing Tenfall; running minigames show in the party lobby.
+
+## 0.7.973
+
+### 2026-12-05
+
+- LAN party seat plan (LLNG-349).
+- LAN party multiplayer game Tenfall (LLNG-353) with attacks, tournament entry and latency measurement.
+- LAN party jukebox (LLNG-351): song requests, voting, playback on the server machine.
+- LAN party download overview (LLNG-348): which devices have, update or download each game.
+- LAN party network diagnostics (LLNG-347): Network tab with device checks, hints and a connection test between two devices.
+- The startup screen disappears earlier; drive list and extra sync items load in the background (LLNG-378).
+- Fix clients losing the LAN party right after pairing with a slow server (LLNG-377).
+- Windows setup adds a program firewall rule for the bundled ouisync.exe so Windows no longer asks on first start (LLNG-376).
+- LAN party tournaments (LLNG-346): new tab with single elimination, double elimination and round robin for players or teams, guests added by admins, results entered and editable by admins, live bracket, standings and history; EN/DE texts and docs.
+- Shared files (LLNG-375): folders with moving of files, live search across all folders and a preview pane for text, NFO, CSV and image files.
+- Reloading the launcher page (F5, Ctrl+R) no longer stops the launcher: the shutdown sent by a leaving page waits 5 seconds and is dropped when the page returns (LLNG-374).
+- Test run fixes: the legacy provider no longer writes share secrets or API keys into logs and error texts (LLNG-371); its status check no longer blocks for about 6 s on Windows when it is not running (LLNG-372); the status page shows translated sync errors instead of raw keys such as status.error_binary_missing (LLNG-373).
+- LAN party info pages (LLNG-343): new Info tab with admin-edited pages (Wi-Fi, rules, schedule, server addresses) in a small Markdown subset rendered without HTML, live updates with a tab dot, preview, reorder and protection against concurrent overwrites; admins may send larger requests (256 KiB) to the LAN listener; EN/DE texts and docs.
+
+## 0.7.972
+
+### 2026-12-05
+
+- Protect the local API against other web pages (LLNG-369): loopback `Host`, own `Origin` and same-origin `Sec-Fetch-Site` are required, which also covers state-changing GET routes and DNS rebinding; EN/DE docs.
+- Admin management tools (LLNG-370): global admins change shared file limits and block or unblock devices (the block survives re-pairing; the storage folder stays server-only); the Files tab filters by uploader and name, and Select all covers only listed files; EN/DE texts and docs.
+- Global LAN party admin password (LLNG-368): set on the server (no default password), entered under Settings → LAN mode on a client; grants chat moderation, announcements, vote and ready check management, food and tally administration and deleting any shared file, marked Admin in the lobby; server-only functions stay server-only; EN/DE texts and docs.
+- LAN party shared files (LLNG-342): new Files tab with drag & drop upload, progress and cancel; every participant sees all files with their uploader; own files can be deleted, the server deletes any, with multi-select and select all; programs are marked and confirmed before download; server settings for folder, quota (20 GB) and file size (4 GB); transfers stream over TCP 28385 and downloads are always attachments; EN/DE texts and docs.
+- Faster quit (LLNG-367): background watchdogs, including the sync watchdog, stop waiting as soon as shutdown begins, and the Resilio stop probes an absent API only once; sync watchdog tests adapted; EN/DE docs.
+
+## 0.7.971
+
+### 2026-12-02
+
+- Ouisync memory (LLNG-364): upstream issue equalitie/ouisync#210 and PR #211 for duplicate send events on unchoke (test environment: 4 out-of-memory kills reduced to 0). Faster quit on Windows (LLNG-367): background watchdog loops wake on their stop events and the Resilio stop probes the API once; quit time on the Windows test machine 15 s to about 8 s.
+- Shutdown and watchdog diagnostics (LLNG-367): log the duration of every shutdown phase, provider stop and Ouisync stop step; the watchdog logs a provider's first start as INFO and restarts as WARNING with state and reason (for example `ouisync_process_exited:-9` after an OOM kill); EN/DE docs.
+- Fix "Install Game" for legacy provider games (LLNG-366): catalog entries without a provider type but with a Resilio secret are treated as Resilio instead of Ouisync, so sync-start no longer fails with `ouisync_catalog_access_unavailable`; the result shows in the game page console with the reason and is logged as `game_sync_start`; EN/DE locale and docs.
+- Test environment memory caps (LLNG-364): every container of `tools/lab` is limited to 2 GiB including swap (`LLNG_LAB_MEM_LIMIT`), the Windows machine defaults to 4 GiB, `lab.sh status` shows memory usage; EN/DE docs. Ouisync grew to several GiB while downloading the ng_provider repository in the test environment (also with 0.10.2), investigation open.
+- Test environment Windows client (LLNG-362): `tools/lab/windows/` builds a Windows 11 Enterprise Evaluation base image unattended, runs it as a VM from a throw-away overlay, installs the Windows setup silently and tunnels its UI to a local port; `lab.sh smoke --windows` includes it in all chat checks; EN/DE docs.
+- Local test environment (LLNG-362, Linux part): `tools/lab/` starts a LAN server and Debian/Ubuntu clients on an isolated Docker network in install mode (fresh install of the Linux installer, unprivileged user) or dev mode (repository sources); `lab.sh smoke` runs a stdlib clean smoke test covering health, discovery, pairing, party connection, chat delivery per direction, reconnect after a server restart and delivery after a network outage; EN/DE docs. Fix the party relay not aborting its event stream on interrupt, so re-pairing and shutdown no longer keep the old stream, and log party connection changes at INFO (LLNG-363).
+
+## 0.7.970
+
+### 2026-12-02
+
+- Update manifests now preserve the locally supplied Resilio files of both platforms (`btsync.exe`, `rslsync`, `llng.btskey`) regardless of the build platform, so Windows installs updated from a Linux-built payload keep their `btsync.exe` (LLNG-361).
+- The Ouisync CLI is cross-compiled for aarch64 on the development machine and the provider image is built from that prebuilt, SHA-256-checked binary instead of compiling Rust on the small ARM server (LLNG-360).
+- Bundle the Ouisync CLI built from upstream master `499fafe5` for Linux and Windows (`0.10.2+master.499fafe5`): includes the merged reused-leaf fix, a one-time repair migration for stuck read-only databases and QUIC/network fixes; drop the LLNG source patch, regenerate the vendored Python bindings and update hashes and docs (LLNG-360); restore the original line endings of the update payload builder.
+- LAN throughput issue upstream #174 remains unconfirmed and requires a matched-client LAN retest.
+
+## 0.7.969
+
+### 2026-12-02
+
+- Fix the cross-platform payload builder to ship the license files of both platforms' bundled tools (Python and unrar licenses were missing, which the runtime bundle check reports as tool_license_missing) (LLNG-359).
+- Windows firewall check and repair no longer use PowerShell, which Avast blocked as suspicious: LLNG reads the rules from the registry (fallback `netsh show rule`) and adds missing ones through one UAC prompt with a small helper that runs the installer's `netsh` commands; the LAN server search gets a "Cancel search" button; the sync service start/stop buttons no longer flicker when Resilio is missing (LLNG-358).
+
+## 0.7.968
+
+### 2026-12-02
+
+- Stop Resilio watchdog retries when its optional binary is missing; report the provider as blocked and allow normal startup once the binary is supplied (LLNG-357).
+- Fix LAN pairing hanging at "Connecting to server..." (LLNG-357): the client reports success right after storing the server's access data and adds Ouisync peers and starts the catalog sync in the background; reading its own Ouisync addresses is optional; the settings page gives up after 30 s and names the cause (no reply, no catalog, timeout); client and server log every pairing step including the server's Ouisync publishing time.
+- Skip aggregate and per-game Resilio throughput requests while the optional provider is blocked, preventing repeated missing-provider API errors from filling the log (LLNG-358).
+
+## 0.7.967
+
+### 2026-12-02
+
+- Welcome/setup wizard copy no longer mentions the old launcher in EN and DE; the Windows Program Files runtime-data ACL fix is included (LLNG-355, LLNG-356).
+- Fix LAN server search (LLNG-356): servers with several networks (Docker, VPN, Hyper-V) now answer from the address the client asked (Linux IP_PKTINFO), so client firewalls accept the reply; a Windows ICMP error no longer stops the server's discovery listener until restart; clients resend the request three times, ignore ICMP errors and log each search; the "no servers found" message names the ports to check.
+
+## 0.7.966
+
+### 2026-12-02
+
+- Fix fresh Windows installs failing to open SQLite under Program Files by granting Users Modify rights only to data/ and config/resilio/; rebuild Windows installer (LLNG-355).
+- Automatic firewall rules (LLNG-355): the Windows setup adds inbound rules for 28384/udp, 28385/tcp, 20209/udp and 28386/udp (removed on uninstall), the Linux installer opens them in an active ufw or firewalld (`LLNG_SKIP_FIREWALL=1` skips); LLNG checks the rules its LAN role needs at start and in Settings → LAN mode and offers "Set up firewall rules" with one UAC/pkexec confirmation, plus a dismissible banner when rules are provably missing; EN/DE texts and docs.
+
+## 0.7.965
+
+### 2026-12-02
+
+- Firewall-friendly LAN ports (LLNG-354): Ouisync now listens on the configurable QUIC port `ouisync_listen_port` (default 20209; `LLNG_OUISYNC_LISTEN_PORT`; falls back to a random port and logs `ouisync_listen_port_unavailable` if taken); clients send broadcast server searches from UDP 28386 so a narrow rule admits the replies; new EN/DE firewall section lists all ports with ufw, firewalld and Windows commands.
+
+### 2026-12-01
+
+- Resolve installed state from game files, remove `checks.json` and its config/package plumbing, and launch Linux shell scripts via `sh` so read-only synchronized files remain startable (LLNG-354).
+
+## 0.7.964
+
+### 2026-12-01
+
+- Fix the Food & drinks tab not opening on server or clients (LLNG-340): its tab button had no click handler; a regression test now checks that every tab button is wired.
+
+## 0.7.963
+
+### 2026-12-01
+
+- LAN party drinks and cash tally (LLNG-341): the Food tab becomes "Food & drinks" with a tally sheet; food admins manage items and prices, book payments (negative for corrections), see all accounts, delete tallies, export CSV (locale-aware separator, formula-injection guard) and reset; players tally for any name with one click, undo their own tallies for 10 minutes and see consumed/paid/open per name; EN/DE texts and docs.
+
+## 0.7.962
+
+### 2026-12-01
+
+- LAN party food order (LLNG-340): new Food tab while the party connection is active; players add several named entries (flyer number, quantity, size, wishes, price) and edit them until ordering closes; any device can become food admin with a password (PBKDF2-hashed, 5 tries per 5 min, set on the server under LAN server settings → LAN party) to upload, reorder, rotate, crop and delete flyer images, open/close ordering, show a notice with a fee per entry as a popup, mark entries paid, edit/delete any entry, read per-person and phone-call summaries, and reset; flyers travel over new authenticated binary routes with signature-based type checks; EN/DE texts and docs.
+
+## 0.7.961
+
+### 2026-12-01
+
+- Game vote and ready check (LLNG-345): in the LAN party panel anyone can start a vote over 2–8 catalog games (1/2/5 min, changeable votes, live counts, ties go to the first option, creator or server can end/cancel); afterwards a ready check for the winner shows per participant whether the game is installed, needs an update or is missing, plus ready/not ready, completes when everyone online is ready and expires after 3 min; the panel opens automatically for new votes and checks; EN/DE texts and docs.
+
+## 0.7.960
+
+### 2026-12-01
+
+- Who plays what (LLNG-344): every 5 s LLNG detects a game running from the library folder (Linux: process exe, working directory and Wine Z: paths; Windows: process image paths) and shares it in the LAN party lobby ("plays X since …"), cleared when the game ends or the player goes offline; per-device opt-out "Show what I am playing"; "Play too" starts the same game and, if its metadata defines the new `game_start.join_args` with `${SERVER_ADDRESS}`, connects to that player's address; EN/DE texts and docs.
+
+## 0.7.959
+
+### 2026-12-01
+
+- LAN party lobby, chat and announcements (LLNG-339): a collapsible LAN party dock in the bottom-right corner on every tab shows who is online, the chat (500 characters, 10 lines, about 1 message/s per client, last 200 kept across restarts) and unread count; the server can post Info/Important announcements that pop up on every connected launcher, delete messages and mute participants; EN/DE texts and docs.
+
+## 0.7.958
+
+### 2026-12-01
+
+- LAN party foundation (LLNG-337, LLNG-338), behind feature flag `lan_party` (default off): pairing now also issues a per-client party token (server stores SHA-256 hashes, newest three valid); the server runs an authenticated LAN listener on TCP 28385 with an SSE event stream (event IDs, `Last-Event-ID` replay from 1,000 events, resync after restarts), JSON actions (16 KiB, rate-limited), stream cap 128 and 15 s heartbeat; clients relay the stream to their frontend over loopback with reconnect backoff and sync their launcher nickname (unique, 1–32 characters); presence, nickname and revoke actions; Settings → LAN mode shows the connection state; EN/DE docs include firewall rules.
+
+## 0.7.952 – 0.7.957
+
+### 2026-12-01
+
+- Accept ADR-0004 (LAN party event channel: SSE plus POST, standard library only).
+- Plan LAN party features (LLNG-336 to LLNG-353): add ADR-0004 (proposed) choosing Server-Sent Events plus POST over a separate authenticated LAN listener, standard library only, with WebSockets deferred until the block game measures a need; add tickets for identity, event channel, announcements and chat, food orders, tally sheet, shared files, info pages, who plays what, game vote and ready check, tournaments, network diagnostics, download overview, seat plan, statistics and awards, jukebox, quiz, and a multiplayer falling-block game; link the ADR from the EN/DE architecture pages.
+- Fix Ouisync nudge review findings (LLNG-335): nudges no longer switch sync back on for paused, unshared or mismatched repositories (manual nudge reports sync disabled); an interrupted nudge restores DHT and sync unless a pause, uninstall or stop is in progress; the wait loop stops right after a nudge when cancelled, restarts escalation after blocks arrived and uses a fresh timestamp; Provider UIs shows a nudge result only for its repository and localizes the fallback error.
+
+### 2026-11-18
+
+- Nudge stuck Ouisync repositories (LLNG-334): when a repository still has no local block after 60 s, LLNG re-adds known peers and restarts the DHT lookup, and from the second attempt also reconnects the repository, with doubling backoff up to 15 minutes; Provider UIs → Ouisync gains a "Nudge sync" button for the selected repository.
+- LAN distribution review (LLNG-333): clients join the private LAN catalog without DHT (and switch DHT off on existing private LAN replicas); an info-hash mismatch no longer pauses this device's own writable seed; the opt-in three-instance LAN integration test reads archives through the install mount again and a new real-CLI test covers LAN seeding after a provider restart; corrected the restart explanation from LLNG-329 (the CLI enables sync for loaded repositories; LLNG's store-dir reset caused the pause).
+- Fix LAN repository disappearing after an Ouisync restart (LLNG-332): provider start no longer replaces Ouisync's persisted store directories (which closed library repositories), LAN publications register their seed directory, and the publication cache is cleared for each new session.
+- tar.gz installs accept hard links to earlier regular files (written as copies) instead of failing with archive_member_invalid, and keep the executable bit (0755/0644, no setuid/world-write), so AppDir launchers stay runnable; documented that the archive root maps to local/ (LLNG-331).
+- Provider UIs → Ouisync shows the session's peers with IP address, transport, source, state, speed, and traffic when a repository is selected, plus this device's listener addresses; peers can be added manually (IP:port, quic/ or tcp/) and removed again (LLNG-330).
+- Fix Ouisync game installs (LLNG-329): a fresh repository's 0/0 blocks no longer count as 100%, so the auto-install waits for the completed download job; downloads or installs interrupted by quitting LLNG keep their state and resume after restart, because Ouisync reopens repositories paused.
+- Bundle Ouisync 0.10.2 with the LLNG reused-leaf-node fix (`0.10.2+llng.1`) for Linux and Windows; ship the source patch under vendor/licenses/ouisync; rebuild the provider image from the same patched v0.10.2 tree (LLNG-328).
+- Work around Ouisync 0.10.x stalled sync progress after source updates (LLNG-327): when the block counter stops changing, LLNG verifies the current snapshot by reading all files and then applies ng_provider/game updates; Provider UIs shows "content complete (verified)" instead of a stuck 98%.
+
+## 0.7.950 – 0.7.951
+
+### 2026-11-18
+
+- Fix code-review findings (LLNG-326): index refreshes keep hidden games hidden; Ouisync inventory stays available offline (bounded, cached cache-server lookups); bootstrap import is atomic, rejects `.`/`..` IDs, and the UI shows its rejections; force-unmount refuses during downloads and restores the mount root; repository labeling resolves each token once; Ouisync actions never fall back to Resilio; one shared Resilio runtime-path helper; localized Ouisync diagnostics values.
+
+## 0.7.949
+
+### 2026-11-10
+
+- Rename manual sync settings to Provider and add validated `bootstrap.json` provider import.
+
+## 0.7.948
+
+### 2026-11-10
+
+- Show Resilio and Ouisync process IDs separately in the overall sync status card.
+
+## 0.7.946 – 0.7.947
+
+### 2026-11-10
+
+- Give the launcher account write access to the full Linux `config/resilio/` directory during installation and elevated updates so Resilio can atomically replace `config.json`.
+- Start Ouisync from the startup watchdog before first-run library initialization when automatic sync is enabled; defer repository and game tasks until the library path is ready.
+- Explain Ouisync's block-based sync percentage; show repository database paths, add safe per-entry copy-to-disk actions, and support read-only VFS mounts with normal and forced unmount controls.
+
+## 0.7.945
+
+### 2026-11-09
+
+- Add Provider UIs → Ouisync controls for live DHT, Peer Exchange, and write-access-gated cache-server settings per repository.
+
+## 0.7.944
+
+### 2026-11-09
+
+- Restore launcher-user ownership and write permissions for `config/` after elevated Linux directory-swap updates, so Resilio can persist absolute runtime paths.
+
+## 0.7.943
+
+### 2026-11-09
+
+- Reconcile verified local Ouisync index entries into the main game catalog so installable games appear in the start overview without legacy `game.db`.
+
+## 0.7.939 – 0.7.942
+
+### 2026-11-09
+
+- Recover Resilio when its process remains alive but its local API is unreachable; add repeated API probes and watchdog-driven process restart with cooldown.
+- Watch the trusted ng_provider index, update manifest, and publisher registry so catalog, update packages, and indexed media refresh after Ouisync sync completion.
+- Materialize the trusted ng_provider repository into library files after its initial sync and refresh the staged files when the synced index changes.
+
+## 0.7.936 – 0.7.938
+
+### 2026-11-09
+
+- Match generic Ouisync repository names to trusted extra-sync token hashes so the repository table shows the associated game ID, including `ng_provider`.
+- Sort Ouisync logs by their embedded timestamps, report availability from session readiness, and automatically verify and repair the trusted ng_provider repository attachment during startup/watchdog cycles.
+- Register each repository parent as an Ouisync store directory before opening/creating its database, fixing repositories left undiscovered outside the provider config directory; add diagnostics, live logs, repository metrics, a guarded ng_provider reset/reconnect, and preserve logs on transient polling failures.
+
+## 0.7.935
+
+### 2026-11-08
+
+- Resolve Resilio's pid_file to the install-root data directory and create it before startup alongside storage_path.
+
+## 0.7.934
+
+### 2026-11-08
+
+- Bound Ouisync shutdown waits and force-stop the supervised CLI when an active Windows repository mount blocks graceful cleanup.
+
+## 0.7.933
+
+### 2026-11-08
+
+- Create Resilio's install-relative storage directory before startup and persist its resolved absolute path in the runtime config.
+
+## 0.7.932
+
+### 2026-11-08
+
+- Both packaged configuration templates carry the Resilio settings.
+- Fix Windows Resilio startup to pass the installed `config/resilio/config.json` path instead of a root-relative filename.
