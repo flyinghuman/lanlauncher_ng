@@ -67,6 +67,13 @@
       rider.previous = rider.trail[rider.trail.length - 1];
       rider.lastMoves = moves.length;
       for (const cell of moves) rider.trail.push([cell[0], cell[1]]);
+      // The wall's old end vanishes; remember where it was so the tail can slide.
+      const expired = Math.min(Number(data.expired?.[String(rider.slot)]) || 0, rider.trail.length - 1);
+      rider.expired = expired;
+      if (expired > 0) {
+        rider.tailPrev = rider.trail[0];
+        rider.trail.splice(0, expired);
+      }
       if (moves.length >= 1) {
         const last = rider.trail[rider.trail.length - 1];
         const before = rider.trail[rider.trail.length - 2];
@@ -85,11 +92,13 @@
       slot: player.slot, name: player.name, clientId: player.client_id, bot: player.bot, alive: player.alive,
       place: player.place, wins: player.wins, dir: player.dir, boost: player.boost,
       trail: (player.trail || [[player.x, player.y]]).map((cell) => [cell[0], cell[1]]),
-      previous: null, lastMoves: 0, built: 0,
+      previous: null, lastMoves: 0, built: 0, expired: 0, tailPrev: null,
     }));
   }
 
   // Room kept below the stage: the panel's own edge, and the jukebox spectrum when it shows.
+  // Time the chase camera takes to follow a new heading (about 63 % of the swing).
+  const CAMERA_SWING_SECONDS = 0.45;
   const STAGE_BOTTOM_PX = 44;
   const SPECTRUM_STRIP_PX = 44;
   const STAGE_MIN_PX = 320;
@@ -193,25 +202,29 @@
       buildStatic();
     }
 
-    // Walls up to where the bike was at the start of the last tick are fixed;
-    // the piece the bike is still driving along is drawn per frame.
+    // Walls up to where the bike was at the start of the last tick are fixed
+    // (rebuilt every tick, since the old ends vanish); the piece the bike is
+    // still driving along and the sliding tail end are drawn per frame.
     function buildStatic() {
       const gl = scene.gl;
       if (!gl) return;
-      const floats = [];
+      const parts = [];
+      let total = 0;
       for (const rider of view.riders) {
         const upTo = rider.alive ? rider.trail.length - 1 - rider.lastMoves : rider.trail.length - 1;
-        if (upTo > rider.built) {
-          floats.push(...G.trailWalls(rider.trail, rider.built + 1, upTo, G.rgb(G.slotColour(rider.slot))));
-          rider.built = upTo;
-        }
+        rider.built = Math.max(0, upTo);
+        // While the tail slides (drawn per frame) the first piece is not part of the fixed walls.
+        const walls = G.trailWalls(rider.trail, rider.expired > 0 ? 2 : 1, upTo, G.rgb(G.slotColour(rider.slot)));
+        if (walls.length) { parts.push(walls); total += walls.length; }
       }
-      if (!floats.length) return;
-      const offset = scene.staticVertices * G.FLOATS_PER_VERTEX;
-      if (offset + floats.length > scene.staticCapacity) return; // arena full; cannot happen with the grid size
+      if (total > scene.staticCapacity) return; // cannot happen: walls are capped per rider
+      const floats = new Float32Array(total);
+      let offset = 0;
+      for (const part of parts) { floats.set(part, offset); offset += part.length; }
+      scene.staticVertices = total / G.FLOATS_PER_VERTEX;
+      if (!total) return;
       gl.bindBuffer(gl.ARRAY_BUFFER, scene.staticBuffer);
-      gl.bufferSubData(gl.ARRAY_BUFFER, offset * 4, new Float32Array(floats));
-      scene.staticVertices += floats.length / G.FLOATS_PER_VERTEX;
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, floats);
     }
 
     function headOf(rider, progress) {
@@ -246,8 +259,8 @@
       const mode = target || scene.camera === "top" ? scene.camera : "overview";
       const head = target ? headOf(target, progress) : null;
       if (target) {
-        const step = Math.min(1, (now - scene.lastFrame) / 1000) * 7;
-        scene.yaw = G.angleTowards(scene.yaw, G.yawOf(target.dir), step);
+        // Soft swing after a turn instead of snapping to the new heading (LLNG-435).
+        scene.yaw = G.smoothAngle(scene.yaw, G.yawOf(target.dir), Math.min(1, (now - scene.lastFrame) / 1000), CAMERA_SWING_SECONDS);
       }
       scene.lastFrame = now;
       const cam = G.camera(mode, head, scene.yaw, view.size);
@@ -312,6 +325,13 @@
         const from = G.cellCentre(rider.trail[rider.built]);
         const to = headOf(rider, progress);
         if (Math.hypot(to[0] - from[0], to[1] - from[1]) > 0.01) G.pushWall(live, from, to, G.rgb(G.slotColour(rider.slot)));
+      }
+      for (const rider of view.riders) {
+        if (rider.expired > 0 && rider.tailPrev && rider.trail.length >= 2) {
+          const tail = G.interpolate(rider.tailPrev, rider.trail[0], progress);
+          const next = G.cellCentre(rider.trail[1]);
+          if (Math.hypot(next[0] - tail[0], next[1] - tail[1]) > 0.01) G.pushWall(live, tail, next, G.rgb(G.slotColour(rider.slot)));
+        }
       }
       const points = updateParticles(now);
       if (live.length) {

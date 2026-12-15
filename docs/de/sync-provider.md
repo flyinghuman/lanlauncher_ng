@@ -315,7 +315,7 @@ Ein kurzer Verbindungsabbruch wird verziehen; nach 10 Sekunden ist der Spieler r
 
 ![Glowtrail-Lauf in der Draufsicht](../assets/screenshots/de/party-glowtrail-top.webp)
 
-Lichtrenner in 3D für 2 bis 8 Fahrer. Jedes Bike zieht eine Lichtwand hinter sich her; wer in die Arenawand, in eine Spur oder frontal in ein anderes Bike fährt, scheidet aus, und wer zuletzt noch fährt, gewinnt den Lauf. Bikes, die im selben Takt crashen, teilen sich den Platz.
+Lichtrenner in 3D für 2 bis 8 Fahrer. Jedes Bike zieht eine Lichtwand hinter sich her; wer in die Arenawand, in eine Spur oder frontal in ein anderes Bike fährt, scheidet aus, und wer zuletzt noch fährt, gewinnt den Lauf. Bikes, die im selben Takt crashen, teilen sich den Platz. Die Wand ist 120 Felder lang (etwa zehn Sekunden Fahrt): ihr altes Ende löst sich hinter dem Bike auf und ist kein Hindernis mehr, und die Wand eines gecrashten Bikes zerfällt schnell. Die Verfolgerkamera schwenkt nach einer Kurve weich mit, statt sofort umzuspringen.
 
 Einer eröffnet eine Runde, andere machen mit, und wer eröffnet hat (oder ein Admin), kann freie Plätze mit **Bots** auffüllen und starten. Nach drei Sekunden Countdown bewegt der Server jedes Bike pro Takt (12 pro Sekunde) um ein Feld und schickt die Bewegungen an alle; der Launcher zeichnet sie nur, sodass niemand mit gefälschten Positionen schummeln kann. Die Arena wächst mit der Zahl der Fahrer. **Revanche** startet den nächsten Lauf mit denselben Fahrern und behält die Siege. Wer die Runde eröffnet hat, kann sie verlassen und den Bots zuschauen.
 

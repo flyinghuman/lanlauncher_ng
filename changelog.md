@@ -7,6 +7,7 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ### 2026-12-15
 
+- Glowtrail: the chase camera swings softly after a turn instead of snapping; walls fade away like in Tron (120 cells long, the old end vanishes and stops being an obstacle, a crashed bike's wall dissolves quickly) (LLNG-435).
 - Collapsed side menu: the schedule badge shows as a small dot instead of covering the icon (LLNG-434).
 
 ## 0.7.990

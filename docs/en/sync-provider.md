@@ -315,7 +315,7 @@ A short disconnect is forgiven; after 10 seconds the player is out. For a duel, 
 
 ![Glowtrail heat from the top-down camera](../assets/screenshots/en/party-glowtrail-top.webp)
 
-Light cycles in 3D for 2 to 8 riders. Every bike drags a wall of light behind it; whoever drives into the arena wall, into a trail or head-on into another bike is out, and the last one riding wins the heat. Bikes that crash in the same tick share the place.
+Light cycles in 3D for 2 to 8 riders. Every bike drags a wall of light behind it; whoever drives into the arena wall, into a trail or head-on into another bike is out, and the last one riding wins the heat. Bikes that crash in the same tick share the place. The wall is 120 cells long (about ten seconds of riding): its old end fades away behind the bike and stops being an obstacle, and the wall of a crashed bike dissolves quickly. The chase camera follows a new heading with a soft swing instead of snapping.
 
 One player opens a round, others join, and the opener (or an admin) can fill free seats with **bots** and start. After a three-second countdown the server moves every bike one cell per tick (12 per second) and sends the moves to all; the launcher only draws them, so nobody can cheat by sending positions. The arena grows with the number of riders. **Rematch** starts the next heat with the same riders and keeps the wins. Whoever opened the round can leave it and watch the bots.
 

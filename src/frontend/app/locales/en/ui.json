@@ -1449,7 +1449,7 @@
   "status.error_party_rowstorm_switch_busy": "A field switch is already running.",
   "status.error_party_rowstorm_already_recorded": "This result is already entered.",
   "status.error_party_rowstorm_no_match": "No tournament match is waiting for these two.",
-  "ui.glowtrail_rules": "Your bike leaves a wall of light. Whoever hits a wall or a trail is out; the last one riding wins the heat.",
+  "ui.glowtrail_rules": "Your bike leaves a wall of light that fades away behind you after a few seconds. Whoever hits a wall or a trail is out; the last one riding wins the heat.",
   "ui.glowtrail_create": "Open a round",
   "ui.glowtrail_join": "Join",
   "ui.glowtrail_leave": "Leave",

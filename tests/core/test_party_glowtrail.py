@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from src.core.party import glowtrail as G
@@ -140,6 +141,71 @@ class GlowtrailTests(unittest.TestCase):
         self.assertEqual((players[2]["x"], players[2]["y"]), (9, 30))
         self.assertEqual(self.round()["status"], "running")
         self.assertEqual(self.round()["tick"], 1)
+
+    @patch.object(G, "TRAIL_CELLS", 12)
+    def test_walls_fade_behind_the_bike(self) -> None:
+        """LLNG-435: a wall is TRAIL_CELLS long; older cells vanish and stop being obstacles."""
+        round_id = self.started(self.c)
+        heat = self.arena._round["heat"]
+        game = self.arena._round
+        size = game["size"]
+        self.place(1, 2, 2, 1)  # east along the top, plenty of room
+        self.place(2, 2, size - 3, 1)
+        published = []
+        self.arena._service.game_bus.publish = lambda name, data: published.append((name, data))
+        for _ in range(G.TRAIL_CELLS + 4):
+            self.assertTrue(self.arena.step(round_id, heat))
+        me = next(p for p in game["players"].values() if p["slot"] == 1)
+        self.assertEqual(len(me["trail"]), G.TRAIL_CELLS)
+        self.assertEqual(me["trail"][-1], (me["x"], me["y"]))
+        first_cell = (2, 2)
+        self.assertEqual(game["grid"][first_cell[1] * size + first_cell[0]], 0, "the old end is free again")
+        self.assertEqual(game["grid"][me["y"] * size + me["x"]], 1)
+        ticks = [data for name, data in published if name == "glowtrail.tick"]
+        self.assertNotIn("1", ticks[0]["expired"], "nothing fades while the wall is still short")
+        self.assertEqual(ticks[-1]["expired"].get("1"), 1)
+        self.assertEqual(self.round()["players"][0]["trail"][0], list(me["trail"][0]))
+
+    @patch.object(G, "TRAIL_CELLS", 12)
+    def test_boost_drops_two_cells_per_tick(self) -> None:
+        round_id = self.started(self.c)
+        heat = self.arena._round["heat"]
+        game = self.arena._round
+        self.place(1, 2, 2, 1)
+        self.place(2, 2, game["size"] - 3, 1)
+        me = next(p for p in game["players"].values() if p["slot"] == 1)
+        me["trail"] = [(x, 2) for x in range(2, 2 + G.TRAIL_CELLS)]
+        me.update(x=2 + G.TRAIL_CELLS - 1, y=2, boost_left=3)
+        for cell in me["trail"]:
+            game["grid"][cell[1] * game["size"] + cell[0]] = 1
+        published = []
+        self.arena._service.game_bus.publish = lambda name, data: published.append((name, data))
+        self.arena.step(round_id, heat)
+        self.assertEqual([d for n, d in published if n == "glowtrail.tick"][-1]["expired"]["1"], 2)
+        self.assertEqual(len(me["trail"]), G.TRAIL_CELLS)
+
+    def test_a_crashed_wall_dissolves_but_keeps_the_crash_cell(self) -> None:
+        round_id = self.started(self.c, self.d)
+        heat = self.arena._round["heat"]
+        game = self.arena._round
+        size = game["size"]
+        self.place(1, size - 1, 5, 1)  # leaves the arena next tick
+        self.place(2, 5, 30, 2)
+        self.place(3, 20, 20, 1)
+        me = next(p for p in game["players"].values() if p["slot"] == 1)
+        me["trail"] = [(size - 1 - n, 5) for n in range(10, -1, -1)]
+        for cell in me["trail"]:
+            game["grid"][cell[1] * size + cell[0]] = 1
+        published = []
+        self.arena._service.game_bus.publish = lambda name, data: published.append((name, data))
+        self.arena.step(round_id, heat)
+        self.assertFalse(me["alive"])
+        self.assertEqual([d for n, d in published if n == "glowtrail.tick"][-1]["expired"]["1"], G.DEREZ_CELLS)
+        self.assertEqual(len(me["trail"]), 11 - G.DEREZ_CELLS)
+        for _ in range(4):
+            self.arena.step(round_id, heat)
+        self.assertEqual(len(me["trail"]), 1, "the crash site stays")
+        self.assertEqual(game["grid"][me["trail"][0][1] * size + me["trail"][0][0]], 1)
 
     def test_turns_are_relative_and_queue_two(self) -> None:
         round_id = self.started(self.c)

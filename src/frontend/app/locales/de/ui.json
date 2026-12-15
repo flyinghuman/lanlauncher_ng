@@ -1449,7 +1449,7 @@
   "status.error_party_rowstorm_switch_busy": "Es läuft schon ein Feldtausch.",
   "status.error_party_rowstorm_already_recorded": "Dieses Ergebnis ist schon eingetragen.",
   "status.error_party_rowstorm_no_match": "Für diese beiden wartet keine Turnierbegegnung.",
-  "ui.glowtrail_rules": "Dein Bike zieht eine Lichtwand hinter sich her. Wer eine Wand oder Spur berührt, scheidet aus; wer zuletzt fährt, gewinnt den Lauf.",
+  "ui.glowtrail_rules": "Dein Bike zieht eine Lichtwand hinter sich her, die nach einigen Sekunden hinter dir verschwindet. Wer eine Wand oder Spur berührt, scheidet aus; wer zuletzt fährt, gewinnt den Lauf.",
   "ui.glowtrail_create": "Runde eröffnen",
   "ui.glowtrail_join": "Mitmachen",
   "ui.glowtrail_leave": "Verlassen",

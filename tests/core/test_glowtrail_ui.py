@@ -46,6 +46,14 @@ assert.deepEqual(G.interpolate([0, 0], [2, 0], 0.5), [1.5, 0.5]);
 assert.deepEqual(G.interpolate([0, 0], [1, 0], 3), [1.5, 0.5]);
 near(G.angleTowards(0, Math.PI / 2, 0.1), 0.1);
 near(G.angleTowards(3, -3, 0.1), 3.1);  // takes the short way round, across pi
+
+// The camera follows a new heading softly (LLNG-435): no jump, the gap shrinks with time, short way round.
+near(G.smoothAngle(0, Math.PI / 2, 0, 0.45), 0);
+const soft = G.smoothAngle(0, Math.PI / 2, 1 / 60, 0.45);
+assert.ok(soft > 0 && soft < 0.08, `first frame only moves a little: ${soft}`);
+near(G.smoothAngle(0, Math.PI / 2, 0.45, 0.45), (Math.PI / 2) * (1 - Math.exp(-1)));
+assert.ok(G.smoothAngle(0, Math.PI / 2, 5, 0.45) > 1.56, "arrives after a while");
+assert.ok(G.smoothAngle(3, -3, 0.1, 0.45) > 3, "takes the short way round, across pi");
 assert.equal(G.turnFor("ArrowLeft"), "left");
 assert.equal(G.turnFor("d"), "right");
 assert.equal(G.turnFor("x"), "");
@@ -89,6 +97,21 @@ U.applyTick(view, { tick: 6, moves: { "1": [[4, 0]] }, crashed: [2] });
 assert.equal(view.riders[0].dir, 0);
 assert.equal(view.riders[1].alive, false);
 assert.equal(view.tick, 6);
+
+// The old end of a wall vanishes (LLNG-435): the same number of cells the server dropped.
+const fade = { tick: 1, riders: U.ridersFrom({ players: [
+  { slot: 1, name: "A", client_id: "a", alive: true, dir: 1, trail: [[1, 1], [2, 1], [3, 1]] },
+  { slot: 2, name: "B", client_id: "b", alive: true, dir: 2, trail: [[5, 5], [5, 6]] },
+] }) };
+assert.equal(U.applyTick(fade, { tick: 2, moves: { "1": [[4, 1]], "2": [[5, 7]] }, expired: { "1": 2 } }), true);
+assert.deepEqual(fade.riders[0].trail, [[3, 1], [4, 1]]);
+assert.equal(fade.riders[0].expired, 2);
+assert.deepEqual(fade.riders[0].tailPrev, [1, 1], "the tail slides from where it was");
+assert.deepEqual(fade.riders[0].previous, [3, 1], "the head still moves from its last cell");
+assert.deepEqual(fade.riders[1].trail, [[5, 5], [5, 6], [5, 7]]);
+assert.equal(fade.riders[1].expired, 0);
+U.applyTick(fade, { tick: 3, moves: {}, expired: { "1": 99 } });
+assert.equal(fade.riders[0].trail.length, 1, "never drops the last cell");
 
 const t = (_key, fallback) => fallback;
 assert.equal(U.statusLine(t, null, "a"), "No round is open.");

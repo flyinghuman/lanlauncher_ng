@@ -26,6 +26,11 @@ TICK_SECONDS = 1 / 12
 COUNTDOWN_SECONDS = 3.0
 BOOST_TICKS = 18
 BOOST_RECHARGE_TICKS = 72
+# A light wall is this many cells long; the tail end fades away behind the bike (LLNG-435).
+# Counted in cells, so a boosting bike leaves a longer-lasting wall per second, not a shorter one.
+TRAIL_CELLS = 120
+# A crashed bike's wall dissolves quickly, this many cells per tick.
+DEREZ_CELLS = 4
 # Two turns may wait for the next tick, so a quick left-left U-turn works.
 TURN_QUEUE = 2
 DIRECTIONS = ((0, -1), (1, 0), (0, 1), (-1, 0))  # north, east, south, west; y grows downwards
@@ -380,6 +385,7 @@ class PartyGlowtrail:
             alive[key].update(alive=False, place=len(alive) - len(crashed) + 1)
             if not alive[key]["bot"]:
                 self._playing(key, "")
+        expired = self._expire_trails_locked(game)
         game["tick"] += 1
         remaining = [key for key in alive if key not in crashed]
         finished = len(remaining) <= 1
@@ -394,9 +400,32 @@ class PartyGlowtrail:
         data = {
             "round": game["id"], "heat": game["heat"], "tick": game["tick"], "moves": moves,
             "crashed": sorted(game["players"][key]["slot"] for key in crashed),
+            "expired": expired,
             "boost": sorted(player["slot"] for key, player in alive.items() if player["boost_left"] and key not in crashed),
         }
         return data, finished
+
+    def _expire_trails_locked(self, game: dict) -> dict[str, int]:
+        """Let the oldest cells of every wall vanish; they stop being obstacles too.
+
+        Returns how many cells each slot lost, so clients drop the same ones.
+        """
+        size, grid = game["size"], game["grid"]
+        expired: dict[str, int] = {}
+        for player in game["players"].values():
+            trail = player["trail"]
+            if player["alive"]:
+                drop = len(trail) - TRAIL_CELLS
+            else:
+                # The crash site keeps one cell; the rest dissolves.
+                drop = min(len(trail) - 1, DEREZ_CELLS)
+            if drop <= 0:
+                continue
+            for x, y in trail[:drop]:
+                grid[y * size + x] = 0
+            del trail[:drop]
+            expired[str(player["slot"])] = drop
+        return expired
 
     def _free(self, game: dict, x: int, y: int) -> bool:
         size = game["size"]

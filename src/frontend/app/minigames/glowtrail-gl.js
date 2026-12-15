@@ -73,6 +73,14 @@
     return from + Math.sign(delta) * step;
   }
 
+  // Eases an angle towards a target (short way round): the remaining gap shrinks
+  // by the same share every moment, so the chase camera swings round softly
+  // after a turn instead of snapping (LLNG-435). tau is the time for about 63 %.
+  function smoothAngle(from, to, seconds, tau) {
+    const delta = ((to - from + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    return from + delta * (1 - Math.exp(-Math.max(0, seconds) / tau));
+  }
+
   const cellCentre = (cell) => [cell[0] + 0.5, cell[1] + 0.5];
 
   function pushQuad(out, a, b, bottom, top, colour, alphaBottom, alphaTop) {
@@ -177,7 +185,7 @@
 
   const api = {
     FLOATS_PER_VERTEX, WALL_VERTICES, COLOURS, DIRECTIONS, rgb, slotColour, perspective, lookAt, multiply, transformPoint, placement,
-    yawOf, angleTowards, cellCentre, pushWall, trailWalls, borderWalls, bikeBox, interpolate, camera, turnFor,
+    yawOf, angleTowards, smoothAngle, cellCentre, pushWall, trailWalls, borderWalls, bikeBox, interpolate, camera, turnFor,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.GlowtrailGL = api;
