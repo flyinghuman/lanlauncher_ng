@@ -33,6 +33,15 @@ class HudShellStaticTests(unittest.TestCase):
                 self.assertIn('class="app-tab-icon"', button)
                 self.assertIn('class="app-tab-label"', button)
 
+    def test_collapsed_menu_shows_schedule_badge_as_dot(self) -> None:
+        css = Path("src/frontend/styles/hud.css").read_text(encoding="utf-8")
+        rule = css.split("body.hud-sidebar-collapsed .hud-sidebar #tab-schedule-badge {", 1)[1].split("}", 1)[0]
+        self.assertIn("width: 8px;", rule)
+        self.assertIn("font-size: 0;", rule)
+        self.assertIn("schedule-dot", rule)
+        js = APP_JS.read_text(encoding="utf-8")
+        self.assertIn("badge.title = running", js)
+
     def test_top_bar_line_sweeps_back_and_forth_without_jumping(self) -> None:
         # LLNG-432: it used to restart at the left edge on every round.
         css = Path("src/frontend/styles/hud.css").read_text(encoding="utf-8")

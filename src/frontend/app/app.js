@@ -5977,6 +5977,8 @@
       const running = entries.some((entry) => entry.start_ms <= now && now < entry.end_ms);
       badge.hidden = !running;
       badge.textContent = running ? t("ui.schedule_badge_now", "now") : "";
+      // Collapsed menu shows only a dot; the tooltip carries the word.
+      badge.title = running ? t("ui.schedule_badge_now", "now") : "";
     }
     const signature = [...marks].map(([id, mark]) => `${id}:${mark}`).sort().join("|");
     if (signature === state.scheduleMarkSignature) return;

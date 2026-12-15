@@ -471,6 +471,27 @@ body.hud-sidebar-collapsed .hud-sidebar .app-tab .party-badge {
     right: 4px;
 }
 
+/* The word does not fit beside a lone icon: the schedule badge shrinks to a pulsing dot. */
+body.hud-sidebar-collapsed .hud-sidebar #tab-schedule-badge {
+    top: 8px;
+    right: 14px;
+    width: 8px;
+    height: 8px;
+    min-width: 0;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--hud-accent);
+    font-size: 0;
+    line-height: 0;
+    color: transparent;
+    box-shadow: 0 0 6px rgba(var(--hud-accent-rgb), 0.9);
+    animation: schedule-dot 2.4s ease-in-out infinite;
+}
+
+@keyframes schedule-dot {
+    50% { opacity: 0.35; }
+}
+
 body.hud-sidebar-collapsed .hud-countdown strong {
     font-size: 0.62rem;
 }
@@ -1010,6 +1031,7 @@ progress {
 @media (prefers-reduced-motion: reduce) {
     .game-card.is-scheduled-now,
     .game-row.is-scheduled-now { animation: none; }
+    body.hud-sidebar-collapsed .hud-sidebar #tab-schedule-badge { animation: none; }
 }
 
 .hud-flash {
