@@ -25,13 +25,19 @@ class HudShellStaticTests(unittest.TestCase):
         sidebar = self.html.split('<aside class="hud-sidebar"', 1)[1].split("</aside>", 1)[0]
         groups = dict(re.findall(r'data-nav-group="([a-z]+)"(.*?)</div>\n', sidebar, re.S))
         tabs = {name: re.findall(r'data-tab="([a-z]+)"', body) for name, body in groups.items()}
-        self.assertEqual(tabs["play"], ["home", "downloads", "tournament", "minigames"])
+        self.assertEqual(tabs["play"], ["home", "schedule", "downloads", "tournament", "minigames"])
         self.assertEqual(tabs["party"], ["food", "jukebox", "seats", "files", "info"])
         self.assertEqual(tabs["system"], ["providers", "diag", "settings", "logs"])
         for button in re.findall(r"<button\s+id=\"tab-[a-z]+-btn\".*?</button>", sidebar, re.S):
             with self.subTest(button=button[:40]):
                 self.assertIn('class="app-tab-icon"', button)
                 self.assertIn('class="app-tab-label"', button)
+
+    def test_top_bar_line_sweeps_back_and_forth_without_jumping(self) -> None:
+        # LLNG-432: it used to restart at the left edge on every round.
+        css = Path("src/frontend/styles/hud.css").read_text(encoding="utf-8")
+        self.assertIn("animation: hud-line-run 6s ease-in-out infinite alternate;", css)
+        self.assertRegex(css, r"@keyframes hud-line-run \{\s*0% \{ background-position: 0% 0; \}\s*100% \{ background-position: 100% 0; \}")
 
     def test_tab_labels_are_set_without_removing_icons(self) -> None:
         self.assertNotRegex(self.app_js, r"el\.tab[A-Za-z]+Btn\.textContent\s*=")

@@ -499,13 +499,14 @@ body[data-theme="light"] .topbar {
     background: linear-gradient(90deg, transparent, var(--hud-accent), transparent);
     background-size: 40% 100%;
     background-repeat: no-repeat;
-    animation: hud-line-run 6s ease-in-out infinite;
+    /* Sweeps right, then back left, without ever jumping or stopping. */
+    animation: hud-line-run 6s ease-in-out infinite alternate;
     pointer-events: none;
 }
 
 @keyframes hud-line-run {
-    0% { background-position: -40% 0; }
-    100% { background-position: 140% 0; }
+    0% { background-position: 0% 0; }
+    100% { background-position: 100% 0; }
 }
 
 /* Traffic history across the whole bar (LLNG-380): semi-transparent, behind the controls. */
@@ -975,6 +976,40 @@ progress {
 .game-card.is-selected {
     border-color: var(--hud-accent);
     box-shadow: 0 0 0 1px var(--hud-accent), 0 0 24px rgba(var(--hud-accent-rgb), 0.45);
+}
+
+/* A game that is in the party's plan right now (LLNG-426). */
+.game-card.is-scheduled-now,
+.game-row.is-scheduled-now {
+    border-color: var(--hud-accent);
+    box-shadow: 0 0 0 2px var(--hud-accent), 0 0 26px rgba(var(--hud-accent-rgb), 0.6);
+    animation: schedule-pulse 2.4s ease-in-out infinite;
+}
+
+.game-card.is-scheduled-soon,
+.game-row.is-scheduled-soon {
+    box-shadow: 0 0 0 1px rgba(var(--hud-accent-rgb), 0.7), 0 0 14px rgba(var(--hud-accent-rgb), 0.3);
+}
+
+.meta-badge-schedule {
+    background: var(--hud-accent);
+    color: #0b0e14;
+    font-weight: 700;
+}
+
+.meta-badge-schedule.is-soon {
+    background: transparent;
+    color: var(--hud-accent);
+    border: 1px solid var(--hud-accent);
+}
+
+@keyframes schedule-pulse {
+    50% { box-shadow: 0 0 0 2px var(--hud-accent), 0 0 38px rgba(var(--hud-accent-rgb), 0.85); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .game-card.is-scheduled-now,
+    .game-row.is-scheduled-now { animation: none; }
 }
 
 .hud-flash {

@@ -47,6 +47,12 @@ class PartyAdminFrontendStaticTests(unittest.TestCase):
                         "lan-party-admin-password", "lan-party-admin-save", "lan-party-admin-remove"):
             self.assertIn(f'id="{element}"', html)
             self.assertIn(f'"{element}"', app_js)
+        # LLNG-430: the admin login sits behind "More" in the LAN mode settings, apart from the food password.
+        box = html.split('id="party-admin-box"', 1)[1].split('id="party-manage"', 1)[0]
+        self.assertIn('<details class="settings-more" data-settings-more="party-admin">', box)
+        self.assertIn('id="party-admin-password"', box)
+        self.assertNotIn("food-login-password", box)
+        self.assertIn('box.hidden = role !== "client" && role !== "server";', app_js)
         self.assertIn("bindPartyAdminEvents();", app_js)
         self.assertIn('partyAction("admin.login"', app_js)
         for element in ("party-manage", "party-limits-quota", "party-limits-save", "party-devices",

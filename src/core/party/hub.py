@@ -37,6 +37,7 @@ from src.core.party.hosting import GameHosting, GameSpec, PartyGameHosts
 from src.core.party.rooms import PartyGameRooms
 from src.core.party.rowstorm import PartyRowstorm
 from src.core.party.skidfire import PartySkidfire
+from src.core.party.schedule import PartySchedule
 from src.core.party.seats import PartySeats
 from src.core.party.service import PartyService
 from src.core.party.tally import PartyTally
@@ -145,6 +146,10 @@ class PartyHub:
         # Client debugging the server switches on (LLNG-409): the switch and the files here...
         self.trace = PartyTrace(self.service, self._state_dir)
         self.seats = PartySeats(self.service, self._state_dir, server_address=self._own_address)
+        self.schedule = PartySchedule(
+            self.service, self._state_dir,
+            ready_start=lambda option: self.service.perform(self.admin_identity(), "ready.start", option),
+        )
         self.downloads = PartyDownloads(
             self.service, title_of=game_title or (lambda game_id: game_id), size_of=game_size or (lambda _game_id: 0.0)
         )
@@ -220,6 +225,7 @@ class PartyHub:
         role = role if role in {"server", "client"} else "off"
         with self._lock:
             self._role = role
+            self.schedule.set_active(role == "server")
             if role != "server":
                 self._stop_server_locked()
             elif self._server is None and time.monotonic() >= self._server_retry_at:
@@ -255,6 +261,7 @@ class PartyHub:
         self.relay.close()
         self.game_relay.close()
         self.vote.close()
+        self.schedule.close()
         self.local_bus.close()
         self.local_game_bus.close()
         self.service.bus.close()
@@ -447,6 +454,27 @@ class PartyHub:
             return self.service.perform(self.admin_identity(), "ready.respond", forwarded)
         return self.relay.post_action("ready.respond", forwarded)
 
+    def _schedule_install(self, payload: dict) -> dict:
+        """Look up this device's install state of the planned games and tell the server (LLNG-426)."""
+        game_ids = payload.get("game_ids")
+        if not isinstance(game_ids, list) or len(game_ids) > 100 or not all(isinstance(item, str) for item in game_ids):
+            return {"ok": False, "message": "party_action_invalid"}
+        states = {}
+        for game_id in game_ids:
+            state = "unknown"
+            if self._game_install_state is not None:
+                try:
+                    state = self._game_install_state(game_id)
+                except Exception:  # noqa: BLE001 - an unreadable catalog is reported as unknown
+                    state = "unknown"
+            states[game_id] = state
+        forwarded = {"states": states}
+        if self.role == "server":
+            self.service.perform(self.admin_identity(), "schedule.install_report", forwarded)
+        elif self.role == "client":
+            self.relay.post_action("schedule.install_report", forwarded)
+        return {"ok": True, "message": "ok", "states": states}
+
     # -- binary files (flyers) ------------------------------------------------
     def upload(self, kind: str, data: bytes, params: dict) -> dict:
         role = self.role
@@ -552,6 +580,8 @@ class PartyHub:
             return self._join(payload)
         if name == "local.ready_respond":
             return self._ready_respond(payload)
+        if name == "local.schedule_install":
+            return self._schedule_install(payload)
         return {"ok": False, "message": "party_action_unknown"}
 
     # -- requests the server makes of this device (LLNG-347) ----------------

@@ -249,6 +249,16 @@ SHOTS: dict[str, tuple[str, float]] = {
     "party-food": (_TAB.format(tab="food"), 1.5),
     "party-jukebox": (_TAB.format(tab="jukebox"), 1.5),
     "party-seats": (_TAB.format(tab="seats"), 1.5),
+    "party-schedule": (_TAB.format(tab="schedule"), 1.5),
+    # The editor of the running entry, opened the way a click does it.
+    "party-schedule-edit": (
+        _TAB.format(tab="schedule")
+        + "await new Promise(r=>setTimeout(r,800));"
+        "const e=document.querySelector('.schedule-entry.is-now');const r=e.getBoundingClientRect();"
+        "for(const type of ['pointerdown','pointerup'])e.dispatchEvent(new PointerEvent(type,"
+        "{bubbles:true,clientX:r.left+12,clientY:r.top+12,pointerId:1,button:0}));",
+        1.5,
+    ),
     "party-files": (_TAB.format(tab="files"), 1.5),
     "party-info": (_TAB.format(tab="info"), 1.5),
     "providers": (_TAB.format(tab="providers"), 1.5),

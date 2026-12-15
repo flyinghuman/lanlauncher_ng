@@ -106,6 +106,13 @@ TEXT = {
                          "- **Sat 14:00** SuperTuxKart cup\n- **Sat 20:00** Xonotic tournament\n- **Sun 12:00** tidy up"),
         ],
         "tournament": "Xonotic Cup",
+        "schedule": [
+            ("game", "0ad", "0 A.D.", -3, -1, "", None), ("food", "", "Pizza time", -1, 0, "Order closes at 20:00", None),
+            ("game", "xonotic", "Xonotic Cup", 0, 2, "Bracket in the tournament tab", "cup"),
+            ("game", "supertuxkart", "SuperTuxKart", 1, 3, "", None), ("game", "openttd", "OpenTTD", 3, 5, "", None),
+            ("ceremony", "", "Awards", 5, 6, "", None), ("break", "", "Night break", 6, 10, "", None),
+            ("game", "wesnoth", "Wesnoth", 20, 22, "", None),
+        ],
         "tournament2": "SuperTuxKart Grand Prix",
         "folder": "Maps",
         "notice": "Order until 20:00, pickup at 20:45.",
@@ -136,6 +143,13 @@ TEXT = {
                        "- **Sa 14:00** SuperTuxKart-Cup\n- **Sa 20:00** Xonotic-Turnier\n- **So 12:00** Aufräumen"),
         ],
         "tournament": "Xonotic-Cup",
+        "schedule": [
+            ("game", "0ad", "0 A.D.", -3, -1, "", None), ("food", "", "Pizza-Zeit", -1, 0, "Bestellung bis 20 Uhr", None),
+            ("game", "xonotic", "Xonotic-Cup", 0, 2, "Turnierbaum im Turniere-Tab", "cup"),
+            ("game", "supertuxkart", "SuperTuxKart", 1, 3, "", None), ("game", "openttd", "OpenTTD", 3, 5, "", None),
+            ("ceremony", "", "Siegerehrung", 5, 6, "", None), ("break", "", "Nachtruhe", 6, 10, "", None),
+            ("game", "wesnoth", "Wesnoth", 20, 22, "", None),
+        ],
         "tournament2": "SuperTuxKart Grand Prix",
         "folder": "Karten",
         "notice": "Bestellung bis 20 Uhr, Abholung um 20:45 Uhr.",
@@ -324,6 +338,16 @@ class DemoBackend:
         gp_id = gp.get("id") or gp.get("tournament", {}).get("id")
         for name in ("Nova", "Lumen", "Quill"):
             self._act(players[name], "tournament.join", {"id": gp_id})
+        # Schedule: a plan around "now" over two days, with a game running, one in parallel and a tournament link.
+        hour = 3600 * 1000
+        base = int(time.time() * 1000) // hour * hour
+        self._act(host, "schedule.settings", {"start_ms": base - 3 * hour, "end_ms": base + 27 * hour, "grid_minutes": 30, "remind_minutes": 10})
+        for kind, game_id, title, begin, end, note, link in text["schedule"]:
+            entry = {"kind": kind, "title": title, "note": note, "start_ms": base + begin * hour, "end_ms": base + end * hour,
+                     "tournament_id": cup_id if link else ""}
+            if game_id:
+                entry["game_id"] = game_id
+            self._act(host, "schedule.add", entry)
         # Food order and drinks tally.
         self._act(host, "food.open")
         self._act(host, "food.set_notice", {"text": text["notice"]})

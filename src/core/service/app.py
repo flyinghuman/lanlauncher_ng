@@ -6777,6 +6777,8 @@ class Application:
 
         merged = replace(merged, library_path_initialized=True)
         self._state.user_settings = merged
+        # Switching the LAN mode takes effect now, not at the next watchdog round (LLNG-429).
+        self._party.refresh(self._party_role())
         if self._state.sync_watchdog_paused:
             self._state.desired_sync_running = False
         else:

@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest.mock import Mock
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -217,6 +218,8 @@ class ApplicationSyncConfigTests(unittest.TestCase):
                 linux_install_path=str(root / "LAN"),
                 lan_mode="client",
             )
+            app._party = Mock()  # noqa: SLF001
+            app._party_role = lambda: app._lan_mode()  # noqa: SLF001 the party flag is not under test
             try:
                 result = app._settings_update(  # noqa: SLF001
                     {
@@ -237,6 +240,8 @@ class ApplicationSyncConfigTests(unittest.TestCase):
             self.assertTrue(result["ok"])
             self.assertEqual(provider.library_paths, [])
             self.assertEqual(provider.cluster_roles, [])
+            # LLNG-429: the party follows the saved LAN mode at once, not with the next watchdog round.
+            app._party.refresh.assert_called_once_with("server")  # noqa: SLF001
 
     def test_ouisync_paths_reuse_repositories_from_previous_storage_root(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

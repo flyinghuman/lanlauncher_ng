@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from src.core.api.http_server import ExclusiveThreadingHTTPServer
 from src.core.catalog.repository import CatalogRepository, ListQuery
 from src.core.party.events import GAME_RESYNC_EVENT, RESYNC_EVENT
+from src.core.party.schedule import export_ics
 from src.core.party.service import stream_events
 from src.core.api.websocket import WebSocket, accept_key, valid_client_key
 from src.core.party.game_socket import serve_game_socket
@@ -407,6 +408,28 @@ def make_handler(
                 if not _is_client_disconnect_error(exc):
                     raise
 
+        def _party_schedule_ics(self) -> None:
+            result = (
+                party_hub.action({"type": "schedule.state", "payload": {}})
+                if party_hub is not None
+                else {"ok": False, "message": "party_disabled"}
+            )
+            if not result.get("ok"):
+                self._send_json(result, status=HTTPStatus.SERVICE_UNAVAILABLE)
+                return
+            data = export_ics(result.get("entries", []), stamp_ms=int(result.get("now_ms", 0))).encode("utf-8")
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/calendar; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Disposition", 'attachment; filename="lan-party-schedule.ics"')
+            self.end_headers()
+            try:
+                self.wfile.write(data)
+            except OSError as exc:
+                if not _is_client_disconnect_error(exc):
+                    raise
+
         def _party_shared_download(self, file_id: str) -> None:
             found = party_hub.open_shared(file_id) if party_hub is not None else None
             if found is None:
@@ -476,6 +499,10 @@ def make_handler(
 
             if route == "/party/ws":
                 self._party_socket(params)
+                return
+
+            if route == "/party/schedule.ics":
+                self._party_schedule_ics()
                 return
 
             if route.startswith("/party/shared/"):

@@ -171,6 +171,18 @@
                     <span id="tab-home-label" class="app-tab-label">Home</span>
                 </button>
                 <button
+                    id="tab-schedule-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="schedule"
+                    title="Schedule"
+                    hidden
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/><path d="M7 14h4m-4 3h7"/></svg>
+                    <span id="tab-schedule-label" class="app-tab-label">Schedule</span>
+                    <span id="tab-schedule-badge" class="party-badge" hidden></span>
+                </button>
+                <button
                     id="tab-downloads-btn"
                     type="button"
                     class="app-tab"
@@ -1065,27 +1077,31 @@
                             </p>
                             <p id="lan-party-status" class="settings-hint" role="status" hidden></p>
                             <div id="party-admin-box" class="files-settings" hidden>
-                                <strong id="party-admin-title">LAN party admin</strong>
-                                <p id="party-admin-state" class="settings-hint"></p>
-                                <div id="party-admin-login" class="food-inline-form">
-                                    <label for="party-admin-password" id="party-admin-password-label">Admin password</label>
-                                    <input id="party-admin-password" type="password" maxlength="64" autocomplete="off" />
-                                    <button id="party-admin-submit" type="button">Log in</button>
-                                </div>
-                                <button id="party-admin-logout" type="button">Log out</button>
-                                <p id="party-admin-status" class="settings-hint" role="status"></p>
-                                <div id="party-manage" class="files-settings" hidden>
-                                    <div id="party-limits" class="files-settings">
-                                        <strong id="party-limits-title">Shared file limits</strong>
-                                        <label><span id="party-limits-quota-label">Total space (GB)</span><input id="party-limits-quota" type="text" inputmode="decimal" maxlength="8" /></label>
-                                        <label><span id="party-limits-max-label">Largest single file (GB)</span><input id="party-limits-max" type="text" inputmode="decimal" maxlength="8" /></label>
-                                        <button id="party-limits-save" type="button">Save file sharing settings</button>
-                                        <p id="party-limits-status" class="settings-hint" role="status"></p>
+                                <details class="settings-more" data-settings-more="party-admin">
+                                    <summary class="settings-more-summary">More</summary>
+                                    <strong id="party-admin-title">LAN party admin</strong>
+                                    <p id="party-admin-state" class="settings-hint"></p>
+                                    <p id="party-admin-food-note" class="settings-hint">This is not the food admin password; that one is entered under Food admin in the Food tab.</p>
+                                    <div id="party-admin-login" class="food-inline-form">
+                                        <label for="party-admin-password" id="party-admin-password-label">Admin password</label>
+                                        <input id="party-admin-password" type="password" maxlength="64" autocomplete="off" />
+                                        <button id="party-admin-submit" type="button">Log in</button>
                                     </div>
-                                    <strong id="party-devices-title">Devices</strong>
-                                    <ul id="party-devices" class="files-upload-list"></ul>
-                                    <p id="party-devices-status" class="settings-hint" role="status"></p>
-                                </div>
+                                    <button id="party-admin-logout" type="button">Log out</button>
+                                    <p id="party-admin-status" class="settings-hint" role="status"></p>
+                                    <div id="party-manage" class="files-settings" hidden>
+                                        <div id="party-limits" class="files-settings">
+                                            <strong id="party-limits-title">Shared file limits</strong>
+                                            <label><span id="party-limits-quota-label">Total space (GB)</span><input id="party-limits-quota" type="text" inputmode="decimal" maxlength="8" /></label>
+                                            <label><span id="party-limits-max-label">Largest single file (GB)</span><input id="party-limits-max" type="text" inputmode="decimal" maxlength="8" /></label>
+                                            <button id="party-limits-save" type="button">Save file sharing settings</button>
+                                            <p id="party-limits-status" class="settings-hint" role="status"></p>
+                                        </div>
+                                        <strong id="party-devices-title">Devices</strong>
+                                        <ul id="party-devices" class="files-upload-list"></ul>
+                                        <p id="party-devices-status" class="settings-hint" role="status"></p>
+                                    </div>
+                                </details>
                             </div>
                             <div id="firewall-status-row" class="firewall-status-row" hidden>
                                 <p id="firewall-status" class="settings-hint" role="status"></p>
@@ -1686,6 +1702,51 @@
             <p id="seats-status" class="settings-hint" role="status"></p>
             <div class="seats-wrap"><div id="seats-grid" class="seats-grid"></div></div>
             <div id="seats-detail" class="party-toolbar"></div>
+        </section>
+
+        <section
+            id="schedule-panel"
+            class="panel tab-panel"
+            data-tab-panel="schedule"
+            hidden
+            aria-labelledby="tab-schedule-label"
+        >
+            <p id="schedule-hint" class="settings-hint"></p>
+            <div id="schedule-manage" class="party-toolbar schedule-manage" hidden>
+                <label><span id="schedule-start-label">Start</span> <input id="schedule-start" type="datetime-local" /></label>
+                <label><span id="schedule-end-label">End</span> <input id="schedule-end" type="datetime-local" /></label>
+                <label><span id="schedule-grid-label">Grid</span> <select id="schedule-grid"></select></label>
+                <label><span id="schedule-remind-label">Reminder</span> <select id="schedule-remind"></select></label>
+                <label class="seats-check"><input id="schedule-auto-ready" type="checkbox" /> <span id="schedule-auto-ready-label">Ready check at start</span></label>
+                <button id="schedule-add" type="button">New entry</button>
+                <span id="schedule-shift-label" class="settings-hint">Plan is late:</span>
+                <button id="schedule-shift-later-15" type="button" data-minutes="15"></button>
+                <button id="schedule-shift-later-30" type="button" data-minutes="30"></button>
+                <button id="schedule-shift-earlier-15" type="button" data-minutes="-15"></button>
+            </div>
+            <div id="schedule-share" class="party-toolbar" hidden>
+                <a id="schedule-export" class="schedule-link" href="/party/schedule.ics" download="lan-party-schedule.ics">Export (.ics)</a>
+                <button id="schedule-print-btn" type="button">Print</button>
+            </div>
+            <p id="schedule-status" class="settings-hint" role="status"></p>
+            <div id="schedule-now" class="schedule-now"></div>
+            <form id="schedule-editor" class="schedule-editor" hidden>
+                <h3 id="schedule-editor-title"></h3>
+                <label><span id="schedule-field-kind-label">Type</span> <select id="schedule-field-kind"></select></label>
+                <label id="schedule-field-game-row"><span id="schedule-field-game-label">Game</span> <select id="schedule-field-game"></select></label>
+                <label><span id="schedule-field-title-label">Title</span> <input id="schedule-field-title" type="text" maxlength="80" /></label>
+                <label><span id="schedule-field-start-label">Start</span> <input id="schedule-field-start" type="datetime-local" required /></label>
+                <label><span id="schedule-field-end-label">End</span> <input id="schedule-field-end" type="datetime-local" required /></label>
+                <label><span id="schedule-field-tournament-label">Tournament</span> <select id="schedule-field-tournament"></select></label>
+                <label><span id="schedule-field-color-label">Color</span> <select id="schedule-field-color"></select></label>
+                <label class="schedule-editor-wide"><span id="schedule-field-note-label">Note</span> <textarea id="schedule-field-note" rows="2" maxlength="500"></textarea></label>
+                <div class="party-toolbar">
+                    <button id="schedule-save" type="submit">Save</button>
+                    <button id="schedule-delete" type="button">Delete</button>
+                    <button id="schedule-cancel" type="button">Cancel</button>
+                </div>
+            </form>
+            <div class="schedule-scroll"><div id="schedule-calendar" class="schedule-calendar" tabindex="-1"></div></div>
         </section>
 
         <section
@@ -2408,6 +2469,7 @@
         <script src="/app/fx/fx-ui.js"></script>
         <script src="/app/traffic-motion.js"></script>
         <script src="/app/party-debug.js"></script>
+        <div id="schedule-print" class="schedule-print" aria-hidden="true"></div>
         <script src="/app/party-socket.js"></script>
         <script src="/app/app.js"></script>
     </body>

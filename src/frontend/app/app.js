@@ -163,6 +163,16 @@
     jukebox: null,
     seats: null,
     seatsSelected: "",
+    schedule: null,
+    scheduleOffset: 0,
+    scheduleInstall: {},
+    scheduleMarks: new Map(),
+    scheduleMarkSignature: "",
+    scheduleEdit: null,
+    scheduleDrag: null,
+    schedulePointer: null,
+    schedulePpm: 1.2,
+    scheduleSelected: "",
     minigame: "rowstorm",
     jukeboxPlayHere: false,
     jukeboxLoadedId: "",
@@ -254,6 +264,7 @@
     tabFilesBtn: document.getElementById("tab-files-btn"),
     tabInfoBtn: document.getElementById("tab-info-btn"),
     tabSeatsBtn: document.getElementById("tab-seats-btn"),
+    tabScheduleBtn: document.getElementById("tab-schedule-btn"),
     tabMinigamesBtn: document.getElementById("tab-minigames-btn"),
     tabJukeboxBtn: document.getElementById("tab-jukebox-btn"),
     tabDownloadsBtn: document.getElementById("tab-downloads-btn"),
@@ -267,6 +278,7 @@
     filesPanel: document.getElementById("files-panel"),
     infoPanel: document.getElementById("info-panel"),
     seatsPanel: document.getElementById("seats-panel"),
+    schedulePanel: document.getElementById("schedule-panel"),
     minigamesPanel: document.getElementById("minigames-panel"),
     jukeboxPanel: document.getElementById("jukebox-panel"),
     downloadsPanel: document.getElementById("downloads-panel"),
@@ -2581,7 +2593,7 @@
     const value = String(raw || "").trim().toLowerCase();
     // LLNG-380 merged the former Status tab into Sync & providers.
     if (value === "status") return "providers";
-    if (["home", "food", "files", "info", "tournament", "diag", "downloads", "jukebox", "minigames", "seats", "providers", "settings", "logs"].includes(value)) {
+    if (["home", "food", "files", "info", "tournament", "diag", "downloads", "jukebox", "minigames", "seats", "schedule", "providers", "settings", "logs"].includes(value)) {
       return value;
     }
     return "home";
@@ -2786,6 +2798,7 @@
       [el.tabInfoBtn, "info"],
       [el.tabTournamentBtn, "tournament"],
       [el.tabSeatsBtn, "seats"],
+      [el.tabScheduleBtn, "schedule"],
       [el.tabMinigamesBtn, "minigames"],
       [el.tabJukeboxBtn, "jukebox"],
       [el.tabDownloadsBtn, "downloads"],
@@ -2811,6 +2824,7 @@
       [el.infoPanel, "info"],
       [el.tournamentPanel, "tournament"],
       [el.seatsPanel, "seats"],
+      [el.schedulePanel, "schedule"],
       [el.minigamesPanel, "minigames"],
       [el.jukeboxPanel, "jukebox"],
       [el.downloadsPanel, "downloads"],
@@ -2840,6 +2854,7 @@
     if (normalized === "info") loadPages().catch(() => {});
     if (normalized === "tournament") loadTournaments().catch(() => {});
     if (normalized === "seats") loadSeats().catch(() => {});
+    if (normalized === "schedule") loadSchedule().catch(() => {});
     if (normalized === "minigames") loadMinigames().catch(() => {});
     if (normalized === "jukebox") loadJukebox().catch(() => {});
     if (normalized === "downloads") loadDownloads().catch(() => {});
@@ -3897,6 +3912,7 @@
     // Also tells whether pages changed while this device was away.
     loadPages().catch(() => {});
     loadTournaments().catch(() => {});
+    loadSchedule().catch(() => {});
   }
 
   function scheduleLobbyRefresh() {
@@ -3957,6 +3973,11 @@
       el.tabSeatsBtn.hidden = !active;
       if (!active && state.activeTab === "seats") setActiveTab("home", false);
     }
+    if (el.tabScheduleBtn) {
+      el.tabScheduleBtn.hidden = !active;
+      if (!active && state.activeTab === "schedule") setActiveTab("home", false);
+    }
+    if (!active && state.schedule) clearSchedule();
     if (el.tabTournamentBtn) {
       el.tabTournamentBtn.hidden = !active;
       if (!active && state.activeTab === "tournament") setActiveTab("home", false);
@@ -5415,21 +5436,27 @@
   function renderPartyAdminBox() {
     const box = document.getElementById("party-admin-box");
     if (!box) return;
-    box.hidden = !isPartyActive();
+    // Shown in every LAN party mode (behind "More"); without a connection it says what to do first.
+    const role = state.party?.role;
+    box.hidden = role !== "client" && role !== "server";
+    const active = isPartyActive();
     // The server machine always has the rights and keeps its file settings elsewhere.
     const server = isPartyServer();
-    document.getElementById("party-manage").hidden = !isPartyAdmin();
+    document.getElementById("party-manage").hidden = !active || !isPartyAdmin();
     document.getElementById("party-limits").hidden = server;
     document.getElementById("party-admin-state").hidden = server;
+    document.getElementById("party-admin-food-note").hidden = server;
     const manager = Boolean(state.partyRights?.is_manager);
     const passwordSet = Boolean(state.partyRights?.password_set);
-    document.getElementById("party-admin-login").hidden = server || manager || !passwordSet;
-    document.getElementById("party-admin-logout").hidden = server || !manager;
-    document.getElementById("party-admin-state").textContent = manager
-      ? t("ui.party_admin_active", "This device has admin rights.")
-      : passwordSet
-        ? t("ui.party_admin_inactive", "Enter the admin password to manage the LAN party.")
-        : t("ui.party_admin_unset", "The server has not set an admin password.");
+    document.getElementById("party-admin-login").hidden = !active || server || manager || !passwordSet;
+    document.getElementById("party-admin-logout").hidden = !active || server || !manager;
+    document.getElementById("party-admin-state").textContent = !active
+      ? t("ui.party_admin_offline", "Connect to the LAN server first, then enter the admin password here.")
+      : manager
+        ? t("ui.party_admin_active", "This device has admin rights.")
+        : passwordSet
+          ? t("ui.party_admin_inactive", "Enter the admin password to manage the LAN party.")
+          : t("ui.party_admin_unset", "The server has not set an admin password.");
   }
 
   async function refreshPartyRights() {
@@ -5723,6 +5750,804 @@
         const size = (name) => Math.min(20, Math.max(1, Math.round(Number(document.getElementById(name).value)) || 1));
         runSeatsAction("seats.layout", seatLayout(state.seats, size("seats-columns"), size("seats-rows")));
       });
+    }
+  }
+
+  // ---- schedule (LLNG-425 .. LLNG-428) ----
+  // Calendar maths without any DOM access, so the tests run it on its own.
+  // schedule-maths-begin
+  const SCHEDULE_SOON_MS = 30 * 60000;
+
+  // Round to the grid, which starts at the plan's own start (same rule as the server).
+  function scheduleSnap(ms, settings) {
+    const step = settings.grid_minutes * 60000;
+    return settings.start_ms + Math.floor((ms - settings.start_ms + step / 2) / step) * step;
+  }
+
+  // One column per local calendar day, clipped to the plan.
+  function scheduleDays(settings) {
+    const days = [];
+    let from = settings.start_ms;
+    while (from < settings.end_ms && days.length < 9) {
+      const midnight = new Date(from);
+      midnight.setHours(24, 0, 0, 0);
+      const to = Math.min(midnight.getTime(), settings.end_ms);
+      days.push({ from, to });
+      from = to;
+    }
+    return days;
+  }
+
+  // The parts of an entry that fall into each day column (an entry may cross midnight).
+  function scheduleSegments(entry, days) {
+    const segments = [];
+    days.forEach((day, index) => {
+      const from = Math.max(entry.start_ms, day.from);
+      const to = Math.min(entry.end_ms, day.to);
+      if (from < to) segments.push({ day: index, from, to });
+    });
+    return segments;
+  }
+
+  // Overlapping entries share the width: each gets a lane inside its group of overlaps.
+  function scheduleLanes(entries) {
+    const sorted = [...entries].sort((a, b) => a.start_ms - b.start_ms || a.end_ms - b.end_ms || (a.id < b.id ? -1 : 1));
+    const result = new Map();
+    let group = [];
+    let laneEnds = [];
+    let groupEnd = -Infinity;
+    const flush = () => {
+      for (const item of group) result.set(item.id, { lane: item.lane, lanes: laneEnds.length });
+      group = [];
+      laneEnds = [];
+      groupEnd = -Infinity;
+    };
+    for (const entry of sorted) {
+      if (group.length && entry.start_ms >= groupEnd) flush();
+      let lane = laneEnds.findIndex((end) => end <= entry.start_ms);
+      if (lane < 0) {
+        lane = laneEnds.length;
+        laneEnds.push(0);
+      }
+      laneEnds[lane] = entry.end_ms;
+      group.push({ id: entry.id, lane });
+      groupEnd = Math.max(groupEnd, entry.end_ms);
+    }
+    flush();
+    return result;
+  }
+
+  // Dragging an entry: same length, start on the grid, never outside the plan.
+  function scheduleMoved(entry, delta, settings) {
+    const length = entry.end_ms - entry.start_ms;
+    const start = scheduleSnap(entry.start_ms + delta, settings);
+    const clamped = Math.max(settings.start_ms, Math.min(start, settings.end_ms - length));
+    return { start_ms: clamped, end_ms: clamped + length };
+  }
+
+  // Dragging the lower edge: at least one grid step long, never past the plan's end.
+  function scheduleResized(entry, newEnd, settings) {
+    const step = settings.grid_minutes * 60000;
+    const end = Math.max(entry.start_ms + step, Math.min(scheduleSnap(newEnd, settings), settings.end_ms));
+    return { start_ms: entry.start_ms, end_ms: end };
+  }
+
+  // Games that are in the plan right now ("now") or start within half an hour ("soon").
+  function scheduleMarks(entries, now) {
+    const marks = new Map();
+    for (const entry of entries) {
+      if (entry.kind !== "game" || !entry.game_id) continue;
+      if (entry.start_ms <= now && now < entry.end_ms) marks.set(entry.game_id, "now");
+      else if (entry.start_ms > now && entry.start_ms - now <= SCHEDULE_SOON_MS && marks.get(entry.game_id) !== "now") {
+        marks.set(entry.game_id, "soon");
+      }
+    }
+    return marks;
+  }
+
+  // Value of a datetime-local input (local time) and back.
+  function scheduleInputValue(ms) {
+    const date = new Date(ms);
+    const two = (value) => String(value).padStart(2, "0");
+    return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}T${two(date.getHours())}:${two(date.getMinutes())}`;
+  }
+
+  function scheduleInputMs(value) {
+    const ms = new Date(value).getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  // schedule-maths-end
+
+  const SCHEDULE_KINDS = ["game", "break", "food", "ceremony", "other"];
+  const SCHEDULE_GRIDS = [120, 60, 30, 15];
+  const SCHEDULE_REMINDS = [0, 5, 10, 15, 30];
+  const SCHEDULE_COLORS = [
+    ["", "default"], ["#e5484d", "red"], ["#f5a524", "orange"], ["#3fb950", "green"],
+    ["#2f81f7", "blue"], ["#a371f7", "purple"], ["#db61a2", "pink"],
+  ];
+  const SCHEDULE_STATIC_TEXT = [
+    ["tab-schedule-label", "ui.schedule_tab", "Schedule"], ["schedule-start-label", "ui.schedule_start", "Start"],
+    ["schedule-end-label", "ui.schedule_end", "End"], ["schedule-grid-label", "ui.schedule_grid", "Grid"],
+    ["schedule-remind-label", "ui.schedule_remind", "Reminder"],
+    ["schedule-auto-ready-label", "ui.schedule_auto_ready", "Ready check at the start of a game"],
+    ["schedule-add", "ui.schedule_add", "New entry"], ["schedule-shift-label", "ui.schedule_shift_label", "Plan is late:"],
+    ["schedule-export", "ui.schedule_export", "Export (.ics)"], ["schedule-print-btn", "ui.schedule_print", "Print"],
+    ["schedule-field-kind-label", "ui.schedule_field_kind", "Type"], ["schedule-field-game-label", "ui.schedule_field_game", "Game"],
+    ["schedule-field-title-label", "ui.schedule_field_title", "Title"], ["schedule-field-start-label", "ui.schedule_start", "Start"],
+    ["schedule-field-end-label", "ui.schedule_end", "End"], ["schedule-field-tournament-label", "ui.schedule_field_tournament", "Tournament"],
+    ["schedule-field-color-label", "ui.schedule_field_color", "Color"], ["schedule-field-note-label", "ui.schedule_field_note", "Note"],
+    ["schedule-save", "ui.schedule_save", "Save"], ["schedule-delete", "ui.schedule_delete", "Delete"],
+    ["schedule-cancel", "ui.schedule_cancel", "Cancel"],
+  ];
+  let scheduleInstallTimer = 0;
+
+  function scheduleNode(id) {
+    return document.getElementById(id);
+  }
+
+  // The server's clock, so a client with a wrong clock still shows the right "now".
+  function scheduleNow() {
+    return Date.now() + state.scheduleOffset;
+  }
+
+  function scheduleCanManage() {
+    return Boolean(state.schedule?.can_manage);
+  }
+
+  function schedulePxPerMinute(settings) {
+    return Math.max(1.2, 26 / settings.grid_minutes);
+  }
+
+  function scheduleTime(ms) {
+    return new Date(ms).toLocaleTimeString(state.locale, { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function scheduleDayLabel(ms) {
+    return new Date(ms).toLocaleDateString(state.locale, { weekday: "short", day: "numeric", month: "numeric" });
+  }
+
+  function scheduleKindLabel(kind) {
+    return t(`ui.schedule_kind_${kind}`, kind);
+  }
+
+  function scheduleGameMark(gameId) {
+    return state.scheduleMarks.get(String(gameId || "")) || "";
+  }
+
+  function scheduleStatus(text) {
+    const node = scheduleNode("schedule-status");
+    if (node) node.textContent = text;
+  }
+
+  function applyScheduleText() {
+    applyStaticTextList(SCHEDULE_STATIC_TEXT);
+    const grid = scheduleNode("schedule-grid");
+    const remind = scheduleNode("schedule-remind");
+    if (grid) {
+      grid.replaceChildren(...SCHEDULE_GRIDS.map((minutes) => {
+        const option = textElement("option", t(`ui.schedule_grid_${minutes}`, `${minutes} min`));
+        option.value = String(minutes);
+        return option;
+      }));
+    }
+    if (remind) {
+      remind.replaceChildren(...SCHEDULE_REMINDS.map((minutes) => {
+        const option = textElement("option", minutes
+          ? t("ui.schedule_remind_minutes", "{minutes} min before").replace("{minutes}", String(minutes))
+          : t("ui.schedule_remind_off", "No reminder"));
+        option.value = String(minutes);
+        return option;
+      }));
+    }
+    for (const button of document.querySelectorAll?.("[data-minutes]") || []) {
+      const minutes = Number(button.dataset.minutes);
+      button.textContent = (minutes > 0
+        ? t("ui.schedule_shift_later", "Delay by {minutes} min")
+        : t("ui.schedule_shift_earlier", "Earlier by {minutes} min")).replace("{minutes}", String(Math.abs(minutes)));
+    }
+    renderSchedule();
+  }
+
+  async function loadSchedule() {
+    if (!isPartyActive()) return;
+    let data;
+    try {
+      data = await partyAction("schedule.state");
+    } catch (error) {
+      scheduleStatus(partyErrorText(error));
+      return;
+    }
+    state.scheduleOffset = Number(data.now_ms) - Date.now();
+    state.schedule = data;
+    if (state.scheduleEdit && state.scheduleEdit.id && !data.entries.some((entry) => entry.id === state.scheduleEdit.id)) {
+      closeScheduleEditor();
+    }
+    renderSchedule();
+    refreshScheduleDerived();
+    refreshScheduleInstall().catch(() => {});
+  }
+
+  // What the rest of the app shows about the plan: the tab badge and the marks in the game list.
+  function refreshScheduleDerived() {
+    const entries = state.schedule?.entries || [];
+    const now = scheduleNow();
+    const marks = scheduleMarks(entries, now);
+    const badge = scheduleNode("tab-schedule-badge");
+    if (badge) {
+      const running = entries.some((entry) => entry.start_ms <= now && now < entry.end_ms);
+      badge.hidden = !running;
+      badge.textContent = running ? t("ui.schedule_badge_now", "now") : "";
+    }
+    const signature = [...marks].map(([id, mark]) => `${id}:${mark}`).sort().join("|");
+    if (signature === state.scheduleMarkSignature) return;
+    state.scheduleMarkSignature = signature;
+    state.scheduleMarks = marks;
+    renderGameList(catalogItemsForRender());
+  }
+
+  // Tells the server which planned games this device has, and learns the same for itself.
+  async function refreshScheduleInstall() {
+    const ids = [...new Set((state.schedule?.entries || []).filter((entry) => entry.game_id).map((entry) => entry.game_id))].slice(0, 100);
+    const next = ids.length ? (await partyAction("local.schedule_install", { game_ids: ids })).states || {} : {};
+    if (JSON.stringify(next) === JSON.stringify(state.scheduleInstall)) return;
+    state.scheduleInstall = next;
+    renderSchedule();
+  }
+
+  function clearSchedule() {
+    const hadMarks = state.scheduleMarks.size > 0;
+    state.schedule = null;
+    state.scheduleInstall = {};
+    state.scheduleMarks = new Map();
+    state.scheduleMarkSignature = "";
+    state.scheduleSelected = "";
+    closeScheduleEditor();
+    if (hadMarks) renderGameList(catalogItemsForRender());
+  }
+
+  function scheduleTick() {
+    if (!state.schedule) return Promise.resolve();
+    refreshScheduleDerived();
+    if (state.activeTab === "schedule") renderSchedule();
+    return refreshScheduleInstall().catch(() => {});
+  }
+
+  async function runScheduleAction(type, payload) {
+    try {
+      await partyAction(type, payload);
+      scheduleStatus("");
+      return true;
+    } catch (error) {
+      scheduleStatus(partyErrorText(error));
+      return false;
+    } finally {
+      await loadSchedule();
+    }
+  }
+
+  function scheduleEntryById(id) {
+    return (state.schedule?.entries || []).find((entry) => entry.id === id) || null;
+  }
+
+  function scheduleGames() {
+    return (Array.isArray(state.catalogItems) ? state.catalogItems : [])
+      .map((item) => ({ game_id: String(item.id || ""), title: String(item.title || item.id || "") }))
+      .filter((item) => item.game_id)
+      .sort((a, b) => a.title.localeCompare(b.title, state.locale));
+  }
+
+  // ---- rendering ----
+  function renderSchedule() {
+    const calendar = scheduleNode("schedule-calendar");
+    const data = state.schedule;
+    if (!calendar || !data) return;
+    const manage = Boolean(data.can_manage);
+    scheduleNode("schedule-manage").hidden = !manage;
+    // Export and print are admin tools (server machine or admin login).
+    scheduleNode("schedule-share").hidden = !manage;
+    const settings = data.settings;
+    const fields = [
+      ["schedule-start", scheduleInputValue(settings.start_ms)], ["schedule-end", scheduleInputValue(settings.end_ms)],
+      ["schedule-grid", String(settings.grid_minutes)], ["schedule-remind", String(settings.remind_minutes)],
+    ];
+    for (const [id, value] of fields) {
+      const input = scheduleNode(id);
+      if (input && document.activeElement !== input) input.value = value;
+    }
+    const autoReady = scheduleNode("schedule-auto-ready");
+    if (autoReady) autoReady.checked = Boolean(settings.auto_ready);
+    scheduleNode("schedule-hint").textContent = manage
+      ? t("ui.schedule_hint_edit", "Drag an entry to move it, drag its lower edge to change the length, click an empty slot to add one.")
+      : data.entries.length
+        ? t("ui.schedule_hint", "The plan for this party. Click an entry for details.")
+        : t("ui.schedule_empty", "No plan yet. An admin builds it here.");
+    renderScheduleNow(data);
+    renderScheduleCalendar(calendar, data);
+  }
+
+  function scheduleInstallBadge(entry, data) {
+    const own = state.scheduleInstall[entry.game_id];
+    const parts = [];
+    if (own === "missing") parts.push(t("ui.schedule_install_missing", "Not installed on this device"));
+    else if (own === "update") parts.push(t("ui.schedule_install_update", "Update available"));
+    const counts = data.can_manage ? data.install?.[entry.game_id] : null;
+    if (counts && counts.total) {
+      parts.push(t("ui.schedule_installed_count", "{installed}/{total} ready")
+        .replace("{installed}", String(counts.installed)).replace("{total}", String(counts.total)));
+    }
+    return parts;
+  }
+
+  function scheduleEntryElement(entry, segment, day, lane, data, ppm, now) {
+    const editable = Boolean(data.can_manage);
+    const node = document.createElement("div");
+    node.className = ["schedule-entry", `schedule-kind-${entry.kind}`,
+      entry.start_ms <= now && now < entry.end_ms ? "is-now" : "", editable ? "is-editable" : "",
+      state.scheduleSelected === entry.id ? "is-selected" : ""].filter(Boolean).join(" ");
+    node.dataset.id = entry.id;
+    node.tabIndex = 0;
+    node.setAttribute("role", "button");
+    node.style.top = `${(segment.from - day.from) / 60000 * ppm}px`;
+    node.style.height = `${Math.max(14, (segment.to - segment.from) / 60000 * ppm - 2)}px`;
+    node.style.left = `calc(${lane.lane / lane.lanes * 100}% + 2px)`;
+    node.style.width = `calc(${100 / lane.lanes}% - 4px)`;
+    if (entry.color) node.style.setProperty("--entry-color", entry.color);
+    const notes = entry.game_id ? scheduleInstallBadge(entry, data) : [];
+    node.setAttribute("aria-label", [entry.title, `${scheduleTime(entry.start_ms)}–${scheduleTime(entry.end_ms)}`, ...notes].join(", "));
+    node.append(textElement("strong", entry.title), textElement("small", `${scheduleTime(entry.start_ms)}–${scheduleTime(entry.end_ms)}`));
+    if (notes.length) node.append(textElement("small", notes.join(" · "), "schedule-entry-note"));
+    if (editable && segment.to === entry.end_ms) node.append(textElement("span", "", "schedule-resize"));
+    return node;
+  }
+
+  function renderScheduleCalendar(calendar, data) {
+    const settings = data.settings;
+    const ppm = schedulePxPerMinute(settings);
+    state.schedulePpm = ppm;
+    const drag = state.scheduleDrag;
+    const entries = data.entries.map((entry) => (drag && drag.id === entry.id ? { ...entry, start_ms: drag.start_ms, end_ms: drag.end_ms } : entry));
+    const lanes = scheduleLanes(entries);
+    const days = scheduleDays(settings);
+    const now = scheduleNow();
+    const step = settings.grid_minutes * 60000;
+    const columns = days.map((day, index) => {
+      const body = document.createElement("div");
+      body.className = "schedule-day-body";
+      body.dataset.from = String(day.from);
+      body.dataset.to = String(day.to);
+      body.style.height = `${(day.to - day.from) / 60000 * ppm}px`;
+      const first = settings.start_ms + Math.ceil((day.from - settings.start_ms) / step) * step;
+      for (let at = first; at < day.to; at += step) {
+        const line = document.createElement("div");
+        line.className = "schedule-line";
+        line.dataset.label = scheduleTime(at);
+        line.style.top = `${(at - day.from) / 60000 * ppm}px`;
+        body.append(line);
+      }
+      for (const entry of entries) {
+        const segment = scheduleSegments(entry, [day])[0];
+        if (!segment) continue;
+        body.append(scheduleEntryElement(entry, { ...segment, day: index }, day, lanes.get(entry.id), data, ppm, now));
+      }
+      if (now >= day.from && now < day.to) {
+        const marker = document.createElement("div");
+        marker.className = "schedule-now-line";
+        marker.style.top = `${(now - day.from) / 60000 * ppm}px`;
+        body.append(marker);
+      }
+      const column = document.createElement("div");
+      column.className = "schedule-day";
+      column.append(textElement("div", scheduleDayLabel(day.from), "schedule-day-head"), body);
+      return column;
+    });
+    calendar.replaceChildren(...columns);
+  }
+
+  // The lobby member who already plays this game (the one to join), if any.
+  function scheduleHostFor(gameId) {
+    const selfId = partySelfId();
+    return state.partyChat.lobby.find((member) => member.online && member.client_id !== selfId
+      && member.activity && member.activity.game_id === gameId && !member.activity.minigame) || null;
+  }
+
+  function openScheduleGame(gameId) {
+    setActiveTab("home");
+    loadGameDetail(gameId).catch(() => {});
+  }
+
+  async function startScheduleGame(entry, button) {
+    if (button) button.disabled = true;
+    try {
+      const payload = await apiGet(`/catalog/games/${encodeURIComponent(entry.game_id)}/start?locale=${encodeURIComponent(state.locale)}`);
+      scheduleStatus(payload?.result?.ok
+        ? t("ui.schedule_started_ok", "{title} started.").replace("{title}", entry.title)
+        : t("ui.schedule_start_failed", "The game could not be started."));
+    } catch (_error) {
+      scheduleStatus(t("ui.schedule_start_failed", "The game could not be started."));
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  // Buttons of one entry: join a running game, start it, or fetch it first.
+  function scheduleActions(entry) {
+    const actions = [];
+    if (entry.kind === "game" && entry.game_id) {
+      const install = state.scheduleInstall[entry.game_id];
+      const host = scheduleHostFor(entry.game_id);
+      if (install === "missing" || install === "update") {
+        actions.push(makePartyButton(install === "missing"
+          ? t("ui.schedule_install_missing", "Not installed on this device") + " – " + t("ui.schedule_open_game", "Open game page")
+          : t("ui.schedule_install_update", "Update available") + " – " + t("ui.schedule_open_game", "Open game page"),
+        () => openScheduleGame(entry.game_id)));
+      } else if (host) {
+        const button = makePartyButton(t("ui.schedule_join", "Play too ({nickname})").replace("{nickname}", String(host.nickname || "")), () => {
+          joinPartyMember(host, host.activity, button);
+        });
+        actions.push(button);
+      } else {
+        const button = makePartyButton(t("ui.schedule_start_game", "Start game"), () => startScheduleGame(entry, button));
+        actions.push(button);
+      }
+      if (install !== "missing" && install !== "update") {
+        actions.push(makePartyButton(t("ui.schedule_open_game", "Open game page"), () => openScheduleGame(entry.game_id)));
+      }
+    }
+    if (entry.tournament_id) {
+      actions.push(makePartyButton(t("ui.schedule_open_tournament", "Open tournament"), () => {
+        state.tournamentId = entry.tournament_id;
+        setActiveTab("tournament");
+      }));
+    }
+    return actions;
+  }
+
+  function scheduleCard(entry, label, data) {
+    const card = document.createElement("div");
+    card.className = `schedule-card schedule-kind-${entry.kind}`;
+    if (entry.color) card.style.setProperty("--entry-color", entry.color);
+    card.append(textElement("span", label, "party-badge"), textElement("strong", entry.title),
+      textElement("small", `${scheduleDayLabel(entry.start_ms)} ${scheduleTime(entry.start_ms)}–${scheduleTime(entry.end_ms)}`));
+    if (entry.note) card.append(textElement("p", entry.note, "schedule-card-note"));
+    const notes = entry.game_id ? scheduleInstallBadge(entry, data) : [];
+    if (notes.length) card.append(textElement("small", notes.join(" · ")));
+    const actions = scheduleActions(entry);
+    if (actions.length) card.append(textElement("div", "", "party-toolbar"));
+    if (actions.length) card.lastChild.append(...actions);
+    return card;
+  }
+
+  // "Now", "Next" and the entry that was clicked: with the buttons to take part.
+  function renderScheduleNow(data) {
+    const box = scheduleNode("schedule-now");
+    if (!box) return;
+    const cards = [];
+    const shown = new Set();
+    const add = (id, label) => {
+      const entry = scheduleEntryById(id);
+      if (!entry || shown.has(id)) return;
+      shown.add(id);
+      cards.push(scheduleCard(entry, label, data));
+    };
+    const now = scheduleNow();
+    const current = data.entries.filter((entry) => entry.start_ms <= now && now < entry.end_ms);
+    const next = data.entries.find((entry) => entry.start_ms > now);
+    for (const entry of current) add(entry.id, t("ui.schedule_now", "Now"));
+    if (next) add(next.id, t("ui.schedule_next", "Next"));
+    if (state.scheduleSelected) add(state.scheduleSelected, t("ui.schedule_selected", "Selected"));
+    if (!cards.length && data.entries.length) cards.push(textElement("p", t("ui.schedule_nothing_now", "Nothing planned right now."), "settings-hint"));
+    box.replaceChildren(...cards);
+  }
+
+  // ---- editor ----
+  function closeScheduleEditor() {
+    state.scheduleEdit = null;
+    const form = scheduleNode("schedule-editor");
+    if (form) form.hidden = true;
+  }
+
+  function fillScheduleSelect(select, options, value) {
+    select.replaceChildren(...options.map(([optionValue, text]) => {
+      const option = textElement("option", text);
+      option.value = optionValue;
+      return option;
+    }));
+    select.value = value;
+  }
+
+  function openScheduleEditor(entryId, preset) {
+    const data = state.schedule;
+    if (!data?.can_manage) return;
+    const entry = entryId ? scheduleEntryById(entryId) : null;
+    const values = entry || { kind: "game", game_id: "", title: "", note: "", color: "", tournament_id: "", ...preset };
+    state.scheduleEdit = { id: entry ? entry.id : "" };
+    scheduleNode("schedule-editor-title").textContent = entry
+      ? t("ui.schedule_edit_title", "Edit entry")
+      : t("ui.schedule_new_title", "New entry");
+    fillScheduleSelect(scheduleNode("schedule-field-kind"), SCHEDULE_KINDS.map((kind) => [kind, scheduleKindLabel(kind)]), values.kind);
+    const games = scheduleGames();
+    if (values.game_id && !games.some((game) => game.game_id === values.game_id)) games.push({ game_id: values.game_id, title: values.title });
+    // The game is optional: "no game" leaves out start, join, install and ready check and the list highlight.
+    fillScheduleSelect(scheduleNode("schedule-field-game"),
+      [["", t("ui.schedule_no_game", "No game (free entry)")], ...games.map((game) => [game.game_id, game.title])], values.game_id || "");
+    fillScheduleSelect(scheduleNode("schedule-field-tournament"),
+      [["", t("ui.schedule_no_tournament", "No tournament")], ...state.tournaments.map((item) => [String(item.id), String(item.title || item.id)])],
+      values.tournament_id);
+    fillScheduleSelect(scheduleNode("schedule-field-color"),
+      SCHEDULE_COLORS.map(([hex, name]) => [hex, t(`ui.schedule_color_${name}`, name)]), values.color);
+    scheduleNode("schedule-field-title").value = values.title;
+    scheduleNode("schedule-field-note").value = values.note;
+    scheduleNode("schedule-field-start").value = scheduleInputValue(values.start_ms);
+    scheduleNode("schedule-field-end").value = scheduleInputValue(values.end_ms);
+    scheduleNode("schedule-delete").hidden = !entry;
+    syncScheduleEditorKind();
+    const form = scheduleNode("schedule-editor");
+    form.hidden = false;
+    scheduleNode("schedule-field-title").focus?.();
+    loadTournaments().then(() => {
+      // The list may have arrived after the form opened.
+      const select = scheduleNode("schedule-field-tournament");
+      if (!state.scheduleEdit || !select || select.children.length > 1) return;
+      fillScheduleSelect(select, [["", t("ui.schedule_no_tournament", "No tournament")],
+        ...state.tournaments.map((item) => [String(item.id), String(item.title || item.id)])], values.tournament_id);
+    }).catch(() => {});
+  }
+
+  function syncScheduleEditorKind() {
+    const isGame = scheduleNode("schedule-field-kind").value === "game";
+    scheduleNode("schedule-field-game-row").hidden = !isGame;
+  }
+
+  async function submitScheduleEditor(event) {
+    event.preventDefault();
+    const kind = scheduleNode("schedule-field-kind").value;
+    const start = scheduleInputMs(scheduleNode("schedule-field-start").value);
+    const end = scheduleInputMs(scheduleNode("schedule-field-end").value);
+    if (start === null || end === null || end <= start) {
+      scheduleStatus(partyErrorText("party_schedule_invalid"));
+      return;
+    }
+    const payload = {
+      kind, start_ms: start, end_ms: end, title: scheduleNode("schedule-field-title").value.trim(),
+      note: scheduleNode("schedule-field-note").value, color: scheduleNode("schedule-field-color").value,
+      tournament_id: scheduleNode("schedule-field-tournament").value,
+    };
+    if (kind === "game") {
+      const select = scheduleNode("schedule-field-game");
+      payload.game_id = select.value;
+      // Left empty, the entry carries the game's own title; without a game the title is required.
+      if (!payload.title && select.value) payload.title = scheduleGames().find((game) => game.game_id === select.value)?.title || select.value;
+    }
+    const id = state.scheduleEdit?.id;
+    if (await runScheduleAction(id ? "schedule.update" : "schedule.add", id ? { id, ...payload } : payload)) closeScheduleEditor();
+  }
+
+  async function deleteScheduleEntry() {
+    const id = state.scheduleEdit?.id;
+    if (!id) return;
+    if (typeof window.confirm === "function" && !window.confirm(t("ui.schedule_delete_confirm", "Delete this entry?"))) return;
+    if (await runScheduleAction("schedule.remove", { id })) closeScheduleEditor();
+  }
+
+  // ---- drag and drop ----
+  // The moment under the pointer: the day column nearest to it, then the height inside that column.
+  function scheduleTimeAt(event) {
+    const calendar = scheduleNode("schedule-calendar");
+    let best = null;
+    let bestDistance = Infinity;
+    for (const body of calendar.querySelectorAll(".schedule-day-body")) {
+      const rect = body.getBoundingClientRect();
+      const distance = event.clientX < rect.left ? rect.left - event.clientX : event.clientX > rect.right ? event.clientX - rect.right : 0;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = { body, rect };
+      }
+    }
+    if (!best) return null;
+    const from = Number(best.body.dataset.from);
+    const to = Number(best.body.dataset.to);
+    return Math.max(from, Math.min(to, from + (event.clientY - best.rect.top) / state.schedulePpm * 60000));
+  }
+
+  function onSchedulePointerDown(event) {
+    const data = state.schedule;
+    if (!data || event.button > 0) return;
+    const node = event.target.closest?.(".schedule-entry");
+    const at = scheduleTimeAt(event);
+    if (at === null) return;
+    if (node && data.can_manage) {
+      const entry = scheduleEntryById(node.dataset.id);
+      if (!entry) return;
+      state.scheduleDrag = null;
+      state.schedulePointer = {
+        id: entry.id, mode: event.target.closest(".schedule-resize") ? "resize" : "move", at, x: event.clientX, y: event.clientY,
+        moved: false, entry, pointerId: event.pointerId,
+      };
+      try {
+        scheduleNode("schedule-calendar").setPointerCapture?.(event.pointerId);
+      } catch (_error) {
+        // A pointer that is already gone: the drag simply ends at the next event.
+      }
+    } else if (node) {
+      state.schedulePointer = { id: node.dataset.id, mode: "select", moved: false, pointerId: event.pointerId };
+    } else if (data.can_manage && event.target.closest?.(".schedule-day-body")) {
+      state.schedulePointer = { id: "", mode: "new", at, moved: false, pointerId: event.pointerId };
+    }
+  }
+
+  function onSchedulePointerMove(event) {
+    const pointer = state.schedulePointer;
+    if (!pointer || !state.schedule || (pointer.mode !== "move" && pointer.mode !== "resize")) return;
+    if (!pointer.moved && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 5) return;
+    pointer.moved = true;
+    const at = scheduleTimeAt(event);
+    if (at === null) return;
+    const settings = state.schedule.settings;
+    const preview = pointer.mode === "move"
+      ? scheduleMoved(pointer.entry, at - pointer.at, settings)
+      : scheduleResized(pointer.entry, at, settings);
+    const current = state.scheduleDrag;
+    if (current && current.start_ms === preview.start_ms && current.end_ms === preview.end_ms) return;
+    state.scheduleDrag = { id: pointer.id, ...preview };
+    renderScheduleCalendar(scheduleNode("schedule-calendar"), state.schedule);
+  }
+
+  function cancelScheduleDrag() {
+    state.schedulePointer = null;
+    if (state.scheduleDrag) {
+      state.scheduleDrag = null;
+      if (state.schedule) renderScheduleCalendar(scheduleNode("schedule-calendar"), state.schedule);
+    }
+  }
+
+  function activateScheduleEntry(id) {
+    state.scheduleSelected = id;
+    if (scheduleCanManage()) openScheduleEditor(id);
+    renderSchedule();
+  }
+
+  async function onSchedulePointerUp(event) {
+    const pointer = state.schedulePointer;
+    state.schedulePointer = null;
+    try {
+      scheduleNode("schedule-calendar").releasePointerCapture?.(pointer?.pointerId ?? event.pointerId);
+    } catch (_error) {
+      // Never captured (a plain click on a read-only plan).
+    }
+    if (!pointer || !state.schedule) return;
+    const drag = state.scheduleDrag;
+    if (pointer.moved && drag) {
+      const changed = drag.start_ms !== pointer.entry.start_ms || drag.end_ms !== pointer.entry.end_ms;
+      // The preview stays until the server's answer is in, so the entry does not jump back.
+      if (changed) await runScheduleAction("schedule.update", { id: drag.id, start_ms: drag.start_ms, end_ms: drag.end_ms });
+      state.scheduleDrag = null;
+      renderSchedule();
+    } else if (pointer.mode === "new") {
+      const settings = state.schedule.settings;
+      const start = scheduleSnap(pointer.at, settings);
+      const length = Math.max(60, settings.grid_minutes) * 60000;
+      openScheduleEditor("", { start_ms: start, end_ms: Math.min(start + length, settings.end_ms) });
+    } else if (pointer.id) {
+      activateScheduleEntry(pointer.id);
+    }
+  }
+
+  // Keyboard: Enter opens, arrows move by one grid step, Shift+arrows change the length.
+  function onScheduleKeyDown(event) {
+    const node = event.target.closest?.(".schedule-entry");
+    const entry = node ? scheduleEntryById(node.dataset.id) : null;
+    if (!entry) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      activateScheduleEntry(entry.id);
+      return;
+    }
+    if (!scheduleCanManage() || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+    event.preventDefault();
+    const settings = state.schedule.settings;
+    const step = settings.grid_minutes * 60000 * (event.key === "ArrowUp" ? -1 : 1);
+    const next = event.shiftKey ? scheduleResized(entry, entry.end_ms + step, settings) : scheduleMoved(entry, step, settings);
+    runScheduleAction("schedule.update", { id: entry.id, ...next }).then(() => {
+      document.querySelector?.(`.schedule-entry[data-id="${entry.id}"]`)?.focus?.();
+    });
+  }
+
+  // ---- print ----
+  function printSchedule() {
+    const data = state.schedule;
+    const area = scheduleNode("schedule-print");
+    if (!data || !area) return;
+    const nodes = [textElement("h1", t("ui.schedule_print_title", "LAN party schedule"))];
+    let day = "";
+    let table = null;
+    for (const entry of data.entries) {
+      const label = scheduleDayLabel(entry.start_ms);
+      if (label !== day) {
+        day = label;
+        nodes.push(textElement("h2", label));
+        table = document.createElement("table");
+        nodes.push(table);
+      }
+      const row = document.createElement("tr");
+      row.append(textElement("td", `${scheduleTime(entry.start_ms)}–${scheduleTime(entry.end_ms)}`),
+        textElement("td", entry.title), textElement("td", entry.note || ""));
+      table.append(row);
+    }
+    area.replaceChildren(...nodes);
+    document.body.classList.add("is-printing-schedule");
+    const done = () => document.body.classList.remove("is-printing-schedule");
+    window.addEventListener?.("afterprint", done, { once: true });
+    window.print();
+  }
+
+  // ---- events ----
+  function onScheduleReminder(data) {
+    const entry = data?.entry;
+    if (!entry) return;
+    fxEmit("toast", {
+      title: t("ui.schedule_toast_title", "Schedule"),
+      text: t("ui.schedule_toast_reminder", "{title} starts in {minutes} min")
+        .replace("{title}", String(entry.title)).replace("{minutes}", String(data.minutes || "")),
+      kind: "info",
+    });
+    loadSchedule().catch(() => {});
+  }
+
+  function onScheduleStarted(data) {
+    const entry = data?.entry;
+    if (!entry) return;
+    fxEmit("toast", {
+      title: t("ui.schedule_toast_title", "Schedule"),
+      text: t("ui.schedule_toast_started", "Now: {title}").replace("{title}", String(entry.title)),
+      kind: "success",
+    });
+    loadSchedule().catch(() => {});
+  }
+
+  function bindScheduleEvents() {
+    const refresh = () => loadSchedule().catch(() => {});
+    for (const type of ["schedule.changed", "party.resync"]) onPartyEvent(type, refresh);
+    onPartyEvent("schedule.reminder", onScheduleReminder);
+    onPartyEvent("schedule.started", onScheduleStarted);
+    // Install counts change whenever a device reports; only an admin sees them, and not more often than needed.
+    onPartyEvent("schedule.install", () => {
+      if (!scheduleCanManage() || state.activeTab !== "schedule") return;
+      window.clearTimeout(scheduleInstallTimer);
+      scheduleInstallTimer = window.setTimeout(refresh, 800);
+    });
+    onPartyEvent("activity.updated", () => { if (state.activeTab === "schedule") window.setTimeout(renderSchedule, 0); });
+    const calendar = scheduleNode("schedule-calendar");
+    if (calendar) {
+      calendar.addEventListener("pointerdown", onSchedulePointerDown);
+      calendar.addEventListener("pointermove", onSchedulePointerMove);
+      calendar.addEventListener("pointerup", onSchedulePointerUp);
+      calendar.addEventListener("pointercancel", cancelScheduleDrag);
+      calendar.addEventListener("keydown", onScheduleKeyDown);
+    }
+    scheduleNode("schedule-editor")?.addEventListener("submit", submitScheduleEditor);
+    scheduleNode("schedule-field-kind")?.addEventListener("change", syncScheduleEditorKind);
+    scheduleNode("schedule-cancel")?.addEventListener("click", closeScheduleEditor);
+    scheduleNode("schedule-delete")?.addEventListener("click", deleteScheduleEntry);
+    scheduleNode("schedule-print-btn")?.addEventListener("click", printSchedule);
+    scheduleNode("schedule-add")?.addEventListener("click", () => {
+      const settings = state.schedule?.settings;
+      if (!settings) return;
+      const now = scheduleSnap(Math.max(settings.start_ms, Math.min(scheduleNow(), settings.end_ms)), settings);
+      const start = Math.min(now, settings.end_ms - settings.grid_minutes * 60000);
+      openScheduleEditor("", { start_ms: start, end_ms: Math.min(start + 3600000, settings.end_ms) });
+    });
+    const settingsFrom = (id, key, read) => scheduleNode(id)?.addEventListener("change", () => {
+      const value = read(scheduleNode(id));
+      if (value !== null) runScheduleAction("schedule.settings", { [key]: value });
+    });
+    settingsFrom("schedule-start", "start_ms", (input) => scheduleInputMs(input.value));
+    settingsFrom("schedule-end", "end_ms", (input) => scheduleInputMs(input.value));
+    settingsFrom("schedule-grid", "grid_minutes", (input) => Number(input.value));
+    settingsFrom("schedule-remind", "remind_minutes", (input) => Number(input.value));
+    settingsFrom("schedule-auto-ready", "auto_ready", (input) => input.checked);
+    for (const button of document.querySelectorAll?.("[data-minutes]") || []) {
+      // Everything that has not started yet moves; a game that runs keeps its start.
+      button.addEventListener("click", () => runScheduleAction("schedule.shift", { from_ms: scheduleNow(), minutes: Number(button.dataset.minutes) }));
     }
   }
 
@@ -6968,6 +7793,7 @@
   ];
   const PARTY_ADMIN_STATIC_TEXT = [
     ["party-admin-title", "ui.party_admin_title", "LAN party admin"],
+    ["party-admin-food-note", "ui.party_admin_food_note", "This is not the food admin password; that one is entered under Food admin in the Food tab."],
     ["party-admin-password-label", "ui.party_admin_password", "Admin password"],
     ["party-admin-submit", "ui.food_login", "Log in"], ["party-admin-logout", "ui.food_logout", "Log out"],
     ["lan-party-admin-password-label", "ui.party_admin_new_password", "New admin password (at least 6 characters)"],
@@ -7728,6 +8554,7 @@
     applyPagesText();
     applyTournamentText();
     applySeatsText();
+    applyScheduleText();
     applyMinigamesText();
     applyJukeboxText();
     applyDownloadsText();
@@ -7787,6 +8614,7 @@
     bindPagesEvents();
     bindTournamentEvents();
     bindSeatsEvents();
+    bindScheduleEvents();
     bindMinigamesEvents();
     bindJukeboxEvents();
     bindDownloadsEvents();
@@ -11240,6 +12068,7 @@
         effectiveInstallState(item),
         effectiveSyncState(item),
         grid ? "" : listSyncProgressState(item).show ? sync.progress_percent : -1,
+        scheduleGameMark(item.id),
       ].join("|");
     });
     const loading = catalogRepositoryLoadingVisible()
@@ -11291,6 +12120,9 @@
       li.classList.toggle("installed", visuallyInstalled);
       li.classList.toggle("not-installed", !visuallyInstalled);
       li.classList.toggle("is-installing", installing);
+      const scheduleMark = scheduleGameMark(item.id);
+      li.classList.toggle("is-scheduled-now", scheduleMark === "now");
+      li.classList.toggle("is-scheduled-soon", scheduleMark === "soon");
 
       const btn = document.createElement("button");
       btn.className =
@@ -11334,6 +12166,14 @@
       const badges = document.createElement("div");
       badges.className = "meta-badges";
       badges.append(playersBadge, sizeBadge);
+      if (scheduleMark) {
+        const scheduleBadge = document.createElement("span");
+        scheduleBadge.className = `meta-badge meta-badge-schedule is-${scheduleMark}`;
+        scheduleBadge.textContent = scheduleMark === "now"
+          ? t("game.schedule_now", "Now in the plan")
+          : t("game.schedule_soon", "Soon in the plan");
+        badges.prepend(scheduleBadge);
+      }
       if (String(item?.game_provider_type || "").toLowerCase() === "local") {
         const localBadge = document.createElement("span");
         localBadge.className = "meta-badge meta-badge-local";
@@ -12077,6 +12917,8 @@
       applyTheme(state.settings.theme);
       applySettingsToForm();
       applyStaticText();
+      // The LAN party tabs follow the saved mode at once, without waiting for the next event.
+      refreshLanPartyStatus().catch(() => {});
       if (state.activeTab === "settings" && currentLanMode() === "client") scanLanServers().catch(() => {});
       el.settingsStatus.textContent = t("settings.saved", "Settings saved.");
       updateWelcomeWizardState();
@@ -13552,6 +14394,9 @@
     if (el.tabSeatsBtn) {
       el.tabSeatsBtn.addEventListener("click", () => setActiveTab("seats"));
     }
+    if (el.tabScheduleBtn) {
+      el.tabScheduleBtn.addEventListener("click", () => setActiveTab("schedule"));
+    }
     if (el.tabTournamentBtn) {
       el.tabTournamentBtn.addEventListener("click", () => setActiveTab("tournament"));
     }
@@ -13755,6 +14600,7 @@
     }, 3000);
     window.setInterval(() => pollOnce("catalog", refreshCatalogSyncProgress), 4000);
     window.setInterval(() => pollOnce("install", refreshInstallStateBackground), 30000);
+    window.setInterval(() => pollOnce("schedule", scheduleTick), 30000);
     window.setInterval(() => pollOnce("update", refreshUpdateAvailabilityHint), 15000);
     window.setInterval(() => pollOnce("site", loadLauncherSite), 15000);
     window.setInterval(() => partyDebug.timerTick(), window.LLNGPartyDebug.TIMER_MS);
