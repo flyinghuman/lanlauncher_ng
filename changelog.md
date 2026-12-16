@@ -5,6 +5,8 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.7.991
+
 ### 2026-12-16
 
 - New minigame Bulwark: cooperative 3D tower defence with an own figure for every player, walls that redirect the attackers, towers, weapons and mana per wave (LLNG-436).
