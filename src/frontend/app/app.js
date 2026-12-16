@@ -6672,13 +6672,14 @@
       if (window.PulseballUI && window.PulseballPhysics) add("pulseball", (ctx) => window.PulseballUI.create(ctx));
       if (window.SkidfireUI && window.SkidfirePhysics) add("skidfire", (ctx) => window.SkidfireUI.create(ctx));
       if (window.ArcfallUI) add("arcfall", (ctx) => window.ArcfallUI.create(ctx));
+      if (window.BulwarkUI && window.BulwarkCore && window.BulwarkRender && window.GlowtrailGL) add("bulwark", (ctx) => window.BulwarkUI.create(ctx));
       if (window.CardsUI) add("cards", (ctx) => window.CardsUI.create(ctx));
     }
     return minigames;
   }
 
   function applyMinigamesText() {
-    applyStaticTextList([["tab-minigames-label", "ui.minigames_tab", "Minigames"]]);
+    applyStaticTextList([["tab-minigames-label", "ui.minigames_tab", "Minigames"], ["minigame-tab-bulwark", "ui.bulwark_tab", "Bulwark"]]);
     for (const game of Object.values(minigameList())) game.applyText();
     renderMinigameBadges();
   }

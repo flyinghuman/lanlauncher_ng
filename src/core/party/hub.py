@@ -31,8 +31,9 @@ from src.core.party.relay import PartyAccess, PartyRelay
 from src.core.party.game_socket import GameSocketUnavailable
 from src.core.party.server import GAME_EVENTS_PATH, PARTY_PORT, PartyLanServer
 from src.core.party.glowtrail import PartyGlowtrail
+from src.core.party.bulwark import PartyBulwark
 from src.core.party.arcfall import PartyArcfall
-from src.core.party import arcfall, glowtrail, masking, pulseball, rowstorm, skidfire
+from src.core.party import arcfall, bulwark, glowtrail, masking, pulseball, rowstorm, skidfire
 from src.core.party.hosting import GameHosting, GameSpec, PartyGameHosts
 from src.core.party.rooms import PartyGameRooms
 from src.core.party.rowstorm import PartyRowstorm
@@ -65,6 +66,8 @@ GAME_SPECS = (
              {"max_players": skidfire.MAX_PLAYERS}),
     GameSpec("arcfall", lambda view, record, playing: PartyArcfall(view, record_win=record, playing=playing),
              {"max_players": arcfall.MAX_PLAYERS}),
+    GameSpec("bulwark", lambda view, record, playing: PartyBulwark(view, record_win=record, playing=playing),
+             {"max_players": bulwark.MAX_PLAYERS}),
 )
 
 

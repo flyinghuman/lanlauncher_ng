@@ -271,6 +271,44 @@ SHOTS: dict[str, tuple[str, float]] = {
     ),
     "settings-look": (_SETTINGS.format(category="profile"), 1.2),
     "settings-network": (_SETTINGS.format(category="network"), 1.2),
+    # Bulwark stays last: the host cannot leave a cooperative game before the picture,
+    # so it would show up in every later shot.
+    # The lobby with the host's mana setting. The Bulwark shots share the host's
+    # open game, so the order lobby, map, follow matters.
+    "party-bulwark-lobby": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="bulwark") + _ACT +
+        "await act('bulwark.create');"
+        "const id=(await act('bulwark.state')).round.id;"
+        "await act('bulwark.configure',{round:id,income:150});",
+        1.5,
+    ),
+    # Bulwark in the first wave: a wall, two towers and the attackers on their way.
+    "party-bulwark": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="bulwark") + _ACT +
+        "await act('bulwark.create');"
+        "const id=(await act('bulwark.state')).round.id;"
+        "await act('bulwark.start',{round:id});"
+        "for(let y=8;y<=14;y++) await act('bulwark.build',{round:id,x:9,y:y,kind:'wall'});"
+        "await act('bulwark.build',{round:id,x:10,y:14,kind:'gun'});"
+        "await act('bulwark.build',{round:id,x:8,y:16,kind:'frost'});"
+        "await act('bulwark.ready',{round:id});"
+        "document.getElementById('bulwark-camera').click();",
+        9.0,
+    ),
+    # The same defence seen by the follow camera next to the own figure.
+    "party-bulwark-follow": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="bulwark") + _ACT +
+        # Start over in the game of the shot before and switch back from the map view.
+        "await act('bulwark.create');"
+        "await act('bulwark.reset',{round:(await act('bulwark.state')).round.id});"
+        "const id=(await act('bulwark.state')).round.id;"
+        "document.getElementById('bulwark-camera').click();"
+        "for(let y=8;y<=14;y++) await act('bulwark.build',{round:id,x:9,y:y,kind:'wall'});"
+        "await act('bulwark.build',{round:id,x:10,y:14,kind:'gun'});"
+        "await act('bulwark.build',{round:id,x:8,y:16,kind:'frost'});"
+        "await act('bulwark.ready',{round:id});",
+        11.0,
+    ),
 }
 
 _CLOSE_DOCK = (

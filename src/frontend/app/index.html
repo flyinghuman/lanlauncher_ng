@@ -1436,6 +1436,7 @@
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="pulseball">Pulseball</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="skidfire">Skidfire</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="arcfall">Arcfall</button>
+                <button id="minigame-tab-bulwark" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="bulwark">Bulwark</button>
                 <button id="minigame-tab-cards" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="cards">Card games</button>
             </div>
             <div id="minigame-rowstorm" data-minigame-panel="rowstorm">
@@ -1648,6 +1649,53 @@
                         <h4 id="arcfall-players-label">Turrets</h4>
                         <ol id="arcfall-players" class="arcfall-players"></ol>
                         <p id="arcfall-keys" class="settings-hint"></p>
+                    </aside>
+                </div>
+            </div>
+            <div id="minigame-bulwark" data-minigame-panel="bulwark" hidden>
+                <div id="bulwark-rooms" class="minigame-rooms"></div>
+                <p id="bulwark-rules" class="settings-hint"></p>
+                <div class="party-toolbar">
+                    <button id="bulwark-create" type="button">Open a game</button>
+                    <button id="bulwark-join" type="button" hidden>Join</button>
+                    <button id="bulwark-leave" type="button" hidden>Leave</button>
+                    <button id="bulwark-start" type="button" hidden>Start</button>
+                    <button id="bulwark-rematch" type="button" hidden>Play again</button>
+                    <button id="bulwark-ready" type="button" hidden>Ready (R)</button>
+                    <button id="bulwark-camera" type="button">Follow camera</button>
+                    <span id="bulwark-settings" class="bulwark-settings" hidden>
+                        <label><span id="bulwark-income-label">Mana per wave</span> <select id="bulwark-income"></select></label>
+                    </span>
+                </div>
+                <div id="bulwark-controls" class="party-toolbar"></div>
+                <p id="bulwark-status" class="settings-hint" role="status"></p>
+                <div id="bulwark-shop" class="bulwark-shop" hidden>
+                    <div class="party-toolbar">
+                    <button id="bulwark-tool-wall" type="button"></button>
+                    <button id="bulwark-tool-gun" type="button"></button>
+                    <button id="bulwark-tool-cannon" type="button"></button>
+                    <button id="bulwark-tool-frost" type="button"></button>
+                    <button id="bulwark-tool-upgrade" type="button"></button>
+                    <button id="bulwark-tool-sell" type="button"></button>
+                    </div>
+                    <div class="party-toolbar">
+                    <button id="bulwark-weapon-carbine" type="button"></button>
+                    <button id="bulwark-weapon-scatter" type="button"></button>
+                    <button id="bulwark-weapon-launcher" type="button"></button>
+                    <button id="bulwark-power" type="button"></button>
+                    <button id="bulwark-shield" type="button"></button>
+                    </div>
+                </div>
+                <div class="bulwark-area">
+                    <div id="bulwark-stage" class="bulwark-stage">
+                        <canvas id="bulwark-canvas" tabindex="0"></canvas>
+                        <div id="bulwark-hud" class="bulwark-hud" hidden></div>
+                        <div id="bulwark-overlay" class="bulwark-overlay" hidden></div>
+                    </div>
+                    <aside class="bulwark-side">
+                        <h4 id="bulwark-players-label">Defenders</h4>
+                        <ol id="bulwark-players" class="bulwark-players"></ol>
+                        <p id="bulwark-keys" class="settings-hint"></p>
                     </aside>
                 </div>
             </div>
@@ -2462,6 +2510,9 @@
         <script src="/app/minigames/skidfire-physics.js"></script>
         <script src="/app/minigames/skidfire-ui.js"></script>
         <script src="/app/minigames/arcfall-ui.js"></script>
+        <script src="/app/minigames/bulwark-core.js"></script>
+        <script src="/app/minigames/bulwark-render.js"></script>
+        <script src="/app/minigames/bulwark-ui.js"></script>
         <script src="/app/minigames/cards-ui.js"></script>
         <script src="/app/minigames/skat-ui.js"></script>
         <script src="/app/fx/fx-core.js"></script>

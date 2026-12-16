@@ -416,6 +416,65 @@ Bots berechnen einen Schuss aufs Ziel und zielen mit einer kleinen Ungenauigkeit
 
 Unter dem Schlachtfeld erledigen Schieberegler und Knöpfe für Winkel, Kraft und Feuer dasselbe auf Touchscreens. Der Server berechnet jeden Flug, alle sehen also denselben Schuss.
 
+#### Bollwerk
+
+![Bollwerk in der ersten Welle: eine Mauer, Türme und Angreifer unterwegs](../assets/screenshots/de/party-bulwark.webp)
+
+Kooperative Turmverteidigung für ein bis acht Spieler in 3D. Alle verteidigen gemeinsam einen **Kern** (20 Punkte) gegen Wellen von Angreifern, die durch die Tore kommen; jeder läuft als eigene Figur herum und schießt. Das Team gewinnt nach 20 Wellen und verliert, wenn der Kern weg ist. Nach jeder überstandenen Welle repariert sich der Kern um 3 Punkte, höchstens bis 20.
+
+Zwischen zwei Wellen liegt die **Bauphase** (75 Sekunden vor der ersten Welle, danach 45). Jeder gibt sein eigenes **Mana** für Mauern und Türme aus, und die nächste Welle beginnt, wenn alle **bereit** sind oder die Zeit um ist. Jede überstandene Welle bringt allen neues Mana. Kleine Teams bekommen mehr pro Kopf: ein einzelner Verteidiger das 1,8-Fache der Grundmenge, zwei das 1,6-Fache, drei 1,4, vier 1,2, ab fünf die Grundmenge (80 nach der ersten Welle, mit jeder Welle 10 mehr; 200 zum Start). Der Spielleiter kann die Menge mit **Mana pro Welle** von −50 % bis +200 % ändern, in der Lobby und auch im laufenden Spiel; das gilt ab der nächsten Auszahlung, in der Lobby auch für das Startmana. Ein Boss hat gegen kleine Teams weniger Lebenspunkte.
+
+Große Angreifer zerplatzen in leuchtende **Mana-Boxen**, die wegfliegen und dort liegen bleiben, wo sie landen: Ein Brocken lässt eine fallen (30 Mana), ein Boss sechs (je 40), beides angepasst an die Einstellung des Spielleiters. Lauf über eine Box, um sie einzusammeln; das Mana gehört dir, zusätzlich zur Wellenbelohnung. Boxen bleiben liegen, bis jemand sie nimmt. **+50** neben einem Namen gibt Mana an Mitspieler weiter. Man kann in ein laufendes Spiel einsteigen und erhält das Mana der bereits gespielten Wellen.
+
+![Bollwerk-Lobby mit der Mana-Einstellung des Spielleiters](../assets/screenshots/de/party-bulwark-lobby.webp)
+
+Ein **Schutzschild** umgibt den Kern. Die Angreifer bleiben an seiner Oberfläche stehen und schlagen darauf ein, bis sie vernichtet sind oder der Schild zusammenbricht; erst dann kommen sie an den Kern. Wurde der Schild eine Weile nicht getroffen, lädt er wieder auf, auch zwischen den Wellen. Jeder Spieler kann jederzeit die nächste **Schildstufe** für das ganze Team aus seinem eigenen Mana bezahlen:
+
+| Schildstufe | Preis | Punkte | Lädt nach | Punkte pro Sekunde |
+|---|---|---|---|---|
+| 1 | – | 80 | 8 s | 6 |
+| 2 | 100 | 160 | 7 s | 10 |
+| 3 | 200 | 280 | 6 s | 16 |
+| 4 | 320 | 440 | 5 s | 25 |
+| 5 | 480 | 640 | 4 s | 38 |
+
+**Mauern lenken die Angreifer um:** Sie nehmen immer den kürzesten offenen Weg, der auf dem Boden zu sehen ist. Der Weg von einem Tor zum Kern lässt sich nie ganz versperren; eine solche Mauer wird abgelehnt. Bauen und Verkaufen geht nur zwischen den Wellen. Wer in derselben Bauphase verkauft, bekommt den vollen Preis zurück, später 70 %. Verkaufen darf nur, wer gebaut hat, oder der Spielleiter.
+
+| Bauwerk | Mana | Wirkung |
+|---|---|---|
+| Mauer | 10 | versperrt den Weg; ein Turm kann darauf gesetzt werden |
+| Geschützturm | 60 | schnelle Einzelschüsse, auch auf Flieger |
+| Kanone | 110 | langsame Granaten mit Explosion, nur am Boden |
+| Frostturm | 90 | verlangsamt alle in der Nähe, auch Flieger |
+
+Türme lassen sich zweimal ausbauen, auch während einer Welle.
+
+| Waffe | Mana | Wirkung |
+|---|---|---|
+| Karabiner | – | gleichmäßige Einzelschüsse |
+| Streuflinte | 150 | fünf Kugeln auf kurze Entfernung |
+| Werfer | 300 | Explosion auf große Entfernung, trifft auch Flieger |
+
+Die **Schadensstufe** (bis 5) stärkt alle eigenen Waffen. Schüsse fliegen über Mauern.
+
+Angreifer: Fußvolk, schnelle **Läufer** (ab Welle 2), gepanzerte **Brocken** (3), **Flieger**, die Mauern ignorieren (4), und alle fünf Wellen ein **Boss**. Sie werden jede Welle zäher, in den Wellen 3, 6 und 9 öffnen sich weitere Tore, und größere Teams bekommen mehr Gegner.
+
+![Bollwerk mit der Verfolgerkamera](../assets/screenshots/de/party-bulwark-follow.webp)
+
+| Taste | Aktion |
+| --- | --- |
+| WASD oder Pfeile | laufen |
+| Maus, Taste oder Leertaste halten | zielen und feuern |
+| 1–4, dann klicken | Mauer oder Turm bauen |
+| 5 / 6, dann klicken | ausbauen / verkaufen |
+| 7 | nächste Schildstufe |
+| Esc oder Rechtsklick | zurück zur Waffe |
+| Q | nächste eigene Waffe |
+| R | bereit |
+| V | Verfolgerkamera oder ganze Karte |
+
+Die 3D-Ansicht braucht WebGL 2; ohne zeichnet der Launcher eine flache Karte von oben. Bollwerk wird mit Tastatur und Maus gespielt.
+
 #### Kartenspiele
 
 Im Tab **Kartenspiele** gibt es je Spiel einen Tisch. Einer eröffnet ihn, andere setzen sich dazu, und wer eröffnet hat (oder ein Admin), kann freie Plätze mit **Bots** auffüllen und geben. Der Server mischt, prüft jeden Zug und hält jede Hand geheim; nach dem Spiel werden alle Hände aufgedeckt. Die **Spielliste** zählt alle Spiele zusammen. Steht jemand während eines Spiels auf oder ist 30 Sekunden offline, übernimmt ein Bot den Platz, damit die anderen weiterspielen können. Der Geber wechselt mit jedem Spiel.

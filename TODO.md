@@ -1,4 +1,10 @@
-﻿- [x] LLNG-435 Glowtrail: the chase camera swings softly after a turn (exponential easing, about 0.45 s) instead of snapping, and walls fade like in Tron: 120 cells long, the old end vanishes and is no obstacle any more (server `_expire_trails_locked`, tick field `expired`), crashed bikes dissolve 4 cells per tick and keep the crash cell; the client rebuilds the fixed walls every tick and slides the tail per frame.
+﻿- [x] LLNG-441 Bulwark: the core repairs 3 points after every survived wave.
+- [x] LLNG-440 Bulwark mana boxes: brutes and bosses scatter boxes that fly to a reachable spot, stay there and give extra mana to whoever walks over them.
+- [x] LLNG-439 Bulwark balancing and core shield: more mana per player for small teams, boss hit points follow the team size, host setting for mana per wave (50–300 %), a core shield the attackers have to break first, recharging after a quiet time, with five levels to buy.
+- [x] LLNG-438 Lab smoke test: wait until the server can hand out a pairing code instead of asking once right after the role change (failed with `lan_pair_unavailable` when LAN discovery had not started yet).
+- [x] LLNG-436 Minigame Bulwark, phase 1: cooperative 3D tower defence (WebGL2, no library) with an own figure per player, walls that redirect the attackers (the way can never be closed), three towers, three weapons, mana per wave with gifting, four attacker kinds plus a boss, 20 waves, one map.
+- [ ] LLNG-437 Bulwark, later phases: more maps, more towers and attacker kinds, bots, richer effects and models, balancing after play tests with several players, touch controls.
+- [x] LLNG-435 Glowtrail: the chase camera swings softly after a turn (exponential easing, about 0.45 s) instead of snapping, and walls fade like in Tron: 120 cells long, the old end vanishes and is no obstacle any more (server `_expire_trails_locked`, tick field `expired`), crashed bikes dissolve 4 cells per tick and keep the crash cell; the client rebuilds the fixed walls every tick and slides the tail per frame.
 ## Scope and Constraints
 - Target platforms: Windows and Linux.
 - Distribution model: fully runnable package with bundled runtime tools in `vendor/bin`.

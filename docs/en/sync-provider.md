@@ -416,6 +416,65 @@ Bots compute a shot on the target and add a small aiming error, so they hit ofte
 
 Below the battlefield sliders and buttons for angle, power and firing do the same on touch screens. The server computes every flight, so everyone sees the same shot.
 
+#### Bulwark
+
+![Bulwark in the first wave: a wall, towers and attackers on their way](../assets/screenshots/en/party-bulwark.webp)
+
+Cooperative tower defence for one to eight players in 3D. Everybody defends one **core** (20 points) against waves of attackers that come through the gates; each player walks around as their own figure and shoots. The team wins after 20 waves and loses when the core is gone. After every survived wave the core repairs 3 points, up to 20.
+
+Between two waves is the **build phase** (75 seconds before the first wave, 45 after that). Everybody spends their own **mana** on walls and towers, and the next wave starts when all are **ready** or the time is up. Surviving a wave gives every player new mana. Small teams get more each: a lone defender 1.8 times the base amount, two 1.6, three 1.4, four 1.2, five and more the base (80 after the first wave, 10 more with every wave; 200 to start with). The host can change the amount with **Mana per wave** from −50 % to +200 %, in the lobby and also during a game; it counts from the next payout, and in the lobby also for the starting mana. A boss has fewer hit points against small teams.
+
+Big attackers burst into glowing **mana boxes** that fly off and stay where they land: a brute drops one (30 mana), a boss six (40 each), both adjusted by the host's setting. Walk over a box to collect it; the mana is yours, on top of the wave reward. Boxes stay until somebody takes them. **+50** next to a name passes mana on to a team mate. Players may join a running game and get the mana of the waves already played.
+
+![Bulwark lobby with the host's mana setting](../assets/screenshots/en/party-bulwark-lobby.webp)
+
+A **shield** surrounds the core. Attackers stop at its surface and strike it until they are destroyed or the shield breaks; only then do they get through to the core. A shield that has not been hit for a while recharges, also between waves. Every player can pay the next **shield level** from their own mana at any time, for the whole team:
+
+| Shield level | Price | Points | Recharges after | Points per second |
+|---|---|---|---|---|
+| 1 | – | 80 | 8 s | 6 |
+| 2 | 100 | 160 | 7 s | 10 |
+| 3 | 200 | 280 | 6 s | 16 |
+| 4 | 320 | 440 | 5 s | 25 |
+| 5 | 480 | 640 | 4 s | 38 |
+
+**Walls redirect the attackers:** they always take the shortest open way, shown on the ground. The way from a gate to the core can never be closed; such a wall is refused. Building and selling only work between waves. Selling in the same build phase returns the full price, later 70 %. Only the builder or the host can sell a piece.
+
+| Building | Mana | Effect |
+|---|---|---|
+| Wall | 10 | blocks the way; a tower can be put on top of it |
+| Gun tower | 60 | quick single shots, also at flyers |
+| Cannon | 110 | slow shells with a blast, ground only |
+| Frost tower | 90 | slows everybody around it, also flyers |
+
+Towers can be upgraded twice, also during a wave.
+
+| Weapon | Mana | Effect |
+|---|---|---|
+| Carbine | – | steady single shots |
+| Scatter gun | 150 | five pellets at short range |
+| Launcher | 300 | a long-range blast, also hurts flyers |
+
+**Damage level** (up to 5) strengthens all of your weapons. Shots fly over walls.
+
+Attackers: walkers, fast **runners** (from wave 2), armoured **brutes** (3), **flyers** that ignore walls (4) and a **boss** every fifth wave. They get tougher every wave, more gates open in waves 3, 6 and 9, and bigger teams face more of them.
+
+![Bulwark seen by the follow camera](../assets/screenshots/en/party-bulwark-follow.webp)
+
+| Key | Action |
+| --- | --- |
+| WASD or arrows | move |
+| Mouse, button or space held | aim and fire |
+| 1–4, then click | build a wall or tower |
+| 5 / 6, then click | upgrade / sell |
+| 7 | next shield level |
+| Esc or right click | back to the weapon |
+| Q | next owned weapon |
+| R | ready |
+| V | follow camera or whole map |
+
+The 3D view needs WebGL 2; without it the launcher draws a flat map from above. Bulwark is played with keyboard and mouse.
+
 #### Card games
 
 The **Card games** tab has one table per game. Someone opens it, others sit down, and the opener (or an admin) can fill free seats with **bots** and deal. The server shuffles, checks every move and keeps everyone's hand private; after the deal all hands are shown. The **score sheet** adds up every deal. If a player stands up or stays offline for 30 seconds during a deal, a bot takes over the seat so the others can finish. The dealer moves on with every deal.

@@ -5,6 +5,14 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+### 2026-12-16
+
+- New minigame Bulwark: cooperative 3D tower defence with an own figure for every player, walls that redirect the attackers, towers, weapons and mana per wave (LLNG-436).
+- Test lab: the smoke test waits for the server to be ready for pairing instead of failing right after the role change (LLNG-438).
+- Bulwark: small teams get more mana, the host can set the mana per wave, and a core shield with five levels has to be broken before the core can be damaged; it recharges when left alone (LLNG-439).
+- Bulwark: brutes and bosses scatter mana boxes that can be collected for extra mana (LLNG-440).
+- Bulwark: the core repairs a few points after every survived wave (LLNG-441).
+
 ### 2026-12-15
 
 - Glowtrail: the chase camera swings softly after a turn instead of snapping; walls fade away like in Tron (120 cells long, the old end vanishes and stops being an obstacle, a crashed bike's wall dissolves quickly) (LLNG-435).

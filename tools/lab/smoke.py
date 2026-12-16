@@ -161,9 +161,12 @@ def run(args: argparse.Namespace) -> None:
     wait_for("server party role", lambda: call(SERVER, "/party/status").get("state") == "serving", 30)
 
     step("discovery and pairing")
-    code = call(SERVER, "/lan/games", {"action": "begin_pairing"})
-    if not code.get("ok"):
-        raise SmokeFailure(f"begin_pairing: {code}")
+    # LAN discovery starts with the next background cycle after the role change.
+    def begin_pairing():
+        result = call(SERVER, "/lan/games", {"action": "begin_pairing"})
+        return result if result.get("ok") else None
+
+    code = wait_for("pairing code", begin_pairing, 30)
     for instance in CLIENTS:
         def find_server(i=instance):
             servers = call(i, "/lan/games", {"action": "discover_servers"}).get("servers") or []
