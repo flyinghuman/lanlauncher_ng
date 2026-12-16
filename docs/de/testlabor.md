@@ -12,7 +12,7 @@ Das Testlabor startet mehrere LLNG-Instanzen auf einem Entwicklungsrechner, dami
 | `client-windows` (Windows 11 Enterprise Evaluation, Deutsch, libvirt-VM) | 10.77.0.50 (DHCP) | http://127.0.0.1:18084 über `windows/vm.sh tunnel` |
 | `client-windows10` (Windows 10 22H2, Deutsch, libvirt-VM, optional) | 10.77.0.51 (DHCP) | http://127.0.0.1:18085 über `LLNG_LAB_WINDOWS=win10 windows/vm.sh tunnel` |
 
-Alle Instanzen hängen an der Docker-Bridge `llnglab0` (10.77.0.0/24). LAN-Suche per Broadcast, Kopplung, Party-Kanal und Ouisync funktionieren dadurch wie in einem echten LAN. Das gebündelte Ouisync braucht glibc 2.39 oder neuer; beide Images erfüllen das. Die Launcher-API antwortet nur Loopback-Clients; in jedem Container leitet `socat` den veröffentlichten Port auf `127.0.0.1:18080` weiter, und der Host veröffentlicht ihn nur auf `127.0.0.1`.
+Alle Instanzen hängen an der Docker-Bridge `llnglab0` (10.77.0.0/24). LAN-Suche per Broadcast, Kopplung, Party-Kanal und Ouisync funktionieren dadurch wie in einem echten LAN. Das gebündelte Ouisync braucht glibc 2.36 oder neuer; beide Images erfüllen das. Die Launcher-API antwortet nur Loopback-Clients; in jedem Container leitet `socat` den veröffentlichten Port auf `127.0.0.1:18080` weiter, und der Host veröffentlicht ihn nur auf `127.0.0.1`.
 
 Der Host hängt selbst an der Bridge (10.77.0.1). Ein auf dem Host laufender LAN-Server erscheint deshalb in der Serversuche des Labors; der Smoke-Test verwendet nur den Laborserver. Um den Host ganz auszublenden, in der Host-Firewall die LLNG-Ports auf `llnglab0` sperren.
 

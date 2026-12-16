@@ -5,7 +5,7 @@
 Modernize LANLauncher as LANLauncherNG for Windows and Linux while preserving legacy compatibility, keeping dependencies light, bundling required runtime tools, and shipping complete English and German support.
 
 ## Start Every Session
-1. Read this file.
+1. Read this file, and `AGENTS.local.md` / `CLAUDE.local.md` when present.
 2. Read `context.md` for current architecture and decisions.
 3. Inspect `git status --short`; preserve unrelated user changes.
 4. Find the relevant ticket in `TODO.md` before implementation. Add a ticket when the requested work has none.

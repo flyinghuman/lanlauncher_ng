@@ -337,6 +337,22 @@ class _StalledRepository:
         return file
 
 
+class _IndexedRepository:
+    """An index of ``total`` blocks with ``value`` of them stored."""
+
+    def __init__(self, *, total: int, value: int, grow: bool = False) -> None:
+        self.total, self.value, self.grow = total, value, grow
+
+    async def get_sync_progress(self):
+        if self.grow:
+            self.total += 1
+        return SimpleNamespace(value=self.value, total=self.total)
+
+    async def read_directory(self, *, path: str):
+        done = self.total and self.value >= self.total
+        return [SimpleNamespace(name="index.json", entry_type=1)] if done else []
+
+
 class WaitUntilRepositoryCompleteTests(unittest.TestCase):
     def test_stalled_progress_completes_when_every_file_is_readable(self) -> None:
         from src.core.sync import ouisync_repository as module
@@ -674,6 +690,138 @@ class WaitUntilRepositoryCompleteTests(unittest.TestCase):
         self.assertGreaterEqual(len(first_phase), 2)
         # Blocks arrived in between, so escalation starts over with the gentle step.
         self.assertEqual(second_phase[0], 0)
+
+    def test_a_stalled_index_without_blocks_is_created_again(self) -> None:
+        from src.core.sync import ouisync_repository as module
+
+        recreated: list[int] = []
+
+        async def recreate():
+            recreated.append(1)
+            return _IndexedRepository(total=10, value=10)
+
+        _entries, progress = asyncio.run(
+            module.wait_until_repository_complete(
+                _IndexedRepository(total=10, value=0),
+                poll_seconds=0.005,
+                recreate=recreate,
+                recreate_seconds=0.03,
+            )
+        )
+        self.assertEqual((len(recreated), progress.value), (1, 10))
+
+    def test_recreation_is_bounded_when_the_data_stays_away(self) -> None:
+        from src.core.sync import ouisync_repository as module
+
+        recreated: list[int] = []
+        cancelled = threading.Event()
+
+        async def recreate():
+            recreated.append(1)
+            return _IndexedRepository(total=10, value=0)
+
+        async def run() -> None:
+            asyncio.get_running_loop().call_later(0.4, cancelled.set)
+            await module.wait_until_repository_complete(
+                _IndexedRepository(total=10, value=0),
+                cancelled=cancelled,
+                poll_seconds=0.005,
+                recreate=recreate,
+                recreate_seconds=0.02,
+            )
+
+        with self.assertRaises(asyncio.CancelledError):
+            asyncio.run(run())
+        self.assertEqual(len(recreated), module.STALLED_INDEX_MAX_RECREATES)
+
+    def test_a_growing_index_or_present_blocks_are_never_recreated(self) -> None:
+        from src.core.sync import ouisync_repository as module
+
+        for label, repository in (
+            ("growing", _IndexedRepository(total=1, value=0, grow=True)),
+            ("has blocks", _IndexedRepository(total=10, value=1)),
+            ("no index yet", _IndexedRepository(total=0, value=0)),
+        ):
+            with self.subTest(label):
+                cancelled = threading.Event()
+                recreate = unittest.mock.AsyncMock()
+
+                async def run() -> None:
+                    asyncio.get_running_loop().call_later(0.15, cancelled.set)
+                    await module.wait_until_repository_complete(
+                        repository,
+                        cancelled=cancelled,
+                        poll_seconds=0.005,
+                        recreate=recreate,
+                        recreate_seconds=0.03,
+                    )
+
+                with self.assertRaises(asyncio.CancelledError):
+                    asyncio.run(run())
+                recreate.assert_not_called()
+
+    def test_only_a_read_replica_is_replaced(self) -> None:
+        from src.core.sync import ouisync_repository as module
+
+        for access_mode, replaced in ((1, True), (2, False)):
+            with self.subTest(access_mode=access_mode), tempfile.TemporaryDirectory() as temporary:
+                session = _Session(Path(temporary) / "mounts")
+                session.repository.access_mode = access_mode
+                session.repository.delete = unittest.mock.AsyncMock()
+                results: list[object] = []
+
+                async def wait(repository, *, recreate, **_kwargs):
+                    results.append(await recreate())
+                    return [], SimpleNamespace(value=1, total=1)
+
+                with unittest.mock.patch.object(module, "wait_until_repository_complete", wait):
+                    asyncio.run(
+                        module.ensure_repository_synced(
+                            session=session,
+                            access=SimpleNamespace(
+                                read_token="private", expected_info_hash="expected"
+                            ),
+                            repository_path=Path(temporary) / "storage" / "demo",
+                        )
+                    )
+                self.assertEqual(results[0] is not None, replaced)
+                self.assertEqual(session.repository.delete.await_count, int(replaced))
+
+    def test_recreation_respects_a_pause_and_a_stop(self) -> None:
+        from src.core.sync import ouisync_repository as module
+
+        for stop_during_delete in (False, True):
+            with self.subTest(stop_during_delete=stop_during_delete), tempfile.TemporaryDirectory() as temporary:
+                session = _Session(Path(temporary) / "mounts")
+                cancelled = threading.Event()
+
+                async def delete() -> None:
+                    cancelled.set()
+
+                session.repository.delete = unittest.mock.AsyncMock(side_effect=delete)
+
+                async def wait(repository, *, recreate, **_kwargs):
+                    if not stop_during_delete:
+                        repository.sync_enabled = False
+                        self.assertIsNone(await recreate())
+                    else:
+                        with self.assertRaises(asyncio.CancelledError):
+                            await recreate()
+                    return [], SimpleNamespace(value=1, total=1)
+
+                with unittest.mock.patch.object(module, "wait_until_repository_complete", wait):
+                    asyncio.run(
+                        module.ensure_repository_synced(
+                            session=session,
+                            access=SimpleNamespace(
+                                read_token="private", expected_info_hash="expected"
+                            ),
+                            repository_path=Path(temporary) / "storage" / "demo",
+                            cancelled=cancelled,
+                        )
+                    )
+                self.assertEqual(session.repository.delete.await_count, int(stop_during_delete))
+                self.assertFalse(session.repository.sync_enabled)
 
     def test_wait_honors_cancellation(self) -> None:
         from src.core.sync import ouisync_repository as module

@@ -1,4 +1,6 @@
-﻿- [x] LLNG-442 Ouisync: stopping a download failed with a timeout on a busy repository and the download resumed by itself.
+﻿- [ ] LLNG-444 Ouisync: the index stalls on the LAN because queued requests are sent while choked; fix it and prefer local peers. Built and shipped; open: LAN test with several machines, memory use during large downloads, then decide about an upstream pull request.
+- [x] LLNG-443 Ouisync: a replica with an incomplete index never requests blocks; detect this stall and create the replica again.
+- [x] LLNG-442 Ouisync: stopping a download failed with a timeout on a busy repository and the download resumed by itself.
 - [x] LLNG-441 Bulwark: the core repairs 3 points after every survived wave.
 - [x] LLNG-440 Bulwark mana boxes: brutes and bosses scatter boxes that fly to a reachable spot, stay there and give extra mana to whoever walks over them.
 - [x] LLNG-439 Bulwark balancing and core shield: more mana per player for small teams, boss hit points follow the team size, host setting for mana per wave (50–300 %), a core shield the attackers have to break first, recharging after a quiet time, with five levels to buy.

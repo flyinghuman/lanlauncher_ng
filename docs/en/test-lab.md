@@ -12,7 +12,7 @@ The test lab runs several LLNG instances on one development machine so the clean
 | `client-windows` (Windows 11 Enterprise Evaluation, German, libvirt VM) | 10.77.0.50 (DHCP) | http://127.0.0.1:18084 via `windows/vm.sh tunnel` |
 | `client-windows10` (Windows 10 22H2, German, libvirt VM, optional) | 10.77.0.51 (DHCP) | http://127.0.0.1:18085 via `LLNG_LAB_WINDOWS=win10 windows/vm.sh tunnel` |
 
-All instances share the Docker bridge `llnglab0` (10.77.0.0/24), so LAN broadcast discovery, pairing, the party channel and Ouisync work like on a real LAN. The bundled Ouisync CLI requires glibc 2.39 or newer, which both images provide. The launcher API only answers loopback clients; inside each container `socat` forwards the published port to `127.0.0.1:18080`, and the host publishes it on `127.0.0.1` only.
+All instances share the Docker bridge `llnglab0` (10.77.0.0/24), so LAN broadcast discovery, pairing, the party channel and Ouisync work like on a real LAN. The bundled Ouisync CLI requires glibc 2.36 or newer, which both images provide. The launcher API only answers loopback clients; inside each container `socat` forwards the published port to `127.0.0.1:18080`, and the host publishes it on `127.0.0.1` only.
 
 The host itself is also attached to the bridge (10.77.0.1). A LAN server running on the host therefore appears in the lab's server search; the smoke test only uses the lab server. To hide the host completely, drop LLNG ports on `llnglab0` in the host firewall.
 

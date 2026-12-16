@@ -24,11 +24,11 @@
       "name": "ouisync",
       "platform": "windows-amd64",
       "path": "vendor/bin/windows-amd64/ouisync.exe",
-      "version": "0.10.2+master.499fafe5",
-      "sha256": "990de68583d83dddf959396597a06eff33bf64e08e8ebe42e553f06f28c71bb6",
+      "version": "0.10.2+llng.d689eb0e",
+      "sha256": "18dbcd0fc4db1ce307fec647495a108f393fc03227e82cf9fb711f77214b3ac7",
       "license_file": "vendor/licenses/ouisync/MPL-2.0.txt",
       "required": true,
-      "notes": "Ouisync CLI built from upstream master commit 499fafe5f8b145fcf8c69dce8f672f5fe7a655b4; includes upstream reused-leaf fix and read-only repair migration; Dokan VFS mount support; requires the bundled Dokan 2.3 driver installer on Windows"
+      "notes": "Ouisync CLI built from upstream master commit 499fafe5f8b145fcf8c69dce8f672f5fe7a655b4 plus the LLNG changes in vendor/licenses/ouisync/llng-changes.patch; includes upstream reused-leaf fix and read-only repair migration; Dokan VFS mount support; requires the bundled Dokan 2.3 driver installer on Windows"
     },
     {
       "name": "dokan2-runtime",
@@ -64,11 +64,21 @@
       "name": "ouisync",
       "platform": "linux-x64",
       "path": "vendor/bin/linux-x64/ouisync",
-      "version": "0.10.2+master.499fafe5",
-      "sha256": "21767e64c8c0b2129cf3ef1c0d1e951c823b6c9888409f3cde0ceabb5c17203d",
+      "version": "0.10.2+llng.d689eb0e",
+      "sha256": "1c1181c6aa23362f39ebbd95427a58a5c10db3b3fc9524ad974e849c2fb6f600",
       "license_file": "vendor/licenses/ouisync/MPL-2.0.txt",
       "required": true,
-      "notes": "Ouisync CLI built from upstream master commit 499fafe5f8b145fcf8c69dce8f672f5fe7a655b4; includes upstream reused-leaf fix and read-only repair migration; FUSE VFS support; requires glibc 2.39 or newer and access to /dev/fuse for temporary mounts"
+      "notes": "Ouisync CLI built from upstream master commit 499fafe5f8b145fcf8c69dce8f672f5fe7a655b4 plus the LLNG changes in vendor/licenses/ouisync/llng-changes.patch; includes upstream reused-leaf fix and read-only repair migration; FUSE VFS support; requires glibc 2.36 or newer and access to /dev/fuse for temporary mounts"
+    },
+    {
+      "name": "ouisync",
+      "platform": "linux-arm64",
+      "path": "vendor/bin/linux-arm64/ouisync",
+      "version": "0.10.2+llng.d689eb0e",
+      "sha256": "f2ffd2b558f9d371d33ce4ea4787227cfd6e8fb6b67f284201f2dd17cb342891",
+      "license_file": "vendor/licenses/ouisync/MPL-2.0.txt",
+      "required": false,
+      "notes": "Same source as the other Ouisync binaries, cross-built for an ARM64 publisher node; not packed into update packages"
     },
     {
       "name": "llng-window",

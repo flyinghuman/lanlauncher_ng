@@ -36,8 +36,13 @@ class OuisyncRuntimeBundleTests(unittest.TestCase):
         ouisync_tools = [tool for tool in manifest["tools"] if tool["name"] == "ouisync"]
         self.assertEqual(
             {tool["platform"] for tool in ouisync_tools},
-            {"windows-amd64", "linux-x64"},
+            # linux-arm64 is for publisher nodes and is not packed into update packages.
+            {"windows-amd64", "linux-x64", "linux-arm64"},
         )
+        for item in ouisync_tools:
+            self.assertEqual(
+                hashlib.sha256((root / item["path"]).read_bytes()).hexdigest(), item["sha256"], item["platform"]
+            )
 
         platform_tag = "windows-amd64" if platform.system() == "Windows" else "linux-x64"
         tool = next(item for item in ouisync_tools if item["platform"] == platform_tag)

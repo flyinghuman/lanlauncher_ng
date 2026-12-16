@@ -5,6 +5,15 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+### 2026-12-17
+
+- Ouisync: the file index no longer stops part way through with a peer on the local network. Requests are not sent any more while the peer has paused us (LLNG-444).
+- Ouisync: peers on the local network are preferred for requests and have their own upload slots, so they do not wait behind slow remote peers (LLNG-444).
+
+### 2026-12-16
+
+- Safety net for a download that stays at 0 % because part of the file index never arrives: after 10 minutes without any data and without index growth the empty read-only copy is created again, at most twice per download run (LLNG-443).
+
 ## 0.7.992
 
 ### 2026-12-16

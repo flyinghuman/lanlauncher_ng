@@ -34,6 +34,14 @@ _DIRECTORY_ENTRY_TYPE = 2
 # the network (sync off/on), which rebuilds its peer links and pending requests.
 EMPTY_REPOSITORY_NUDGE_SECONDS = 60.0
 EMPTY_REPOSITORY_NUDGE_MAX_SECONDS = 900.0
+# A read replica only requests blocks once its index is complete. If one part of
+# the index never arrives (seen with 0.10.2: a single subtree of 120809 leaves
+# missing, unchanged across restarts), no block is ever requested and nudging does
+# not help. With no local block and an index that stopped growing, the replica
+# holds nothing worth keeping and is created again. Bounded, with doubling delay:
+# the same picture appears when no peer has the data.
+STALLED_INDEX_RECREATE_SECONDS = 600.0
+STALLED_INDEX_MAX_RECREATES = 2
 
 
 async def nudge_repository(
@@ -149,11 +157,15 @@ async def wait_until_repository_complete(
     logger: Any = None,
     nudge: Callable[[int], Awaitable[Any]] | None = None,
     nudge_seconds: float = EMPTY_REPOSITORY_NUDGE_SECONDS,
+    recreate: Callable[[], Awaitable[Any]] | None = None,
+    recreate_seconds: float = STALLED_INDEX_RECREATE_SECONDS,
 ) -> tuple[list[Any], Any]:
     """Wait for a complete snapshot; verify by reading when block progress stalls.
 
     While no block is present locally, ``nudge(attempt)`` is awaited after
     ``nudge_seconds`` and then with a doubling delay (capped at 15 minutes).
+    ``recreate()`` replaces a repository whose index stalled without any block and
+    returns the new one (or None to keep the current one).
     Returns the root directory entries and the last sync progress.
     """
     loop = asyncio.get_running_loop()
@@ -163,6 +175,9 @@ async def wait_until_repository_complete(
     empty_since = loop.time()
     nudge_delay = nudge_seconds
     nudge_attempt = 0
+    index_total = 0
+    index_since = loop.time()
+    recreates = 0
     while True:
         if cancelled is not None and cancelled.is_set():
             raise asyncio.CancelledError
@@ -173,6 +188,39 @@ async def wait_until_repository_complete(
         if entries and (total == 0 or synced >= total):
             return entries, sync_progress
         now = loop.time()
+        # ``total`` counts the blocks the received index refers to.
+        if synced > 0 or total != index_total:
+            index_total = total
+            index_since = now
+        elif (
+            recreate is not None
+            and total > 0
+            and recreates < STALLED_INDEX_MAX_RECREATES
+            and now - index_since >= recreate_seconds * 2**recreates
+        ):
+            recreates += 1
+            try:
+                replacement = await recreate()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - keep waiting on failure
+                replacement = None
+                if logger is not None:
+                    logger.warning("ouisync_repository_recreate_failed error=%s", type(exc).__name__)
+            index_since = loop.time()
+            if replacement is not None:
+                repository = replacement
+                if logger is not None:
+                    logger.warning(
+                        "ouisync_repository_recreated reason=index_stalled total=%s attempt=%s",
+                        total,
+                        recreates,
+                    )
+                index_total = 0
+                empty_since = index_since
+                nudge_delay = nudge_seconds
+                nudge_attempt = 0
+                continue
         if synced > 0:
             empty_since = now
             nudge_delay = nudge_seconds
@@ -301,16 +349,20 @@ async def ensure_repository_synced(
         raise ValueError("ouisync_repository_token_missing")
     repository_path = Path(repository_path).expanduser().resolve(strict=False)
     repository_path.parent.mkdir(parents=True, exist_ok=True)
-    repository = await _find_repository(session, repository_path)
-    if repository is None:
-        repository = await session.create_repository(
+    public = getattr(access, "repository_namespace", "repository") == "repository"
+
+    async def create() -> Any:
+        return await session.create_repository(
             path=str(repository_path),
             token=token,
             sync_enabled=True,
-            dht_enabled=getattr(access, "repository_namespace", "repository")
-            == "repository",
+            dht_enabled=public,
             pex_enabled=True,
         )
+
+    repository = await _find_repository(session, repository_path)
+    if repository is None:
+        repository = await create()
 
     expected_hash = str(getattr(access, "expected_info_hash", "") or "").lower()
     actual_hash = str(await repository.get_info_hash()).lower()
@@ -323,10 +375,7 @@ async def ensure_repository_synced(
         raise ValueError("ouisync_repository_info_hash_mismatch")
     if not await repository.is_sync_enabled():
         await repository.set_sync_enabled(enabled=True)
-    if (
-        getattr(access, "repository_namespace", "repository") != "repository"
-        and await repository.is_dht_enabled()
-    ):
+    if not public and await repository.is_dht_enabled():
         # Private LAN repositories are found through paired peers only.
         await repository.set_dht_enabled(enabled=False)
 
@@ -346,12 +395,31 @@ async def ensure_repository_synced(
             cancelled=cancelled,
         )
 
+    async def recreate() -> Any:
+        nonlocal repository
+        # Only a plain replica is disposable: never this device's own seed, and
+        # not one the user just paused.
+        if int(await repository.get_access_mode()) == 2:
+            return None
+        if not await repository.is_sync_enabled():
+            return None
+        if cancelled is not None and cancelled.is_set():
+            raise asyncio.CancelledError
+        await repository.delete()
+        repository = await create()
+        if cancelled is not None and cancelled.is_set():
+            # Stopped meanwhile: the pause did not find a repository to switch off.
+            await repository.set_sync_enabled(enabled=False)
+            raise asyncio.CancelledError
+        return repository
+
     _entries, sync_progress = await wait_until_repository_complete(
         repository,
         cancelled=cancelled,
         progress=progress,
         logger=logger,
         nudge=nudge,
+        recreate=recreate,
     )
     if progress is not None:
         progress(
