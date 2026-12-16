@@ -5,6 +5,8 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.7.993
+
 ### 2026-12-17
 
 - Ouisync: the file index no longer stops part way through with a peer on the local network. Requests are not sent any more while the peer has paused us (LLNG-444).
