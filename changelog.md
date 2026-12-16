@@ -5,6 +5,8 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.7.992
+
 ### 2026-12-16
 
 - Stopping a download works while the repository is busy: the launcher first records that the download is no longer wanted and lets a slow pause finish in the background, instead of reporting an error and resuming the download shortly after (LLNG-442).
