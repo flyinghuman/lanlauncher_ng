@@ -306,7 +306,7 @@ class ApplicationOuisyncMaterializationTests(unittest.TestCase):
             archive = repository_root / "demo.tar.gz"
             archive.write_bytes(b"archive")
             provider = Mock()
-            provider.remove_folder_sync.return_value = (
+            provider.pause_folder_sync.return_value = (
                 True,
                 "ouisync_repository_paused",
             )
@@ -328,9 +328,42 @@ class ApplicationOuisyncMaterializationTests(unittest.TestCase):
                 result = app._game_sync_stop("demo")
             self.assertTrue(result["ok"])
             self.assertTrue(archive.is_file())
-            provider.remove_folder_sync.assert_called_once_with(
+            provider.pause_folder_sync.assert_called_once_with(
                 str(game_folder / ".ouisync" / "demo")
             )
+
+    def test_a_failed_pause_still_drops_the_download_intent(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            app = Application(AppConfig(bind_port=0, library_path=temporary))
+            self.addCleanup(app._server.server_close)
+            provider = Mock()
+            provider.pause_folder_sync.return_value = (False, "ouisync_error:OSError")
+            app._state.sync_provider = provider
+            app._state.repository = Mock()
+            app._state.repository.get_game.return_value = {
+                "install_state": "downloading",
+                "game_provider_type": "ouisync",
+            }
+            app._ouisync_download_resume["demo"] = (0.0, 60.0)
+            with (
+                patch.object(app, "_is_game_disabled", return_value=False),
+                patch.object(app, "_resolve_game_provider_type", return_value="ouisync"),
+                patch.object(app, "_sync_provider_for_game", return_value=provider),
+                patch.object(app, "_effective_library_path", return_value=temporary),
+                patch.object(app, "_folder_sync_status", return_value={}),
+            ):
+                result = app._game_sync_stop("demo")
+            self.assertFalse(result["ok"])
+            app._state.repository.set_install_state.assert_called_once_with(
+                "demo", "missing", ""
+            )
+            self.assertNotIn("demo", app._ouisync_download_resume)
+            self.assertFalse(
+                app._ouisync_download_ready(
+                    "demo", {"install_state": "missing"}, Path(temporary) / "demo"
+                )
+            )
+            provider.start_game_materialization.assert_not_called()
 
     def test_install_reads_archive_from_temporary_repository_mount(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

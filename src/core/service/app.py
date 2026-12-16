@@ -4877,6 +4877,15 @@ class Application:
                 "progress_percent": 0,
             }
         if provider_type == "ouisync":
+            # Record "not wanted" first (LLNG-442): whatever happens while pausing,
+            # the automatic resume must not start the download again.
+            if was_installed:
+                self._state.repository.set_install_state(
+                    game_id, "installed", previous_version
+                )
+            else:
+                self._state.repository.set_install_state(game_id, "missing", "")
+            self._ouisync_download_resume.pop(game_id, None)
             cancel_materialization = getattr(
                 provider, "cancel_game_materialization", None
             )
@@ -4891,7 +4900,7 @@ class Application:
                     "active": False,
                     "progress_percent": 0,
                 }
-            ok, detail = provider.remove_folder_sync(str(repository_path))
+            ok, detail = provider.pause_folder_sync(str(repository_path))
         elif provider_type and hasattr(
             self._state.sync_provider, "remove_folder_sync_for_game"
         ):
@@ -4905,12 +4914,6 @@ class Application:
             return {"ok": False, "message": detail, **status}
 
         if provider_type == "ouisync":
-            if was_installed:
-                self._state.repository.set_install_state(
-                    game_id, "installed", previous_version
-                )
-            else:
-                self._state.repository.set_install_state(game_id, "missing", "")
             status = self._game_sync_status_payload(game_id)
             status["active"] = False
             return {"ok": True, "message": "stopped", **status}

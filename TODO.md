@@ -1,4 +1,5 @@
-﻿- [x] LLNG-441 Bulwark: the core repairs 3 points after every survived wave.
+﻿- [x] LLNG-442 Ouisync: stopping a download failed with a timeout on a busy repository and the download resumed by itself.
+- [x] LLNG-441 Bulwark: the core repairs 3 points after every survived wave.
 - [x] LLNG-440 Bulwark mana boxes: brutes and bosses scatter boxes that fly to a reachable spot, stay there and give extra mana to whoever walks over them.
 - [x] LLNG-439 Bulwark balancing and core shield: more mana per player for small teams, boss hit points follow the team size, host setting for mana per wave (50–300 %), a core shield the attackers have to break first, recharging after a quiet time, with five levels to buy.
 - [x] LLNG-438 Lab smoke test: wait until the server can hand out a pairing code instead of asking once right after the role change (failed with `lan_pair_unavailable` when LAN discovery had not started yet).

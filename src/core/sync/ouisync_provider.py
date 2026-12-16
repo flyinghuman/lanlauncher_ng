@@ -100,6 +100,10 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+# How long a "stop" may keep trying in the background.
+PAUSE_LIMIT_SECONDS = 120.0
+
+
 class OuisyncSyncProvider:
     """Run the Ouisync CLI outside LLNG and keep one async session connection."""
 
@@ -127,6 +131,10 @@ class OuisyncSyncProvider:
         self._log_path = self._resolve_path(log_path)
         self._startup_timeout_seconds = max(1.0, float(startup_timeout_seconds))
         self._request_timeout_seconds = max(0.1, float(request_timeout_seconds))
+        self._pending_pauses: dict[Path, Any] = {}
+        # Own lock: the pause callback runs on the session loop, which start() and
+        # stop() wait for while they hold self._lock.
+        self._pause_lock = threading.Lock()
         self._poll_interval_seconds = max(0.01, float(poll_interval_seconds))
         self._process_factory = process_factory
         self._listen_port = int(listen_port) if 0 <= int(listen_port) <= 65535 else 0
@@ -465,6 +473,7 @@ class OuisyncSyncProvider:
             else self._repository_path(game_directory)
         )
         try:
+            self._abort_pending_pause(target_repository)
             self._register_store_dir(target_repository.parent)
         except Exception as exc:  # noqa: BLE001
             return False, self._error_key(exc)
@@ -1024,6 +1033,7 @@ class OuisyncSyncProvider:
             return False, "ouisync_repository_token_missing"
         repository_path = self._repository_path(folder_path)
         try:
+            self._abort_pending_pause(repository_path)
             self._register_store_dir(repository_path.parent)
 
             async def ensure() -> None:
@@ -1067,6 +1077,61 @@ class OuisyncSyncProvider:
             )
         except Exception as exc:  # noqa: BLE001
             return False, self._error_key(exc)
+
+    def pause_folder_sync(self, folder_path: str) -> tuple[bool, str]:
+        """Stop syncing a repository for a user's "stop" (LLNG-442).
+
+        A repository that is busy (large file index) may need longer than a request
+        may block. The pause then keeps running and counts as accepted; unlike
+        ``remove_folder_sync`` this must not be used before deleting files.
+        """
+        repository_path = self._repository_path(folder_path)
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return False, "ouisync_session_unavailable"
+        step = ["find"]
+
+        async def disable() -> bool:
+            repository = await self._find_repository(path=repository_path)
+            if repository is None:
+                return False
+            step[0] = "disable"
+            await repository.set_sync_enabled(enabled=False)
+            step[0] = "close"
+            await repository.close()
+            return True
+
+        def finished(future: Any) -> None:
+            with self._pause_lock:
+                if self._pending_pauses.get(repository_path) is future:
+                    del self._pending_pauses[repository_path]
+            if not future.cancelled() and future.exception() is not None:
+                logging.getLogger(__name__).warning(
+                    "ouisync_repository_pause_failed step=%s error=%s", step[0], self._error_key(future.exception())
+                )
+
+        self._abort_pending_pause(repository_path)
+        future = asyncio.run_coroutine_threadsafe(asyncio.wait_for(disable(), PAUSE_LIMIT_SECONDS), loop)
+        try:
+            found = future.result(timeout=self._request_timeout_seconds)
+        except TimeoutError:
+            logging.getLogger(__name__).warning("ouisync_repository_pause_slow step=%s", step[0])
+            with self._pause_lock:
+                self._pending_pauses[repository_path] = future
+            future.add_done_callback(finished)
+            return True, "ouisync_repository_pause_pending"
+        except Exception as exc:  # noqa: BLE001
+            return False, self._error_key(exc)
+        if not found:
+            return False, "ouisync_repository_not_found"
+        return True, "ouisync_repository_paused"
+
+    def _abort_pending_pause(self, repository_path: Path) -> None:
+        """A slow pause must not switch off a repository that is wanted again."""
+        with self._pause_lock:
+            future = self._pending_pauses.pop(repository_path, None)
+        if future is not None:
+            future.cancel()
 
     def remove_folder_sync_by_secret(self, secret: str) -> tuple[bool, str]:
         token = str(secret or "").strip()
