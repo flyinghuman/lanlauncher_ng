@@ -38,7 +38,7 @@ from src.core.catalog.cover_download import download_cover
 from src.core.catalog.lan_publish import publish_shared_games, read_game_folder_metadata
 from src.core.catalog.lan_snapshot import read_snapshot
 from src.core.catalog.lan_shares import InvalidLanShares, LanShareStore
-from src.core.service.share_games import ShareGamesMixin
+from src.core.service.share_games import SHARE_INSTALL_INTERRUPTED, ShareGamesMixin
 from src.core.sync.play_pause import PlayPause
 from src.core.catalog.lan_settings import (
     InvalidLanSettings,
@@ -3671,7 +3671,8 @@ class Application(ShareGamesMixin):
                 else:
                     rollback_state = "installed" if previous_version else "missing"
                     if (
-                        result.message == OUISYNC_INSTALL_INTERRUPTED
+                        result.message
+                        in {OUISYNC_INSTALL_INTERRUPTED, SHARE_INSTALL_INTERRUPTED}
                         and not previous_version
                     ):
                         # Keep the download intent so the watchdog resumes it.

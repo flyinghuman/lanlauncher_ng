@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.013
+
+### 2026-12-17
+
+- A short outage of `llng-share` keeps a wanted download; updates wait until the new files have arrived; a failed removal at another provider is no longer reported as success; the combined sync log keeps all providers (LLNG-467).
+
 ## 0.8.012
 
 ### 2026-12-17

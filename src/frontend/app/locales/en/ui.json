@@ -538,6 +538,7 @@
   "status.error_share_request_timeout": "The distribution program did not answer in time.",
   "status.error_share_request_failed": "The distribution program reported an error. See the log for details.",
   "status.error_share_catalog_access_unavailable": "The game catalog offers no download for this game.",
+  "status.error_share_install_interrupted": "The distribution of this game was interrupted. The download continues.",
   "status.error_share_invalid_token": "The download token of this game is invalid.",
   "status.error_share_no_source": "No computer that has this game can be reached.",
   "status.error_share_channel_incomplete": "The download is not complete yet.",

@@ -15,6 +15,7 @@ import re
 import subprocess
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, TypeVar
 
@@ -25,6 +26,7 @@ TOKEN_PATTERN = re.compile(r"llng1:[0-9a-f]{128}")
 # Status is asked for once per game and poll; one answer serves them all.
 STATUS_CACHE_SECONDS = 1.0
 RESTART_DELAY_SECONDS = 5.0
+LOG_LIMIT_BYTES = 5 * 1024 * 1024
 _Result = TypeVar("_Result")
 
 
@@ -42,6 +44,7 @@ def _error_key(detail: str) -> str:
     known = {
         "channel_busy",
         "channel_incomplete",
+        "install_interrupted",
         "invalid_name",
         "invalid_token",
         "no_source",
@@ -142,6 +145,8 @@ class ShareSyncProvider:
         # A file, not a pipe: an unread pipe would fill and block the program.
         if self._log is not None:
             self._log.close()
+        if self._log_path.is_file() and self._log_path.stat().st_size > LOG_LIMIT_BYTES:
+            os.replace(self._log_path, self._log_path.with_name(self._log_path.name + ".1"))
         self._log = self._log_path.open("ab")
         environment = {**os.environ, "NET": self._network, "PORT": str(self._listen_port)}
         self._last_start = time.monotonic()
@@ -223,11 +228,12 @@ class ShareSyncProvider:
             "name": name,
             "token": entry["token"],
             "folder": entry["folder"],
-            "seeds": self._seeds,
         }
 
     def _replay(self) -> None:
         """Ask again for everything; the replies are not awaited, hashing may take long."""
+        if self._seeds:
+            self._send("seeds", seeds=self._seeds)
         if self._network_paused:
             return
         for name, entry in list(self._wanted.items()):
@@ -439,11 +445,20 @@ class ShareSyncProvider:
     def run_with_held_folder(
         self, folder_path: str, callback: Callable[[Path], _Result]
     ) -> _Result:
-        """Call ``callback`` with a complete folder that no update changes meanwhile."""
+        """Call ``callback`` with a complete folder that no update changes meanwhile.
+
+        A restart of the program drops the hold without a word, so the revision is
+        compared afterwards.
+        """
         name = channel_name(folder_path)
-        self._call("hold", name=name)
+        held = self._call("hold", name=name).get("revision")
         try:
-            return callback(Path(folder_path))
+            result = callback(Path(folder_path))
+            self._status_at = 0.0
+            now = self.channel_status(folder_path) or {}
+            if now.get("revision") != held or not now.get("held"):
+                raise ShareError("share_install_interrupted")
+            return result
         finally:
             try:
                 self._call("release", name=name)
@@ -458,7 +473,7 @@ class ShareSyncProvider:
             self._seeds = list(seeds)
             try:
                 if self._alive():
-                    self._replay()
+                    self._call("seeds", seeds=self._seeds)
             except ShareError as exc:
                 logging.getLogger(__name__).warning("share_seeds_failed: %s", exc)
 
@@ -470,6 +485,13 @@ class ShareSyncProvider:
                     self._apply(name)
                 except ShareError as exc:
                     logging.getLogger(__name__).warning("share_pause_failed: %s", exc)
+
+    def check_for_update(self, folder_path: str) -> None:
+        """Look for a new revision now instead of at the next regular check."""
+        try:
+            self._call("check", name=channel_name(folder_path))
+        except ShareError as exc:
+            logging.getLogger(__name__).debug("share_check_failed: %s", exc)
 
     def node_id(self) -> str:
         return str(self._call("node")["node"])
@@ -512,7 +534,16 @@ class ShareSyncProvider:
                 lines = handle.read().decode("utf-8", "replace").splitlines()
         except OSError:
             return []
-        return [{"ts": "", "level": "INFO", "msg": line} for line in lines[-limit:]]
+        entries, stamp = [], ""
+        for line in lines:
+            seconds, _, message = line.partition(" ")
+            if seconds.isdigit() and message:
+                stamp = datetime.fromtimestamp(int(seconds), timezone.utc).isoformat()
+            else:
+                # Output without a time, such as a crash report, stays with the line before.
+                message = line
+            entries.append({"ts": stamp, "level": "INFO", "msg": message})
+        return [entry for entry in entries if entry["ts"]][-limit:]
 
     def set_peer_device_ids(self, device_ids: list[str]) -> None:
         _ = device_ids

@@ -33,6 +33,11 @@ for line in sys.stdin:
         reply["token"] = "llng1:" + "cd" * 64
     elif command["cmd"] == "status":
         reply["channels"] = list(channels.values())
+    elif command["cmd"] == "hold" and name in channels:
+        channels[name].update(revision=1, held=True)
+        reply["revision"] = 1
+    elif command["cmd"] == "release":
+        channels[name]["held"] = False
     elif command["cmd"] == "hold" and name not in channels:
         reply = {"id": command["id"], "ok": False, "error": "channel_incomplete"}
     elif command["cmd"] == "pause" and name not in channels:

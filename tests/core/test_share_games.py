@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,7 +11,11 @@ from unittest.mock import Mock, patch
 
 from src.core.catalog.game_index import ShareAccess
 from src.core.config.loader import AppConfig
-from src.core.launcher.game_manager import GameActionResult
+from src.core.catalog.repository import CatalogRepository
+from src.core.db.store import open_database
+from src.core.launcher.game_manager import GameActionResult, GameLifecycleManager
+from src.core.catalog.install_support import InstallSupport
+from src.core.platform.linux.adapter import LinuxPlatformAdapter
 from src.core.service.app import Application
 from src.core.sync.share_assets import copy_channel_assets
 from src.core.sync.share_provider import ShareError, ShareSyncProvider
@@ -72,10 +77,56 @@ class ShareGameActionTests(unittest.TestCase):
         self.assertEqual((self.folder.parent / "game.ini").read_text(), "new")
         self.assertEqual((self.folder.parent / "game_start.sh").read_text(), "run")
 
+    def test_install_unpacks_the_archive_from_the_channel(self) -> None:
+        self.folder.mkdir(parents=True)
+        payload = self.library / "payload"
+        payload.mkdir()
+        (payload / "game.bin").write_bytes(b"game")
+        with tarfile.open(self.folder / "demo.tar.gz", "w:gz") as archive:
+            archive.add(payload / "game.bin", arcname="game.bin")
+        (self.folder / "metadata.json").write_text(
+            json.dumps({"game_id": "demo", "title": {"en": "Demo"}, "version": "2"})
+        )
+        database = open_database(str(self.library / "catalog.db"))
+        self.addCleanup(database.connection.close)
+        self.app._state.game_manager = GameLifecycleManager(
+            repo=CatalogRepository(database.connection, metadata_root=self.library / "meta"),
+            platform_adapter=LinuxPlatformAdapter(),
+            install_support=InstallSupport(str(self.library / "scripts")),
+            library_path=str(self.library),
+            unrar_path="unrar",
+            windows_drive_letter="D",
+            windows_lan_root="LAN",
+            linux_cmd_wrapper_path="wrapper.sh",
+        )
+        self.provider.run_with_held_folder.side_effect = lambda path, call: call(Path(path))
+        self.provider.channel_status.return_value = {"revision": 3}
+
+        result = self.app._share_run_install("demo", "install", lambda _line: None)
+
+        self.assertTrue(result.ok, result)
+        self.assertEqual((self.folder.parent / "local" / "game.bin").read_bytes(), b"game")
+        self.assertEqual((self.folder / ".installed-revision").read_text(), "3")
+        self.assertTrue((self.folder / "demo.tar.gz").is_file())
+
     def test_install_reports_why_the_channel_cannot_be_held(self) -> None:
         self.provider.run_with_held_folder.side_effect = ShareError("share_channel_incomplete")
         result = self.app._share_run_install("demo", "install", print)
-        self.assertEqual((result.ok, result.message), (False, "share_channel_incomplete"))
+        self.assertEqual((result.ok, result.message), (False, "share_install_interrupted"))
+        self.provider.run_with_held_folder.side_effect = ShareError("share_binary_missing")
+        result = self.app._share_run_install("demo", "install", print)
+        self.assertEqual(result.message, "share_binary_missing")
+
+    def test_an_update_waits_for_the_files_of_the_new_version(self) -> None:
+        self.game.update(install_state="installed", needs_update=True)
+        self.folder.mkdir(parents=True)
+        (self.folder / ".installed-revision").write_text("7")
+        self.provider.download_ready.return_value = True
+        self.provider.channel_status.return_value = {"revision": 7}
+        self.assertFalse(self.app._share_download_ready("demo", self.game))
+        self.provider.check_for_update.assert_called_once_with(str(self.folder))
+        self.provider.channel_status.return_value = {"revision": 8}
+        self.assertTrue(self.app._share_download_ready("demo", self.game))
 
     def test_remove_downloaded_data_keeps_the_installed_game(self) -> None:
         self.game.update(install_state="installed", installed_version="1")

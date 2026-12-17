@@ -171,7 +171,7 @@ impl ProtocolHandler for Node {
             let (node, conn) = (self.clone(), conn.clone());
             tokio::spawn(async move {
                 if let Err(err) = node.serve(conn, send, recv).await {
-                    eprintln!("request failed: {err:#}");
+                    log!("request failed: {err:#}");
                 }
             });
         }

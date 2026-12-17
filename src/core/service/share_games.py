@@ -14,6 +14,18 @@ from src.core.sync.share_assets import copy_channel_assets
 from src.core.sync.share_provider import ShareError
 
 SHARE_FOLDER = ".iroh"
+# Hidden files never come from a channel: this one records which revision is installed.
+INSTALLED_REVISION = ".installed-revision"
+SHARE_INSTALL_INTERRUPTED = "share_install_interrupted"
+# Trouble with the program, not with the download: the download stays wanted.
+_PASSING = {
+    "share_channel_busy",
+    "share_channel_incomplete",
+    "share_install_interrupted",
+    "share_not_running",
+    "share_request_timeout",
+    "share_unknown_channel",
+}
 
 
 def _failed(message: str) -> dict:
@@ -99,8 +111,15 @@ class ShareGamesMixin:
             return False
         folder = str(self._share_folder(game_id))
         if provider.download_ready(folder):
-            return True
-        if resumable and provider.channel_status(folder) is None:
+            if state != "installed":
+                return True
+            # The catalog can announce a new version before its files have arrived.
+            if self._share_archive_signature(game_id) != self._share_installed_revision(game_id):
+                return True
+            provider.check_for_update(folder)
+            return False
+        wanted = resumable or game_id.casefold() not in self._paused_games()
+        if wanted and provider.channel_status(folder) is None:
             access = self._share_access(game_id)
             if access is not None:
                 provider.ensure_folder_synced(folder, access.token)
@@ -117,6 +136,12 @@ class ShareGamesMixin:
             return None
         channel = provider.channel_status(str(self._share_folder(game_id)))
         return str(channel.get("revision", "")) if channel else None
+
+    def _share_installed_revision(self, game_id: str) -> str:
+        try:
+            return (self._share_folder(game_id) / INSTALLED_REVISION).read_text().strip()
+        except OSError:
+            return ""
 
     def _share_run_install(
         self, game_id: str, operation: str, output
@@ -139,13 +164,18 @@ class ShareGamesMixin:
                 editable_files=access.editable_files,
             )
             action = manager.update if operation == "update" else manager.install
-            return action(game_id, output_callback=output, archive_source_root=channel_dir)
+            revision = self._share_archive_signature(game_id)
+            result = action(game_id, output_callback=output, archive_source_root=channel_dir)
+            if result.ok and revision:
+                (channel_dir / INSTALLED_REVISION).write_text(revision)
+            return result
 
         try:
             # No update touches the folder while it is being installed from.
             return provider.run_with_held_folder(str(folder), install)
         except ShareError as exc:
-            return failed(str(exc))
+            message = str(exc)
+            return failed(SHARE_INSTALL_INTERRUPTED if message in _PASSING else message)
         except (OSError, ValueError) as exc:
             logging.getLogger(__name__).warning(
                 "share_install_failed game_id=%s", game_id, exc_info=exc

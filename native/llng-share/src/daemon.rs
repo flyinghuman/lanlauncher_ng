@@ -26,9 +26,9 @@ enum Command {
         folder: PathBuf,
         #[serde(default)]
         addrs: Vec<SocketAddr>,
-        #[serde(default)]
-        seeds: Vec<Seed>,
     },
+    Seeds { seeds: Vec<Seed> },
+    Check { name: String },
     Hold { name: String },
     Release { name: String },
     Pause { name: String },
@@ -40,8 +40,16 @@ async fn execute(engine: &Engine, command: Command) -> Result<Value> {
         Command::Node => json!({"node": engine.endpoint.id().to_string()}),
         Command::Status => json!({"channels": engine.status()}),
         Command::Publish { name, folder, allow } => json!({"token": engine.publish(&name, folder, allow).await?}),
-        Command::Subscribe { name, token, folder, addrs, seeds } => {
-            engine.subscribe(&name, &token, folder, addrs, seeds).await?;
+        Command::Seeds { seeds } => {
+            engine.set_seeds(seeds);
+            json!({})
+        }
+        Command::Check { name } => {
+            engine.check(&name)?;
+            json!({})
+        }
+        Command::Subscribe { name, token, folder, addrs } => {
+            engine.subscribe(&name, &token, folder, addrs).await?;
             json!({})
         }
         Command::Hold { name } => json!({"revision": engine.hold(&name).await?}),

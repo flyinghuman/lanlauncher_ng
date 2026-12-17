@@ -11,7 +11,7 @@ use anyhow::{Context, Result, bail, ensure};
 use iroh::{Endpoint, EndpointAddr, EndpointId, PublicKey, SecretKey, protocol::Router};
 use serde::{Deserialize, Serialize};
 use tokio::{
-    sync::{Mutex as AsyncMutex, OwnedMutexGuard},
+    sync::{Mutex as AsyncMutex, Notify, OwnedMutexGuard},
     task::JoinHandle,
     task::JoinSet,
     time::timeout,
@@ -76,6 +76,8 @@ pub struct Seed {
 pub type Lan = Arc<Mutex<HashMap<EndpointId, EndpointAddr>>>;
 
 struct Running {
+    /// Ends the wait for the next look for a new revision.
+    wake: Arc<Notify>,
     /// What was asked for; the same request again changes nothing.
     spec: String,
     /// Taken while a new revision is applied, or by `hold` to keep the files still.
@@ -111,6 +113,8 @@ pub struct Engine {
     pub endpoint: Endpoint,
     pool: Pool,
     pub lan: Lan,
+    /// Peers to ask besides the publisher, for all channels, such as a paired LAN server.
+    seeds: Arc<Mutex<Vec<EndpointAddr>>>,
     /// One change at a time per name; other names and `status` are not kept waiting.
     locks: Mutex<HashMap<String, Arc<AsyncMutex<()>>>>,
     pub node: Node,
@@ -124,7 +128,7 @@ impl Engine {
         let node = Node::new();
         let router = Router::builder(endpoint.clone()).accept(ALPN, node.clone()).spawn();
         let pool = Pool::new(endpoint.clone());
-        Self { endpoint, pool, lan: Default::default(), locks: Default::default(), node, router, state, channels: Default::default() }
+        Self { endpoint, pool, lan: Default::default(), seeds: Default::default(), locks: Default::default(), node, router, state, channels: Default::default() }
     }
 
     pub async fn shutdown(&self) -> Result<()> {
@@ -181,7 +185,7 @@ impl Engine {
         let state = Arc::new(Mutex::new(State { phase: "publishing", error: None }));
         let task = tokio::spawn(watch(self.node.clone(), channel_key, own, folder, stamp, state.clone()));
         let token = token(channel, self.endpoint.id());
-        let running = Running { spec, gate: Default::default(), hold: None, channel, token: token.clone(), publishing: true, state, progress: Default::default(), task: Some(task) };
+        let running = Running { wake: Default::default(), spec, gate: Default::default(), hold: None, channel, token: token.clone(), publishing: true, state, progress: Default::default(), task: Some(task) };
         self.channels.lock().unwrap().insert(name.into(), running);
         Ok(token)
     }
@@ -193,18 +197,18 @@ impl Engine {
         text: &str,
         folder: PathBuf,
         addrs: Vec<std::net::SocketAddr>,
-        seeds: Vec<Seed>,
     ) -> Result<()> {
         let (channel, publisher) = parse_token(text)?;
         let own = self.folder(name)?;
         let _lock = self.lock(name).await;
-        let spec = format!("subscribe {text} {} {addrs:?} {seeds:?}", folder.display());
+        let spec = format!("subscribe {text} {} {addrs:?}", folder.display());
         if self.unchanged(name, &spec)?.is_some() {
             return Ok(());
         }
         self.stop_channel(name).await;
         std::fs::create_dir_all(&folder)?;
         let gate: Arc<AsyncMutex<()>> = Default::default();
+        let wake: Arc<Notify> = Default::default();
         let state = Arc::new(Mutex::new(State { phase: "checking", error: None }));
         let progress: Arc<Progress> = Default::default();
         let job = Subscription {
@@ -212,7 +216,8 @@ impl Engine {
             node: self.node.clone(),
             channel,
             publisher: peer_addr(publisher, &addrs),
-            seeds: seeds.iter().map(|s| peer_addr(s.id, &s.addrs)).collect(),
+            seeds: self.seeds.clone(),
+            wake: wake.clone(),
             lan: self.lan.clone(),
             gate: gate.clone(),
             own,
@@ -223,7 +228,7 @@ impl Engine {
         };
         self.node.channels.lock().unwrap().entry(channel).or_default().paused = false;
         let task = tokio::spawn(job.run());
-        let running = Running { spec, gate, hold: None, channel, token: text.into(), publishing: false, state, progress, task: Some(task) };
+        let running = Running { wake, spec, gate, hold: None, channel, token: text.into(), publishing: false, state, progress, task: Some(task) };
         self.channels.lock().unwrap().insert(name.into(), running);
         Ok(())
     }
@@ -271,8 +276,24 @@ impl Engine {
     }
 
     pub fn release(&self, name: &str) -> Result<()> {
-        self.channels.lock().unwrap().get_mut(name).context("unknown_channel")?.hold = None;
+        let mut channels = self.channels.lock().unwrap();
+        let running = channels.get_mut(name).context("unknown_channel")?;
+        running.hold = None;
+        running.wake.notify_one();
         Ok(())
+    }
+
+    /// Look for a new revision now, for example because the catalog announced one.
+    pub fn check(&self, name: &str) -> Result<()> {
+        self.channels.lock().unwrap().get(name).context("unknown_channel")?.wake.notify_one();
+        Ok(())
+    }
+
+    pub fn set_seeds(&self, seeds: Vec<Seed>) {
+        *self.seeds.lock().unwrap() = seeds.iter().map(|s| peer_addr(s.id, &s.addrs)).collect();
+        for running in self.channels.lock().unwrap().values() {
+            running.wake.notify_one();
+        }
     }
 
     async fn stop_channel(&self, name: &str) {
@@ -378,7 +399,8 @@ async fn watch(node: Node, key: SecretKey, own: PathBuf, folder: PathBuf, mut pu
 
 struct Subscription {
     pool: Pool,
-    seeds: Vec<EndpointAddr>,
+    seeds: Arc<Mutex<Vec<EndpointAddr>>>,
+    wake: Arc<Notify>,
     lan: Lan,
     gate: Arc<AsyncMutex<()>>,
     node: Node,
@@ -399,7 +421,7 @@ impl Subscription {
     async fn run(self) {
         // What was complete last time is served at once, also without any network.
         if let Err(err) = self.restore().await {
-            eprintln!("{}: {err:#}", self.channel.fmt_short());
+            log!("{}: {err:#}", self.channel.fmt_short());
         }
         // Spread the checks of many channels and computers.
         let jitter = Duration::from_millis(u64::from(self.pool.endpoint.id().as_bytes()[0] ^ self.channel.as_bytes()[0]) * 20);
@@ -417,7 +439,7 @@ impl Subscription {
                     state.phase = "waiting";
                 }
             }
-            tokio::time::sleep(wait).await;
+            let _ = timeout(wait, self.wake.notified()).await;
         }
     }
 
@@ -448,7 +470,7 @@ impl Subscription {
         }
         let lan: Vec<EndpointAddr> = self.lan.lock().unwrap().values().cloned().collect();
         let all = std::iter::once(self.publisher.clone())
-            .chain(self.seeds.iter().cloned())
+            .chain(self.seeds.lock().unwrap().clone())
             .chain(lan)
             .chain(peers.iter().map(|(id, addrs)| peer_addr(*id, addrs)));
         // The publisher stays first; addresses given for the same peer elsewhere are added.
@@ -632,7 +654,7 @@ mod tests {
         std::fs::write(source.join("game.bin"), vec![7u8; 100_000]).unwrap();
         let stranger = SecretKey::generate().public();
         let token = seed.publish("game", source.clone(), Some([stranger].into())).await.unwrap();
-        leech.subscribe("game", &token, target.clone(), vec![address], vec![]).await.unwrap();
+        leech.subscribe("game", &token, target.clone(), vec![address]).await.unwrap();
         until("refusal", || leech.status()[0].error.is_some()).await;
         assert!(!target.join("game.bin").exists());
 
@@ -640,15 +662,15 @@ mod tests {
         let revision = seed.status()[0].revision;
         let again = seed.publish("game", source.clone(), Some([leech.endpoint.id()].into())).await.unwrap();
         assert_eq!((again, seed.status()[0].revision), (token.clone(), revision));
-        leech.subscribe("game", &token, target.clone(), vec![address], vec![]).await.unwrap();
+        leech.subscribe("game", &token, target.clone(), vec![address]).await.unwrap();
         leech.pause("game").await.unwrap();
-        leech.subscribe("game", &token, target.clone(), vec![address], vec![]).await.unwrap();
+        leech.subscribe("game", &token, target.clone(), vec![address]).await.unwrap();
         wait_complete(&leech, "game").await.unwrap();
         assert_eq!(std::fs::read(target.join("game.bin")).unwrap(), vec![7u8; 100_000]);
 
         // While held, a new revision is not applied.
         assert_eq!(leech.hold("game").await.unwrap(), revision);
-        assert!(leech.subscribe("game", &token, target.clone(), vec![], vec![]).await.is_err());
+        assert!(leech.subscribe("game", &token, target.clone(), vec![]).await.is_err());
         std::fs::write(source.join("new.txt"), b"added").unwrap();
         until("publishing", || seed.status()[0].revision > revision).await;
         tokio::time::sleep(IDLE * 3).await;
@@ -663,19 +685,21 @@ mod tests {
         // The publisher's address comes only with the seed of the same id.
         let paired = Seed { id: seed.endpoint.id(), addrs: vec![address] };
         let again = folder("paired");
-        leech.subscribe("game", &token, again.clone(), vec![], vec![paired]).await.unwrap();
+        leech.set_seeds(vec![paired]);
+        leech.subscribe("game", &token, again.clone(), vec![]).await.unwrap();
         wait_complete(&leech, "game").await.unwrap();
         leech.remove("game").await.unwrap();
 
         // A third computer that only knows a seed: the publisher's address is never given.
         let (other, _) = engine("other-state").await;
-        leech.subscribe("game", &token, target.clone(), vec![address], vec![]).await.unwrap();
+        leech.subscribe("game", &token, target.clone(), vec![address]).await.unwrap();
         wait_complete(&leech, "game").await.unwrap();
         seed.shutdown().await.unwrap();
         let port = leech.endpoint.bound_sockets()[0].port();
         let near = Seed { id: leech.endpoint.id(), addrs: vec![(std::net::Ipv4Addr::LOCALHOST, port).into()] };
         let copy = folder("copy");
-        other.subscribe("game", &token, copy.clone(), vec![], vec![near]).await.unwrap();
+        other.set_seeds(vec![near]);
+        other.subscribe("game", &token, copy.clone(), vec![]).await.unwrap();
         wait_complete(&other, "game").await.unwrap();
         assert_eq!(std::fs::read(copy.join("new.txt")).unwrap(), b"added");
         leech.remove("game").await.unwrap();

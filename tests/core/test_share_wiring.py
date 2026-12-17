@@ -38,6 +38,26 @@ class ShareWiringTests(unittest.TestCase):
         self.assertIs(router(share).provider_for_game("demo"), share)
         self.assertIsNot(router(None).provider_for_game("demo"), resilio)
 
+    def test_another_providers_failure_is_not_hidden(self) -> None:
+        class Removal(NoopSyncProvider):
+            def __init__(self, result):
+                self.result = result
+
+            def remove_folder_sync_by_secret(self, secret):
+                return self.result
+
+        router = DualSyncProviderRouter(
+            _ProviderPair(
+                resilio=Removal((False, "resilio_api_unreachable")),
+                iroh=Removal((True, "share_channel_not_found")),
+            ),
+            default_provider_type="resilio",
+            resolve_game_provider_type=lambda _game: None,
+        )
+        self.assertEqual(
+            router.remove_folder_sync_by_secret("secret"), (False, "resilio_api_unreachable")
+        )
+
     def test_the_other_platforms_binary_is_never_used(self) -> None:
         self.assertEqual(
             _native_bundled_path(

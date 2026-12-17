@@ -162,7 +162,7 @@ impl Swarm {
                     busy.remove(&id);
                     self.progress.peers.lock().unwrap().remove(&id);
                     if let Err(err) = result {
-                        eprintln!("peer {}: {err:#}", id.fmt_short());
+                        log!("peer {}: {err:#}", id.fmt_short());
                         let mut backoff = self.backoff.lock().unwrap();
                         if err.is::<BadPiece>() { backoff.ban(id) } else { backoff.failed(id) }
                     }

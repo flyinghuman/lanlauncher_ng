@@ -263,6 +263,10 @@ class DualSyncProviderRouter:
         results: list[tuple[bool, str]] = []
         for _name, provider in self._all_providers():
             results.append(provider.remove_folder_sync(folder_path))
+        return self._removal_result(results)
+
+    @staticmethod
+    def _removal_result(results: list[tuple[bool, str]]) -> tuple[bool, str]:
         # "Not found" only says a provider does not manage the folder. It must not hide
         # the failure of the one that does.
 
@@ -290,10 +294,7 @@ class DualSyncProviderRouter:
         results: list[tuple[bool, str]] = []
         for _name, provider in self._all_providers():
             results.append(provider.remove_folder_sync_by_secret(secret))
-        for ok, detail in results:
-            if ok:
-                return True, detail
-        return results[-1] if results else (False, "sync_provider_unavailable")
+        return self._removal_result(results)
 
     def folder_sync_status(self, folder_path: str) -> dict[str, int | bool]:
         statuses = []

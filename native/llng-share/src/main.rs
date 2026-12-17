@@ -6,6 +6,17 @@
 //!
 //! NET=lan (no lookup, no relay) | mdns | n0 (default: mDNS, n0 lookup and relays). PORT (4433).
 
+/// One line on stderr, led by the seconds since 1970 so that LLNG can merge it with other logs.
+macro_rules! log {
+    ($($arg:tt)*) => {
+        eprintln!(
+            "{} {}",
+            std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs()),
+            format!($($arg)*)
+        )
+    };
+}
+
 mod channel;
 mod daemon;
 mod engine;
@@ -41,7 +52,7 @@ async fn endpoint(key: SecretKey) -> Result<Endpoint> {
     Ok(match fixed.bind().await {
         Ok(endpoint) => endpoint,
         Err(err) => {
-            eprintln!("port {port} is not available: {err}");
+            log!("port {port} is not available: {err}");
             builder().bind().await?
         }
     })
@@ -99,7 +110,7 @@ async fn main() -> Result<()> {
                 Some((token, addr)) => (token, vec![addr.parse()?]),
                 None => (text.as_str(), Vec::new()),
             };
-            engine.subscribe("get", token, PathBuf::from(args.get(3).context(usage)?), addrs, Vec::new()).await?;
+            engine.subscribe("get", token, PathBuf::from(args.get(3).context(usage)?), addrs).await?;
             let status = engine::wait_complete(&engine, "get").await?;
             println!(
                 "DONE {{\"seconds\": {:.1}, \"downloaded\": {}, \"uploaded\": {}}}",
