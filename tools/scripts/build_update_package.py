@@ -105,7 +105,7 @@ def _write_run_bat(path: Path) -> None:
 # One payload updates Windows and Linux installs. Without these keys the launcher
 # picks the binaries of the platform it runs on; with the builder's values a Windows
 # client was told to start the Linux binaries after an update (LLNG-411).
-PLATFORM_BINARY_KEYS = ("sync_binary_path", "ouisync_binary_path")
+PLATFORM_BINARY_KEYS = ("sync_binary_path", "share_binary_path")
 
 
 def _drop_platform_binary_paths(config_path: Path) -> None:

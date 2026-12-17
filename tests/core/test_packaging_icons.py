@@ -27,19 +27,15 @@ class PackagingIconTests(unittest.TestCase):
         )
         self.assertIn('WorkingDir: "{app}"', script)
 
-    def test_windows_uninstaller_asks_removes_leftovers_driver_and_rules(self) -> None:
+    def test_windows_uninstaller_asks_removes_leftovers_and_rules(self) -> None:
         script = Path("packaging/windows/inno/lanlauncherng.iss").read_text(
             encoding="utf-8"
         )
-        # Two questions before anything is removed; silent runs keep data and driver.
+        # Asked before anything is removed; a silent run keeps the data.
         self.assertIn("function InitializeUninstall", script)
-        self.assertIn("function UninstallNeedRestart", script)
         self.assertIn("{cm:UninstallKeepData}", script)
-        self.assertIn("{cm:UninstallRemoveDokan}", script)
         self.assertIn("UninstallSwitchGiven('DELETEDATA')", script)
-        self.assertIn("UninstallSwitchGiven('REMOVEDOKAN')", script)
         self.assertIn("MB_YESNO, IDYES", script)
-        self.assertIn("MB_YESNO, IDNO", script)
         # Stops the launcher (clean shutdown first), removes the program folder, keeps data/config on request.
         self.assertIn("/app/shutdown", script)
         self.assertIn("usPostUninstall", script)
@@ -47,22 +43,7 @@ class PackagingIconTests(unittest.TestCase):
         self.assertIn("RemoveProgramFolderKeepingData", script)
         self.assertIn("'data'", script)
         self.assertIn("'config'", script)
-        # The driver goes only on request, through the bundled package.
-        self.assertIn("UninstallRemoveDokan then begin", script)
-        self.assertIn("msiexec.exe", script)
-        self.assertIn("'/x \"' + AppDir", script)
-        # Shortcuts of every kind and the program rules of the launcher binaries.
-        for folder in ("commondesktop", "userdesktop", "commonprograms", "userprograms"):
-            self.assertIn(f'Name: "{{{folder}}}\\LANLauncherNG.lnk"', script)
-        for program in ("python\\python.exe", "python\\pythonw.exe", "llng-window.exe", "ouisync.exe", "btsync.exe"):
-            self.assertIn(
-                f'delete rule name=all dir=in program=""{{app}}\\vendor\\bin\\windows-amd64\\{program}""',
-                script.split("[UninstallRun]")[1],
-            )
-        # Every question and status text exists in both languages.
-        for key in ("UninstallKeepData", "UninstallRemoveDokan", "UninstallStopping", "UninstallRemovingDokan"):
-            self.assertIn(f"english.{key}=", script)
-            self.assertIn(f"german.{key}=", script)
+        self.assertNotIn("Dokan", script)
 
     def test_windows_installer_grants_write_access_only_to_runtime_state(self) -> None:
         script = Path("packaging/windows/inno/lanlauncherng.iss").read_text(
@@ -99,10 +80,6 @@ class PackagingIconTests(unittest.TestCase):
         self.assertIn("function Get-RepositoryRoot", script)
         self.assertIn("function Resolve-OutputPath", script)
         self.assertIn("function Resolve-PowerShellBinary", script)
-        self.assertIn(
-            'Remove-PythonBuildArtifacts -RootPath (Join-Path $out "vendor/python")',
-            script,
-        )
         self.assertIn(
             'foreach ($candidate in @("pwsh", "powershell"))', script
         )
@@ -316,7 +293,6 @@ class PackagingIconTests(unittest.TestCase):
 
     def test_linux_package_script_rebuilds_invalid_runtime_venv(self) -> None:
         script = Path("packaging/linux/package-linux.sh").read_text(encoding="utf-8")
-        self.assertIn("\"$OUT/vendor/python\" -type d -name '__pycache__'", script)
         self.assertIn("-name '__pycache__' -prune -exec rm -rf {} +", script)
         self.assertIn('"log_path": "data/logs/log.txt",', script)
         self.assertIn('if [[ ! -x "$RUNTIME_VENV/bin/python" ]]; then', script)

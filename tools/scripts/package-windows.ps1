@@ -166,15 +166,12 @@ $dirs = @(
     (Join-Path $out "data/legacy"),
     (Join-Path $out "data/logs"),
     (Join-Path $out "data/sync"),
-    (Join-Path $out "data/ouisync"),
     (Join-Path $out "vendor"),
     (Join-Path $out "vendor/bin"),
     (Join-Path $out "vendor/bin/windows-amd64"),
-    (Join-Path $out "vendor/python"),
     (Join-Path $out "vendor/licenses"),
-    (Join-Path $out "vendor/licenses/ouisync"),
+    (Join-Path $out "vendor/licenses/llng-share"),
     (Join-Path $out "vendor/licenses/llng-window"),
-    (Join-Path $out "vendor/licenses/msgpack"),
     (Join-Path $out "vendor/licenses/python"),
     (Join-Path $out "vendor/licenses/resilio"),
     (Join-Path $out "vendor/licenses/unrar"),
@@ -197,13 +194,8 @@ if (Test-Path (Join-Path $root "VERSION")) {
     Copy-Item -Force (Join-Path $root "VERSION") (Join-Path $out "VERSION")
 }
 Copy-Item -Recurse -Force (Join-Path $root "vendor/bin/windows-amd64/*") (Join-Path $out "vendor/bin/windows-amd64")
-if (Test-Path (Join-Path $root "vendor/python")) {
-    Copy-Item -Recurse -Force (Join-Path $root "vendor/python/*") (Join-Path $out "vendor/python")
-    Remove-PythonBuildArtifacts -RootPath (Join-Path $out "vendor/python")
-}
-Copy-Item -Force (Join-Path $root "vendor/licenses/ouisync/*") (Join-Path $out "vendor/licenses/ouisync")
+Copy-Item -Force (Join-Path $root "vendor/licenses/llng-share/*") (Join-Path $out "vendor/licenses/llng-share")
 Copy-Item -Force (Join-Path $root "vendor/licenses/llng-window/*") (Join-Path $out "vendor/licenses/llng-window")
-Copy-Item -Force (Join-Path $root "vendor/licenses/msgpack/LICENSE.txt") (Join-Path $out "vendor/licenses/msgpack/LICENSE.txt")
 if (Test-Path (Join-Path $root "vendor/licenses/python/LICENSE.txt")) {
     Copy-Item -Force (Join-Path $root "vendor/licenses/python/LICENSE.txt") (Join-Path $out "vendor/licenses/python/LICENSE.txt")
 }
@@ -246,7 +238,7 @@ $configPath = Join-Path $out "config/core.json"
   "log_path": "data/logs/log.txt",
   "log_level": "WARNING",
   "default_locale": "en",
-  "sync_provider": "ouisync",
+  "sync_provider": "iroh",
   "sync_binary_path": "vendor/bin/windows-amd64/btsync.exe",
   "sync_config_path": "config/resilio/config.json",
   "sync_pid_path": "data/sync/rslsync.pid",
@@ -258,10 +250,6 @@ $configPath = Join-Path $out "config/core.json"
   "sync_request_timeout_seconds": 2,
   "sync_retry_count": 3,
   "sync_startup_retry_seconds": 8,
-  "ouisync_binary_path": "vendor/bin/windows-amd64/ouisync.exe",
-  "ouisync_config_dir": "data/ouisync",
-  "ouisync_log_path": "data/logs/ouisync.log",
-  "ouisync_startup_timeout_seconds": 15,
   "tool_manifest_path": "app/tools/manifest.json",
   "repo_root": ".",
   "install_scripts_root": "scripts/wrappers",

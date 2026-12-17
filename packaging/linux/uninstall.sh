@@ -24,7 +24,7 @@ if [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != "root" ]]; then
   fi
 fi
 # Remove the ports the installer opened (LLNG-355).
-LLNG_FIREWALL_PORTS=("28384/udp" "28385/tcp" "20209/udp" "28386/udp")
+LLNG_FIREWALL_PORTS=("28384/udp" "28385/tcp" "4433/udp" "28386/udp")
 if [[ "${LLNG_SKIP_FIREWALL:-0}" != "1" ]]; then
   if command -v firewall-cmd >/dev/null 2>&1 && [[ "$(firewall-cmd --state 2>/dev/null || true)" == "running" ]]; then
     for port in "${LLNG_FIREWALL_PORTS[@]}"; do

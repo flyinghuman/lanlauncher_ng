@@ -181,7 +181,7 @@ class GameLifecycleTests(unittest.TestCase):
             index_metadata = GameMetadata(
                 game_id="demo",
                 version="2.0",
-                game_provider_type="ouisync",
+                game_provider_type="iroh",
                 archive_file="demo.tar.gz",
                 archive_format="tar.gz",
                 archive_sha256=archive_digest,
@@ -210,7 +210,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('demo','Demo','Demo','K','1')"
                 )
             game_dir = base / "LAN" / "demo"
-            metadata_root = game_dir / ".ouisync"
+            metadata_root = game_dir / ".iroh"
             metadata_root.mkdir(parents=True)
             mounted = base / "temporary-mount" / "demo"
             mounted.mkdir(parents=True)
@@ -244,7 +244,7 @@ class GameLifecycleTests(unittest.TestCase):
             self.assertEqual(
                 (game_dir / "local" / "game" / "data.bin").read_bytes(), content
             )
-            self.assertFalse((game_dir / ".ouisync" / "release.tar.gz").exists())
+            self.assertFalse((game_dir / ".iroh" / "release.tar.gz").exists())
             db.connection.close()
 
     def test_ouisync_metadata_media_and_archive_are_read_in_place(self) -> None:
@@ -256,7 +256,7 @@ class GameLifecycleTests(unittest.TestCase):
                     "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('demo','Demo','Demo','K','1')"
                 )
             game_dir = base / "LAN" / "demo"
-            source_dir = game_dir / ".ouisync"
+            source_dir = game_dir / ".iroh"
             source_dir.mkdir(parents=True)
             cover = source_dir / "cover.webp"
             cover.write_bytes(b"cover")

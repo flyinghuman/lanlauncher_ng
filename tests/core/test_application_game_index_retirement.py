@@ -22,7 +22,7 @@ from tests.core.publisher_trust_fixtures import (
 
 
 class GameIndexRetirementTests(unittest.TestCase):
-    def test_verified_ouisync_index_game_appears_in_main_catalog(self) -> None:
+    def test_verified_share_index_game_appears_in_main_catalog(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             database = open_database(str(root / "app.db"))
@@ -46,7 +46,7 @@ class GameIndexRetirementTests(unittest.TestCase):
                             "version": "20261108",
                             "size_gb": 8.1,
                             "lan_supported": True,
-                            "game_provider_type": "ouisync",
+                            "game_provider_type": "iroh",
                             "distribution": {
                                 "schema_version": 1,
                                 "archive": {
@@ -59,9 +59,8 @@ class GameIndexRetirementTests(unittest.TestCase):
                             "llng": {
                                 "schema_version": 1,
                                 "distribution": {
-                                    "provider": "ouisync",
-                                    "read_token": "test-read-only-token",
-                                    "info_hash": "ab" * 20,
+                                    "provider": "iroh",
+                                    "token": "llng1:" + "ab" * 64,
                                 },
                             },
                         }
@@ -94,7 +93,7 @@ class GameIndexRetirementTests(unittest.TestCase):
                 self.assertEqual(result["items"][0]["title"], "0 A.D.")
                 self.assertEqual(result["items"][0]["version"], "20261108")
                 self.assertEqual(
-                    result["items"][0]["game_provider_type"], "ouisync"
+                    result["items"][0]["game_provider_type"], "iroh"
                 )
                 self.assertEqual(result["items"][0]["install_state"], "missing")
                 self.assertNotIn("test-read-only-token", json.dumps(result))
@@ -139,12 +138,12 @@ class GameIndexRetirementTests(unittest.TestCase):
                             {
                                 "game_id": "demo",
                                 "title": "Demo",
-                                "game_provider_type": "ouisync",
+                                "game_provider_type": "iroh",
                             },
                             {
                                 "game_id": "not-installed",
                                 "title": "Not installed",
-                                "game_provider_type": "ouisync",
+                                "game_provider_type": "iroh",
                             },
                         ],
                     }

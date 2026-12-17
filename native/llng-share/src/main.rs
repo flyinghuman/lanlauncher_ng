@@ -84,6 +84,22 @@ async fn discover_lan(endpoint: &Endpoint, lan: engine::Lan) -> Result<()> {
     Ok(())
 }
 
+/// Ctrl-C, or the request to end that a container or service manager sends.
+async fn stopped() -> Result<()> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut terminate = signal(SignalKind::terminate())?;
+        tokio::select! {
+            result = tokio::signal::ctrl_c() => result?,
+            _ = terminate.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    tokio::signal::ctrl_c().await?;
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -99,10 +115,10 @@ async fn main() -> Result<()> {
         "publish" => {
             for pair in &args[2..] {
                 let (name, folder) = pair.split_once('=').context(usage)?;
-                let token = engine.publish(name, PathBuf::from(folder), None).await?;
+                let token = engine.publish(name, PathBuf::from(folder), None, Vec::new()).await?;
                 println!("TICKET {token} {name}");
             }
-            tokio::signal::ctrl_c().await?;
+            stopped().await?;
         }
         "get" => {
             let text = args.get(2).context(usage)?;
@@ -119,7 +135,7 @@ async fn main() -> Result<()> {
                 status.uploaded
             );
             // Keeps serving the others until stopped.
-            tokio::signal::ctrl_c().await?;
+            stopped().await?;
         }
         _ => bail!(usage),
     }

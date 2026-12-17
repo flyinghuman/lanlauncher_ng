@@ -31,8 +31,7 @@ class LanMetadataConsumptionTests(unittest.TestCase):
             "description": {"en": "LAN description", "de": "LAN Beschreibung"},
             "key": "wrong-key", "game_provider_type": "local",
             "llng": {"schema_version": 1, "distribution": {
-                "provider": "ouisync", "read_token": "token",
-                "info_hash": "ab" * 20, "editable_files": [],
+                "provider": "iroh", "token": "llng1:" + "ab" * 64, "editable_files": [],
             }},
             "game_start": {"file": "local/launch.sh", "args": ["--lan", "${GAME_DIR}"]},
             "installer_tasks": [{"name": "winetricks", "packages": ["directplay"]}],
@@ -59,8 +58,8 @@ class LanMetadataConsumptionTests(unittest.TestCase):
         detail = self.repo.get_game("demo", locale="de")
         self.assertEqual(detail["title"], "LAN Titel")
         self.assertEqual(detail["readme"], "LAN Beschreibung")
-        self.assertEqual(detail["key"], "ab" * 20)
-        self.assertEqual(detail["game_provider_type"], "ouisync")
+        self.assertEqual(detail["key"], "ab" * 32)
+        self.assertEqual(detail["game_provider_type"], "iroh")
         self.assertEqual(detail["metadata"]["game_start"]["file"], "local/launch.sh")
         self.assertEqual(detail["metadata"]["installer"]["tasks"][0]["name"], "winetricks")
         self.assertEqual(detail["metadata"]["links"][0]["url"], "https://example.org/game")

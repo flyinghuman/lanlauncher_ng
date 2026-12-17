@@ -37,11 +37,11 @@ fn hash(data: &[u8]) -> String {
 impl Channel {
     /// Describe every file below `dir` (publisher side). Returns the channel and the manifest
     /// bytes. Files unchanged since the last call (size and time) are not read again.
-    pub fn publish(dir: &Path, cache: &Path) -> Result<(Self, Vec<u8>)> {
+    pub fn publish(dir: &Path, cache: &Path, exclude: &[String]) -> Result<(Self, Vec<u8>)> {
         let known = Cache::load(cache);
         let mut files = Vec::new();
         let mut seen = Cache::default();
-        for name in names(dir)? {
+        for name in names(dir, exclude)? {
             let path = dir.join(safe_path(&name)?);
             let stamp = Stamp::of(&path)?;
             let entry = match known.entry(&name, stamp) {
@@ -235,18 +235,22 @@ fn describe(path: &Path, name: String) -> Result<FileEntry> {
     }
 }
 
-/// The publishable files below `dir`, sorted.
-fn names(dir: &Path) -> Result<Vec<String>> {
+/// The publishable files below `dir`, sorted, without the excluded top-level entries.
+fn names(dir: &Path, exclude: &[String]) -> Result<Vec<String>> {
     let mut names = Vec::new();
     list_files(dir, "", &mut names)?;
+    names.retain(|name| {
+        let top = name.split('/').next().unwrap_or_default();
+        !exclude.iter().any(|excluded| excluded == top)
+    });
     names.sort();
     Ok(names)
 }
 
 /// Changes whenever a file below `dir` is added, removed or modified; reads no file.
-pub fn folder_stamp(dir: &Path) -> Result<String> {
+pub fn folder_stamp(dir: &Path, exclude: &[String]) -> Result<String> {
     let mut hasher = blake3::Hasher::new();
-    for name in names(dir)? {
+    for name in names(dir, exclude)? {
         let stamp = Stamp::of(&dir.join(safe_path(&name)?))?;
         hasher.update(format!("{name}\0{}\0{}\0", stamp.size, stamp.modified).as_bytes());
     }
@@ -361,7 +365,9 @@ mod tests {
         fs::write(seed.join("sub/game.bin"), &data).unwrap();
         fs::write(seed.join("old.txt"), b"old").unwrap();
         fs::write(seed.join(".hidden"), b"x").unwrap();
-        let (first, bytes) = Channel::publish(&seed, &published).unwrap();
+        fs::create_dir(seed.join("local")).unwrap();
+        fs::write(seed.join("local/installed"), b"x").unwrap();
+        let (first, bytes) = Channel::publish(&seed, &published, &["local".into()]).unwrap();
         let manifest = Manifest::parse(&bytes).unwrap();
         assert_eq!(manifest.files.len(), 2);
 
@@ -380,7 +386,7 @@ mod tests {
         data[PIECE_SIZE as usize + 5] = 2;
         fs::write(seed.join("sub/game.bin"), &data).unwrap();
         fs::remove_file(seed.join("old.txt")).unwrap();
-        let (second, bytes) = Channel::publish(&seed, &published).unwrap();
+        let (second, bytes) = Channel::publish(&seed, &published, &["local".into()]).unwrap();
         let next = Manifest::parse(&bytes).unwrap();
         let update = receive(&next);
         assert_eq!(copy(&second, &update), 1);
@@ -397,7 +403,7 @@ mod tests {
         let (seed, leech, state) = (folder("seed2"), folder("leech2"), folder("state2"));
         let finished = state.join("finished.json");
         fs::write(seed.join("game.bin"), b"content").unwrap();
-        let (first, bytes) = Channel::publish(&seed, &state.join("published.json")).unwrap();
+        let (first, bytes) = Channel::publish(&seed, &state.join("published.json"), &[]).unwrap();
         let manifest = Manifest::parse(&bytes).unwrap();
         let receiver = Arc::new(Channel::receive(&leech, manifest.clone(), &finished).unwrap());
         copy(&first, &receiver);

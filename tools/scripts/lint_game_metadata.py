@@ -45,7 +45,7 @@ def _tokens(raw: Any) -> list[str] | None:
 
 def _game_id_for(metadata_path: Path) -> str:
     folder = metadata_path.parent
-    if folder.name == ".ouisync":
+    if folder.name == ".iroh":
         folder = folder.parent
     return folder.name
 

@@ -21,7 +21,7 @@ class CatalogImportTests(unittest.TestCase):
             with db.connection:
                 db.connection.execute(
                     "INSERT INTO game_catalog(id, title_en, title_de, key, game_provider_type) "
-                    "VALUES ('global', 'Global', 'Global', 'OUISYNC_TOKEN', 'Ouisync')"
+                    "VALUES ('global', 'Global', 'Global', 'TOKEN', 'Iroh')"
                 )
                 db.connection.execute(
                     "INSERT INTO extra_sync_items(game_id, game_key, title_en, game_provider_type) "
@@ -33,7 +33,7 @@ class CatalogImportTests(unittest.TestCase):
                 )
 
             repo = CatalogRepository(db.connection)
-            self.assertEqual(repo.list_game_provider_types(), {"ouisync", "resilio"})
+            self.assertEqual(repo.list_game_provider_types(), {"iroh", "resilio"})
             db.connection.close()
 
     def _create_legacy_db(self, path: Path, version: str) -> None:
@@ -431,7 +431,7 @@ class CatalogImportTests(unittest.TestCase):
                 game_id="demo",
                 title="Demo",
                 version="2.0",
-                game_provider_type="ouisync",
+                game_provider_type="iroh",
             )
             repo = CatalogRepository(
                 db.connection, metadata_lookup=lambda _game_id: metadata
@@ -529,7 +529,7 @@ class GameIndexMembershipTests(unittest.TestCase):
             repo = CatalogRepository(db.connection)
             entry = GameMetadata(
                 game_id="indexed", title="Indexed", version="1.0",
-                game_provider_type="ouisync",
+                game_provider_type="iroh",
             )
             repo.reconcile_game_index_catalog([entry])
             self.assertTrue(repo.set_game_hidden("indexed", True))

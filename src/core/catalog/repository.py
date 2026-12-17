@@ -10,7 +10,8 @@ from threading import Lock
 from typing import Any, Callable
 
 from src.core.catalog.metadata import GameMetadata, MetadataStore, _parse_metadata
-from src.core.catalog.game_index import OuisyncRepositoryAccess
+from src.core.catalog.game_index import ShareAccess
+from src.core.sync.share_provider import TOKEN_PATTERN
 from src.core.catalog.lan_catalog import reconcile_snapshot
 
 
@@ -90,7 +91,7 @@ class CatalogRepository:
                 provider = str(
                     metadata.game_provider_type or metadata.distribution_provider or ""
                 ).strip().lower()
-                if not game_id or provider != "ouisync":
+                if not game_id or provider != "iroh":
                     continue
                 title_en = str(metadata.title or game_id)
                 title_de = str(metadata.title_de or metadata.title or game_id)
@@ -100,7 +101,7 @@ class CatalogRepository:
                         id, title_en, title_de, key, release_year, publisher, size_gb,
                         readme_en, readme_de, max_players, master_required, genre_id,
                         version, game_provider_type, hidden
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ouisync', 0)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'iroh', 0)
                     ON CONFLICT(id) DO UPDATE SET
                         title_en = excluded.title_en,
                         title_de = excluded.title_de,
@@ -172,7 +173,7 @@ class CatalogRepository:
                 "SELECT l.game_id, l.index_path, l.metadata_json FROM lan_catalog_entries l "
                 "JOIN game_catalog g ON g.id = l.game_id COLLATE NOCASE "
                 "WHERE l.game_id = ? COLLATE NOCASE AND (l.available = 1 OR l.retained = 1) "
-                "AND lower(g.game_provider_type) = 'ouisync'", (game_id,)
+                "AND lower(g.game_provider_type) = 'iroh'", (game_id,)
             ).fetchone()
         if row is None:
             return None
@@ -185,12 +186,12 @@ class CatalogRepository:
                 return None
             llng = item.get("llng") if isinstance(item.get("llng"), dict) else {}
             distribution = llng.get("distribution") if isinstance(llng.get("distribution"), dict) else {}
-            if distribution.get("provider") == "ouisync":
-                info_hash = str(distribution.get("info_hash") or "")
-                return replace(metadata, key=info_hash, game_provider_type="ouisync",
-                               distribution_provider="ouisync",
-                               distribution_read_token=str(distribution.get("read_token") or ""),
-                               distribution_info_hash=info_hash, image=None, video=None,
+            token = str(distribution.get("token") or "")
+            if distribution.get("provider") == "iroh" and TOKEN_PATTERN.fullmatch(token):
+                return replace(metadata, key=token[6:70], game_provider_type="iroh",
+                               distribution_provider="iroh",
+                               distribution_read_token=token,
+                               distribution_info_hash="", image=None, video=None,
                                source_file=str(row[1]))
             return None
         except (ValueError, TypeError, OSError):
@@ -201,7 +202,7 @@ class CatalogRepository:
         with self._lock:
             rows = self._conn.execute(
                 "SELECT l.game_id FROM lan_catalog_entries l LEFT JOIN game_catalog g ON g.id = l.game_id COLLATE NOCASE "
-                "WHERE l.available = 0 AND (g.id IS NULL OR (l.retained = 1 AND lower(g.game_provider_type) = 'ouisync'))"
+                "WHERE l.available = 0 AND (g.id IS NULL OR (l.retained = 1 AND lower(g.game_provider_type) = 'iroh'))"
             ).fetchall()
         return [str(row[0]) for row in rows]
 
@@ -210,43 +211,20 @@ class CatalogRepository:
             row = self._conn.execute(
                 "SELECT l.available FROM lan_catalog_entries l LEFT JOIN game_catalog g ON g.id = l.game_id COLLATE NOCASE "
                 "WHERE l.game_id = ? COLLATE NOCASE AND (l.available = 1 OR g.id IS NULL "
-                "OR (l.retained = 1 AND lower(g.game_provider_type) = 'ouisync')) ", (game_id,)
+                "OR (l.retained = 1 AND lower(g.game_provider_type) = 'iroh')) ", (game_id,)
             ).fetchone()
         return bool(row[0]) if row is not None else None
 
-    def lan_game_ouisync_access(self, game_id: str) -> OuisyncRepositoryAccess | None:
+    def lan_game_share_access(self, game_id: str) -> ShareAccess | None:
         """Return a private LAN token only to the game-sync path, never catalog payloads."""
-        with self._lock:
-            row = self._conn.execute(
-                "SELECT l.game_id, l.metadata_json FROM lan_catalog_entries l "
-                "JOIN game_catalog g ON g.id = l.game_id COLLATE NOCASE "
-                "WHERE l.game_id = ? COLLATE NOCASE AND (l.available = 1 OR l.retained = 1) "
-                "AND lower(g.game_provider_type) = 'ouisync'",
-                (game_id,),
-            ).fetchone()
-        if row is None:
+        metadata = self.lan_game_metadata(game_id)
+        if metadata is None:
             return None
-        try:
-            item = json.loads(row[1])
-            llng = item.get("llng") if isinstance(item, dict) else None
-            distribution = llng.get("distribution") if isinstance(llng, dict) else None
-            if not isinstance(distribution, dict):
-                return None
-            token = distribution.get("read_token")
-            info_hash = distribution.get("info_hash")
-            if distribution.get("provider") != "ouisync" or not isinstance(token, str) or not isinstance(info_hash, str):
-                return None
-            if not token or token != token.strip() or not info_hash:
-                return None
-            return OuisyncRepositoryAccess(
-                game_id=str(row[0]),
-                read_token=token,
-                expected_info_hash=info_hash,
-                editable_files=tuple(),
-                repository_namespace="lan-repository",
-            )
-        except (ValueError, TypeError, OSError):
-            return None
+        return ShareAccess(
+            game_id=metadata.game_id,
+            token=metadata.distribution_read_token,
+            editable_files=(),
+        )
 
     def non_lan_share_game_ids(self) -> set[str]:
         """Hide catalog/provider-owned games from the private LAN share inventory."""

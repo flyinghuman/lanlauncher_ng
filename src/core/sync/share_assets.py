@@ -10,11 +10,39 @@ import json
 import os
 import shutil
 import uuid
-from pathlib import Path, PurePosixPath
-
-from src.core.sync.ouisync_repository import _metadata_launch_names, _safe_entry_name
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 _LEGACY_SCRIPTS = ("game_start.cmd", "game_start.sh", "server_start.cmd", "server_start.sh")
+
+
+def _safe_entry_name(value: str) -> str:
+    path = PurePosixPath(str(value).replace("\\", "/"))
+    windows_path = PureWindowsPath(str(value))
+    if (
+        not value
+        or path.is_absolute()
+        or windows_path.is_absolute()
+        or bool(windows_path.drive)
+        or not path.parts
+        or any(part == ".." or ":" in part or part.startswith(".") for part in path.parts)
+    ):
+        raise ValueError("share_entry_unsafe")
+    return path.as_posix()
+
+
+def _metadata_launch_names(source: Path) -> set[str]:
+    try:
+        payload = json.loads((source / "metadata.json").read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return set()
+    game_start = payload.get("game_start") if isinstance(payload, dict) else None
+    filename = game_start.get("file") if isinstance(game_start, dict) else ""
+    if not isinstance(filename, str) or not filename.strip():
+        return set()
+    try:
+        return {_safe_entry_name(filename)}
+    except ValueError:
+        return set()
 
 
 def copy_channel_assets(

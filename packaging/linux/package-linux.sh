@@ -43,14 +43,11 @@ mkdir -p \
   "$OUT/data/legacy" \
   "$OUT/data/logs" \
   "$OUT/data/sync" \
-  "$OUT/data/ouisync" \
   "$OUT/vendor/bin" \
   "$OUT/vendor/bin/linux-x64" \
   "$OUT/vendor/licenses" \
   "$OUT/vendor/licenses/resilio" \
-  "$OUT/vendor/python" \
-  "$OUT/vendor/licenses/ouisync" \
-  "$OUT/vendor/licenses/msgpack" \
+  "$OUT/vendor/licenses/llng-share" \
   "$OUT/site" \
   "$OUT/docs" \
   "$OUT/scripts/wrappers" \
@@ -66,13 +63,7 @@ fi
 if compgen -G "vendor/bin/linux-x64/*" > /dev/null; then
   cp -R vendor/bin/linux-x64/* "$OUT/vendor/bin/linux-x64"
 fi
-if [[ -d "vendor/python" ]]; then
-  cp -R vendor/python/. "$OUT/vendor/python/"
-fi
-find "$OUT/vendor/python" -type d -name '__pycache__' -prune -exec rm -rf {} +
-find "$OUT/vendor/python" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
-cp vendor/licenses/ouisync/* "$OUT/vendor/licenses/ouisync/"
-cp vendor/licenses/msgpack/LICENSE.txt "$OUT/vendor/licenses/msgpack/LICENSE.txt"
+cp vendor/licenses/llng-share/* "$OUT/vendor/licenses/llng-share/"
 cp -R docs/* "$OUT/docs"
 if [[ -d "site" ]]; then
   cp -R site/* "$OUT/site"
@@ -112,7 +103,7 @@ cat > "$OUT/config/core.json" <<'JSON'
   "log_path": "data/logs/log.txt",
   "log_level": "WARNING",
   "default_locale": "en",
-  "sync_provider": "ouisync",
+  "sync_provider": "iroh",
   "sync_binary_path": "vendor/bin/linux-x64/rslsync",
   "sync_config_path": "config/resilio/config.json",
   "sync_pid_path": "data/sync/rslsync.pid",
@@ -124,10 +115,6 @@ cat > "$OUT/config/core.json" <<'JSON'
   "sync_request_timeout_seconds": 2,
   "sync_retry_count": 3,
   "sync_startup_retry_seconds": 8,
-  "ouisync_binary_path": "vendor/bin/linux-x64/ouisync",
-  "ouisync_config_dir": "data/ouisync",
-  "ouisync_log_path": "data/logs/ouisync.log",
-  "ouisync_startup_timeout_seconds": 15,
   "tool_manifest_path": "app/tools/manifest.json",
   "repo_root": ".",
   "install_scripts_root": "scripts/wrappers",

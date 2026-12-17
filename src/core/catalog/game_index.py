@@ -25,9 +25,7 @@ from src.core.catalog.publisher_trust import (
 from src.core.catalog.game_ids import is_safe_game_id
 
 _GAME_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
-_INFO_HASH_RE = re.compile(r"^[^\s\x00]{1,256}$")
 _SHARE_TOKEN_RE = re.compile(r"llng1:[0-9a-f]{128}")
-_MAX_OUISYNC_TOKEN_LENGTH = 8192
 _MAX_EDITABLE_FILES = 4096
 
 
@@ -232,29 +230,11 @@ def _parse_llng_distribution(raw: Any) -> tuple[str, str, str, list[str]] | None
     provider = _coerce_string(distribution.get("provider")).lower()
     if provider == "iroh":
         return _parse_share_distribution(distribution)
-    raw_read_token = distribution.get("read_token")
-    if (
-        provider != "ouisync"
-        or not isinstance(raw_read_token, str)
-        or raw_read_token != raw_read_token.strip()
-    ):
-        return None
-    read_token = raw_read_token
-    raw_info_hash = distribution.get("info_hash", "")
-    if not isinstance(raw_info_hash, str):
-        return None
-    info_hash = raw_info_hash
-    editable_files = _parse_editable_files(distribution)
-    if editable_files is None:
-        return None
-    if (
-        not read_token
-        or len(read_token) > _MAX_OUISYNC_TOKEN_LENGTH
-        or any(char.isspace() or ord(char) < 32 for char in read_token)
-        or (info_hash and not _INFO_HASH_RE.fullmatch(info_hash))
-    ):
-        return None
-    return provider, read_token, info_hash, editable_files
+    if provider == "ouisync":
+        # No longer supported. The entry stays listed, so an index from before the
+        # switch does not retire games until the current one has arrived.
+        return "ouisync", "", "", []
+    return None
 
 
 @dataclass(frozen=True)
@@ -263,18 +243,6 @@ class _IndexSnapshot:
     source_text: str
     entries: dict[str, GameMetadata]
     source_kind: str = "cache"
-
-
-@dataclass(frozen=True)
-class OuisyncRepositoryAccess:
-    """Secret per-game capability, available only from a verified v2 index."""
-
-    game_id: str
-    read_token: str = field(repr=False)
-    expected_info_hash: str = ""
-    editable_files: tuple[str, ...] = ()
-    repository_namespace: str = "repository"
-    peer_addrs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -403,7 +371,7 @@ class GameIndexStore:
             return True
 
     def managed_game_entries(self) -> list[GameMetadata] | None:
-        """Return installable Ouisync metadata only from the validated local index."""
+        """Return the metadata of distributed games only from the validated local index."""
         with self._lock:
             snapshot = self._snapshot
             if snapshot is None or snapshot.source_kind != "local":
@@ -484,23 +452,6 @@ class GameIndexStore:
             return None
         return metadata
 
-    def ouisync_repository_access(
-        self, game_id: str
-    ) -> OuisyncRepositoryAccess | None:
-        metadata = self.get(game_id)
-        if (
-            metadata is None
-            or metadata.distribution_provider != "ouisync"
-            or not metadata.distribution_read_token
-        ):
-            return None
-        return OuisyncRepositoryAccess(
-            game_id=metadata.game_id,
-            read_token=metadata.distribution_read_token,
-            expected_info_hash=metadata.distribution_info_hash,
-            editable_files=tuple(metadata.distribution_editable_files),
-        )
-
     def share_access(self, game_id: str) -> ShareAccess | None:
         metadata = self.get(game_id)
         if (
@@ -514,31 +465,6 @@ class GameIndexStore:
             token=metadata.distribution_read_token,
             editable_files=tuple(metadata.distribution_editable_files),
         )
-
-    def ouisync_catalog_entries(self, locale: str = "en") -> list[dict[str, str]]:
-        """Return safe labels for signed Ouisync games without exposing their tokens."""
-        snapshot = self._snapshot
-        if snapshot is None:
-            return []
-        result = []
-        for game_id, metadata in snapshot.entries.items():
-            if (
-                metadata.distribution_provider != "ouisync"
-                or not metadata.distribution_read_token
-                or metadata.lan_supported is False
-            ):
-                continue
-            info_hash = str(metadata.distribution_info_hash or "").strip()
-            if not info_hash:
-                continue
-            result.append(
-                {
-                    "game_id": game_id,
-                    "title": metadata.effective_title(locale),
-                    "info_hash": info_hash,
-                }
-            )
-        return result
 
     def _read_remote_index(self) -> str | None:
         if not self._index_url:
@@ -736,7 +662,7 @@ class GameIndexStore:
             raw.get("game_provider_type") or raw.get("provider_type")
         ).lower()
         if game_provider_type == "syncthing":
-            game_provider_type = "ouisync"
+            game_provider_type = "iroh"
         if game_provider_type not in {"", "resilio", "ouisync", "iroh", "local"}:
             game_provider_type = ""
 

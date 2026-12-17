@@ -9,7 +9,7 @@ import threading
 import unittest
 from pathlib import Path
 from threading import Event
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from src.core.config.loader import AppConfig
 from src.core.platform.base import ActionResult
@@ -75,7 +75,7 @@ class _StartingSyncProvider(_FakeSyncProvider):
         )
 
 
-class _FailingOuisyncProvider(_FakeSyncProvider):
+class _FailingShareProvider(_FakeSyncProvider):
     def start(self) -> SyncStatus:
         raise OSError("sync_launch_failed")
 
@@ -100,7 +100,7 @@ class _FakeDualRouter:
         self.ouisync.running = True
 
     def provider_for_type(self, provider_type: str):
-        if provider_type == "ouisync":
+        if provider_type == "iroh":
             return self.ouisync
         return self.resilio
 
@@ -323,12 +323,12 @@ class ApplicationSyncWatchdogTests(unittest.TestCase):
                 app._run_sync_watchdog_provider_cycle(  # noqa: SLF001
                     provider, logger, allow_resilio=False, run_game_tasks=False
                 )
-            self.assertIn("INFO:test.watchdog:sync_watchdog_provider_start provider=ouisync", first.output)
+            self.assertIn("INFO:test.watchdog:sync_watchdog_provider_start provider=iroh", first.output)
 
             # The running process dies (for example an OOM kill) and is restarted.
             provider.ouisync.running = False
             provider.ouisync.status = lambda: SyncStatus(
-                provider="ouisync",
+                provider="iroh",
                 running=False,
                 state="failed",
                 last_error="ouisync_process_exited:-9",
@@ -340,7 +340,7 @@ class ApplicationSyncWatchdogTests(unittest.TestCase):
                 )
             self.assertIn(
                 "WARNING:test.watchdog:sync_watchdog_provider_restart_triggered "
-                "provider=ouisync state=failed reason=ouisync_process_exited:-9",
+                "provider=iroh state=failed reason=ouisync_process_exited:-9",
                 second.output,
             )
             self.assertEqual(provider.ouisync.started, 2)
@@ -375,7 +375,7 @@ class ApplicationSyncWatchdogTests(unittest.TestCase):
 
     def test_sync_start_logs_provider_exception(self) -> None:
         app = Application(AppConfig(bind_port=0))
-        provider = _FailingOuisyncProvider()
+        provider = _FailingShareProvider()
         app._state.sync_provider = provider  # noqa: SLF001
         app._state.user_settings = UserSettings(  # noqa: SLF001
             nickname="Tester",
@@ -389,19 +389,19 @@ class ApplicationSyncWatchdogTests(unittest.TestCase):
         try:
             with self.assertLogs("src.core.service.app", level="WARNING") as logs:
                 status = app._sync_start()  # noqa: SLF001
-            self.assertEqual(status["provider"], "ouisync")
+            self.assertEqual(status["provider"], "llng-share")
             self.assertFalse(status["running"])
             self.assertEqual(status["state"], "failed")
             self.assertEqual(status["last_error"], "sync_launch_failed")
             self.assertTrue(
                 any(
-                    "sync_start_failed provider=_FailingOuisyncProvider" in line
+                    "sync_start_failed provider=_FailingShareProvider" in line
                     for line in logs.output
                 )
             )
             self.assertTrue(
                 any(
-                    "sync_start_failed provider=ouisync state=failed" in line
+                    "sync_start_failed provider=llng-share state=failed" in line
                     for line in logs.output
                 )
             )
@@ -567,33 +567,6 @@ class ApplicationSyncWatchdogTests(unittest.TestCase):
             self.assertEqual(adapter.requests[0][2], "lan")
         finally:
             app._server.server_close()  # noqa: SLF001 explicit cleanup for bound test server
-
-    def test_ouisync_network_mode_uses_the_ouisync_binary_and_switches_discovery(self) -> None:
-        app = Application(AppConfig(bind_port=0))
-        adapter = _FakePlatformAdapter()
-        app._state.platform_adapter = adapter  # noqa: SLF001
-        modes: list[str] = []
-
-        class _Ouisync:
-            def apply_network_mode(self, mode: str) -> dict:
-                modes.append(mode)
-                return {"ok": True}
-
-        class _Router:
-            def provider_for_type(self, provider_type: str):
-                return _Ouisync() if provider_type == "ouisync" else None
-
-        app._state.sync_provider = _Router()  # noqa: SLF001
-        try:
-            result = app._set_resilio_network_mode({"mode": "lan", "provider": "ouisync"})  # noqa: SLF001
-            self.assertTrue(result["ok"])
-            self.assertEqual(adapter.providers, ["ouisync"])
-            self.assertEqual(adapter.requests[0][1], app._config.ouisync_binary_path)  # noqa: SLF001
-            self.assertEqual(modes, ["lan"])
-            bad = app._set_resilio_network_mode({"mode": "lan", "provider": "other"})  # noqa: SLF001
-            self.assertEqual(bad["message"], "invalid_network_provider")
-        finally:
-            app._server.server_close()  # noqa: SLF001
 
     def test_set_local_network_private_uses_platform_adapter(self) -> None:
         app = Application(AppConfig(bind_port=0))
@@ -776,99 +749,6 @@ class ApplicationSyncWatchdogTests(unittest.TestCase):
         try:
             status = app._folder_sync_status(Path("demo"), expected_size_gb=0.5)  # noqa: SLF001
             self.assertEqual(status["down_eta"], 16)
-        finally:
-            app._server.server_close()  # noqa: SLF001 explicit cleanup for bound test server
-
-    def test_ouisync_lan_management_publishes_selected_games_and_client_catalog(
-        self,
-    ) -> None:
-        import tempfile
-
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        root = Path(temp.name)
-        library = root / "library"
-        (library / "shared").mkdir(parents=True)
-        (library / "shared" / "metadata.json").write_text(
-            '{"game_id":"shared","title":"Shared"}\n', encoding="utf-8"
-        )
-        app = Application(
-            AppConfig(
-                bind_port=0, db_path=str(root / "state.db"), library_path=str(library)
-            )
-        )
-        provider = _ManagedOuisyncProvider()
-        app._state.sync_provider = provider  # noqa: SLF001
-        app._lan_shares.write(["shared"])  # noqa: SLF001
-        app._state.repository = Mock()
-        app._state.repository.list_sync_targets.return_value = [
-            {"id": "demo", "key": "SECRET", "title": "Demo"}
-        ]
-        app._state.repository.get_game.return_value = {
-            "install_state": "missing",
-        }
-        app._state.user_settings = UserSettings(  # noqa: SLF001
-            nickname="Tester",
-            theme="dark",
-            log_level="WARNING",
-            auto_start_sync=True,
-            library_path_initialized=True,
-            windows_game_drive_letter="D",
-            linux_install_path=str(library),
-            lan_mode="server",
-        )
-        try:
-            with (
-                patch("src.core.service.app.publish_shared_games") as publish,
-                patch.object(app, "_try_import_lan_catalog"),
-                patch.object(app, "_ensure_lan_server_settings"),
-            ):
-                app._ouisync_manage_lan_cycle()  # noqa: SLF001
-            self.assertEqual(provider.approved, [])
-            self.assertEqual(provider.folder_calls, [])
-            self.assertEqual(
-                provider.lan_publish_calls, [str(library / "locallansync")]
-            )
-            self.assertEqual(publish.call_args.args[0], library)
-            self.assertEqual(
-                publish.call_args.args[1],
-                [{"id": "shared", "path": str(library / "shared")}],
-            )
-            publish.call_args.kwargs["ouisync_publisher"](str(library / "shared"))
-            self.assertEqual(
-                provider.lan_repository_paths,
-                [
-                    str(library / "locallansync" / ".ouisync" / "lan-repository"),
-                    str(library / "shared" / ".ouisync" / "lan-repository"),
-                ],
-            )
-            self.assertEqual(
-                provider.lan_reconcile_calls,
-                [
-                    [
-                        str(library / "locallansync" / ".ouisync" / "lan-repository"),
-                        str(library / "shared" / ".ouisync" / "lan-repository"),
-                    ]
-                ],
-            )
-        finally:
-            app._server.server_close()  # noqa: SLF001 explicit cleanup for bound test server
-
-        app._state.user_settings = UserSettings(  # noqa: SLF001
-            nickname="Tester",
-            theme="dark",
-            log_level="WARNING",
-            auto_start_sync=True,
-            library_path_initialized=True,
-            windows_game_drive_letter="D",
-            linux_install_path=str(library),
-            lan_mode="client",
-        )
-        try:
-            with patch.object(app, "_ouisync_lan_catalog_cycle") as catalog_cycle:
-                app._ouisync_manage_lan_cycle()  # noqa: SLF001
-                catalog_cycle.assert_called_once()
-            self.assertEqual(provider.paused, [])
         finally:
             app._server.server_close()  # noqa: SLF001 explicit cleanup for bound test server
 

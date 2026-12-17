@@ -541,7 +541,7 @@ def _parse_metadata(
         raw.get("game_provider_type", raw.get("provider_type"))
     ).lower()
     if game_provider_type == "syncthing":
-        game_provider_type = "ouisync"
+        game_provider_type = "iroh"
     if game_provider_type not in {"", "resilio", "ouisync", "iroh", "local"}:
         game_provider_type = ""
 

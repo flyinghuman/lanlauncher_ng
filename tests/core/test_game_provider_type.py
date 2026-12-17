@@ -32,12 +32,12 @@ class GameProviderTypeTests(unittest.TestCase):
         )
 
     def test_empty_type_without_resilio_secret_keeps_ouisync_default(self) -> None:
-        self.assertEqual(self._resolve({"key": "0AD", "game_provider_type": ""}), "ouisync")
+        self.assertEqual(self._resolve({"key": "0AD", "game_provider_type": ""}), "iroh")
 
     def test_explicit_type_wins_over_key(self) -> None:
         self.assertEqual(
-            self._resolve({"key": RESILIO_SECRET, "game_provider_type": "ouisync"}),
-            "ouisync",
+            self._resolve({"key": RESILIO_SECRET, "game_provider_type": "iroh"}),
+            "iroh",
         )
 
     def test_metadata_type_is_used_when_entry_type_is_empty(self) -> None:
@@ -46,10 +46,10 @@ class GameProviderTypeTests(unittest.TestCase):
                 {
                     "key": RESILIO_SECRET,
                     "game_provider_type": "",
-                    "metadata": {"catalog": {"game_provider_type": "ouisync"}},
+                    "metadata": {"catalog": {"game_provider_type": "iroh"}},
                 }
             ),
-            "ouisync",
+            "iroh",
         )
 
     def test_sync_start_of_legacy_resilio_game_uses_resilio_and_logs(self) -> None:
@@ -89,11 +89,11 @@ class GameProviderTypeTests(unittest.TestCase):
         app = self._app()
         app._state.repository.get_game.return_value = {
             "key": "0AD",
-            "game_provider_type": "ouisync",
+            "game_provider_type": "iroh",
         }
         app._state.sync_provider = Mock()
         app._state.game_index_store = Mock()
-        app._state.game_index_store.ouisync_repository_access.return_value = None
+        app._state.game_index_store.share_access.return_value = None
         with (
             patch.object(app, "_is_game_disabled", return_value=False),
             patch.object(app, "_lan_mode", return_value="standalone"),
@@ -104,8 +104,8 @@ class GameProviderTypeTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertTrue(
             any(
-                "game_sync_start game_id=0ad provider=ouisync ok=False "
-                "message=ouisync_catalog_access_unavailable" in line
+                "game_sync_start game_id=0ad provider=iroh ok=False "
+                "message=share_catalog_access_unavailable" in line
                 for line in logs.output
             ),
             logs.output,

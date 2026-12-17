@@ -13,8 +13,9 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from src.core.sync.share_provider import TOKEN_PATTERN
+
 _ID = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$")
-_INFO_HASH = re.compile(r"^[^\s\x00]{1,256}$")
 _MAX_INDEX_BYTES = 16 * 1024 * 1024
 
 
@@ -73,22 +74,16 @@ def validate_snapshot(value: Any) -> dict[str, Any]:
             title_valid = isinstance(title, str) and bool(title.strip())
         llng = game.get("llng")
         distribution = llng.get("distribution") if isinstance(llng, dict) else None
-        oui_token = distribution.get("read_token") if isinstance(distribution, dict) else None
-        oui_hash = distribution.get("info_hash") if isinstance(distribution, dict) else None
-        oui_valid = (
+        token = distribution.get("token") if isinstance(distribution, dict) else None
+        distribution_valid = (
             isinstance(llng, dict)
             and llng.get("schema_version") == 1
             and isinstance(distribution, dict)
-            and distribution.get("provider") == "ouisync"
-            and isinstance(oui_token, str)
-            and bool(oui_token)
-            and oui_token == oui_token.strip()
-            and len(oui_token) <= 8192
-            and not any(char.isspace() or ord(char) < 32 for char in oui_token)
-            and isinstance(oui_hash, str)
-            and bool(_INFO_HASH.fullmatch(oui_hash))
+            and distribution.get("provider") == "iroh"
+            and isinstance(token, str)
+            and bool(TOKEN_PATTERN.fullmatch(token))
         )
-        if not title_valid or not oui_valid:
+        if not title_valid or not distribution_valid:
             raise InvalidLanSnapshot("lan_index_game_invalid")
         media = game.get("media", {})
         if not isinstance(media, dict):

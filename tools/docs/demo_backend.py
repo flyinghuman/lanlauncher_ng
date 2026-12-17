@@ -229,7 +229,7 @@ class DemoBackend:
                 conn.execute(
                     "INSERT INTO game_catalog(id, title_en, title_de, key, release_year, size_gb, readme_en, readme_de,"
                     " max_players, genre_id, version, game_provider_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (game_id, title, title, game_id.upper(), year, size, text_en, text_de, players, genre, "1.0", "ouisync"),
+                    (game_id, title, title, game_id.upper(), year, size, text_en, text_de, players, genre, "1.0", "iroh"),
                 )
                 (covers / f"{game_id}.svg").write_text(_cover_svg(game_id, title), encoding="utf-8")
         repo = CatalogRepository(conn, metadata_root=self.root / "metadata")
@@ -245,7 +245,7 @@ class DemoBackend:
             "nickname": self.text["nickname"], "theme": "dark", "log_level": "WARNING", "auto_start_sync": True,
             "sync_only_mode": False, "library_path_initialized": True, "windows_game_drive_letter": "D",
             "linux_install_path": "/srv/games", "linux_windows_runtime": "wine", "linux_proton_path": "",
-            "linux_proton_ge_path": "", "lan_mode": "server", "ouisync_storage_path": "", "platform": "linux",
+            "linux_proton_ge_path": "", "lan_mode": "server", "platform": "linux",
             "effective_library_path": "/srv/games", "ui_preferences": prefs,
             "provider_interfaces": self._providers(),
         }
@@ -253,7 +253,7 @@ class DemoBackend:
     @staticmethod
     def _providers() -> list[dict]:
         return [
-            {"provider_type": "ouisync", "title": "Ouisync", "iframe_url": "", "open_url": "", "available": True,
+            {"provider_type": "iroh", "title": "LLNG Share", "iframe_url": "", "open_url": "", "available": True,
              "running": True, "state": "running", "pid": 4242, "last_error": ""},
             {"provider_type": "resilio", "title": "Resilio", "iframe_url": "", "open_url": "", "available": False,
              "running": False, "state": "disabled", "pid": None, "last_error": ""},
@@ -280,26 +280,24 @@ class DemoBackend:
                 "installed": state in {"installed", "update"}, "needs_update": state == "update",
                 "down_speed": 7_400_000 if installing else 0, "upload_speed": 0, "down_eta": 95 if installing else 0}
 
-    def _ouisync_inventory(self, *_args) -> dict:
-        repositories = []
-        for index, (game_id, _title, _genre, size, *_rest) in enumerate(GAMES[:6]):
-            total = int(size * 4000) + 120
-            done = total * 45 // 100 if _rest[2] == "downloading" else total
-            repositories.append({
-                "info_hash": f"{index + 1:040x}", "label": game_id, "game_id": game_id, "sync_enabled": True,
-                "local_block_count": done, "repository_block_count": total, "peer_count": 6,
-                "connected_peer_count": 3, "throughput_rx": 0 if done == total else 6_100_000,
-                "throughput_tx": 900_000, "settings": {}, "entries": [],
-            })
+    def _share_channels(self) -> dict:
+        def channel(name, size, done, peers, publishing=False):
+            return {
+                "name": name, "publishing": publishing, "paused": False, "error": "",
+                "phase": "publishing" if publishing else ("complete" if done == size else "downloading"),
+                "total_bytes": size, "done_bytes": done, "downloaded": done, "uploaded": size // 3,
+                "peers": peers, "outside_library": False,
+            }
+
         return {
-            "available": True, "repositories": repositories, "peer_count": 6, "connected_peer_count": 3,
-            "network": {"throughput_rx": 6_100_000, "throughput_tx": 5_400_000},
-            "provider": {"running": True, "last_error": ""},
-            "catalog": [{"game_id": game[0], "title": game[1], "info_hash": f"{index + 1:040x}"}
-                        for index, game in enumerate(GAMES[:8])],
+            "available": True,
+            "channels": [
+                channel("ng_provider", 2_400_000_000, 2_400_000_000, 3),
+                channel("SuperTuxKart", 1_500_000_000, 630_000_000, 4),
+                channel("0 A.D.", 3_960_000_000, 3_960_000_000, 2),
+            ],
         }
 
-    # -- party ---------------------------------------------------------------
     def _act(self, client, action: str, payload: dict | None = None) -> dict:
         result = self.hub.service.perform(client, action, payload or {})
         if not result.get("ok"):
@@ -444,7 +442,7 @@ class DemoBackend:
             "127.0.0.1", port,
             started_ok=lambda: True, repo_supplier=lambda: self.repo,
             scan_run=s(), rescan_start=s(), rescan_status=s({"running": False}),
-            sync_status=lambda: {"provider": "ouisync", "running": True, "state": "running", "pid": 4242, "last_error": ""},
+            sync_status=lambda: {"provider": "iroh", "running": True, "state": "running", "pid": 4242, "last_error": ""},
             sync_metrics=self._speed, sync_start=s(), sync_stop=s(),
             platform_info=s({"platform": "linux"}), available_storage_locations=s([]),
             winetricks_packages_read=s({"packages": []}), install_prerequisites_bundle=s(),
@@ -466,7 +464,7 @@ class DemoBackend:
             app_update_check=s({"available": False}), app_update_rollback=s(),
             app_feature_flags_read=lambda: {"lan_party": True},
             sync_metrics_for_game=lambda _game_id: self._speed(),
-            ouisync_repository_inventory_read=self._ouisync_inventory,
+            share_channels_read=self._share_channels,
             sync_providers_read=self._providers, sync_provider_action=s(),
             lan_game_inventory_read=lambda *args, **kwargs: {"root_path": "/srv/games", "folders": [], "message": ""},
             party_hub=self.hub,

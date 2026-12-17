@@ -28,8 +28,7 @@ def make_snapshot(source="server-one", games=None):
                 "game_id": "demo",
                 "title": {"en": "Demo", "de": "Beispiel"},
                 "llng": {"schema_version": 1, "distribution": {
-                    "provider": "ouisync", "read_token": "token",
-                    "info_hash": "ab" * 20, "editable_files": [],
+                    "provider": "iroh", "token": "llng1:" + "ab" * 64, "editable_files": [],
                 }},
                 "version": "2",
                 "media": {"image_url": "images/demo.jpg"},
@@ -86,7 +85,7 @@ class LanCatalogTests(unittest.TestCase):
         )
         with patch.object(app, "_effective_library_path", return_value=str(self.root)):
             app._ensure_lan_server_settings()
-        snapshot = read_settings(self.root / "locallansync" / ".ouisync" / "settings.json")
+        snapshot = read_settings(self.root / "locallansync" / ".iroh" / "settings.json")
         self.assertEqual(snapshot["schema_version"], 1)
         self.assertEqual(snapshot["disable_games"], ["demo"])
         self.assertEqual(snapshot["stats_url"], "https://lan.example/stats.php")
@@ -122,8 +121,8 @@ class LanCatalogTests(unittest.TestCase):
         self.assertEqual(self.apply(data)["updated"], 1)
         game = self.repo.get_game("demo", "de")
         self.assertEqual(game["title"], "Beispiel")
-        self.assertEqual(game["key"], "ab" * 20)
-        self.assertEqual(game["game_provider_type"], "ouisync")
+        self.assertEqual(game["key"], "ab" * 32)
+        self.assertEqual(game["game_provider_type"], "iroh")
         game_dir = self.root / "demo"
         game_dir.mkdir()
         (game_dir / "file.txt").write_text("data")
@@ -142,71 +141,47 @@ class LanCatalogTests(unittest.TestCase):
         )
         self.assertEqual(self.apply(data)["updated"], 1)
 
-    def test_ouisync_private_entry_stores_token_only_for_sync_access(self):
-        token = "private-read-capability"
-        data = make_snapshot(games=[{
+    def private_game(self, token):
+        return {
             "game_id": "private-demo",
             "title": {"en": "Private Demo", "de": "Privates Spiel"},
-            "llng": {
-                "schema_version": 1,
-                "distribution": {
-                    "provider": "ouisync",
-                    "read_token": token,
-                    "info_hash": "ab" * 20,
-                    "editable_files": [],
-                },
-            },
-        }])
-        self.assertEqual(self.apply(data)["updated"], 1)
+            "llng": {"schema_version": 1, "distribution": {
+                "provider": "iroh", "token": token, "editable_files": [],
+            }},
+        }
+
+    def test_private_entry_stores_token_only_for_sync_access(self):
+        token = "llng1:" + "cd" * 64
+        self.assertEqual(self.apply(make_snapshot(games=[self.private_game(token)]))["updated"], 1)
         game = self.repo.get_game("private-demo", "en")
-        self.assertEqual(game["game_provider_type"], "ouisync")
-        self.assertEqual(game["key"], "ab" * 20)
+        self.assertEqual(game["game_provider_type"], "iroh")
+        self.assertEqual(game["key"], "cd" * 32)
         self.assertNotIn(token, repr(game))
-        access = self.repo.lan_game_ouisync_access("private-demo")
-        self.assertEqual(access.game_id, "private-demo")
-        self.assertEqual(access.read_token, token)
-        self.assertEqual(access.expected_info_hash, "ab" * 20)
+        access = self.repo.lan_game_share_access("private-demo")
+        self.assertEqual((access.game_id, access.token), ("private-demo", token))
 
-    def test_invalid_ouisync_private_capability_rejects_whole_snapshot(self):
-        data = make_snapshot(games=[{
-            "game_id": "private-demo",
-            "title": "Private Demo",
-            "llng": {"schema_version": 1, "distribution": {
-                "provider": "ouisync", "read_token": "bad token", "info_hash": "hash"
-            }},
-        }])
+    def test_invalid_private_token_rejects_whole_snapshot(self):
         with self.assertRaises(InvalidLanSnapshot):
-            self.apply(data)
+            self.apply(make_snapshot(games=[self.private_game("bad token")]))
 
-    def test_game_sync_uses_private_ouisync_access_instead_of_public_index(self):
-        token = "private-read-capability"
-        self.apply(make_snapshot(games=[{
-            "game_id": "private-demo",
-            "title": "Private Demo",
-            "llng": {"schema_version": 1, "distribution": {
-                "provider": "ouisync", "read_token": token, "info_hash": "ab" * 20
-            }},
-        }]))
+    def test_game_sync_uses_the_private_token_instead_of_the_public_index(self):
+        token = "llng1:" + "cd" * 64
+        self.apply(make_snapshot(games=[self.private_game(token)]))
         app = Application(AppConfig(library_path=str(self.root), bind_port=0))
         self.addCleanup(app._server.server_close)
         app._state.repository = self.repo
-        app._state.user_settings = SimpleNamespace(
-            lan_mode="client", sync_only_mode=False
-        )
-        sync = Mock()
-        sync.provider_for_game = None
-        sync.start_game_materialization.return_value = (True, "started")
-        sync.folder_sync_status.return_value = {"active": False, "progress_percent": 0}
-        sync.game_materialization_status.return_value = {
-            "phase": "materializing", "progress_percent": 0, "error": ""
-        }
-        app._state.sync_provider = sync
-        with patch.object(app, "_sync_provider_for_game", return_value=sync):
+        app._state.user_settings = SimpleNamespace(lan_mode="client", sync_only_mode=False)
+        app._state.sync_provider = Mock(spec=["folder_sync_status"])
+        app._state.sync_provider.folder_sync_status.return_value = {"active": False, "progress_percent": 0}
+        share = Mock()
+        share.ensure_folder_synced.return_value = (True, "ok")
+        share.folder_sync_status.return_value = {"active": True, "progress_percent": 0}
+        share.channel_status.return_value = None
+        with patch.object(app, "_share_provider", return_value=share):
             result = app._game_sync_start("private-demo")
         self.assertTrue(result["ok"])
-        access = sync.start_game_materialization.call_args.args[0]
-        self.assertEqual(access.read_token, token)
-        self.assertEqual(access.expected_info_hash, "ab" * 20)
+        self.assertEqual(share.ensure_folder_synced.call_args.args[1], token)
+
     def test_removed_installed_game_retained_then_can_be_restored(self):
         self.apply(make_snapshot())
         self.repo.set_install_state("demo", "installed", "1")
@@ -240,7 +215,7 @@ class LanCatalogTests(unittest.TestCase):
         app = Application(AppConfig(library_path=str(self.root), bind_port=0))
         self.addCleanup(app._server.server_close)
         app._state.repository = self.repo
-        app._ouisync_manage_lan_cycle()
+        app._share_manage_lan_cycle()
         self.assertEqual(self.repo.get_game("demo")["install_state"], "installed")
         self.assertFalse(self.repo.lan_game_available("demo"))
         sync = Mock()

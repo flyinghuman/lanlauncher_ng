@@ -142,13 +142,8 @@ def make_handler(
     lan_server_settings_update: Callable[[dict], dict] | None = None,
     lan_server_settings_read: Callable[[], dict] | None = None,
     lan_disabled_game_ids_read: Callable[[], list[str]] | None = None,
-    ouisync_repository_inventory_read: Callable[[str, str, str], dict] | None = None,
-    ouisync_debug_action: Callable[[str], dict] | None = None,
-    ouisync_repository_settings_update: Callable[[str, dict], dict] | None = None,
-    ouisync_repository_action: Callable[[str, str], dict] | None = None,
-    ouisync_repository_entry_copy: Callable[[str, str, str], dict] | None = None,
+    share_channels_read: Callable[[], dict] | None = None,
     extra_sync_items_import_bootstrap: Callable[[dict], dict] | None = None,
-    ouisync_peer_action: Callable[[str, str], dict] | None = None,
     party_hub: Any | None = None,
     firewall_status: Callable[[], dict] | None = None,
     firewall_repair: Callable[[], dict] | None = None,
@@ -581,33 +576,11 @@ def make_handler(
                 self._send_json({"providers": providers})
                 return
 
-            if route == "/sync/providers/ouisync/repositories":
-                if ouisync_repository_inventory_read is None:
-                    self._send_json(
-                        {
-                            "available": False,
-                            "error": "sync_provider_unavailable",
-                            "repositories": [],
-                            "catalog": [],
-                            "network": {},
-                        }
-                    )
+            if route == "/sync/providers/iroh/channels":
+                if share_channels_read is None:
+                    self._send_json({"available": False, "channels": []})
                     return
-                self._send_json(
-                    ouisync_repository_inventory_read(
-                        params.get("info_hash", [""])[0],
-                        params.get("path", ["/"])[0],
-                        params.get("locale", ["en"])[0],
-                    )
-                )
-                return
-
-            if route == "/sync/providers/ouisync/debug":
-                mode = params.get("mode", [""])[0]
-                if ouisync_debug_action is None or mode not in {"health", "ng-provider"}:
-                    self._send_json({"error": "sync_provider_unavailable"}, status=HTTPStatus.SERVICE_UNAVAILABLE)
-                    return
-                self._send_json({"result": ouisync_debug_action(mode)})
+                self._send_json(share_channels_read())
                 return
 
             if route.startswith("/sync/providers/"):
@@ -1049,13 +1022,8 @@ def make_handler(
                 "/catalog/games/local-settings",
                 "/app/log-level",
                 "/platform/resilio-network-mode",
-                "/platform/ouisync-network-mode",
+                "/platform/iroh-network-mode",
                 "/platform/set-local-network-private",
-                "/sync/providers/ouisync/debug",
-                "/sync/providers/ouisync/settings",
-                "/sync/providers/ouisync/repository-action",
-                "/sync/providers/ouisync/copy-entry",
-                "/sync/providers/ouisync/peers",
                 "/lan/games",
                 "/party/action",
                 "/platform/firewall",
@@ -1187,53 +1155,11 @@ def make_handler(
                 result = extra_sync_item_delete_data(body)
             elif route == "/platform/resilio-network-mode":
                 result = set_resilio_network_mode(body)
-            elif route == "/platform/ouisync-network-mode":
-                # Same handler and firewall rules as Resilio, scoped to Ouisync.
-                result = set_resilio_network_mode({**body, "provider": "ouisync"})
+            elif route == "/platform/iroh-network-mode":
+                # Same handler and firewall rules as Resilio, scoped to llng-share.
+                result = set_resilio_network_mode({**body, "provider": "iroh"})
             elif route == "/platform/set-local-network-private":
                 result = set_local_network_private(body)
-            elif route == "/sync/providers/ouisync/debug":
-                result = (
-                    ouisync_debug_action(str(body.get("action", "")))
-                    if ouisync_debug_action is not None
-                    else {"ok": False, "message": "sync_provider_unavailable"}
-                )
-            elif route == "/sync/providers/ouisync/settings":
-                settings = body.get("settings")
-                result = (
-                    ouisync_repository_settings_update(
-                        str(body.get("info_hash", "")),
-                        settings if isinstance(settings, dict) else {},
-                    )
-                    if ouisync_repository_settings_update is not None
-                    else {"ok": False, "message": "sync_provider_unavailable"}
-                )
-            elif route == "/sync/providers/ouisync/repository-action":
-                result = (
-                    ouisync_repository_action(
-                        str(body.get("action", "")), str(body.get("info_hash", ""))
-                    )
-                    if ouisync_repository_action is not None
-                    else {"ok": False, "message": "sync_provider_unavailable"}
-                )
-            elif route == "/sync/providers/ouisync/copy-entry":
-                result = (
-                    ouisync_repository_entry_copy(
-                        str(body.get("info_hash", "")),
-                        str(body.get("path", "")),
-                        str(body.get("destination_directory", ".")),
-                    )
-                    if ouisync_repository_entry_copy is not None
-                    else {"ok": False, "message": "sync_provider_unavailable"}
-                )
-            elif route == "/sync/providers/ouisync/peers":
-                result = (
-                    ouisync_peer_action(
-                        str(body.get("action", "")), str(body.get("address", ""))
-                    )
-                    if ouisync_peer_action is not None
-                    else {"ok": False, "message": "sync_provider_unavailable"}
-                )
             elif route == "/platform/firewall":
                 if body.get("action") != "repair":
                     result = {"ok": False, "message": "firewall_action_invalid"}
@@ -1381,13 +1307,8 @@ def create_server(
     lan_server_settings_update: Callable[[dict], dict] | None = None,
     lan_server_settings_read: Callable[[], dict] | None = None,
     lan_disabled_game_ids_read: Callable[[], list[str]] | None = None,
-    ouisync_repository_inventory_read: Callable[[str, str, str], dict] | None = None,
-    ouisync_debug_action: Callable[[str], dict] | None = None,
-    ouisync_repository_settings_update: Callable[[str, dict], dict] | None = None,
-    ouisync_repository_action: Callable[[str, str], dict] | None = None,
-    ouisync_repository_entry_copy: Callable[[str, str, str], dict] | None = None,
+    share_channels_read: Callable[[], dict] | None = None,
     extra_sync_items_import_bootstrap: Callable[[dict], dict] | None = None,
-    ouisync_peer_action: Callable[[str, str], dict] | None = None,
     party_hub: Any | None = None,
     firewall_status: Callable[[], dict] | None = None,
     firewall_repair: Callable[[], dict] | None = None,
@@ -1459,13 +1380,8 @@ def create_server(
         lan_server_settings_update,
         lan_server_settings_read,
         lan_disabled_game_ids_read,
-        ouisync_repository_inventory_read,
-        ouisync_debug_action,
-        ouisync_repository_settings_update,
-        ouisync_repository_action,
-        ouisync_repository_entry_copy,
+        share_channels_read,
         extra_sync_items_import_bootstrap,
-        ouisync_peer_action,
         party_hub,
         firewall_status=firewall_status,
         firewall_repair=firewall_repair,

@@ -45,7 +45,7 @@ class WindowsUpdaterWrapperTests(unittest.TestCase):
         script = Path("scripts/wrappers/windows/llng-updater.ps1").read_text(encoding="utf-8-sig")
         body = script.split("function Repair-FirewallRules", 1)[1].split("\nfunction ", 1)[0]
         self.assertIn("if (-not (Test-IsAdministrator)) {\n        return", body.replace("\r\n", "\n"))
-        for protocol, port in (("UDP", 28384), ("TCP", 28385), ("UDP", 20209), ("UDP", 28386)):
+        for protocol, port in (("UDP", 28384), ("TCP", 28385), ("UDP", 4433), ("UDP", 28386)):
             self.assertIn(f'@("{protocol}", {port})', body)
         self.assertIn('"name=$name" dir=in action=allow', body)
         self.assertIn("delete rule name=all dir=in", body, "the block rule Windows may keep for the launcher program")

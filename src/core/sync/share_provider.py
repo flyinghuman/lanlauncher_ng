@@ -34,10 +34,14 @@ class ShareError(RuntimeError):
     """A failed request; the text is a stable message key."""
 
 
-def channel_name(folder: str | Path) -> str:
-    """The channel of a folder, stable across restarts."""
+def channel_name(folder: str | Path, *, publishing: bool = False) -> str:
+    """The download or the publication of a folder, stable across restarts.
+
+    A LAN server offers the very folder it downloads into, so both need their own name.
+    """
     normalized = os.path.normcase(os.path.abspath(str(folder)))
-    return "c-" + hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:20]
+    prefix = "p-" if publishing else "c-"
+    return prefix + hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:20]
 
 
 def _error_key(detail: str) -> str:
@@ -85,7 +89,10 @@ class ShareSyncProvider:
         self._log_path = resolve(log_path)
         self._command = command
         self._listen_port = listen_port
-        self._network = network
+        self._default_network = network
+        self._held: set[str] = set()
+        # Publications the running program already offers.
+        self._published: set[str] = set()
         self._timeout = max(0.1, float(request_timeout_seconds))
         self._lock = threading.RLock()
         self._write_lock = threading.Lock()
@@ -103,6 +110,14 @@ class ShareSyncProvider:
         self._rate_sample: tuple[float, int, int] | None = None
         self._metrics = SyncMetrics(download_bps=0, upload_bps=0)
         self._wanted = self._load_wanted()
+        self._network = self._load_network()
+
+    def _load_network(self) -> str:
+        try:
+            value = (self._state_dir / "network").read_text(encoding="ascii").strip()
+        except (OSError, UnicodeError):
+            return self._default_network
+        return value if value in {"n0", "mdns"} else self._default_network
 
     # -- persisted wishes -------------------------------------------------
 
@@ -167,6 +182,7 @@ class ShareSyncProvider:
         ).start()
         self._status_at = 0.0
         self._rate_sample = None
+        self._published = set()
 
     def _read_replies(self, process: subprocess.Popen) -> None:
         assert process.stdout is not None
@@ -223,6 +239,7 @@ class ShareSyncProvider:
                 "name": name,
                 "folder": entry["folder"],
                 "allow": entry.get("allow"),
+                "exclude": entry.get("exclude", []),
             }
         return "subscribe", {
             "name": name,
@@ -389,20 +406,55 @@ class ShareSyncProvider:
             paused=False,
         )
 
-    def publish_folder(self, folder_path: str, allow: list[str] | None = None) -> str:
+    def publish_folder(
+        self, folder_path: str, allow: list[str] | None = None, exclude: tuple[str, ...] = ()
+    ) -> str:
         """Offer a folder to others; returns its token. The first call reads every file."""
         with self._lock:
-            name = channel_name(folder_path)
+            name = channel_name(folder_path, publishing=True)
             entry = {
                 "kind": "publish",
                 "folder": os.path.abspath(folder_path),
                 "allow": allow,
-                "paused": False,
+                "exclude": list(exclude),
+                "paused": bool(self._wanted.get(name, {}).get("paused")),
             }
+            previous = self._wanted.get(name, {})
+            if previous.get("token"):
+                unchanged = all(previous.get(k) == v for k, v in entry.items())
+                if unchanged and (name in self._published or entry["paused"]):
+                    return previous["token"]
+                entry["token"] = previous["token"]
             self._wanted[name] = entry
             self._save_wanted()
             call_arguments = self._request_for(entry, name)[1]
-        return str(self._call("publish", timeout=3600.0, **call_arguments)["token"])
+        token = str(self._call("publish", timeout=3600.0, **call_arguments)["token"])
+        with self._lock:
+            if name in self._wanted:
+                self._wanted[name]["token"] = token
+                self._save_wanted()
+                self._published.add(name)
+                if self._wanted[name].get("paused"):
+                    self._apply(name)
+            self._status_at = 0.0
+        return token
+
+    def published_folders(self) -> list[str]:
+        with self._lock:
+            return [
+                entry["folder"] for entry in self._wanted.values() if entry["kind"] == "publish"
+            ]
+
+    def unpublish(self, folder_path: str) -> None:
+        self._remove(channel_name(folder_path, publishing=True))
+
+    def wanted(self, folder_path: str) -> dict[str, Any] | None:
+        """What was last asked for this folder: kind, token, paused."""
+        for publishing in (False, True):
+            entry = self._wanted.get(channel_name(folder_path, publishing=publishing))
+            if entry:
+                return dict(entry)
+        return None
 
     def pause_folder_sync(self, folder_path: str) -> tuple[bool, str]:
         if channel_name(folder_path) not in self._wanted:
@@ -410,12 +462,42 @@ class ShareSyncProvider:
         return self._want(folder_path, paused=True)
 
     def set_folder_shared(self, folder_path: str, shared: bool) -> tuple[bool, str]:
-        return self._want(folder_path, paused=not shared)
+        """Offer what this folder holds to others, or stop doing so."""
+        results = []
+        with self._lock:
+            for publishing in (False, True):
+                name = channel_name(folder_path, publishing=publishing)
+                entry = self._wanted.get(name)
+                if entry is None:
+                    continue
+                self._wanted[name] = {**entry, "paused": not shared}
+                try:
+                    self._save_wanted()
+                    self._apply(name)
+                    results.append((True, "ok"))
+                except ShareError as exc:
+                    results.append((False, str(exc)))
+                except OSError:
+                    results.append((False, "share_state_unwritable"))
+        if not results:
+            return True, "share_channel_not_found"
+        return next((result for result in results if not result[0]), results[0])
 
     def remove_folder_sync(self, folder_path: str) -> tuple[bool, str]:
+        results = [
+            self._remove(channel_name(folder_path, publishing=publishing))
+            for publishing in (True, False)
+        ]
+        for result in results:
+            if not result[0]:
+                return result
+        removed = any(detail == "removed" for _, detail in results)
+        return True, "removed" if removed else "share_channel_not_found"
+
+    def _remove(self, name: str) -> tuple[bool, str]:
         with self._lock:
-            name = channel_name(folder_path)
             known = self._wanted.pop(name, None) is not None
+            self._published.discard(name)
             try:
                 if known:
                     self._save_wanted()
@@ -452,6 +534,7 @@ class ShareSyncProvider:
         """
         name = channel_name(folder_path)
         held = self._call("hold", name=name).get("revision")
+        self._held.add(name)
         try:
             result = callback(Path(folder_path))
             self._status_at = 0.0
@@ -464,6 +547,10 @@ class ShareSyncProvider:
                 self._call("release", name=name)
             except ShareError as exc:
                 logging.getLogger(__name__).warning("share_release_failed: %s", exc)
+            with self._lock:
+                self._held.discard(name)
+                if self._network_paused and name in self._wanted:
+                    self.set_network_paused(True)
 
     def set_seeds(self, seeds: list[dict[str, Any]]) -> None:
         """Peers to ask besides the publisher, such as a paired LAN server."""
@@ -481,6 +568,8 @@ class ShareSyncProvider:
         with self._lock:
             self._network_paused = bool(paused)
             for name in list(self._wanted):
+                if paused and name in self._held:
+                    continue  # an installation reads the folder; paused once it ends
                 try:
                     self._apply(name)
                 except ShareError as exc:
@@ -496,6 +585,25 @@ class ShareSyncProvider:
     def node_id(self) -> str:
         return str(self._call("node")["node"])
 
+    def listen_port(self) -> int:
+        """The UDP port actually in use; another program may hold the configured one."""
+        return int(self._call("node").get("port", 0))
+
+    def set_network(self, network: str) -> None:
+        """"n0" for the internet, "mdns" to stay on the local network."""
+        with self._lock:
+            if network == self._network:
+                return
+            self._network = network
+            try:
+                self._state_dir.mkdir(parents=True, exist_ok=True)
+                (self._state_dir / "network").write_text(network, encoding="ascii")
+            except OSError as exc:
+                logging.getLogger(__name__).warning("share_state_write_failed: %s", exc)
+            if self._alive():
+                self.stop()
+                self.start()
+
     def folder_sync_status(self, folder_path: str) -> dict[str, int | bool | str]:
         entry = self._wanted.get(channel_name(folder_path))
         channel = self.channel_status(folder_path) or {}
@@ -509,6 +617,28 @@ class ShareSyncProvider:
             "active": bool(entry) and not entry.get("paused"),
             "progress_percent": percent,
         }
+
+    def channels(self) -> list[dict[str, Any]]:
+        """Everything wanted, with what the program currently says about it."""
+        status = self._poll()
+        result = []
+        for name, entry in sorted(self._wanted.items(), key=lambda item: item[1]["folder"]):
+            channel = status.get(name, {})
+            result.append(
+                {
+                    "path": entry["folder"],
+                    "publishing": entry["kind"] == "publish",
+                    "paused": bool(entry.get("paused")),
+                    "phase": channel.get("phase", ""),
+                    "error": channel.get("error") or "",
+                    "total_bytes": channel.get("total_bytes", 0),
+                    "done_bytes": channel.get("done_bytes", 0),
+                    "downloaded": channel.get("downloaded", 0),
+                    "uploaded": channel.get("uploaded", 0),
+                    "peers": len(channel.get("peers", [])),
+                }
+            )
+        return result
 
     def list_managed_folders(self) -> dict:
         channels = self._poll()

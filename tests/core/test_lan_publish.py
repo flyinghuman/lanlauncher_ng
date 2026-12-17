@@ -26,27 +26,27 @@ class LanPublicationTests(unittest.TestCase):
         )
         (self.game / "cover.jpg").write_bytes(b"cover")
         self.shared = [{"id": "demo", "path": str(self.game)}]
-        self.index = self.root / "locallansync" / ".ouisync" / "index.json"
+        self.index = self.root / "locallansync" / ".iroh" / "index.json"
 
     @staticmethod
     def publisher(_folder):
-        return {"read_token": "private-game-token", "info_hash": "ab" * 20}
+        return "llng1:" + "ab" * 64
 
     def publish(self, folders=None):
         return publish_shared_games(
             self.root,
             self.shared if folders is None else folders,
-            ouisync_publisher=self.publisher,
+            publisher=self.publisher,
         )
 
-    def test_publishes_local_cover_and_imports_ouisync_capability(self):
+    def test_publishes_local_cover_and_imports_its_token(self):
         self.assertTrue(self.publish())
         snapshot = read_snapshot(self.index)
         generated = datetime.fromisoformat(snapshot["generated_at_utc"].replace("Z", "+00:00"))
         self.assertEqual(generated.utcoffset(), timezone.utc.utcoffset(generated))
         self.assertEqual(snapshot["schema_version"], 1)
         game = snapshot["games"][0]
-        self.assertEqual(game["llng"]["distribution"]["read_token"], "private-game-token")
+        self.assertEqual(game["llng"]["distribution"]["token"], "llng1:" + "ab" * 64)
         image = game["media"]["image_url"]
         self.assertEqual((self.index.parent / image).read_bytes(), b"cover")
         db = open_database(str(self.root / "catalog.db"))
@@ -55,11 +55,11 @@ class LanPublicationTests(unittest.TestCase):
         row = db.connection.execute(
             "SELECT key, game_provider_type FROM game_catalog WHERE id='demo'"
         ).fetchone()
-        self.assertEqual(tuple(row), ("ab" * 20, "ouisync"))
+        self.assertEqual(tuple(row), ("ab" * 32, "iroh"))
         self.assertFalse(self.publish())
 
-    def test_ouisync_metadata_and_cover_are_published_from_source_tree(self):
-        source = self.game / ".ouisync"
+    def test_channel_metadata_and_cover_are_published_from_source_tree(self):
+        source = self.game / ".iroh"
         source.mkdir()
         (source / "metadata.json").write_text(self.metadata.read_text(encoding="utf-8"), encoding="utf-8")
         (source / "cover.jpg").write_bytes(b"synced cover")
@@ -96,8 +96,8 @@ class LanPublicationTests(unittest.TestCase):
         self.publish()
         self.assertNotIn("media", read_snapshot(self.index)["games"][0])
 
-    def test_publication_requires_an_ouisync_publisher(self):
-        with self.assertRaisesRegex(ValueError, "ouisync_lan_publisher_unavailable"):
+    def test_publication_requires_an_publisher(self):
+        with self.assertRaisesRegex(ValueError, "share_publisher_unavailable"):
             publish_shared_games(self.root, self.shared)
 
 

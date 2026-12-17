@@ -44,11 +44,11 @@ class _ActionRouter:
     def __init__(self) -> None:
         self.providers = {
             "resilio": _ActionProvider("resilio"),
-            "ouisync": _ActionProvider("ouisync"),
+            "iroh": _ActionProvider("iroh"),
         }
 
     def provider_for_type(self, provider_type: str | None):
-        return self.providers["ouisync" if str(provider_type or "").strip().lower() == "ouisync" else "resilio"]
+        return self.providers["iroh" if str(provider_type or "").strip().lower() == "iroh" else "resilio"]
 
 
 class ApplicationSyncProviderActionTests(unittest.TestCase):
@@ -73,14 +73,14 @@ class ApplicationSyncProviderActionTests(unittest.TestCase):
                     app, "_persist_resilio_library_path", return_value=True
                 ) as mocked_persist,
             ):
-                start_result = app._sync_provider_action("ouisync", "start")  # noqa: SLF001
-                stop_result = app._sync_provider_action("ouisync", "stop")  # noqa: SLF001
+                start_result = app._sync_provider_action("iroh", "start")  # noqa: SLF001
+                stop_result = app._sync_provider_action("iroh", "stop")  # noqa: SLF001
                 restart_result = app._sync_provider_action("resilio", "restart")  # noqa: SLF001
 
             self.assertTrue(start_result["running"])
-            self.assertEqual(router.providers["ouisync"].started, 1)
+            self.assertEqual(router.providers["iroh"].started, 1)
             self.assertEqual(router.providers["resilio"].started, 1)
-            self.assertEqual(router.providers["ouisync"].stopped, 1)
+            self.assertEqual(router.providers["iroh"].stopped, 1)
             self.assertEqual(router.providers["resilio"].stopped, 1)
             self.assertFalse(stop_result["running"])
             self.assertTrue(restart_result["running"])
@@ -104,10 +104,10 @@ class ApplicationSyncProviderActionTests(unittest.TestCase):
         )
 
         try:
-            result = app._sync_provider_action("ouisync", "start")  # noqa: SLF001
+            result = app._sync_provider_action("iroh", "start")  # noqa: SLF001
             self.assertEqual(result["state"], "blocked")
             self.assertEqual(result["last_error"], "library_path_not_initialized")
-            self.assertEqual(router.providers["ouisync"].started, 0)
+            self.assertEqual(router.providers["iroh"].started, 0)
         finally:
             app._server.server_close()  # noqa: SLF001 explicit cleanup for bound test server
 

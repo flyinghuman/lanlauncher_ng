@@ -61,7 +61,7 @@ class DuplicateGameIdTests(unittest.TestCase):
                 "schema_version": 1,
                 "source": {"id": "server", "folder_id": "locallansync"},
                 "games": [
-                    {"game_id": "DEMO", "title": "Demo", "llng": {"schema_version": 1, "distribution": {"provider": "ouisync", "read_token": "token", "info_hash": "ab" * 20}}}
+                    {"game_id": "DEMO", "title": "Demo", "llng": {"schema_version": 1, "distribution": {"provider": "iroh", "token": "llng1:" + "ab" * 64}}}
                 ],
             },
         )
@@ -82,7 +82,7 @@ class DuplicateGameIdTests(unittest.TestCase):
                 "schema_version": 1,
                 "source": {"id": "server", "folder_id": "locallansync"},
                 "games": [
-                    {"game_id": "demo", "title": "Demo", "llng": {"schema_version": 1, "distribution": {"provider": "ouisync", "read_token": "token", "info_hash": "ab" * 20}}}
+                    {"game_id": "demo", "title": "Demo", "llng": {"schema_version": 1, "distribution": {"provider": "iroh", "token": "llng1:" + "ab" * 64}}}
                 ],
             },
         )

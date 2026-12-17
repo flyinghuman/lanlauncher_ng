@@ -2,7 +2,7 @@
   "items": [
     {
       "game_id": "ng_provider",
-      "game_key": "https://ouisync.net/r#AwEg_h0QVG-0VinnxFNkd_nd4_iK_tiVNO5v4b8U3-XgIJ0g059WEZ8yaS8sgFuoEL7EOFUP2NQE4iNH7ib-_-aPjxQ?name=ng_provider",
+      "game_key": "llng1:15c9867384e7cf8eed12d17437b174c922147f96d81faa5e129f9161028309a4e16bcfdc89bce8aa591ed9dfac2fc1e58a95a51c3a640c0443b7dda1d45bf7eb",
       "title_en": "NG-Provider",
       "title_de": "NG-Provider",
       "release_year": "2026",
@@ -16,7 +16,7 @@
       "visible_in_gamelist": false,
       "sync_enabled": true,
       "is_game_provider": true,
-      "game_provider_type": "ouisync",
+      "game_provider_type": "iroh",
       "has_game_db": false,
       "packed_image_path": "",
       "packed_image_password": ""

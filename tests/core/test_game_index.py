@@ -19,8 +19,10 @@ from tests.core.publisher_trust_fixtures import (
 )
 
 
+TOKEN = "llng1:" + "a1" * 64
+
 class GameIndexStoreTests(unittest.TestCase):
-    def test_v2_parses_namespaced_ouisync_distribution_without_exposing_token(self):
+    def test_v2_parses_namespaced_share_distribution_without_exposing_token(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             update_dir = root / "ng_provider" / "update"
@@ -47,7 +49,7 @@ class GameIndexStoreTests(unittest.TestCase):
                             "version": "2.0",
                             "runner": "proton",
                             "installer_tasks": [{"name": "protontricks", "args": "vcrun2019"}],
-                            "game_provider_type": "ouisync",
+                            "game_provider_type": "iroh",
                             "distribution": {
                                 "schema_version": 1,
                                 "archive": {
@@ -60,9 +62,8 @@ class GameIndexStoreTests(unittest.TestCase):
                             "llng": {
                                 "schema_version": 1,
                                 "distribution": {
-                                    "provider": "ouisync",
-                                    "read_token": "private-read-token",
-                                    "info_hash": "expected-hash",
+                                    "provider": "iroh",
+                                    "token": TOKEN,
                                     "editable_files": [
                                         "game_start.cmd",
                                         "bin/game.dll",
@@ -85,9 +86,8 @@ class GameIndexStoreTests(unittest.TestCase):
 
             self.assertIsNotNone(metadata)
             assert metadata is not None
-            self.assertEqual(metadata.distribution_provider, "ouisync")
-            self.assertEqual(metadata.distribution_read_token, "private-read-token")
-            self.assertEqual(metadata.distribution_info_hash, "expected-hash")
+            self.assertEqual(metadata.distribution_provider, "iroh")
+            self.assertEqual(metadata.distribution_read_token, TOKEN)
             self.assertEqual(metadata.version, "2.0")
             self.assertEqual(metadata.effective_description("de"), "Lokale Beschreibung.")
             self.assertEqual(metadata.effective_description("en"), "Localized description.")
@@ -105,22 +105,15 @@ class GameIndexStoreTests(unittest.TestCase):
                 metadata.distribution_editable_files,
                 ["game_start.cmd", "bin/game.dll"],
             )
-            access = store.ouisync_repository_access("demo")
+            access = store.share_access("demo")
             self.assertIsNotNone(access)
             assert access is not None
             self.assertEqual(access.game_id, "demo")
-            self.assertEqual(access.read_token, "private-read-token")
-            self.assertEqual(access.expected_info_hash, "expected-hash")
-            self.assertNotIn("private-read-token", repr(access))
-            self.assertIsNone(store.ouisync_repository_access("other-game"))
-            catalog_entries = store.ouisync_catalog_entries("en")
-            self.assertEqual(
-                catalog_entries,
-                [{"game_id": "demo", "title": "Demo", "info_hash": "expected-hash"}],
-            )
-            self.assertNotIn("private-read-token", json.dumps(catalog_entries))
+            self.assertEqual(access.token, TOKEN)
+            self.assertNotIn(TOKEN, repr(access))
+            self.assertIsNone(store.share_access("other-game"))
             public_payload = json.dumps(metadata.as_payload())
-            self.assertNotIn("private-read-token", public_payload)
+            self.assertNotIn(TOKEN, public_payload)
 
     def test_v2_rejects_unsafe_editable_file_mapping(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -140,8 +133,8 @@ class GameIndexStoreTests(unittest.TestCase):
                             "llng": {
                                 "schema_version": 1,
                                 "distribution": {
-                                    "provider": "ouisync",
-                                    "read_token": "token",
+                                    "provider": "iroh",
+                                    "token": TOKEN,
                                     "editable_files": ["../../outside.exe"],
                                 },
                             },
@@ -174,8 +167,8 @@ class GameIndexStoreTests(unittest.TestCase):
                                 "llng": {
                                     "schema_version": 1,
                                     "distribution": {
-                                        "provider": "ouisync",
-                                        "read_token": "must-not-be-used",
+                                        "provider": "iroh",
+                                        "token": TOKEN,
                                     },
                                 },
                             }
@@ -191,7 +184,7 @@ class GameIndexStoreTests(unittest.TestCase):
             self.assertIsNotNone(metadata)
             assert metadata is not None
             self.assertEqual(metadata.distribution_read_token, "")
-            self.assertIsNone(store.ouisync_repository_access("legacy"))
+            self.assertIsNone(store.share_access("legacy"))
 
     def test_v2_unsigned_index_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -208,8 +201,8 @@ class GameIndexStoreTests(unittest.TestCase):
                                 "llng": {
                                     "schema_version": 1,
                                     "distribution": {
-                                        "provider": "ouisync",
-                                        "read_token": "must-not-be-used",
+                                        "provider": "iroh",
+                                        "token": TOKEN,
                                     },
                                 },
                             }
@@ -270,8 +263,8 @@ class GameIndexStoreTests(unittest.TestCase):
                             "llng": {
                                 "schema_version": 1,
                                 "distribution": {
-                                    "provider": "ouisync",
-                                    "read_token": "revocable-token",
+                                    "provider": "iroh",
+                                    "token": "llng1:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
                                 },
                             },
                         }
@@ -288,7 +281,7 @@ class GameIndexStoreTests(unittest.TestCase):
             metadata = store.get("revoked-game")
             self.assertIsNotNone(metadata)
             assert metadata is not None
-            self.assertEqual(metadata.distribution_read_token, "revocable-token")
+            self.assertEqual(metadata.distribution_read_token, "llng1:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4")
 
             registry_path.write_text(
                 json.dumps(publisher_registry(2, revoked=True)), encoding="utf-8"
@@ -320,8 +313,8 @@ class GameIndexStoreTests(unittest.TestCase):
                                 "llng": {
                                     "schema_version": 1,
                                     "distribution": {
-                                        "provider": "ouisync",
-                                        "read_token": token,
+                                        "provider": "iroh",
+                                        "token": token,
                                     },
                                 },
                             },
@@ -331,7 +324,7 @@ class GameIndexStoreTests(unittest.TestCase):
                     encoding="utf-8",
                 )
 
-            write_index(2, "new-token")
+            write_index(2, "llng1:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3")
             store = GameIndexStore(
                 "",
                 root / "cache" / "index.json",
@@ -341,14 +334,14 @@ class GameIndexStoreTests(unittest.TestCase):
             metadata = store.get("rotated-game")
             self.assertIsNotNone(metadata)
             assert metadata is not None
-            self.assertEqual(metadata.distribution_read_token, "new-token")
+            self.assertEqual(metadata.distribution_read_token, "llng1:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3")
 
-            write_index(1, "old-token")
+            write_index(1, "llng1:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2")
             store.refresh_if_changed()
             metadata = store.get("rotated-game")
             self.assertIsNotNone(metadata)
             assert metadata is not None
-            self.assertEqual(metadata.distribution_read_token, "new-token")
+            self.assertEqual(metadata.distribution_read_token, "llng1:c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3")
 
     def test_provider_index_is_local_and_resolves_media_into_provider_tree(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -408,7 +401,7 @@ class GameIndexStoreTests(unittest.TestCase):
                                 {
                                     "game_id": "managed",
                                     "title": "Managed",
-                                    "game_provider_type": "ouisync",
+                                    "game_provider_type": "iroh",
                                 },
                                 {
                                     "game_id": "ouisync-managed",
@@ -416,8 +409,8 @@ class GameIndexStoreTests(unittest.TestCase):
                                     "llng": {
                                         "schema_version": 1,
                                         "distribution": {
-                                            "provider": "ouisync",
-                                            "read_token": "read-only",
+                                            "provider": "iroh",
+                                            "token": TOKEN,
                                             "info_hash": "ab" * 20,
                                         },
                                     },
@@ -576,7 +569,7 @@ class GameIndexStoreTests(unittest.TestCase):
                         "community_url": "community/",
                         "lan_supported": True,
                         "max_players": "8",
-                        "game_provider_type": "ouisync",
+                        "game_provider_type": "iroh",
                         "media": {"image": "games/demo/media/cover.svg"},
                         "links": [
                             {
@@ -601,7 +594,7 @@ class GameIndexStoreTests(unittest.TestCase):
             self.assertEqual(metadata.publisher, "")
             self.assertTrue(metadata.lan_supported)
             self.assertEqual(metadata.max_players, "8")
-            self.assertEqual(metadata.game_provider_type, "ouisync")
+            self.assertEqual(metadata.game_provider_type, "iroh")
             self.assertEqual(metadata.links[0]["url"], "https://example.org/discord")
             self.assertEqual(metadata.links[1]["url"], "https://example.org/game")
             self.assertEqual(

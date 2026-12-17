@@ -30,8 +30,7 @@ def snapshot():
                 "game_id": "demo",
                 "title": {"en": "Demo", "de": "Demo"},
                 "llng": {"schema_version": 1, "distribution": {
-                    "provider": "ouisync", "read_token": "token",
-                    "info_hash": "ab" * 20, "editable_files": [],
+                    "provider": "iroh", "token": "llng1:" + "ab" * 64, "editable_files": [],
                 }},
                 "media": {"image_url": "images/demo.jpg"},
                 "custom_field": {"preserved": True},

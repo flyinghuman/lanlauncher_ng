@@ -366,7 +366,7 @@ function Repair-FirewallRules([string]$targetPath) {
     }
     try {
         $netsh = Join-Path $env:SystemRoot "System32\netsh.exe"
-        foreach ($rule in @(@("UDP", 28384), @("TCP", 28385), @("UDP", 20209), @("UDP", 28386))) {
+        foreach ($rule in @(@("UDP", 28384), @("TCP", 28385), @("UDP", 4433), @("UDP", 28386))) {
             $name = "LANLauncherNG $($rule[0]) $($rule[1])"
             & $netsh advfirewall firewall delete rule "name=$name" | Out-Null
             & $netsh advfirewall firewall add rule "name=$name" dir=in action=allow "protocol=$($rule[0])" "localport=$($rule[1])" profile=any | Out-Null
@@ -379,7 +379,7 @@ function Repair-FirewallRules([string]$targetPath) {
         # LLNG-412: allow the sync programs by program rule, like the setup, so Windows
         # does not ask about them. Resilio's btsync.exe is a local drop-in; the rule may
         # precede the file. Deleting first drops a block rule, which would win.
-        foreach ($trusted in @(@("LANLauncherNG Ouisync", "ouisync.exe"), @("LANLauncherNG Resilio Sync", "btsync.exe"))) {
+        foreach ($trusted in @(@("LANLauncherNG Share", "llng-share.exe"), @("LANLauncherNG Resilio Sync", "btsync.exe"))) {
             $program = Join-Path $targetPath "vendor\bin\windows-amd64\$($trusted[1])"
             & $netsh advfirewall firewall delete rule name=all dir=in "program=$program" | Out-Null
             & $netsh advfirewall firewall add rule "name=$($trusted[0])" dir=in action=allow "program=$program" profile=any | Out-Null

@@ -216,15 +216,15 @@ class ApplicationDefaultsTests(unittest.TestCase):
 
         class _Router:
             def provider_for_type(self, provider_type: str):
-                if provider_type == "ouisync":
-                    return _Provider("Ouisync", "")
+                if provider_type == "iroh":
+                    return _Provider("LLNG Share", "")
                 return _Provider("Resilio", "http://127.0.0.1:13338/gui/")
 
         try:
             app._state.sync_provider = _Router()  # noqa: SLF001
             payload = app._provider_interfaces_payload()  # noqa: SLF001
-            self.assertEqual(payload[0]["provider_type"], "ouisync")
-            self.assertEqual(payload[0]["title"], "Ouisync")
+            self.assertEqual(payload[0]["provider_type"], "iroh")
+            self.assertEqual(payload[0]["title"], "LLNG Share")
             self.assertTrue(payload[0]["available"])
             self.assertEqual(payload[1]["provider_type"], "resilio")
             self.assertEqual(
@@ -254,7 +254,7 @@ class ApplicationDefaultsTests(unittest.TestCase):
 
         class _Router:
             def provider_for_type(self, provider_type: str):
-                return _Provider(str(provider_type or "ouisync"))
+                return _Provider(str(provider_type or "iroh"))
 
         try:
             app._state.sync_provider = _Router()  # noqa: SLF001
@@ -286,7 +286,7 @@ class ApplicationDefaultsTests(unittest.TestCase):
             sources = [entry["source"] for entry in entries]
             self.assertIn("lanlauncherng", sources)
             self.assertIn("resilio", sources)
-            self.assertIn("ouisync", sources)
+            self.assertIn("iroh", sources)
         finally:
             if app._state.database is not None:  # noqa: SLF001
                 app._state.database.connection.close()  # noqa: SLF001
@@ -303,15 +303,15 @@ class ApplicationDefaultsTests(unittest.TestCase):
 
         class _Router:
             def provider_for_type(self, provider_type: str):
-                if provider_type == "ouisync":
+                if provider_type == "iroh":
                     return _Provider(
                         [
                             {
-                                "provider": "ouisync",
+                                "provider": "iroh",
                                 "msg": "2026-06-17T10:00:01.000000Z INFO  Ouisync earlier",
                             },
                             {
-                                "provider": "ouisync",
+                                "provider": "iroh",
                                 "msg": "2026-06-17T10:00:03.000000Z WARN  Ouisync later",
                             },
                         ]

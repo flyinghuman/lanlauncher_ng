@@ -65,7 +65,7 @@ fi
 chmod +x "$PREFIX/run.sh" || true
 chmod +x "$PREFIX/scripts/wrappers/linux/run-cmd-wrapper.sh" || true
 chmod +x "$PREFIX/vendor/bin/linux-x64/rslsync" || true
-chmod +x "$PREFIX/vendor/bin/linux-x64/ouisync" || true
+chmod +x "$PREFIX/vendor/bin/linux-x64/llng-share" || true
 
 # Reinstall/update can leave runtime-writable paths root-owned after elevated swaps.
 # Ensure launcher user can write DB/settings/cache paths without manual repair.
@@ -127,7 +127,7 @@ chmod 0755 "$ROOT_DESKTOP_FILE"
 
 # Open the LAN ports in an active ufw or firewalld (LLNG-355). Rules are tagged
 # "LANLauncherNG" where the firewall supports comments; uninstall removes them.
-LLNG_FIREWALL_PORTS=("28384/udp" "28385/tcp" "20209/udp" "28386/udp")
+LLNG_FIREWALL_PORTS=("28384/udp" "28385/tcp" "4433/udp" "28386/udp")
 configure_firewall() {
   if command -v firewall-cmd >/dev/null 2>&1 && [[ "$(firewall-cmd --state 2>/dev/null || true)" == "running" ]]; then
     for port in "${LLNG_FIREWALL_PORTS[@]}"; do

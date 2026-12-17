@@ -58,12 +58,6 @@ class ApiServerTests(unittest.TestCase):
         self.local_game_settings_updates: list[dict] = []
         self.visibility_updates: list[tuple[str, bool]] = []
         self.lan_server_settings_updates: list[dict] = []
-        self.ouisync_inventory_calls: list[tuple[str, str, str]] = []
-        self.ouisync_debug_actions: list[str] = []
-        self.ouisync_settings_updates: list[tuple[str, dict]] = []
-        self.ouisync_repository_actions: list[tuple[str, str]] = []
-        self.ouisync_entry_copies: list[tuple[str, str, str]] = []
-        self.ouisync_peer_actions: list[tuple[str, str]] = []
         self.party_hub = PartyHub(
             Path(self.temp.name) / "lan",
             device_id=lambda: PARTY_ADMIN_ID,
@@ -404,15 +398,7 @@ class ApiServerTests(unittest.TestCase):
                 "assets": [{"game_id": "demo", "title": "Demo Game"}],
             },
             lan_disabled_game_ids_read=lambda: list(self.lan_disabled_ids),
-            ouisync_repository_inventory_read=self._ouisync_repository_inventory_read,
-            ouisync_debug_action=self._ouisync_debug_action,
-            ouisync_repository_settings_update=self._ouisync_repository_settings_update,
-            ouisync_repository_action=self._ouisync_repository_action,
-            ouisync_repository_entry_copy=self._ouisync_repository_entry_copy,
-            ouisync_peer_action=lambda action, address: (
-                self.ouisync_peer_actions.append((action, address))
-                or {"ok": True, "message": "ouisync_peer_added", "address": address}
-            ),
+            share_channels_read=lambda: {"available": True, "channels": []},
             party_hub=self.party_hub,
         )
         self.port = self.server.server_address[1]
@@ -968,106 +954,6 @@ class ApiServerTests(unittest.TestCase):
         self.assertIn("providers", payload)
         self.assertIsInstance(payload["providers"], list)
 
-    def test_sync_provider_action_endpoint(self) -> None:
-        status, payload = self._get_json("/sync/providers/ouisync/restart")
-        self.assertEqual(status, 200)
-        self.assertEqual(self.sync_provider_actions, [("ouisync", "restart")])
-        self.assertEqual(payload["sync"]["provider"], "ouisync")
-        self.assertTrue(payload["sync"]["running"])
-
-    def _ouisync_repository_inventory_read(
-        self, info_hash: str, directory_path: str, locale: str
-    ) -> dict:
-        self.ouisync_inventory_calls.append((info_hash, directory_path, locale))
-        return {
-            "available": True,
-            "error": "",
-            "repositories": [],
-            "catalog": [],
-            "network": {"throughput_rx": 12},
-        }
-
-    def test_ouisync_repository_inventory_endpoint(self) -> None:
-        status, payload = self._get_json(
-            "/sync/providers/ouisync/repositories?info_hash=abc123&path=%2Fassets&locale=de"
-        )
-        self.assertEqual(status, 200)
-        self.assertTrue(payload["available"])
-        self.assertEqual(payload["network"]["throughput_rx"], 12)
-        self.assertEqual(self.ouisync_inventory_calls, [("abc123", "/assets", "de")])
-
-    def _ouisync_debug_action(self, action: str) -> dict:
-        self.ouisync_debug_actions.append(action)
-        return {"ok": True, "message": "completed", "lines": [{"key": "check", "value": "ok"}]}
-
-    def test_ouisync_debug_action_endpoint(self) -> None:
-        status, payload = self._post_json(
-            "/sync/providers/ouisync/debug", {"action": "ng-provider"}
-        )
-        self.assertEqual(status, 200)
-        self.assertTrue(payload["result"]["ok"])
-        self.assertEqual(self.ouisync_debug_actions, ["ng-provider"])
-
-    def _ouisync_repository_settings_update(self, info_hash: str, settings: dict) -> dict:
-        self.ouisync_settings_updates.append((info_hash, settings))
-        return {"ok": True, "message": "ouisync_repository_settings_updated", "settings": settings}
-
-    def test_ouisync_repository_settings_update_endpoint(self) -> None:
-        status, payload = self._post_json(
-            "/sync/providers/ouisync/settings",
-            {"info_hash": "abc123", "settings": {"dht_enabled": True}},
-        )
-        self.assertEqual(status, 200)
-        self.assertTrue(payload["result"]["ok"])
-        self.assertEqual(
-            self.ouisync_settings_updates,
-            [("abc123", {"dht_enabled": True})],
-        )
-
-    def _ouisync_repository_action(self, action: str, info_hash: str) -> dict:
-        self.ouisync_repository_actions.append((action, info_hash))
-        return {"ok": True, "message": "ouisync_repository_mounted"}
-
-    def _ouisync_repository_entry_copy(
-        self, info_hash: str, path: str, destination_directory: str
-    ) -> dict:
-        self.ouisync_entry_copies.append((info_hash, path, destination_directory))
-        return {"ok": True, "message": "ouisync_repository_entry_copied"}
-
-    def test_ouisync_repository_mount_action_endpoint(self) -> None:
-        status, payload = self._post_json(
-            "/sync/providers/ouisync/repository-action",
-            {"action": "mount", "info_hash": "abc123"},
-        )
-        self.assertEqual(status, 200)
-        self.assertTrue(payload["result"]["ok"])
-        self.assertEqual(self.ouisync_repository_actions, [("mount", "abc123")])
-
-    def test_ouisync_repository_entry_copy_endpoint(self) -> None:
-        status, payload = self._post_json(
-            "/sync/providers/ouisync/copy-entry",
-            {
-                "info_hash": "abc123",
-                "path": "/assets",
-                "destination_directory": "local",
-            },
-        )
-        self.assertEqual(status, 200)
-        self.assertTrue(payload["result"]["ok"])
-        self.assertEqual(
-            self.ouisync_entry_copies,
-            [("abc123", "/assets", "local")],
-        )
-
-    def test_ouisync_peer_action_endpoint(self) -> None:
-        status, payload = self._post_json(
-            "/sync/providers/ouisync/peers",
-            {"action": "add", "address": "192.168.1.20:20209"},
-        )
-        self.assertEqual(status, 200)
-        self.assertTrue(payload["result"]["ok"])
-        self.assertEqual(self.ouisync_peer_actions, [("add", "192.168.1.20:20209")])
-
     def test_manual_rollback_endpoint(self) -> None:
         status, payload = self._get_json("/app/update/rollback")
         self.assertEqual(status, 200)
@@ -1204,13 +1090,6 @@ class ApiServerTests(unittest.TestCase):
         self.assertTrue(payload["result"]["ok"])
         self.assertEqual(payload["result"]["mode"], "lan")
 
-    def test_ouisync_network_mode_endpoint_is_scoped_to_ouisync(self) -> None:
-        status, payload = self._post_json("/platform/ouisync-network-mode", {"mode": "internet"})
-        self.assertEqual(status, 200)
-        self.assertTrue(payload["result"]["ok"])
-        self.assertEqual(payload["result"]["mode"], "internet")
-        self.assertEqual(payload["result"]["provider"], "ouisync")
-
     def test_set_resilio_network_mode_endpoint_rejects_invalid_mode(self) -> None:
         req = Request(
             f"http://127.0.0.1:{self.port}/platform/resilio-network-mode",
@@ -1304,6 +1183,16 @@ class ApiServerTests(unittest.TestCase):
         status, payload = self._get_json("/catalog/games/demo/sync-start")
         self.assertEqual(status, 200)
         self.assertTrue(payload["result"]["active"])
+
+    def test_sync_provider_action_endpoint(self) -> None:
+        status, payload = self._get_json("/sync/providers/iroh/restart")
+        self.assertEqual(status, 200)
+        self.assertEqual(self.sync_provider_actions, [("iroh", "restart")])
+        self.assertTrue(payload["sync"]["running"])
+
+    def test_share_channels_endpoint(self) -> None:
+        status, payload = self._get_json("/sync/providers/iroh/channels")
+        self.assertEqual((status, payload["channels"]), (200, []))
 
     def test_distribution_pause_endpoints(self) -> None:
         for verb, paused in (("pause", True), ("resume", False)):

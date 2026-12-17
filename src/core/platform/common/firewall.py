@@ -8,7 +8,7 @@ RULE_PREFIX = "LANLauncherNG"
 DISCOVERY_PORT = 28384
 PARTY_PORT = 28385
 DISCOVERY_REPLY_PORT = 28386
-OUISYNC_DEFAULT_PORT = 20209
+SHARE_DEFAULT_PORT = 4433
 
 
 @dataclass(frozen=True)
@@ -31,19 +31,19 @@ class FirewallRule:
 # are relative to the bundled Windows folder; Resilio's btsync.exe is a local drop-in,
 # and a rule for a file that is not there yet is harmless.
 TRUSTED_PROGRAMS = (
-    ("LANLauncherNG Ouisync", "ouisync.exe"),
+    ("LANLauncherNG Share", "llng-share.exe"),
     ("LANLauncherNG Resilio Sync", "btsync.exe"),
 )
 
 INSTALLER_RULES = (
     FirewallRule("udp", DISCOVERY_PORT),
     FirewallRule("tcp", PARTY_PORT),
-    FirewallRule("udp", OUISYNC_DEFAULT_PORT),
+    FirewallRule("udp", SHARE_DEFAULT_PORT),
     FirewallRule("udp", DISCOVERY_REPLY_PORT),
 )
 
 
-def required_rules(role: str, *, party_enabled: bool, ouisync_port: int, host_games: bool = False) -> list[FirewallRule]:
+def required_rules(role: str, *, party_enabled: bool, share_port: int, host_games: bool = False) -> list[FirewallRule]:
     """Return the inbound rules this device needs for its LAN role.
 
     A LAN party client listens on the party port too: for the minigames it hosts
@@ -59,7 +59,7 @@ def required_rules(role: str, *, party_enabled: bool, ouisync_port: int, host_ga
         rules.append(FirewallRule("udp", DISCOVERY_REPLY_PORT))
         if role == "client" and party_enabled:
             rules.append(FirewallRule("tcp", PARTY_PORT))
-    # Port 0 means Ouisync picks one; it cannot be named in a rule in advance.
-    if 0 < int(ouisync_port) <= 65535:
-        rules.append(FirewallRule("udp", int(ouisync_port)))
+    # Port 0 means the program picks one; it cannot be named in a rule in advance.
+    if 0 < int(share_port) <= 65535:
+        rules.append(FirewallRule("udp", int(share_port)))
     return rules

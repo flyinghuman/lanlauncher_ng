@@ -7,6 +7,7 @@ import base64
 import ctypes
 import hashlib
 import http.client
+import ipaddress
 import json
 import logging
 import math
@@ -33,13 +34,15 @@ from urllib.request import urlopen
 from src.core.api.server import create_server
 from src.core.catalog.importer import import_legacy_catalog
 from src.core.catalog.install_support import InstallSupport
-from src.core.catalog.game_index import GameIndexStore, OuisyncRepositoryAccess
+from src.core.catalog.game_index import GameIndexStore
 from src.core.catalog.cover_download import download_cover
 from src.core.catalog.lan_publish import publish_shared_games, read_game_folder_metadata
 from src.core.catalog.lan_snapshot import read_snapshot
 from src.core.catalog.lan_shares import InvalidLanShares, LanShareStore
+from src.core.service.ouisync_cleanup import OuisyncCleanup
 from src.core.service.share_games import SHARE_INSTALL_INTERRUPTED, ShareGamesMixin
 from src.core.sync.play_pause import PlayPause
+from src.core.sync.share_provider import TOKEN_PATTERN
 from src.core.catalog.lan_settings import (
     InvalidLanSettings,
     display_links as lan_settings_display_links,
@@ -79,12 +82,6 @@ from src.core.sync.resilio_provider import (
     parse_json_with_comments,
     persist_runtime_paths as persist_resilio_runtime_paths,
 )
-from src.core.sync.ouisync_repository import (
-    copy_repository_assets,
-    game_repository_path,
-    remove_repository_assets,
-    validate_repository_id_not_case_colliding,
-)
 from src.core.party.activity import detect_running_game
 from src.core.platform.common.firewall import required_rules
 from src.core.party.hub import PartyHub
@@ -92,7 +89,6 @@ from src.core.sync.lan_discovery import (
     LanDiscoveryServer,
     LanPairing,
     discover_servers,
-    paired_peer_addresses,
     pair_server_capabilities,
 )
 from src.core.tools.bundle_check import run_bundle_checks
@@ -119,9 +115,6 @@ WINETRICKS_COMMON_PACKAGE_IDS = (
     "corefonts",
 )
 GAME_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
-OUISYNC_INSTALL_INTERRUPTED = "ouisync_install_interrupted"
-OUISYNC_DOWNLOAD_RESUME_RETRY_SECONDS = 60.0
-OUISYNC_DOWNLOAD_RESUME_RETRY_MAX_SECONDS = 900.0
 WINETRICKS_PACKAGE_OPTIONS = (
     {"id": "binkw32", "category": "media"},
     {"id": "cmd", "category": "system"},
@@ -164,7 +157,7 @@ def _wait_for_stop(stop_event, seconds: float) -> bool:
     return bool(stop_event.wait(seconds))
 
 
-# Resilio Sync secrets are base32 (A-Z, 2-7); Ouisync catalog keys are short ids.
+# Resilio Sync secrets are base32 (A-Z, 2-7); llng-share tokens start with llng1.
 _RESILIO_SECRET_PATTERN = re.compile(r"[A-Z2-7]{20,}")
 
 
@@ -179,7 +172,8 @@ def _game_entry_provider_type(raw: object, key: object) -> str:
     """Provider of a catalog entry.
 
     Legacy provider entries carry no provider type, only a Resilio secret, so an empty
-    type with a Resilio secret means Resilio; any other empty type keeps the Ouisync default.
+    type with a Resilio secret means Resilio; any other empty type means llng-share.
+    "ouisync" stays as it is: such entries are reported as no longer supported.
     """
     explicit = _explicit_game_provider_type(raw)
     if explicit:
@@ -191,18 +185,14 @@ def _game_entry_provider_type(raw: object, key: object) -> str:
 
 def _coerce_game_provider_type(raw: object) -> str:
     value = str(raw or "").strip().lower()
-    if value == "syncthing":
-        return "ouisync"
     if value in {"resilio", "ouisync", "iroh", "local"}:
         return value
-    return "ouisync"
+    return "iroh"
 
 
 def _normalize_sync_provider_type(raw: object) -> str | None:
     value = str(raw or "").strip().lower()
-    if value == "syncthing":
-        return "ouisync"
-    if value in {"resilio", "ouisync"}:
+    if value in {"resilio", "iroh"}:
         return value
     return None
 
@@ -636,7 +626,6 @@ class AppState:
     log_timeline_cache_limit: int = 0
     log_timeline_cache_updated_at: float = 0.0
     log_timeline_lock: Lock | None = None
-    ouisync_seed_reconcile_next_at: float = 0.0
     current_game_id: str = ""
     desired_sync_running: bool = False
     sync_watchdog_paused: bool = False
@@ -687,7 +676,6 @@ class Application(ShareGamesMixin):
         self._lan_discovery_retry_at = 0.0
         self._lan_catalog_refresh_after = 0.0
         # game_id -> (next allowed resume attempt, current retry delay)
-        self._ouisync_download_resume: dict[str, tuple[float, float]] = {}
         self._lan_state_dir = (
             Path(config.db_path).expanduser().resolve(strict=False).parent / "lan"
         )
@@ -695,21 +683,25 @@ class Application(ShareGamesMixin):
         # Games the user took out of distribution (LLNG-449); same plain list of game ids.
         self._distribution_pauses = LanShareStore(self._lan_state_dir / "distribution-paused.json")
         self._distribution_enforce_next = 0.0
-        self._play_repositories_path = self._lan_state_dir / "paused-while-playing.json"
-        # Held while services stop for a game, and to count running Ouisync installations:
-        # they read from a mount that the Ouisync process serves and must never lose it.
-        # Resilio content is already on disk, so its installations do not count.
         # (file identity, digest) of the last hashed update payload (LLNG-466).
         self._payload_digest: tuple[tuple, str] | None = None
+        # Guards pausing for a game against installations that start at the same time.
+        data_dir = Path(config.db_path).expanduser().resolve(strict=False).parent
+        self._ouisync_cleanup = OuisyncCleanup(
+            data_dir,
+            data_dir / "share",
+            Path(config.repo_root).expanduser().resolve(strict=False),
+            windows=os.name == "nt",
+            port=config.share_listen_port,
+        )
+        self._ouisync_cleanup_thread: Thread | None = None
         self._install_gate = Lock()
-        self._installs_running = 0
         self._installing_games: Counter[str] = Counter()
         self._play_pause = PlayPause(
             enabled=lambda: bool(getattr(self._state.user_settings, "pause_sync_while_playing", False)),
             running_game=self._detect_running_game,
             pause=self._pause_sync_for_play,
             resume=self._resume_sync_after_play,
-            maintain=self._stop_ouisync_when_free,
         )
         self._lan_pairing = LanPairing(
             self._lan_pairing_server_id,
@@ -795,13 +787,8 @@ class Application(ShareGamesMixin):
             self._lan_server_settings_update,
             self._lan_server_settings_read,
             self._lan_disabled_game_ids,
-            self._ouisync_repository_inventory_read,
-            self._ouisync_debug_action,
-            self._ouisync_repository_settings_update,
-            self._ouisync_repository_action,
-            self._ouisync_repository_entry_copy,
+            self._share_channels_read,
             self._extra_sync_items_import_bootstrap,
-            self._ouisync_peer_action,
             party_hub=self._party,
             firewall_status=self._firewall_status,
             firewall_repair=self._firewall_repair,
@@ -894,9 +881,9 @@ class Application(ShareGamesMixin):
                     exc,
                 )
                 return None
-        # The router falls back to Resilio for unknown types. Ouisync-specific
-        # actions (reset, mount, inventory) must never run against Resilio.
-        if str(provider_type or "").strip().lower() in {"ouisync", "iroh"} and isinstance(
+        # The router falls back to Resilio for unknown types. Actions of another
+        # provider must never run against Resilio.
+        if str(provider_type or "").strip().lower() == "iroh" and isinstance(
             provider, (ResilioSyncProvider, NoopSyncProvider)
         ):
             return None
@@ -907,83 +894,6 @@ class Application(ShareGamesMixin):
             return "client"
         value = str(self._state.user_settings.lan_mode or "").strip().lower()
         return "server" if value == "server" else "client"
-
-    def _ouisync_game_repository_path(self, game_id: str) -> Path:
-        """Resolve the current path or retain an existing repository at its old root."""
-        library = (
-            Path(self._effective_library_path()).expanduser().resolve(strict=False)
-        )
-        settings = self._state.user_settings
-        configured = getattr(settings, "ouisync_storage_path", "") if settings else ""
-        roots = [
-            Path(configured).expanduser().resolve(strict=False)
-            if str(configured or "").strip()
-            else library
-        ]
-        roots.extend(
-            Path(value).expanduser().resolve(strict=False)
-            for value in reversed(
-                getattr(settings, "ouisync_storage_fallback_paths", []) or []
-            )
-            if str(value or "").strip()
-        )
-        roots.append(library)
-        candidates: list[Path] = []
-        for root in roots:
-            candidate = game_repository_path(library, game_id, root)
-            if candidate not in candidates:
-                candidates.append(candidate)
-        target = candidates[0]
-        for candidate in candidates:
-            if candidate.exists() or Path(f"{candidate}.ouisyncdb").exists():
-                return candidate
-        legacy_root = library / game_id / ".ouisync"
-        for name in ("repository", "lan-repository"):
-            legacy = legacy_root / name
-            if legacy.exists() or Path(f"{legacy}.ouisyncdb").exists():
-                return legacy
-        return target
-
-    def _ouisync_game_access(self, game_id: str) -> OuisyncRepositoryAccess | None:
-        if self._is_lan_catalog_game(game_id):
-            lookup = getattr(self._state.repository, "lan_game_ouisync_access", None)
-            return lookup(game_id) if callable(lookup) else None
-        index_store = self._state.game_index_store
-        return (
-            index_store.ouisync_repository_access(game_id)
-            if index_store is not None
-            else None
-        )
-
-    def _ouisync_lan_repository_path(self, folder_path: str) -> Path:
-        folder = Path(folder_path).expanduser().resolve(strict=False)
-        settings = self._state.user_settings
-        storage_root = getattr(settings, "ouisync_storage_path", "") if settings else ""
-        roots = [
-            Path(storage_root).expanduser().resolve(strict=False)
-            if str(storage_root or "").strip()
-            else folder.parent
-        ]
-        roots.extend(
-            Path(value).expanduser().resolve(strict=False)
-            for value in reversed(
-                getattr(settings, "ouisync_storage_fallback_paths", []) or []
-            )
-            if str(value or "").strip()
-        )
-        roots.append(folder.parent)
-        for root in roots:
-            validate_repository_id_not_case_colliding(root, folder.name)
-        candidates = list(
-            dict.fromkeys(
-                root / folder.name / ".ouisync" / "lan-repository"
-                for root in roots
-            )
-        )
-        for candidate in candidates:
-            if candidate.exists() or Path(f"{candidate}.ouisyncdb").exists():
-                return candidate
-        return candidates[0]
 
     def _lan_game_inventory_read(self, *, server_role_preview: bool = False) -> dict:
         root = Path(self._effective_library_path()).expanduser().resolve(strict=False)
@@ -1157,7 +1067,7 @@ class Application(ShareGamesMixin):
         if records["extra"]:
             return True
         catalog_root = Path(self._effective_library_path()) / "locallansync"
-        index_path = catalog_root / ".ouisync" / "index.json"
+        index_path = catalog_root / ".iroh" / "index.json"
         if not index_path.is_file():
             index_path = catalog_root / "index.json"
         try:
@@ -1351,17 +1261,19 @@ class Application(ShareGamesMixin):
             "lan": self._lan_game_inventory_read(),
         }
 
-    def _ouisync_manage_lan_cycle(self) -> None:
+    def _share_manage_lan_cycle(self) -> None:
         repo = self._state.repository
-        if repo is None:
+        if repo is None or self._share_provider() is None:
             return
         if self._lan_mode() != "server":
-            self._ouisync_lan_catalog_cycle()
+            self._share_unpublish_except(set())
+            self._share_lan_catalog_cycle()
             return
         library = (
             Path(self._effective_library_path()).expanduser().resolve(strict=False)
         )
         try:
+            paused = self._paused_games()
             shared_ids = self._lan_shares.read()
             shared = [
                 {"id": game_id, "path": str(library / game_id)}
@@ -1369,34 +1281,19 @@ class Application(ShareGamesMixin):
                 if (library / game_id).is_dir()
             ]
             self._ensure_lan_server_settings()
-            ouisync = self._sync_provider_for_type("ouisync")
-            publish_game = getattr(ouisync, "publish_lan_game", None)
-            if not callable(publish_game):
-                raise RuntimeError("ouisync_lan_publisher_unavailable")
 
-            def publisher(folder: str) -> dict:
-                return publish_game(
-                    folder, str(self._ouisync_lan_repository_path(folder))
-                )
+            def publisher(folder: str) -> str:
+                return self._share_publish_game(Path(folder).name)
 
-            publish_shared_games(library, shared, ouisync_publisher=publisher)
-            publisher(str(library / "locallansync"))
-            reconcile_shared = getattr(ouisync, "reconcile_lan_shared_games", None)
-            if callable(reconcile_shared):
-                reconcile_shared(
-                    [
-                        str(
-                            self._ouisync_lan_repository_path(
-                                str(library / "locallansync")
-                            )
-                        ),
-                        *(
-                            str(self._ouisync_lan_repository_path(folder["path"]))
-                            for folder in shared
-                            if Path(folder["path"]).name.casefold() not in self._paused_games()
-                        ),
-                    ]
-                )
+            publish_shared_games(library, shared, publisher=publisher)
+            self._share_publish_catalog()
+            self._share_unpublish_except(
+                {
+                    item["id"]
+                    for item in shared
+                    if item["id"].casefold() not in paused
+                }
+            )
             self._try_import_lan_catalog()
         except (
             OSError,
@@ -1406,35 +1303,21 @@ class Application(ShareGamesMixin):
             sqlite3.Error,
         ) as exc:
             logging.getLogger(__name__).warning(
-                "ouisync_lan_catalog_publish_failed error=%s", exc
+                "lan_catalog_publish_failed error=%s", exc
             )
 
     def _lan_pair_with_server(self, payload: dict) -> dict:
-        """Pair with a LAN server; Ouisync follow-up work runs in the background.
-
-        The HTTP request returns as soon as the access data is stored. Adding
-        peers and starting the catalog sync can wait on Ouisync locks (for
-        example while Ouisync restarts), which used to leave the UI stuck.
-        """
+        """Pair with a LAN server; the catalog download starts in the background."""
         logger = logging.getLogger(__name__)
         address = str(payload.get("address") or "").strip()
         server_id = str(payload.get("device_id") or "")
         try:
-            client_id = self._lan_device_id()
-            ouisync_provider = self._sync_provider_for_type("ouisync")
-            listener_addrs = getattr(ouisync_provider, "network_listener_addrs", None)
-            try:
-                client_peer_addrs = listener_addrs() if callable(listener_addrs) else []
-            except Exception as exc:  # noqa: BLE001 - pairing works without our own addresses
-                logger.info("lan_pair_listener_addrs_unavailable error=%s", type(exc).__name__)
-                client_peer_addrs = []
-            logger.info("lan_pair_start server=%s peer_addrs=%s", address, len(client_peer_addrs))
+            logger.info("lan_pair_start server=%s", address)
             capabilities = pair_server_capabilities(
                 address,
                 server_id,
-                client_id,
+                self._lan_device_id(),
                 str(payload.get("code") or ""),
-                peer_addrs=client_peer_addrs,
             )
             if capabilities is None:
                 logger.info("lan_pair_no_reply server=%s", address)
@@ -1442,31 +1325,24 @@ class Application(ShareGamesMixin):
             if "party" in capabilities:
                 self._party.save_access(server_id, address, capabilities.get("party"))
             catalog_token = capabilities.get("catalog_token")
-            catalog_hash = capabilities.get("catalog_hash")
-            if not isinstance(catalog_token, str) or not isinstance(catalog_hash, str):
+            if not isinstance(catalog_token, str):
                 logger.warning("lan_pair_catalog_missing server=%s", address)
                 return {"ok": False, "message": "lan_pair_catalog_missing"}
-            try:
-                peer_addrs = paired_peer_addresses(capabilities, address)
-            except ValueError:
-                return {"ok": False, "message": "lan_pair_failed"}
-            if not self._lan_pair_access_save(server_id, catalog_token, catalog_hash, peer_addrs):
+            if not self._lan_pair_access_save(
+                server_id, catalog_token, address, capabilities.get("seed")
+            ):
                 return {"ok": False, "message": "lan_pair_failed"}
         except Exception as exc:  # noqa: BLE001 - return a stable local API error
             logger.warning("lan_pair_failed server=%s error=%s", address, type(exc).__name__)
             return {"ok": False, "message": "lan_pair_failed"}
         logger.info(
-            "lan_pair_ok server=%s peers=%s party=%s",
-            address, len(peer_addrs), "yes" if "party" in capabilities else "no",
+            "lan_pair_ok server=%s party=%s",
+            address, "yes" if "party" in capabilities else "no",
         )
 
         def follow_up() -> None:
             try:
-                add_peers = getattr(self._sync_provider_for_type("ouisync"), "add_network_peers", None)
-                if callable(add_peers):
-                    add_peers(peer_addrs)
-                self._lan_catalog_refresh_after = 0.0
-                self._ouisync_lan_catalog_cycle()
+                self._share_lan_catalog_cycle()
                 logger.info("lan_pair_catalog_sync_started server=%s", address)
             except Exception as exc:  # noqa: BLE001 - the watchdog retries the catalog cycle
                 logger.warning("lan_pair_followup_failed server=%s error=%s", address, type(exc).__name__)
@@ -1516,7 +1392,7 @@ class Application(ShareGamesMixin):
         started = time.monotonic()
         result = self._lan_pairing_capabilities(client_id)
         # Runs inside the UDP discovery thread while the client waits at most
-        # five seconds; log the duration so slow Ouisync publishing is visible.
+        # five seconds; log the duration so slow publishing is visible.
         logging.getLogger(__name__).info(
             "lan_pair_request client=%s approved=%s seconds=%.2f",
             client_id[:7], bool(result), time.monotonic() - started,
@@ -1526,38 +1402,17 @@ class Application(ShareGamesMixin):
     def _lan_pairing_capabilities(self, client_id: str) -> dict | bool:
         if self._lan_mode() != "server":
             return False
-        provider = self._sync_provider_for_type("ouisync")
-        publish = getattr(provider, "publish_lan_game", None)
-        if not callable(publish):
+        provider = self._share_provider()
+        if provider is None:
             return False
         try:
-            catalog_folder = str(
-                Path(self._effective_library_path()) / "locallansync"
-            )
-            capability = publish(
-                catalog_folder,
-                str(self._ouisync_lan_repository_path(catalog_folder)),
-            )
+            capabilities: dict = {"catalog_token": self._share_publish_catalog()}
         except (OSError, RuntimeError, ValueError):
             return False
-        if not isinstance(capability, dict):
-            return False
-        token = capability.get("read_token")
-        info_hash = capability.get("info_hash")
-        if (
-            not isinstance(token, str)
-            or not token
-            or not isinstance(info_hash, str)
-            or not info_hash
-        ):
-            return False
-        listener_addrs = getattr(provider, "network_listener_addrs", None)
-        peer_addrs = listener_addrs() if callable(listener_addrs) else []
-        capabilities = {
-            "catalog_token": token,
-            "catalog_hash": info_hash,
-            "peer_addrs": peer_addrs[:4] if isinstance(peer_addrs, list) else [],
-        }
+        try:
+            capabilities["seed"] = {"id": provider.node_id(), "port": provider.listen_port()}
+        except RuntimeError:
+            pass  # local discovery still finds the server
         # Only present while the party listener runs; older clients ignore it.
         party = self._party.issue_capability(client_id)
         if party is not None:
@@ -1622,20 +1477,13 @@ class Application(ShareGamesMixin):
         if repo is None:
             return installed, update, downloading
         library = Path(self._effective_library_path())
-        materialization = None
-        provider_for_type = getattr(self._state.sync_provider, "provider_for_type", None)
-        if callable(provider_for_type):
-            materialization = getattr(provider_for_type("ouisync"), "game_materialization_status", None)
         for item in repo.list_games(ListQuery(page_size=0)).get("items", []):
             game_id = str(item.get("id") or "")
             is_installed = item.get("install_state") == "installed"
-            active = False
-            if callable(materialization) and item.get("game_provider_type") == "ouisync":
-                active = str(materialization(game_id).get("phase")) in {"queued", "syncing"}
             # The detailed status walks the folder; ask only where something can be under way.
-            if active or (not is_installed and (library / game_id).is_dir()):
+            if not is_installed and (library / game_id).is_dir():
                 status = self._game_sync_status_payload(game_id)
-                if active or status.get("sync_state") in {"downloading", "installing", "syncing"}:
+                if status.get("sync_state") in {"downloading", "installing", "syncing"}:
                     downloading[game_id] = max(0, min(100, int(status.get("progress_percent") or 0)))
                     continue
                 is_installed = bool(status.get("installed"))
@@ -1693,20 +1541,6 @@ class Application(ShareGamesMixin):
             logging.getLogger(__name__).warning("distribution_pause_list_invalid")
             return set()
 
-    def _game_repository_paths(self, game_id: str) -> list[str]:
-        """The download replica and the LAN share of one Ouisync game."""
-        paths = []
-        folder = Path(self._effective_library_path()) / game_id
-        for path_of in (
-            lambda: self._ouisync_game_repository_path(game_id),
-            lambda: self._ouisync_lan_repository_path(str(folder)),
-        ):
-            try:
-                paths.append(str(path_of()))
-            except (OSError, ValueError):
-                continue
-        return paths
-
     def _set_distribution_paused(self, game_id: str, paused: bool) -> dict:
         """Take a game out of syncing for good, or bring it back (LLNG-449)."""
         repo = self._state.repository
@@ -1726,19 +1560,8 @@ class Application(ShareGamesMixin):
             self._distribution_pauses.set_shared(game_id, paused)
         except (OSError, InvalidLanShares):
             return {"ok": False, "message": "distribution_pause_save_failed"}
-        switch = getattr(self._sync_provider_for_game(game_id), "switch_repositories", None)
-        if paused:
-            if callable(switch):
-                switch(self._game_repository_paths(game_id), False)
-        elif provider_type == "ouisync" and installed and callable(switch):
-            paths = self._game_repository_paths(game_id)
-            shared = set()
-            if self._lan_mode() == "server":
-                try:
-                    shared = {value.casefold() for value in self._lan_shares.read()}
-                except InvalidLanShares:
-                    shared = set()
-            switch(paths if game_id.casefold() in shared else paths[:1], True)
+        if paused or (provider_type == "iroh" and installed):
+            self._share_set_distributed(game_id, not paused)
         else:
             self._game_sync_start(game_id)
         logging.getLogger(__name__).info("distribution_pause game_id=%s paused=%s", game_id, paused)
@@ -1748,35 +1571,6 @@ class Application(ShareGamesMixin):
             "distribution_paused": paused,
         }
 
-    def _enforce_distribution_pauses(self) -> None:
-        """Installing and LAN publishing switch a repository on; switch a paused one off again."""
-        if time.monotonic() < self._distribution_enforce_next:
-            return
-        self._distribution_enforce_next = time.monotonic() + 10.0
-        paused = self._paused_games()
-        if not paused:
-            return
-        provider = self._sync_provider_for_type("ouisync")
-        switch = getattr(provider, "switch_repositories", None)
-        busy = getattr(provider, "busy_with_repository", None)
-        if not callable(switch) or (callable(busy) and busy()):
-            return
-        switch([path for game_id in sorted(paused) for path in self._game_repository_paths(game_id)], False)
-
-    def _sync_busy_for_pause(self) -> bool:
-        if self._installs_running:
-            return True
-        busy = getattr(self._sync_provider_for_type("ouisync"), "busy_with_repository", None)
-        return bool(callable(busy) and busy())
-
-    def _play_repositories(self) -> list[str]:
-        """Repositories taken off the network for a game and not yet switched on again."""
-        try:
-            value = json.loads(self._play_repositories_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return []
-        return [str(path) for path in value] if isinstance(value, list) else []
-
     def _pause_sync_for_play(self) -> bool:
         if (
             self._state.sync_provider is None
@@ -1784,34 +1578,16 @@ class Application(ShareGamesMixin):
             or self._state.sync_watchdog_paused
         ):
             return False
-        ouisync = self._sync_provider_for_type("ouisync")
-        enabled = getattr(ouisync, "enabled_repository_paths", None)
-        switch = getattr(ouisync, "switch_repositories", None)
         with self._install_gate:
             self._state.sync_watchdog_paused = True
-            if callable(enabled) and callable(switch):
-                # Ouisync remembers the setting, so remember on disk what to switch on again.
-                paths = sorted(set(self._play_repositories()) | set(enabled()))
-                self._play_repositories_path.parent.mkdir(parents=True, exist_ok=True)
-                self._play_repositories_path.write_text(json.dumps(paths), encoding="utf-8")
-                ouisync.set_network_paused(True)
-                switch(paths, False)
-            if self._sync_busy_for_pause():
-                # An install or mount needs the Ouisync process; it is offline now.
-                resilio = self._sync_provider_for_type("resilio")
-                if resilio is not None:
-                    resilio.stop()
-            else:
-                self._state.sync_provider.stop()
+            share = self._share_provider()
+            if share is not None:
+                # The program keeps running: an installation may still read from it.
+                share.set_network_paused(True)
+            resilio = self._sync_provider_for_type("resilio")
+            if resilio is not None:
+                resilio.stop()
         return True
-
-    def _stop_ouisync_when_free(self) -> None:
-        """Stop what had to keep running for an install or mount during a pause."""
-        ouisync = self._sync_provider_for_type("ouisync")
-        with self._install_gate:
-            if self._sync_busy_for_pause() or ouisync is None or ouisync.status().state != "running":
-                return
-            self._state.sync_provider.stop()
 
     def _end_play_pause_for_user(self) -> None:
         """Syncing asked for by hand during a game: bring everything back and keep it."""
@@ -1819,32 +1595,22 @@ class Application(ShareGamesMixin):
             self._play_pause.user_override()
             self._resume_sync_after_play()
 
-    def _restore_play_repositories(self) -> None:
-        ouisync = self._sync_provider_for_type("ouisync")
-        switch = getattr(ouisync, "switch_repositories", None)
-        if self._play_pause.paused or not callable(switch):
-            return
-        ouisync.set_network_paused(False)
-        if not self._play_repositories_path.exists() or ouisync.status().state != "running":
-            return
-        if switch(self._play_repositories(), True):
-            self._play_repositories_path.unlink(missing_ok=True)
-            self._distribution_enforce_next = 0.0
-
     def _resume_sync_after_play(self) -> None:
+        share = self._share_provider()
+        if share is not None:
+            share.set_network_paused(False)
         if self._state.sync_provider is None or not self._state.desired_sync_running:
             return
         self._state.sync_watchdog_paused = False
         self._state.sync_watchdog_last_restart_at = 0.0
         if self._state.sync_provider.start().running:
             self._apply_all_extra_sync_items()
-        self._restore_play_repositories()
 
     def _firewall_rules(self) -> list:
         return required_rules(
             self._lan_mode(),
             party_enabled=self._feature_flags.is_enabled("lan_party"),
-            ouisync_port=int(getattr(self._config, "ouisync_listen_port", 20209)),
+            share_port=int(getattr(self._config, "share_listen_port", 4433)),
             host_games=self._party.host_games,
         )
 
@@ -1909,26 +1675,11 @@ class Application(ShareGamesMixin):
         if not isinstance(value, dict):
             return None
         token = value.get("catalog_token")
-        info_hash = value.get("catalog_hash")
-        server_id = value.get("server_id")
         if (
             not isinstance(token, str)
-            or not token
-            or token != token.strip()
-            or len(token) > 8192
-            or any(char.isspace() or ord(char) < 32 for char in token)
-            or not isinstance(info_hash, str)
-            or not info_hash
-            or len(info_hash) > 256
-            or any(char.isspace() or ord(char) < 32 for char in info_hash)
-            or not isinstance(server_id, str)
+            or not TOKEN_PATTERN.fullmatch(token)
+            or not isinstance(value.get("server_id"), str)
         ):
-            return None
-        try:
-            value["peer_addrs"] = paired_peer_addresses(
-                {"known_peer_addrs": value.get("peer_addrs", [])}, "127.0.0.1"
-            )
-        except ValueError:
             return None
         return value
 
@@ -1936,15 +1687,22 @@ class Application(ShareGamesMixin):
         self,
         server_id: str,
         catalog_token: str,
-        catalog_hash: str,
-        peer_addrs: list[str] | None = None,
+        address: str = "",
+        seed: object = None,
     ) -> bool:
-        try:
-            peer_addrs = paired_peer_addresses(
-                {"known_peer_addrs": peer_addrs or []}, "127.0.0.1"
-            )
-        except ValueError:
+        if not TOKEN_PATTERN.fullmatch(catalog_token):
             return False
+        # Where the server itself listens, for networks without local discovery.
+        seeds = []
+        if isinstance(seed, dict):
+            node, port = str(seed.get("id", "")), seed.get("port")
+            if re.fullmatch(r"[0-9a-f]{64}", node) and type(port) is int and 0 < port <= 65535:
+                try:
+                    host = ipaddress.ip_address(address)
+                except ValueError:
+                    host = None
+                if host is not None and host.version == 4:
+                    seeds.append({"id": node, "addrs": [f"{host}:{port}"]})
         path = self._lan_pair_access_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         temp_name = ""
@@ -1961,8 +1719,7 @@ class Application(ShareGamesMixin):
                     {
                         "server_id": server_id,
                         "catalog_token": catalog_token,
-                        "catalog_hash": catalog_hash,
-                        "peer_addrs": peer_addrs,
+                        "seeds": seeds,
                     },
                     stream,
                     ensure_ascii=True,
@@ -1981,45 +1738,6 @@ class Application(ShareGamesMixin):
         finally:
             if temp_name:
                 Path(temp_name).unlink(missing_ok=True)
-
-    def _ouisync_lan_catalog_cycle(self) -> None:
-        access_data = self._lan_pair_access_read()
-        if access_data is None:
-            return
-        provider = self._sync_provider_for_type("ouisync")
-        add_peers = getattr(provider, "add_network_peers", None)
-        peer_addrs = access_data.get("peer_addrs", [])
-        if callable(add_peers) and isinstance(peer_addrs, list):
-            add_peers(peer_addrs)
-        status_fn = getattr(provider, "game_materialization_status", None)
-        start_fn = getattr(provider, "start_game_materialization", None)
-        if not callable(status_fn) or not callable(start_fn):
-            return
-        status = status_fn("locallansync")
-        phase = str(status.get("phase", "idle")) if isinstance(status, dict) else "idle"
-        if phase in {"queued", "syncing"}:
-            return
-        if phase == "complete":
-            self._try_import_lan_catalog()
-        if time.monotonic() < self._lan_catalog_refresh_after:
-            return
-        access = OuisyncRepositoryAccess(
-            game_id="locallansync",
-            read_token=access_data["catalog_token"],
-            expected_info_hash=access_data["catalog_hash"],
-            editable_files=(),
-            # The private LAN catalog must not be announced on the public DHT.
-            repository_namespace="lan-repository",
-        )
-        target = Path(self._effective_library_path()) / "locallansync"
-        target.mkdir(parents=True, exist_ok=True)
-        ok, _detail = start_fn(
-            access,
-            str(target),
-            str(self._ouisync_game_repository_path("locallansync")),
-        )
-        if ok:
-            self._lan_catalog_refresh_after = time.monotonic() + 60
 
     def _lan_discovery_info(self) -> dict | None:
         if self._lan_mode() != "server":
@@ -2319,8 +2037,8 @@ class Application(ShareGamesMixin):
         self._persist_resilio_library_path(self._effective_library_path())
         logger = logging.getLogger(__name__)
         provider_name = str(type(self._state.sync_provider).__name__).lower()
-        if "ouisync" in provider_name:
-            provider_label = "ouisync"
+        if "share" in provider_name:
+            provider_label = "llng-share"
         elif "resilio" in provider_name:
             provider_label = "resilio"
         else:
@@ -3321,9 +3039,9 @@ class Application(ShareGamesMixin):
                 "mode": mode,
                 "detail": "",
             }
-        # The same firewall rules serve Resilio (default) and Ouisync.
+        # The same firewall rules serve Resilio (default) and llng-share.
         provider_type = str(payload.get("provider", "resilio")).strip().lower()
-        if provider_type not in {"resilio", "ouisync"}:
+        if provider_type not in {"resilio", "iroh"}:
             return {
                 "ok": False,
                 "message": "invalid_network_provider",
@@ -3331,12 +3049,14 @@ class Application(ShareGamesMixin):
                 "detail": "",
             }
         binary_path = (
-            self._config.ouisync_binary_path
-            if provider_type == "ouisync"
+            self._config.share_binary_path
+            if provider_type == "iroh"
             else self._config.sync_binary_path
         )
-        if provider_type == "ouisync":
-            self._apply_ouisync_discovery_mode(mode)
+        if provider_type == "iroh":
+            share = self._share_provider()
+            if share is not None:
+                share.set_network("n0" if mode == "internet" else "mdns")
 
         platform_name = self._state.platform_adapter.platform_name()
         if platform_name == "windows":
@@ -3363,22 +3083,6 @@ class Application(ShareGamesMixin):
             "mode": mode,
             "detail": result.detail,
         }
-
-    def _apply_ouisync_discovery_mode(self, mode: str) -> None:
-        """LAN mode also turns internet peer discovery (DHT, peer exchange) off."""
-        router = self._state.sync_provider
-        provider_for_type = getattr(router, "provider_for_type", None)
-        try:
-            provider = provider_for_type("ouisync") if callable(provider_for_type) else router
-            apply_mode = getattr(provider, "apply_network_mode", None)
-            if callable(apply_mode):
-                apply_mode(mode)
-        except Exception as exc:  # noqa: BLE001
-            logging.getLogger(__name__).warning(
-                "ouisync_network_mode_discovery_failed mode=%s error=%s",
-                mode,
-                type(exc).__name__,
-            )
 
     def _set_local_network_private(self, payload: dict) -> dict:
         _ = payload
@@ -3461,17 +3165,13 @@ class Application(ShareGamesMixin):
     ) -> dict:
         if action not in {"install", "update"}:
             return self._run_game_action(game_id, action, game_lang, join_address)
-        # Only Ouisync installs hold back the services that stop while a game runs.
-        ouisync = self._resolve_game_provider_type(game_id) == "ouisync"
         key = str(game_id or "").lower()
         with self._install_gate:
-            self._installs_running += int(ouisync)
             self._installing_games[key] += 1
         try:
             return self._run_game_action(game_id, action, game_lang, join_address)
         finally:
             with self._install_gate:
-                self._installs_running -= int(ouisync)
                 self._installing_games[key] -= 1
 
     def _run_game_action(
@@ -3501,7 +3201,13 @@ class Application(ShareGamesMixin):
         if action == "remove-sync-data":
             if self._resolve_game_provider_type(game_id) == "iroh":
                 return self._share_remove_data(game_id)
-            return self._remove_ouisync_game_data(game_id)
+            return {
+                "ok": False,
+                "action": action,
+                "game_id": game_id,
+                "message": "share_game_required",
+                "details": {},
+            }
 
         if self._state.game_manager is None:
             return {
@@ -3536,102 +3242,6 @@ class Application(ShareGamesMixin):
         leave_terminal_open = self._get_game_linux_leave_terminal_open(game_id)
         launch_lang = self._normalize_game_lang(game_lang)
 
-        def run_ouisync_install(operation: str) -> GameActionResult:
-            access = self._ouisync_game_access(game_id)
-            provider = self._sync_provider_for_game(game_id)
-            mount_action = getattr(provider, "run_with_game_repository_mounted", None)
-            if access is None or not callable(mount_action):
-                return GameActionResult(
-                    False,
-                    operation,
-                    game_id,
-                    "ouisync_catalog_access_unavailable",
-                    {},
-                )
-            status_reader = getattr(provider, "status", None)
-            starter = getattr(provider, "start", None)
-            if callable(status_reader) and callable(starter):
-                provider_status = status_reader()
-                if str(getattr(provider_status, "state", "")) != "running":
-                    provider_status = starter()
-                if str(getattr(provider_status, "state", "")) != "running":
-                    return GameActionResult(
-                        False,
-                        operation,
-                        game_id,
-                        str(
-                            getattr(provider_status, "last_error", "")
-                            or "ouisync_session_unavailable"
-                        ),
-                        {},
-                    )
-            game_folder = Path(self._effective_library_path()) / game_id
-            try:
-                repository_path = self._ouisync_game_repository_path(game_id)
-            except ValueError as exc:
-                return GameActionResult(False, operation, game_id, str(exc), {})
-
-            def output(line: str) -> None:
-                self._append_install_console_line(game_id, line)
-
-            def provider_stopped() -> bool:
-                # A failure while Ouisync is shutting down is an interruption, not a
-                # broken archive: the download must resume after the next start.
-                if not callable(status_reader):
-                    return False
-                try:
-                    return str(getattr(status_reader(), "state", "")) != "running"
-                except Exception:  # noqa: BLE001 - an unreadable provider is not running
-                    return True
-
-            def interrupted() -> GameActionResult:
-                return GameActionResult(
-                    False, operation, game_id, OUISYNC_INSTALL_INTERRUPTED, {}
-                )
-
-            def install_from_mount(mount_path: Path) -> GameActionResult:
-                copy_repository_assets(
-                    mount_path,
-                    game_folder,
-                    game_id=game_id,
-                    editable_files=tuple(access.editable_files),
-                )
-                if operation == "update":
-                    return manager.update(
-                        game_id,
-                        output_callback=output,
-                        archive_source_root=mount_path,
-                    )
-                return manager.install(
-                    game_id,
-                    output_callback=output,
-                    archive_source_root=mount_path,
-                )
-
-            try:
-                result = mount_action(access, str(repository_path), install_from_mount)
-            except Exception as exc:  # noqa: BLE001 - convert provider/mount failures to stable result
-                if provider_stopped():
-                    return interrupted()
-                logging.getLogger(__name__).warning(
-                    "ouisync_repository_install_failed game_id=%s", game_id, exc_info=exc
-                )
-                message = (
-                    str(exc)
-                    if str(exc).startswith("ouisync_")
-                    else "ouisync_repository_mount_failed"
-                )
-                return GameActionResult(
-                    False,
-                    operation,
-                    game_id,
-                    message,
-                    {},
-                )
-            if not result.ok and provider_stopped():
-                return interrupted()
-            return result
-
         if action == "status":
             result = manager.check_status(game_id)
         elif action == "install":
@@ -3645,9 +3255,7 @@ class Application(ShareGamesMixin):
                 repo.set_install_state(game_id, "installing", previous_version)
             self._append_install_console_line(game_id, "running install extraction")
             result = (
-                run_ouisync_install("install")
-                if game_provider_type == "ouisync"
-                else self._share_run_install(
+                self._share_run_install(
                     game_id,
                     "install",
                     lambda line, gid=game_id: self._append_install_console_line(gid, line),
@@ -3672,7 +3280,7 @@ class Application(ShareGamesMixin):
                     rollback_state = "installed" if previous_version else "missing"
                     if (
                         result.message
-                        in {OUISYNC_INSTALL_INTERRUPTED, SHARE_INSTALL_INTERRUPTED}
+                        == SHARE_INSTALL_INTERRUPTED
                         and not previous_version
                     ):
                         # Keep the download intent so the watchdog resumes it.
@@ -3690,9 +3298,7 @@ class Application(ShareGamesMixin):
                 repo.set_install_state(game_id, "installing", previous_version)
             self._append_install_console_line(game_id, "running update extraction")
             result = (
-                run_ouisync_install("update")
-                if game_provider_type == "ouisync"
-                else self._share_run_install(
+                self._share_run_install(
                     game_id,
                     "update",
                     lambda line, gid=game_id: self._append_install_console_line(gid, line),
@@ -3779,100 +3385,6 @@ class Application(ShareGamesMixin):
             "game_id": result.game_id,
             "message": result.message,
             "details": result.details,
-        }
-
-    def _remove_ouisync_game_data(self, game_id: str) -> dict:
-        game = (
-            self._state.repository.get_game(game_id, locale="en")
-            if self._state.repository
-            else None
-        )
-        if game is None:
-            return {
-                "ok": False,
-                "action": "remove-sync-data",
-                "game_id": game_id,
-                "message": "game_not_found",
-                "details": {},
-            }
-        if str(game.get("game_provider_type", "") or "").strip().lower() != "ouisync":
-            return {
-                "ok": False,
-                "action": "remove-sync-data",
-                "game_id": game_id,
-                "message": "ouisync_game_required",
-                "details": {},
-            }
-        provider = self._sync_provider_for_game(game_id)
-        remove = getattr(provider, "delete_game_repository", None)
-        if not callable(remove):
-            return {
-                "ok": False,
-                "action": "remove-sync-data",
-                "game_id": game_id,
-                "message": "sync_provider_unavailable",
-                "details": {},
-            }
-        try:
-            repository_path = self._ouisync_game_repository_path(game_id)
-        except ValueError as exc:
-            return {
-                "ok": False,
-                "action": "remove-sync-data",
-                "game_id": game_id,
-                "message": str(exc),
-                "details": {},
-            }
-        # Record "not wanted" first: a download that is still wanted would be started
-        # again right away and recreate the repository (LLNG-453).
-        folder = Path(self._effective_library_path()) / game_id
-        installed = str(game.get("install_state", "") or "").lower() == "installed"
-        installed = installed and self._installed_game_ready(folder)
-        self._state.repository.set_install_state(
-            game_id,
-            "installed" if installed else "missing",
-            str(game.get("installed_version", "") or "") if installed else "",
-        )
-        self._ouisync_download_resume.pop(game_id, None)
-        if self._state.install_failed_archive_signatures is not None:
-            self._state.install_failed_archive_signatures.pop(game_id, None)
-        ok, message = remove(str(repository_path), game_id)
-        logging.getLogger(__name__).log(
-            logging.INFO if ok else logging.WARNING,
-            "ouisync_game_data_remove game_id=%s ok=%s message=%s",
-            game_id,
-            ok,
-            message,
-        )
-        if not ok:
-            return {
-                "ok": False,
-                "action": "remove-sync-data",
-                "game_id": game_id,
-                "message": message,
-                "details": {},
-            }
-        try:
-            remove_repository_assets(folder)
-        except OSError as exc:
-            logging.getLogger(__name__).warning(
-                "ouisync_game_asset_cleanup_failed game_id=%s error=%s",
-                game_id,
-                type(exc).__name__,
-            )
-            return {
-                "ok": False,
-                "action": "remove-sync-data",
-                "game_id": game_id,
-                "message": "ouisync_repository_assets_cleanup_failed",
-                "details": {},
-            }
-        return {
-            "ok": True,
-            "action": "remove-sync-data",
-            "game_id": game_id,
-            "message": message,
-            "details": {"installed_game_kept": installed},
         }
 
     def _normalize_linux_runtime_override(self, raw: str) -> str:
@@ -4044,39 +3556,6 @@ class Application(ShareGamesMixin):
             "effective_linux_runtime": self._effective_linux_runtime_for_game(game_key),
         }
 
-    def _delete_ouisync_replicas(self, game_id: str) -> tuple[bool, str]:
-        """Close and delete every local replica of a game before its folder is removed."""
-        provider = self._sync_provider_for_game(game_id)
-        remove = getattr(provider, "delete_game_repository", None)
-        if not callable(remove):
-            return False, "sync_provider_unavailable"
-        cancel = getattr(provider, "cancel_game_materialization", None)
-        if callable(cancel):
-            cancel(game_id)
-        detail = "not_synced"
-        # A server can hold a second (LAN) replica beside the catalog one.
-        for _attempt in range(3):
-            try:
-                path = self._ouisync_game_repository_path(game_id)
-            except ValueError as exc:
-                return False, str(exc)
-            present = path.exists() or Path(f"{path}.ouisyncdb").exists()
-            status = getattr(provider, "status", None)
-            if callable(status) and str(getattr(status(), "state", "")) != "running":
-                if not present:
-                    break
-                start = getattr(provider, "start", None)
-                if callable(start):
-                    start()
-            elif not present and detail != "not_synced":
-                break
-            ok, detail = remove(str(path), game_id)
-            if not ok:
-                return False, detail
-            if not present:
-                break
-        return True, detail
-
     def _delete_game_action(
         self, game_id: str, *, ignore_sync_errors: bool = False
     ) -> dict:
@@ -4141,18 +3620,14 @@ class Application(ShareGamesMixin):
             str(game.get("installed_version", "") or ""),
         )
         self._state.repository.set_install_state(game_id, "missing", "")
-        self._ouisync_download_resume.pop(game_id, None)
         sync_removed, sync_detail = False, "not_synced"
         if provider is not None:
-            if game_provider_type == "ouisync":
-                ok, detail = self._delete_ouisync_replicas(game_id)
+            remove_for_game = getattr(provider, "remove_folder_sync_for_game", None)
+            if callable(remove_for_game):
+                synced = self._share_folder(game_id) if game_provider_type == "iroh" else folder
+                ok, detail = remove_for_game(game_id, str(synced), game_provider_type)
             else:
-                remove_for_game = getattr(provider, "remove_folder_sync_for_game", None)
-                if callable(remove_for_game):
-                    synced = self._share_folder(game_id) if game_provider_type == "iroh" else folder
-                    ok, detail = remove_for_game(game_id, str(synced), game_provider_type)
-                else:
-                    ok, detail = provider.remove_folder_sync(str(folder))
+                ok, detail = provider.remove_folder_sync(str(folder))
             if not ok:
                 if not ignore_sync_errors:
                     self._state.repository.set_install_state(game_id, *previous)
@@ -4173,7 +3648,7 @@ class Application(ShareGamesMixin):
             else:
                 sync_removed = True
                 sync_detail = detail
-                if game_provider_type not in {"ouisync", "iroh"}:
+                if game_provider_type != "iroh":
                     # Resilio can keep file handles shortly after remove_folder; give it time to release.
                     time.sleep(0.75)
 
@@ -4277,7 +3752,7 @@ class Application(ShareGamesMixin):
             if self._state.local_metadata_stores is None:
                 self._state.local_metadata_stores = {}
             game_root = Path(self._effective_library_path()) / game_key
-            for source_root in (game_root / ".iroh", game_root / ".ouisync", game_root):
+            for source_root in (game_root / ".iroh", game_root):
                 cache_key = str(source_root)
                 store = self._state.local_metadata_stores.get(cache_key)
                 if store is None:
@@ -4301,14 +3776,14 @@ class Application(ShareGamesMixin):
             index_metadata = self._state.game_index_store.get(game_id)
         if (
             index_metadata is not None
-            and index_metadata.distribution_provider == "ouisync"
+            and index_metadata.distribution_provider == "iroh"
         ):
             if local_metadata is None:
                 return index_metadata
             return replace(
                 local_metadata,
                 version=index_metadata.version or local_metadata.version,
-                game_provider_type="ouisync",
+                game_provider_type="iroh",
                 runner=index_metadata.runner or local_metadata.runner,
                 description_fr=(
                     local_metadata.description_fr or index_metadata.description_fr
@@ -4340,7 +3815,7 @@ class Application(ShareGamesMixin):
                     index_metadata.archive_version_file
                     or local_metadata.archive_version_file
                 ),
-                distribution_provider="ouisync",
+                distribution_provider="iroh",
                 distribution_read_token=index_metadata.distribution_read_token,
                 distribution_info_hash=index_metadata.distribution_info_hash,
                 distribution_editable_files=index_metadata.distribution_editable_files,
@@ -4807,10 +4282,10 @@ class Application(ShareGamesMixin):
         return max(1, eta_seconds)
 
     def _catalog_repository_loading_status(self) -> dict:
-        """Loading state of the NG-Provider repository that carries the game index.
+        """Loading state of the NG-Provider folder that carries the game index.
 
         The launcher shows it as a placeholder tile while the catalog is still empty
-        (first start): ``progress_percent`` is the share of blocks already local.
+        (first start): ``progress_percent`` is the share already local.
         """
         folder = self._provider_root_path()
         status: dict = {
@@ -4821,30 +4296,17 @@ class Application(ShareGamesMixin):
             "repository_present": False,
             "index_available": (folder / "update" / "index.json").is_file(),
         }
-        provider = self._state.sync_provider
+        provider = self._share_provider()
         if provider is None:
             return status
         try:
+            channel = provider.channel_status(str(folder))
             raw = provider.folder_sync_status(str(folder))
         except Exception:  # noqa: BLE001
             return status
-        status["active"] = bool(raw.get("active", False))
-        status["repository_present"] = bool(raw.get("repository_present", True))
-        percent = int(raw.get("progress_percent", 0) or 0)
-        game_provider = self._sync_provider_for_game("ng_provider")
-        get_materialization = getattr(game_provider, "game_materialization_status", None)
-        if callable(get_materialization):
-            try:
-                materialization = get_materialization("ng_provider")
-            except Exception:  # noqa: BLE001
-                materialization = {}
-            phase = str(materialization.get("phase", "idle"))
-            if phase in {"queued", "syncing"}:
-                status["active"] = True
-                percent = int(materialization.get("progress_percent", 0) or 0)
-            elif phase == "complete":
-                percent = 100
-        status["progress_percent"] = max(0, min(100, percent))
+        status["repository_present"] = channel is not None
+        status["active"] = bool(raw.get("active")) and (channel or {}).get("phase") != "complete"
+        status["progress_percent"] = max(0, min(100, int(raw.get("progress_percent", 0) or 0)))
         return status
 
     def _install_progress_payload(self, game_id: str) -> dict:
@@ -4915,34 +4377,6 @@ class Application(ShareGamesMixin):
         status = self._folder_sync_status(folder, float(game.get("size_gb", 0) or 0))
         if provider_type == "iroh":
             status.update(self._share_status_fields(game_id))
-        if provider_type == "ouisync":
-            provider = self._sync_provider_for_game(game_id)
-            status_reader = getattr(provider, "folder_sync_status", None)
-            if callable(status_reader):
-                try:
-                    status.update(
-                        status_reader(str(self._ouisync_game_repository_path(game_id)))
-                    )
-                except Exception:
-                    pass
-        materialization = {}
-        if provider_type == "ouisync":
-            provider = self._sync_provider_for_game(game_id)
-            get_materialization = getattr(provider, "game_materialization_status", None)
-            if callable(get_materialization):
-                materialization = get_materialization(game_id)
-                phase = str(materialization.get("phase", "idle"))
-                status["materialization_phase"] = phase
-                status["materialization_error"] = str(
-                    materialization.get("error", "") or ""
-                )
-                if phase in {"queued", "syncing"}:
-                    status["active"] = True
-                    status["progress_percent"] = int(
-                        materialization.get("progress_percent", 0) or 0
-                    )
-                elif phase == "complete":
-                    status["progress_percent"] = 100
         install_state = str(game.get("install_state", "") or "missing").lower()
         if install_state not in {"missing", "downloading", "installing", "installed"}:
             install_state = "missing"
@@ -5024,6 +4458,7 @@ class Application(ShareGamesMixin):
                 self._distribution_pauses.set_shared(game_id, False)
             except (OSError, InvalidLanShares):
                 logging.getLogger(__name__).warning("distribution_pause_save_failed game_id=%s", game_id)
+            self._share_set_distributed(game_id, True)
         result = self._game_sync_start_result(game_id)
         ok = bool(result.get("ok"))
         logging.getLogger(__name__).log(
@@ -5089,48 +4524,6 @@ class Application(ShareGamesMixin):
         provider_type = self._resolve_game_provider_type(game_id)
         if provider_type == "iroh":
             return self._share_start(game_id, game)
-        if provider_type == "ouisync":
-            access = self._ouisync_game_access(game_id)
-            provider = self._sync_provider_for_game(game_id)
-            start_materialization = getattr(
-                provider, "start_game_materialization", None
-            )
-            if access is None or not callable(start_materialization):
-                return {
-                    "ok": False,
-                    "message": "ouisync_catalog_access_unavailable",
-                    "active": False,
-                    "progress_percent": 0,
-                }
-            folder = Path(self._effective_library_path()) / game_id
-            folder.mkdir(parents=True, exist_ok=True)
-            try:
-                repository_path = self._ouisync_game_repository_path(game_id)
-            except ValueError as exc:
-                return {
-                    "ok": False,
-                    "message": str(exc),
-                    "active": False,
-                    "progress_percent": 0,
-                }
-            ok, detail = start_materialization(
-                access, str(folder), str(repository_path)
-            )
-            if (
-                ok
-                and self._state.repository.current_install_state(game_id) != "installed"
-            ):
-                self._state.repository.set_install_state(
-                    game_id, "downloading", str(game.get("installed_version", "") or "")
-                )
-            status = self._game_sync_status_payload(game_id)
-            if ok:
-                status.update(active=True, sync_state="downloading")
-            return {
-                **status,
-                "ok": ok,
-                "message": detail if not ok else "started",
-            }
         if not key:
             return {
                 "ok": False,
@@ -5150,27 +4543,14 @@ class Application(ShareGamesMixin):
                 "active": False,
                 "progress_percent": 0,
             }
-        lan_game = (
-            provider_type == "ouisync"
-            and self._lan_mode() == "client"
-            and self._is_lan_catalog_game(game_id)
-        )
-        if lan_game:
-            activate = getattr(provider, "ensure_lan_game_synced", None)
-            ok, detail = (
-                activate(str(folder), key)
-                if callable(activate)
-                else (False, "sync_provider_unavailable")
+        if provider_type and hasattr(
+            self._state.sync_provider, "ensure_folder_synced_for_game"
+        ):
+            ok, detail = self._state.sync_provider.ensure_folder_synced_for_game(
+                game_id, str(folder), key, provider_type
             )
         else:
-            if provider_type and hasattr(
-                self._state.sync_provider, "ensure_folder_synced_for_game"
-            ):
-                ok, detail = self._state.sync_provider.ensure_folder_synced_for_game(
-                    game_id, str(folder), key, provider_type
-                )
-            else:
-                ok, detail = provider.ensure_folder_synced(str(folder), key)
+            ok, detail = provider.ensure_folder_synced(str(folder), key)
         if ok:
             current_state = self._state.repository.current_install_state(game_id)
             if current_state != "installed":
@@ -5228,32 +4608,7 @@ class Application(ShareGamesMixin):
             }
         if provider_type == "iroh":
             return self._share_stop(game_id, installed=was_installed, version=previous_version)
-        if provider_type == "ouisync":
-            # Record "not wanted" first (LLNG-442): whatever happens while pausing,
-            # the automatic resume must not start the download again.
-            if was_installed:
-                self._state.repository.set_install_state(
-                    game_id, "installed", previous_version
-                )
-            else:
-                self._state.repository.set_install_state(game_id, "missing", "")
-            self._ouisync_download_resume.pop(game_id, None)
-            cancel_materialization = getattr(
-                provider, "cancel_game_materialization", None
-            )
-            if callable(cancel_materialization):
-                cancel_materialization(game_id)
-            try:
-                repository_path = self._ouisync_game_repository_path(game_id)
-            except ValueError as exc:
-                return {
-                    "ok": False,
-                    "message": str(exc),
-                    "active": False,
-                    "progress_percent": 0,
-                }
-            ok, detail = provider.pause_folder_sync(str(repository_path))
-        elif provider_type and hasattr(
+        if provider_type and hasattr(
             self._state.sync_provider, "remove_folder_sync_for_game"
         ):
             ok, detail = self._state.sync_provider.remove_folder_sync_for_game(
@@ -5264,11 +4619,6 @@ class Application(ShareGamesMixin):
         if not ok:
             status = self._folder_sync_status(folder, 0)
             return {"ok": False, "message": detail, **status}
-
-        if provider_type == "ouisync":
-            status = self._game_sync_status_payload(game_id)
-            status["active"] = False
-            return {"ok": True, "message": "stopped", **status}
 
         game_manager = self._state.game_manager
         archive_file = (
@@ -5483,6 +4833,8 @@ class Application(ShareGamesMixin):
         folder = self._extra_item_folder_path(game_id)
         provider_type = _coerce_game_provider_type(item.get("game_provider_type", ""))
         logger = logging.getLogger(__name__)
+        if provider_type == "ouisync":  # removed; the user may still have such an entry
+            return False, "sync_provider_unsupported"
         if bool(item.get("sync_enabled", False)):
             folder.mkdir(parents=True, exist_ok=True)
             if provider_type and hasattr(provider, "ensure_folder_synced_for_game"):
@@ -5532,121 +4884,6 @@ class Application(ShareGamesMixin):
                     detail,
                 )
         return (last_error == ""), last_error
-
-    def _reconcile_ng_provider_repository(self) -> None:
-        """Verify the built-in seed is attached and retry attachment with backoff."""
-        now = time.monotonic()
-        if now < self._state.ouisync_seed_reconcile_next_at:
-            return
-        logger = logging.getLogger(__name__)
-        self._state.ouisync_seed_reconcile_next_at = now + 30.0
-
-        item = next(
-            (
-                entry
-                for entry in self._extra_sync_items_read().get("items", [])
-                if str(entry.get("game_id", "")).casefold() == "ng_provider"
-            ),
-            None,
-        )
-        if item is None or not item.get("sync_enabled"):
-            logger.warning(
-                "ng_provider_repository_reconcile_skipped reason=%s",
-                "seed_missing" if item is None else "sync_disabled",
-            )
-            self._state.ouisync_seed_reconcile_next_at = now + 300.0
-            return
-
-        provider = self._sync_provider_for_type("ouisync")
-        if provider is None or not bool(getattr(provider.status(), "running", False)):
-            return
-        token = str(item.get("game_key", "") or "").strip()
-        ensure = getattr(provider, "ensure_folder_synced", None)
-        if not token or not callable(ensure):
-            logger.warning("ng_provider_repository_reconcile_unavailable")
-            return
-
-        token_status_fn = getattr(provider, "repository_token_status", None)
-        try:
-            token_status = (
-                token_status_fn(token) if callable(token_status_fn) else {}
-            )
-        except Exception as exc:  # noqa: BLE001
-            token_status = {}
-            logger.warning("ng_provider_repository_status_failed error=%s", exc)
-        if token_status.get("available") and token_status.get("attached"):
-            self._queue_ng_provider_materialization(
-                provider, token, token_status, self._extra_item_folder_path("ng_provider")
-            )
-            self._state.ouisync_seed_reconcile_next_at = now + 60.0
-            logger.debug("ng_provider_repository_reconcile_attached=true")
-            return
-
-        folder = self._extra_item_folder_path("ng_provider")
-        try:
-            ok, detail = ensure(str(folder), token)
-        except Exception as exc:  # noqa: BLE001
-            ok, detail = False, str(exc)
-        try:
-            verified_status = (
-                token_status_fn(token) if callable(token_status_fn) else {}
-            )
-        except Exception as exc:  # noqa: BLE001
-            verified_status = {}
-            logger.warning("ng_provider_repository_verify_failed error=%s", exc)
-        attached = bool(
-            verified_status.get("attached")
-            if verified_status.get("available")
-            else ok
-        )
-        self._state.ouisync_seed_reconcile_next_at = (
-            now + 60.0 if attached else now + 30.0
-        )
-        log = logger.info if attached else logger.warning
-        log(
-            "ng_provider_repository_reconcile_result attached=%s ensure_ok=%s detail=%s path=%s",
-            attached,
-            bool(ok),
-            detail,
-            folder,
-        )
-        if attached and verified_status.get("available"):
-            self._queue_ng_provider_materialization(
-                provider, token, verified_status, folder
-            )
-
-    @staticmethod
-    def _queue_ng_provider_materialization(
-        provider: object, token: str, token_status: dict, folder: Path
-    ) -> None:
-        start = getattr(provider, "start_repository_materialization", None)
-        info_hash = str(token_status.get("info_hash", "") or "").strip()
-        if not callable(start) or not info_hash:
-            return
-        access = OuisyncRepositoryAccess(
-            game_id="ng_provider",
-            read_token=token,
-            expected_info_hash=info_hash,
-        )
-        try:
-            ok, detail = start(
-                access,
-                str(folder),
-                materialized_directory=str(folder),
-                marker_paths=(
-                    "update/index.json",
-                    "update/update-manifest.json",
-                    "update/trusted-publishers.json",
-                ),
-            )
-        except Exception as exc:  # noqa: BLE001
-            logging.getLogger(__name__).warning(
-                "ng_provider_materialization_queue_failed error=%s",
-                type(exc).__name__,
-            )
-            return
-        log = logging.getLogger(__name__).info if ok else logging.getLogger(__name__).warning
-        log("ng_provider_materialization_queued ok=%s detail=%s", bool(ok), detail)
 
     def _extra_sync_item_upsert(self, payload: dict) -> dict:
         if self._state.database is None:
@@ -5805,7 +5042,7 @@ class Application(ShareGamesMixin):
                 **self._extra_sync_items_read(),
             }
         if any(
-            item["game_provider_type"] not in {"resilio", "ouisync"}
+            item["game_provider_type"] not in {"resilio", "iroh"}
             for item in normalized_items
         ):
             return {
@@ -6334,7 +5571,7 @@ class Application(ShareGamesMixin):
         return (
             Path(self._effective_library_path())
             / "locallansync"
-            / ".ouisync"
+            / ".iroh"
             / "settings.json"
         )
 
@@ -6599,11 +5836,36 @@ class Application(ShareGamesMixin):
             if _wait_for_stop(self._state.launcher_site_stop, poll_seconds):
                 return
 
+    def _share_channels_read(self) -> dict:
+        """What llng-share downloads and offers, for the sync view."""
+        provider = self._share_provider()
+        if provider is None:
+            return {"available": False, "channels": []}
+        library = Path(self._effective_library_path()).expanduser().resolve(strict=False)
+        repo = self._state.repository
+        channels = []
+        for channel in provider.channels():
+            folder = Path(channel.pop("path"))
+            if folder.name == ".iroh":
+                folder = folder.parent
+            game = repo.get_game(folder.name, locale="en") if repo is not None else None
+            channels.append(
+                {
+                    **channel,
+                    "name": str((game or {}).get("title") or folder.name),
+                    "outside_library": folder.parent != library,
+                }
+            )
+        return {
+            "available": provider.status().state == "running",
+            "channels": channels,
+        }
+
     def _provider_interfaces_payload(self) -> list[dict]:
         provider = self._state.sync_provider
         interfaces: list[dict] = []
         for provider_type, title in (
-            ("ouisync", "Ouisync"),
+            ("iroh", "LLNG Share"),
             ("resilio", "Resilio"),
         ):
             selected = None
@@ -6672,7 +5934,7 @@ class Application(ShareGamesMixin):
                     "title": title,
                     "iframe_url": iframe_url or url,
                     "open_url": url,
-                    "available": running if provider_type == "ouisync" else bool(url),
+                    "available": running if provider_type == "iroh" else bool(url),
                     "running": running,
                     "state": state,
                     "pid": pid,
@@ -6680,281 +5942,6 @@ class Application(ShareGamesMixin):
                 }
             )
         return interfaces
-
-    def _extra_sync_ids_by_info_hash(self, provider: object) -> dict[str, str]:
-        """Map Ouisync info hashes to extra-sync game IDs with one token lookup each."""
-        tokens_by_game: dict[str, str] = {}
-        for item in self._extra_sync_items_read().get("items", []):
-            game_id = str(item.get("game_id", "")).strip()
-            token = str(item.get("game_key", "")).strip()
-            if game_id and token:
-                tokens_by_game.setdefault(game_id, token)
-        if not tokens_by_game:
-            return {}
-        resolve = getattr(provider, "share_token_info_hashes", None)
-        hashes = resolve(list(tokens_by_game.values())) if callable(resolve) else None
-        if isinstance(hashes, dict):
-            token_hash = lambda token: str(hashes.get(token, "") or "")  # noqa: E731
-        else:
-            status_fn = getattr(provider, "repository_token_status", None)
-            if not callable(status_fn):
-                return {}
-
-            def token_hash(token: str) -> str:
-                status = status_fn(token)
-                return str(status.get("info_hash", "")) if status.get("available") else ""
-
-        mapping: dict[str, str] = {}
-        for game_id, token in tokens_by_game.items():
-            info_hash = str(token_hash(token) or "").lower()
-            if info_hash:
-                mapping.setdefault(info_hash, game_id)
-        return mapping
-
-    def _ouisync_repository_inventory_read(
-        self, info_hash: str = "", directory_path: str = "/", locale: str = "en"
-    ) -> dict:
-        provider = self._sync_provider_for_type("ouisync")
-        read_inventory = getattr(provider, "repository_inventory", None)
-        if not callable(read_inventory):
-            return {
-                "available": False,
-                "error": "ouisync_session_unavailable",
-                "repositories": [],
-                "catalog": [],
-                "network": {},
-            }
-        result = read_inventory(info_hash, directory_path)
-        store = self._state.game_index_store
-        catalog_entries = (
-            store.ouisync_catalog_entries(locale) if store is not None else []
-        )
-        titles_by_hash = {
-            str(item["info_hash"]).lower(): item
-            for item in catalog_entries
-            if item.get("info_hash")
-        }
-        extra_ids_by_hash: dict[str, str] | None = None
-        for repository in result.get("repositories", []):
-            catalog_entry = titles_by_hash.get(
-                str(repository.get("info_hash", "")).lower()
-            )
-            if catalog_entry is not None:
-                repository["game_id"] = catalog_entry["game_id"]
-                repository["label"] = catalog_entry["title"] or repository["label"]
-                continue
-            if str(repository.get("label", "")).strip().casefold() not in {
-                "",
-                "repository",
-            }:
-                continue
-            if extra_ids_by_hash is None:
-                extra_ids_by_hash = self._extra_sync_ids_by_info_hash(provider)
-            game_id = extra_ids_by_hash.get(
-                str(repository.get("info_hash", "")).lower()
-            )
-            if game_id:
-                repository["game_id"] = game_id
-                repository["label"] = game_id
-        result["catalog"] = catalog_entries
-        try:
-            status = provider.status()
-            result["provider"] = {
-                "running": bool(status.running),
-                "state": str(status.state),
-                "pid": status.pid,
-                "last_error": str(status.last_error or ""),
-            }
-        except Exception as exc:  # noqa: BLE001
-            result["provider"] = {"running": False, "state": "failed", "last_error": type(exc).__name__}
-        return result
-
-    def _ouisync_repository_settings_update(
-        self, info_hash: str, settings: dict
-    ) -> dict:
-        provider = self._sync_provider_for_type("ouisync")
-        update_settings = getattr(provider, "update_repository_settings", None)
-        if not callable(update_settings):
-            return {"ok": False, "message": "sync_provider_unavailable"}
-        return update_settings(info_hash, settings)
-
-    def _ouisync_repository_game_id(self, info_hash: str) -> str:
-        target_hash = str(info_hash or "").strip().lower()
-        store = self._state.game_index_store
-        if store is not None:
-            for entry in store.ouisync_catalog_entries("en"):
-                if str(entry.get("info_hash", "")).lower() == target_hash:
-                    return str(entry.get("game_id", ""))
-        provider = self._sync_provider_for_type("ouisync")
-        return self._extra_sync_ids_by_info_hash(provider).get(target_hash, "")
-
-    def _ouisync_repository_action(self, action: str, info_hash: str) -> dict:
-        provider = self._sync_provider_for_type("ouisync")
-        game_id = self._ouisync_repository_game_id(info_hash)
-        if action == "mount":
-            if (
-                not game_id
-                or Path(game_id).name != game_id
-                or game_id in {".", ".."}
-                or any(separator in game_id for separator in ("/", "\\", ":"))
-            ):
-                return {"ok": False, "message": "ouisync_repository_game_id_unknown"}
-            method = getattr(provider, "mount_readonly_repository", None)
-            if not callable(method):
-                return {"ok": False, "message": "sync_provider_unavailable"}
-            library_root = Path(self._effective_library_path()).expanduser().resolve(strict=False)
-            game_directory = (library_root / game_id).resolve(strict=False)
-            if not game_directory.is_relative_to(library_root):
-                return {"ok": False, "message": "ouisync_repository_game_id_unknown"}
-            return method(info_hash, str(game_directory))
-        if action == "nudge":
-            method = getattr(provider, "nudge_repository_sync", None)
-        elif action == "unmount":
-            method = getattr(provider, "unmount_repository", None)
-        elif action == "force-unmount":
-            method = getattr(provider, "force_unmount_repository", None)
-        else:
-            return {"ok": False, "message": "ouisync_mount_action_invalid"}
-        if not callable(method):
-            return {"ok": False, "message": "sync_provider_unavailable"}
-        return method(info_hash)
-
-    def _ouisync_peer_action(self, action: str, address: str) -> dict:
-        provider = self._sync_provider_for_type("ouisync")
-        method = getattr(provider, "update_user_provided_peer", None)
-        if not callable(method):
-            return {"ok": False, "message": "sync_provider_unavailable"}
-        return method(str(action or "").strip().lower(), str(address or ""))
-
-    def _ouisync_repository_entry_copy(
-        self, info_hash: str, entry_path: str, destination_directory: str
-    ) -> dict:
-        game_id = self._ouisync_repository_game_id(info_hash)
-        if (
-            not game_id
-            or Path(game_id).name != game_id
-            or game_id in {".", ".."}
-            or any(separator in game_id for separator in ("/", "\\", ":"))
-        ):
-            return {"ok": False, "message": "ouisync_repository_game_id_unknown"}
-        provider = self._sync_provider_for_type("ouisync")
-        copy_entry = getattr(provider, "copy_repository_entry_to_disk", None)
-        if not callable(copy_entry):
-            return {"ok": False, "message": "sync_provider_unavailable"}
-        library_root = Path(self._effective_library_path()).expanduser().resolve(strict=False)
-        game_directory = (library_root / game_id).resolve(strict=False)
-        if not game_directory.is_relative_to(library_root):
-            return {"ok": False, "message": "ouisync_repository_game_id_unknown"}
-        return copy_entry(
-            info_hash, entry_path, str(game_directory), destination_directory
-        )
-
-    def _ouisync_debug_action(self, action: str) -> dict:
-        """Run a bounded Ouisync check or reattach the trusted provider seed."""
-        mode = str(action or "").strip().lower()
-        if mode not in {"health", "ng-provider", "reset-ng-provider"}:
-            return {"ok": False, "message": "ouisync_debug_action_invalid", "lines": []}
-
-        lines: list[dict[str, str]] = []
-
-        def record(key: str, value: object = "", state: str = "") -> None:
-            # Values are raw data (paths, counts) or "ui.*" locale keys; the
-            # frontend translates keys and optional state words.
-            line = {"key": key, "value": str(value)}
-            if state:
-                line["state"] = state
-            lines.append(line)
-
-        provider = self._sync_provider_for_type("ouisync")
-        if provider is None:
-            return {"ok": False, "message": "sync_provider_unavailable", "lines": []}
-        try:
-            status = provider.status()
-        except Exception as exc:  # noqa: BLE001
-            record("ui.ouisync_debug_provider_status_error", type(exc).__name__)
-            return {"ok": False, "message": "ouisync_session_unavailable", "lines": lines}
-
-        running = bool(getattr(status, "running", False))
-        record(
-            "ui.ouisync_debug_provider_status",
-            getattr(status, "state", "unknown"),
-        )
-        if mode == "health":
-            config_dir = Path(self._config.ouisync_config_dir).expanduser()
-            if not config_dir.is_absolute():
-                config_dir = Path(self._runtime_root_path()) / config_dir
-            store_dir = config_dir / "repositories"
-            record("ui.ouisync_debug_config_dir", config_dir)
-            directories = getattr(provider, "store_directories", lambda: [str(store_dir)])()
-            for path in directories:
-                record(
-                    "ui.ouisync_debug_store_dir",
-                    path,
-                    "present" if Path(path).is_dir() else "missing",
-                )
-            inventory = provider.repository_inventory()
-            record("ui.ouisync_debug_session", "connected" if inventory.get("available") else inventory.get("error", "unavailable"))
-            record("ui.ouisync_debug_repository_count", len(inventory.get("repositories", [])))
-            record("ui.ouisync_debug_peer_count", inventory.get("peer_count", 0))
-            logs = provider.debug_logs(limit=12) if hasattr(provider, "debug_logs") else []
-            for entry in logs[-12:]:
-                if isinstance(entry, dict):
-                    record("ui.ouisync_debug_provider_log", entry.get("msg", entry))
-            return {"ok": running and bool(inventory.get("available")), "message": "completed", "lines": lines}
-
-        items = self._extra_sync_items_read().get("items", [])
-        item = next((entry for entry in items if entry.get("game_id") == "ng_provider"), None)
-        if item is None:
-            record("ui.ouisync_debug_seed_missing")
-            return {"ok": False, "message": "ng_provider_seed_missing", "lines": lines}
-        configured_root = Path(self._effective_library_path()).expanduser() / "ng_provider"
-        root_is_symlink = configured_root.is_symlink()
-        root = configured_root.resolve(strict=False)
-        repository_dir = root / ".ouisync"
-        database_path = repository_dir / "repository.ouisyncdb"
-        record("ui.ouisync_debug_seed_enabled", item.get("sync_enabled"))
-        record("ui.ouisync_debug_provider_path", root)
-        record("ui.ouisync_debug_repository_data", "present" if database_path.exists() else "missing")
-        token_status = getattr(provider, "repository_token_status", lambda _token: {"available": False, "attached": False})(item.get("game_key", ""))
-        record("ui.ouisync_debug_token", "available" if token_status.get("available") else token_status.get("error", "unavailable"))
-        record("ui.ouisync_debug_repository_attached", token_status.get("attached", False))
-        if mode == "ng-provider":
-            return {
-                "ok": bool(running and item.get("sync_enabled") and token_status.get("available") and token_status.get("attached")),
-                "message": "completed",
-                "lines": lines,
-            }
-
-        if not running:
-            record("ui.ouisync_debug_reset_skipped", "ui.ouisync_debug_reason_not_running")
-            return {"ok": False, "message": "ouisync_session_unavailable", "lines": lines}
-        if not item.get("game_key"):
-            record("ui.ouisync_debug_reset_skipped", "ui.ouisync_debug_reason_token_missing")
-            return {"ok": False, "message": "ng_provider_seed_token_missing", "lines": lines}
-        if root_is_symlink:
-            record("ui.ouisync_debug_reset_skipped", "ui.ouisync_debug_reason_path_symlink")
-            return {"ok": False, "message": "ng_provider_path_unsafe", "lines": lines}
-
-        remove = getattr(provider, "remove_folder_sync", None)
-        if callable(remove):
-            removed, detail = remove(str(root))
-            record("ui.ouisync_debug_repository_closed", detail)
-            if not removed and detail != "ouisync_repository_not_found":
-                return {"ok": False, "message": detail, "lines": lines}
-        try:
-            if root.exists():
-                shutil.rmtree(root)
-            root.mkdir(parents=True, exist_ok=True)
-        except OSError as exc:
-            record("ui.ouisync_debug_reset_failed", f"{type(exc).__name__}: {exc}")
-            return {"ok": False, "message": "ng_provider_reset_failed", "lines": lines}
-        record("ui.ouisync_debug_local_cache_cleared", root)
-        ensure = getattr(provider, "ensure_folder_synced", None)
-        if not callable(ensure):
-            return {"ok": False, "message": "sync_provider_unavailable", "lines": lines}
-        attached, detail = ensure(str(root), str(item["game_key"]))
-        record("ui.ouisync_debug_repository_reattach", detail)
-        return {"ok": bool(attached), "message": detail, "lines": lines}
 
     def _settings_payload(self) -> dict:
         if self._state.user_settings is None or self._state.platform_adapter is None:
@@ -6975,7 +5962,6 @@ class Application(ShareGamesMixin):
                 "linux_proton_path": "",
                 "linux_proton_ge_path": "",
                 "lan_mode": "client",
-                "ouisync_storage_path": "",
                 "ui_preferences": default_ui_preferences(),
                 "platform": "unknown",
                 "effective_library_path": self._config.library_path,
@@ -6999,7 +5985,6 @@ class Application(ShareGamesMixin):
             "linux_proton_path": settings.linux_proton_path,
             "linux_proton_ge_path": settings.linux_proton_ge_path,
             "lan_mode": settings.lan_mode,
-            "ouisync_storage_path": settings.ouisync_storage_path,
             "ui_preferences": normalize_ui_preferences(None, settings.ui_preferences),
             "platform": self._state.platform_adapter.platform_name(),
             "effective_library_path": self._effective_library_path(),
@@ -7061,44 +6046,6 @@ class Application(ShareGamesMixin):
         try:
             merged = self._state.settings_store.merge_and_validate(
                 self._state.user_settings, payload
-            )
-            storage_text = str(merged.ouisync_storage_path or "").strip()
-            if storage_text:
-                storage_path = Path(storage_text).expanduser().resolve(strict=False)
-                if storage_path.exists() and not storage_path.is_dir():
-                    raise ValueError("ouisync_storage_path_invalid")
-                storage_path.mkdir(parents=True, exist_ok=True)
-                probe = storage_path / f".llng-write-check-{uuid.uuid4().hex}"
-                descriptor = None
-                try:
-                    descriptor = os.open(
-                        probe, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
-                    )
-                except OSError as exc:
-                    raise ValueError("ouisync_storage_path_invalid") from exc
-                finally:
-                    if descriptor is not None:
-                        os.close(descriptor)
-                        probe.unlink(missing_ok=True)
-                merged = replace(merged, ouisync_storage_path=str(storage_path))
-            current_storage = str(
-                self._state.user_settings.ouisync_storage_path or ""
-            ).strip()
-            next_storage = str(merged.ouisync_storage_path or "").strip()
-            retained_roots = list(
-                self._state.user_settings.ouisync_storage_fallback_paths or []
-            )
-            if current_storage and current_storage != next_storage:
-                old_root = str(Path(current_storage).expanduser().resolve(strict=False))
-                retained_roots = [
-                    value
-                    for value in retained_roots
-                    if str(Path(value).expanduser().resolve(strict=False)) != old_root
-                ]
-                retained_roots.append(old_root)
-            merged = replace(
-                merged,
-                ouisync_storage_fallback_paths=retained_roots[-16:],
             )
             self._state.settings_store.save(merged)
         except ValueError as exc:
@@ -7237,7 +6184,7 @@ class Application(ShareGamesMixin):
             return 0
         if normalized == "resilio":
             return 1
-        if normalized == "ouisync":
+        if normalized == "iroh":
             return 2
         return 3
 
@@ -7264,13 +6211,13 @@ class Application(ShareGamesMixin):
             explicit = (
                 str(raw.get("source", "") or raw.get("provider", "")).strip().lower()
             )
-            if explicit in {"lanlauncherng", "resilio", "ouisync"}:
+            if explicit in {"lanlauncherng", "resilio", "iroh"}:
                 return explicit
             logger = str(raw.get("logger", "")).strip().lower()
             if "resilio" in logger:
                 return "resilio"
-            if "ouisync" in logger:
-                return "ouisync"
+            if "share_provider" in logger:
+                return "iroh"
             if logger.startswith("src.core.") or logger.startswith("src."):
                 return "lanlauncherng"
         fallback_source = str(fallback or "").strip().lower()
@@ -7313,7 +6260,7 @@ class Application(ShareGamesMixin):
         ).strip()
         level = str(raw.get("level", "") or default_level).strip()
         entry_source = self._infer_log_source(raw, source)
-        if not ts and entry_source == "ouisync":
+        if not ts and entry_source == "iroh":
             match = re.match(
                 r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))\s+(TRACE|DEBUG|INFO|WARN|ERROR)\s+(.*)$",
                 msg,
@@ -7452,17 +6399,17 @@ class Application(ShareGamesMixin):
                         )
                         resilio_provider = None
                     try:
-                        ouisync_provider = provider.provider_for_type("ouisync")
+                        share_provider = provider.provider_for_type("iroh")
                     except Exception as exc:  # noqa: BLE001
                         logging.getLogger(__name__).debug(
-                            "timeline_provider_lookup_failed provider=ouisync error=%s",
+                            "timeline_provider_lookup_failed provider=iroh error=%s",
                             exc,
                         )
-                        ouisync_provider = None
+                        share_provider = None
                     if resilio_provider is not None:
                         provider_sources.append(("resilio", resilio_provider))
-                    if ouisync_provider is not None:
-                        provider_sources.append(("ouisync", ouisync_provider))
+                    if share_provider is not None:
+                        provider_sources.append(("iroh", share_provider))
                 elif hasattr(provider, "debug_logs"):
                     provider_sources.append(("resilio", provider))
 
@@ -8884,9 +7831,6 @@ class Application(ShareGamesMixin):
                 logger.warning("lan_catalog_import_failed error=%s", exc)
             try:
                 self._play_pause.tick()
-                if not self._state.sync_watchdog_paused:
-                    self._restore_play_repositories()
-                    self._enforce_distribution_pauses()
             except Exception as exc:  # noqa: BLE001 - the watchdog must survive
                 logger.warning("sync_pause_tick_failed error=%s", exc)
             provider = self._state.sync_provider
@@ -8952,7 +7896,7 @@ class Application(ShareGamesMixin):
                                 restart_status.last_error,
                             )
                     if status.running:
-                        self._ouisync_manage_lan_cycle()
+                        self._share_manage_lan_cycle()
                         self._run_auto_install_watchdog_cycle()
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("sync_watchdog_error: %s", exc)
@@ -8974,10 +7918,7 @@ class Application(ShareGamesMixin):
         any_running = False
         any_started = False
         now = time.monotonic()
-        provider_types = ("resilio", "ouisync") if allow_resilio else ("ouisync",)
-        catalog_types = getattr(self._state.repository, "list_game_provider_types", None)
-        if callable(catalog_types) and "iroh" in catalog_types():
-            provider_types = (*provider_types, "iroh")
+        provider_types = ("resilio", "iroh") if allow_resilio else ("iroh",)
         for provider_type in provider_types:
             try:
                 selected = provider_for_type(provider_type)
@@ -9008,8 +7949,8 @@ class Application(ShareGamesMixin):
             if status.running:
                 any_running = True
                 seen_running.add(provider_type)
-                if provider_type == "ouisync" and run_game_tasks:
-                    self._reconcile_ng_provider_repository()
+                if provider_type == "iroh" and run_game_tasks:
+                    self._share_watch_ng_provider()
                 continue
             if state in {"blocked", "starting", "stopping"}:
                 continue
@@ -9022,7 +7963,7 @@ class Application(ShareGamesMixin):
             if provider_type == "resilio":
                 self._persist_resilio_library_path(self._effective_library_path())
             if provider_type in seen_running:
-                # The reason tells a crash or OOM kill (ouisync_process_exited:-9) apart
+                # The reason tells a crash or OOM kill (share_process_exited) apart
                 # from a lost session.
                 logger.warning(
                     "sync_watchdog_provider_restart_triggered provider=%s state=%s reason=%s",
@@ -9051,7 +7992,7 @@ class Application(ShareGamesMixin):
                 any_running = True
                 seen_running.add(provider_type)
                 self._state.sync_watchdog_last_restart_at = 0.0
-                if run_game_tasks and provider_type in {"resilio", "ouisync"}:
+                if run_game_tasks and provider_type in {"resilio", "iroh"}:
                     self._apply_all_extra_sync_items()
             elif restart_status.last_error:
                 logger.warning(
@@ -9063,7 +8004,7 @@ class Application(ShareGamesMixin):
                 )
 
         if any_running and run_game_tasks:
-            self._ouisync_manage_lan_cycle()
+            self._share_manage_lan_cycle()
             self._run_auto_install_watchdog_cycle()
         return True if any_started or any_running else False
 
@@ -9192,7 +8133,6 @@ class Application(ShareGamesMixin):
             provider_type = (
                 str(game.get("game_provider_type", "") or "").strip().lower()
             )
-            is_ouisync = provider_type == "ouisync"
             is_share = provider_type == "iroh"
             folder = base / game_id
             local_folder = folder / "local"
@@ -9203,11 +8143,6 @@ class Application(ShareGamesMixin):
             archive_file = None
             if is_share:
                 archive_signature = self._share_archive_signature(game_id)
-            elif is_ouisync:
-                access = self._ouisync_game_access(game_id)
-                archive_signature = (
-                    str(access.expected_info_hash).lower() if access else None
-                )
             else:
                 archive_path = getattr(manager, "archive_path", None)
                 archive_file = (
@@ -9229,7 +8164,7 @@ class Application(ShareGamesMixin):
                     continue
                 # Archive payload changed (or disappeared), so clear previous failure lock.
                 failed_archive_signatures.pop(game_id, None)
-            if not (is_ouisync or is_share) and (
+            if not is_share and (
                 archive_file is None
                 or not archive_file.exists()
                 or not archive_file.is_file()
@@ -9239,9 +8174,6 @@ class Application(ShareGamesMixin):
             if is_share:
                 if not self._share_download_ready(game_id, game):
                     continue
-            elif is_ouisync:
-                if not self._ouisync_download_ready(game_id, game, base / game_id):
-                    continue
             else:
                 sync_status = self._folder_sync_status(
                     folder, float(game.get("size_gb", 0) or 0)
@@ -9249,7 +8181,7 @@ class Application(ShareGamesMixin):
                 if not bool(sync_status.get("active", False)):
                     continue
                 progress_percent = int(sync_status.get("progress_percent", 0) or 0)
-            if not (is_ouisync or is_share) and progress_percent < 100:
+            if not is_share and progress_percent < 100:
                 if not installed:
                     repo.set_install_state(
                         game_id,
@@ -9292,7 +8224,7 @@ class Application(ShareGamesMixin):
             else:
                 self._append_install_console_line(game_id, "running install extraction")
                 action = "install"
-            if is_ouisync or is_share:
+            if is_share:
                 result_payload = self._game_action(game_id, action)
                 result = GameActionResult(
                     bool(result_payload.get("ok")),
@@ -9318,7 +8250,7 @@ class Application(ShareGamesMixin):
                     ),
                 )
 
-            if not result.ok and result.message == OUISYNC_INSTALL_INTERRUPTED:
+            if not result.ok and result.message == SHARE_INSTALL_INTERRUPTED:
                 self._append_install_console_line(
                     game_id, f"{action} interrupted, resuming after restart"
                 )
@@ -9380,73 +8312,9 @@ class Application(ShareGamesMixin):
                 installed_version,
             )
 
-    def _ouisync_download_ready(self, game_id: str, game: dict, folder: Path) -> bool:
-        """Return True once a requested Ouisync download has a complete snapshot.
-
-        Ouisync reports 0/0 blocks before the first index arrives, and it reopens
-        every repository paused after a restart. Neither block counts nor the sync
-        flag therefore tell whether a download is finished or still wanted. The
-        persisted install state carries the download intent; the materialization
-        job (including the stalled-counter read verification) signals completion.
-        """
-        install_state = str(game.get("install_state", "") or "missing").lower()
-        installed = install_state == "installed"
-        resumable = install_state in {"downloading", "installing"}
-        if not (resumable or (installed and bool(game.get("needs_update", False)))):
-            return False
-        provider = self._sync_provider_for_game(game_id)
-        status_reader = getattr(provider, "game_materialization_status", None)
-        starter = getattr(provider, "start_game_materialization", None)
-        if not callable(status_reader):
-            return False
-        status = status_reader(game_id)
-        phase = str(status.get("phase", "idle")) if isinstance(status, dict) else "idle"
-        if phase == "complete":
-            self._ouisync_download_resume.pop(game_id, None)
-            return True
-        if phase in {"queued", "syncing"}:
-            if not installed and install_state != "downloading":
-                self._state.repository.set_install_state(game_id, "downloading", "")
-            self._append_install_console_line_once(
-                game_id,
-                f"downloading archive: {int(status.get('progress_percent', 0) or 0)}%",
-            )
-            return False
-        # The job is idle after a restart, or it was cancelled or failed while the
-        # download is still wanted: start it again, with bounded backoff.
-        if not resumable or not callable(starter):
-            return False
-        now = time.monotonic()
-        next_attempt, delay = self._ouisync_download_resume.get(
-            game_id, (0.0, OUISYNC_DOWNLOAD_RESUME_RETRY_SECONDS / 2)
-        )
-        if now < next_attempt:
-            return False
-        delay = min(OUISYNC_DOWNLOAD_RESUME_RETRY_MAX_SECONDS, delay * 2)
-        self._ouisync_download_resume[game_id] = (now + delay, delay)
-        access = self._ouisync_game_access(game_id)
-        if access is None:
-            return False
-        try:
-            repository_path = self._ouisync_game_repository_path(game_id)
-            folder.mkdir(parents=True, exist_ok=True)
-        except (OSError, ValueError):
-            return False
-        ok, detail = starter(access, str(folder), str(repository_path))
-        if ok and install_state != "downloading":
-            self._state.repository.set_install_state(game_id, "downloading", "")
-        logging.getLogger(__name__).info(
-            "ouisync_download_resumed game_id=%s phase=%s ok=%s detail=%s",
-            game_id,
-            phase,
-            bool(ok),
-            detail,
-        )
-        return False
-
     def _persist_resilio_library_path(self, library_path: str) -> bool:
         if self._config.sync_provider.lower() != "resilio":
-            # Ouisync uses per-repository paths and does not use the Resilio config file.
+            # llng-share does not use the Resilio config file.
             return True
         try:
             persist_resilio_runtime_paths(
@@ -9816,8 +8684,8 @@ class Application(ShareGamesMixin):
         if repo is None:
             return False
         root = Path(self._effective_library_path()) / "locallansync"
-        ouisync_path = root / ".ouisync" / "index.json"
-        path = ouisync_path if ouisync_path.is_file() else root / "index.json"
+        channel_path = root / ".iroh" / "index.json"
+        path = channel_path if channel_path.is_file() else root / "index.json"
         signature = self._runtime_update_db_signature_for_path(path)
         if signature is None or signature == self._state.lan_index_last_signature:
             return False

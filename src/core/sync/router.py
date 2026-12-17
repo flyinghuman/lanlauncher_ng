@@ -1,4 +1,4 @@
-"""Route sync work between the Ouisync and optional Resilio providers."""
+"""Route sync work between llng-share and the optional Resilio provider."""
 
 from __future__ import annotations
 
@@ -11,23 +11,20 @@ from typing import Callable
 from src.core.config.loader import AppConfig
 from src.core.sync.factory import create_share_provider
 from src.core.sync.provider import NoopSyncProvider, SyncMetrics, SyncProvider, SyncStatus
-from src.core.sync.ouisync_provider import OuisyncSyncProvider
 from src.core.sync.resilio_provider import ResilioSyncProvider
 
 
 def _normalize_provider_type(raw: object) -> str:
     value = str(raw or "").strip().lower()
-    if value == "syncthing":
-        return "ouisync"
+    # "ouisync" no longer exists; keeping the name keeps its entries away from Resilio.
     if value in {"resilio", "ouisync", "iroh", "local"}:
         return value
-    return "ouisync"
+    return "iroh"
 
 
 @dataclass(frozen=True)
 class _ProviderPair:
     resilio: SyncProvider
-    ouisync: SyncProvider | None = None
     iroh: SyncProvider | None = None
 
 
@@ -52,13 +49,11 @@ class DualSyncProviderRouter:
 
     def provider_for_type(self, provider_type: str | None) -> SyncProvider:
         provider = _normalize_provider_type(provider_type)
-        if provider == "local":
+        if provider in {"local", "ouisync"}:
             return NoopSyncProvider()
         if provider == "iroh":
             # Never another provider: its secrets mean nothing to them.
             return self._providers.iroh or NoopSyncProvider()
-        if provider == "ouisync" and self._providers.ouisync is not None:
-            return self._providers.ouisync
         return self._providers.resilio
 
     def provider_for_game(self, game_id: str) -> SyncProvider:
@@ -69,8 +64,6 @@ class DualSyncProviderRouter:
         providers = [
             ("resilio", self._providers.resilio),
         ]
-        if self._providers.ouisync is not None:
-            providers.append(("ouisync", self._providers.ouisync))
         if self._providers.iroh is not None:
             providers.append(("iroh", self._providers.iroh))
         return providers
@@ -429,18 +422,9 @@ def create_dual_sync_provider(
         retry_count=config.sync_retry_count,
         startup_retry_seconds=config.sync_startup_retry_seconds,
     )
-    ouisync = OuisyncSyncProvider(
-        binary_path=config.ouisync_binary_path,
-        config_dir=config.ouisync_config_dir,
-        log_path=config.ouisync_log_path,
-        repo_root=config.repo_root,
-        startup_timeout_seconds=config.ouisync_startup_timeout_seconds,
-        request_timeout_seconds=config.sync_request_timeout_seconds,
-        listen_port=int(getattr(config, "ouisync_listen_port", 20209)),
-    )
     return DualSyncProviderRouter(
         _ProviderPair(
-            resilio=resilio, ouisync=ouisync, iroh=create_share_provider(config)
+            resilio=resilio, iroh=create_share_provider(config)
         ),
         default_provider_type=config.sync_provider,
         resolve_game_provider_type=resolve_game_provider_type,

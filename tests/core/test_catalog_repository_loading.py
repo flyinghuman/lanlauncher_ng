@@ -43,24 +43,6 @@ class CatalogRepositoryLoadingTests(unittest.TestCase):
             finally:
                 app._server.server_close()  # noqa: SLF001
 
-    def test_percentage_is_the_share_of_local_blocks(self) -> None:
-        result = self._status(_Provider({"active": True, "progress_percent": 37, "repository_present": True}))
-        self.assertTrue(result["ok"])
-        self.assertEqual(result["progress_percent"], 37)
-        self.assertFalse(result["index_available"])
-
-    def test_materialization_progress_wins_while_it_runs(self) -> None:
-        result = self._status(
-            _Provider({"active": False, "progress_percent": 0}, {"phase": "syncing", "progress_percent": 64})
-        )
-        self.assertEqual(result["progress_percent"], 64)
-        self.assertTrue(result["active"])
-
-    def test_a_present_index_is_reported(self) -> None:
-        result = self._status(_Provider({"progress_percent": 100}, {"phase": "complete"}), index=True)
-        self.assertTrue(result["index_available"])
-        self.assertEqual(result["progress_percent"], 100)
-
     def test_missing_provider_is_not_an_error(self) -> None:
         app = Application(AppConfig(bind_port=0))
         try:

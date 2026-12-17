@@ -21,74 +21,34 @@
       "notes": "Used for extracting <game_id>.eti archives during install/update"
     },
     {
-      "name": "ouisync",
-      "platform": "windows-amd64",
-      "path": "vendor/bin/windows-amd64/ouisync.exe",
-      "version": "0.10.2+llng.4ca162f6",
-      "sha256": "898d597b4e987fd58ff6685b9c20c43896dccb88dba59cfc6d48c920964e5ed3",
-      "license_file": "vendor/licenses/ouisync/MPL-2.0.txt",
-      "required": true,
-      "notes": "Ouisync CLI built from upstream master commit 499fafe5f8b145fcf8c69dce8f672f5fe7a655b4 plus the LLNG changes in vendor/licenses/ouisync/llng-changes.patch; includes upstream reused-leaf fix and read-only repair migration; Dokan VFS mount support; requires the bundled Dokan 2.3 driver installer on Windows"
-    },
-    {
-      "name": "dokan2-runtime",
-      "platform": "windows-amd64",
-      "path": "vendor/bin/windows-amd64/dokan2.dll",
-      "version": "2.3.0.1000",
-      "sha256": "a95b224aeb71a74fb17cd9f7cbad7005aa478831ada2507e21c4e52f84c89ee2",
-      "license_file": "vendor/licenses/ouisync/dokany-LGPL-3.0.txt",
-      "required": true,
-      "notes": "Dokan user-mode library built from the pinned upstream source for Ouisync VFS"
-    },
-    {
-      "name": "dokan2-driver-installer",
-      "platform": "windows-amd64",
-      "path": "vendor/bin/windows-amd64/Dokan_x64.msi",
-      "version": "2.3.0.1000",
-      "sha256": "1aec3fda5497ea3e4847c8e033a2834c720fa69b5e1c060b6a4d32d0199e8e29",
-      "license_file": "vendor/licenses/ouisync/dokany-LGPL-3.0.txt",
-      "required": true,
-      "notes": "Official Dokany x64 installer; installs the persistent kernel driver needed by temporary Ouisync mounts and requires administrator privileges"
-    },
-    {
-      "name": "vcruntime140",
-      "platform": "windows-amd64",
-      "path": "vendor/bin/windows-amd64/vcruntime140.dll",
-      "version": "14.x (from bundled CPython 3.14.10 runtime)",
-      "sha256": "d1f4225df2cd877dbf130d5668a021dce3f94118455ff5ec952061c30afc9ce7",
-      "license_file": "vendor/licenses/python/LICENSE.txt",
-      "required": true,
-      "notes": "Microsoft Visual C++ runtime required by the VFS-enabled Ouisync CLI and Dokan DLL; redistributed under the bundled CPython runtime terms"
-    },
-    {
-      "name": "ouisync",
-      "platform": "linux-x64",
-      "path": "vendor/bin/linux-x64/ouisync",
-      "version": "0.10.2+llng.4ca162f6",
-      "sha256": "49ea276947b9201c9f8b83149f63de9b65e3a9dc8fa5def2d81fc73a228cafda",
-      "license_file": "vendor/licenses/ouisync/MPL-2.0.txt",
-      "required": true,
-      "notes": "Ouisync CLI built from upstream master commit 499fafe5f8b145fcf8c69dce8f672f5fe7a655b4 plus the LLNG changes in vendor/licenses/ouisync/llng-changes.patch; includes upstream reused-leaf fix and read-only repair migration; FUSE VFS support; requires glibc 2.36 or newer and access to /dev/fuse for temporary mounts"
-    },
-    {
-      "name": "ouisync",
-      "platform": "linux-arm64",
-      "path": "vendor/bin/linux-arm64/ouisync",
-      "version": "0.10.2+llng.4ca162f6",
-      "sha256": "18ee2904225947b574b6807e8a193a1f8d8c32c1daba26bde2f445e3cb4d0f8f",
-      "license_file": "vendor/licenses/ouisync/MPL-2.0.txt",
-      "required": false,
-      "notes": "Same source as the other Ouisync binaries, cross-built for an ARM64 publisher node; not packed into update packages"
-    },
-    {
       "name": "llng-window",
       "platform": "windows-amd64",
       "path": "vendor/bin/windows-amd64/llng-window.exe",
-      "version": "0.8.013",
-      "sha256": "e295493ec1687e3a892ff6d6fe6476d814676d4a8913c36ceccc7bb4b88822a5",
+      "version": "0.8.014",
+      "sha256": "16fc0dcc386e2a80a6f783ff7b6e97dd8b9b85b6a5e3e4b3a7889a4afff63c8a",
       "license_file": "vendor/licenses/llng-window/THIRD-PARTY-NOTICES.txt",
       "required": false,
       "notes": "Native LANLauncherNG window (Rust + WebView2, tray, ADR-0006); built from native/llng-window with tools/scripts/build-llng-window.sh. Optional: without it or without the WebView2 runtime the launcher falls back to a browser app window"
+    },
+    {
+      "name": "llng-share",
+      "platform": "windows-amd64",
+      "path": "vendor/bin/windows-amd64/llng-share.exe",
+      "version": "0.8.014",
+      "sha256": "934503e065161aa8c2ae05cbcd662e94c6192307ee64d90be537e67e3525030b",
+      "license_file": "vendor/licenses/llng-share/THIRD-PARTY-NOTICES.txt",
+      "required": true,
+      "notes": "Distribution of games and updates over iroh (Rust, ADR-0007); built from native/llng-share with tools/scripts/build-llng-share.sh. Linux needs glibc 2.36 or newer"
+    },
+    {
+      "name": "llng-share",
+      "platform": "linux-x64",
+      "path": "vendor/bin/linux-x64/llng-share",
+      "version": "0.8.014",
+      "sha256": "ac22904697a7070c73379f2f746461651ba3594fdc25264d08ad573d99b03aa4",
+      "license_file": "vendor/licenses/llng-share/THIRD-PARTY-NOTICES.txt",
+      "required": true,
+      "notes": "Distribution of games and updates over iroh (Rust, ADR-0007); built from native/llng-share with tools/scripts/build-llng-share.sh. Linux needs glibc 2.36 or newer"
     }
   ],
   "notes": "Bundled runtime tools shipped with the package.",

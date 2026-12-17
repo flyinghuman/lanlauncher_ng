@@ -34,27 +34,15 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 
 [CustomMessages]
-english.InstallDokan=Install the Dokany 2.3 filesystem driver required for temporary Ouisync mounts (administrator approval required)
-german.InstallDokan=Den Dokany-2.3-Dateisystemtreiber für temporäre Ouisync-Mounts installieren (Administratorbestätigung erforderlich)
-english.DokanInstallStatus=Installing the Dokany filesystem driver...
-german.DokanInstallStatus=Dokany-Dateisystemtreiber wird installiert...
-english.FirewallStatus=Adding Windows Firewall rules for LAN discovery, LAN party and Ouisync...
-german.FirewallStatus=Windows-Firewall-Regeln für LAN-Suche, LAN-Party und Ouisync werden eingetragen...
-english.DokanInstallFailed=The Dokany driver could not be installed. Temporary Ouisync mounts will not work.
-german.DokanInstallFailed=Der Dokany-Treiber konnte nicht installiert werden. Temporäre Ouisync-Mounts funktionieren dann nicht.
-
+english.FirewallStatus=Adding Windows Firewall rules for LAN discovery, LAN party and game downloads...
+german.FirewallStatus=Windows-Firewall-Regeln für LAN-Suche, LAN-Party und Spiele-Downloads werden eingetragen...
 english.UninstallKeepData=Keep your data (settings, game library state, logs) in the program folder?%n%nYes: only the program is removed and your data stays.%nNo: the whole program folder is deleted, including your data.
 german.UninstallKeepData=Ihre Daten (Einstellungen, Spielebibliothek-Status, Protokolle) im Programmordner behalten?%n%nJa: Nur das Programm wird entfernt, Ihre Daten bleiben erhalten.%nNein: Der gesamte Programmordner wird gelöscht, auch Ihre Daten.
-english.UninstallRemoveDokan=Also uninstall the Dokany filesystem driver?%n%nOther programs may use it as well. Choose No if you are not sure.
-german.UninstallRemoveDokan=Soll auch der Dokany-Dateisystemtreiber deinstalliert werden?%n%nAndere Programme können ihn ebenfalls nutzen. Wählen Sie Nein, wenn Sie unsicher sind.
 english.UninstallStopping=Stopping LANLauncherNG...
 german.UninstallStopping=LANLauncherNG wird beendet...
-english.UninstallRemovingDokan=Uninstalling the Dokany filesystem driver...
-german.UninstallRemovingDokan=Dokany-Dateisystemtreiber wird deinstalliert...
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "dokan"; Description: "{cm:InstallDokan}"; GroupDescription: "Ouisync"
 
 [Files]
 Source: "{#PackageRoot}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -65,19 +53,6 @@ Name: "{app}\data"; Permissions: users-modify
 Name: "{app}\config\resilio"; Permissions: users-modify
 
 [Code]
-var
-  DokanRestartRequired: Boolean;
-
-function NeedRestart(): Boolean;
-begin
-  Result := DokanRestartRequired;
-end;
-
-function IsDokanDriverInstalled(): Boolean;
-begin
-  Result := FileExists(ExpandConstant('{sys}\drivers\dokan2.sys'));
-end;
-
 procedure CopyOptionalInstallerAsset(const SourceName, DestPath: string);
 var
   SourcePath: string;
@@ -99,33 +74,9 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
-var
-  ResultCode: Integer;
-  InstallerPath: string;
 begin
   if CurStep <> ssPostInstall then begin
     Exit;
-  end;
-
-  if WizardIsTaskSelected('dokan') and not IsDokanDriverInstalled() then begin
-    WizardForm.StatusLabel.Caption := ExpandConstant('{cm:DokanInstallStatus}');
-    InstallerPath := ExpandConstant('{app}\vendor\bin\windows-amd64\Dokan_x64.msi');
-    if not Exec(
-      ExpandConstant('{sys}\msiexec.exe'),
-      '/i "' + InstallerPath + '" /qn /norestart',
-      '',
-      SW_HIDE,
-      ewWaitUntilTerminated,
-      ResultCode
-    ) then begin
-      RaiseException(ExpandConstant('{cm:DokanInstallFailed}'));
-    end;
-    if (ResultCode <> 0) and (ResultCode <> 3010) and (ResultCode <> 1641) then begin
-      RaiseException(ExpandConstant('{cm:DokanInstallFailed}'));
-    end;
-    if (ResultCode = 3010) or (ResultCode = 1641) then begin
-      DokanRestartRequired := True;
-    end;
   end;
 
   // Allow local admins to drop their own Resilio binary, license, and presets
@@ -147,13 +98,6 @@ end;
 
 var
   UninstallKeepData: Boolean;
-  UninstallRemoveDokan: Boolean;
-  UninstallRestartRequired: Boolean;
-
-function UninstallNeedRestart(): Boolean;
-begin
-  Result := UninstallRestartRequired;
-end;
 
 function UninstallSwitchGiven(const Name: string): Boolean;
 var
@@ -167,9 +111,8 @@ begin
   end;
 end;
 
-// Both questions are asked before anything is removed. A silent uninstall keeps the
-// data and leaves the driver alone (Dokany is shared with other programs) unless the
-// switches /DELETEDATA and /REMOVEDOKAN say otherwise.
+// Asked before anything is removed. A silent uninstall keeps the data unless the
+// switch /DELETEDATA says otherwise.
 function InitializeUninstall(): Boolean;
 begin
   if UninstallSwitchGiven('DELETEDATA') then begin
@@ -178,19 +121,10 @@ begin
     UninstallKeepData :=
       SuppressibleMsgBox(ExpandConstant('{cm:UninstallKeepData}'), mbConfirmation, MB_YESNO, IDYES) = IDYES;
   end;
-  UninstallRemoveDokan := False;
-  if IsDokanDriverInstalled() then begin
-    if UninstallSwitchGiven('REMOVEDOKAN') then begin
-      UninstallRemoveDokan := True;
-    end else begin
-      UninstallRemoveDokan :=
-        SuppressibleMsgBox(ExpandConstant('{cm:UninstallRemoveDokan}'), mbConfirmation, MB_YESNO, IDNO) = IDYES;
-    end;
-  end;
   Result := True;
 end;
 
-// Asks the launcher to shut down (so Ouisync is stopped cleanly), then ends whatever still
+// Asks the launcher to shut down (so the sync programs are stopped cleanly), then ends whatever still
 // runs from the program folder; open files would block the removal.
 procedure StopLauncherProcesses();
 var
@@ -244,30 +178,12 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  ResultCode: Integer;
   AppDir: string;
 begin
   AppDir := ExpandConstant('{app}');
   if CurUninstallStep = usUninstall then begin
     UninstallProgressForm.StatusLabel.Caption := ExpandConstant('{cm:UninstallStopping}');
     StopLauncherProcesses();
-    if UninstallRemoveDokan then begin
-      UninstallProgressForm.StatusLabel.Caption := ExpandConstant('{cm:UninstallRemovingDokan}');
-      // The package is still in the program folder at this point.
-      Exec(
-        ExpandConstant('{sys}\msiexec.exe'),
-        '/x "' + AppDir + '\vendor\bin\windows-amd64\Dokan_x64.msi" /qn /norestart',
-        '',
-        SW_HIDE,
-        ewWaitUntilTerminated,
-        ResultCode
-      );
-      Log('Dokany uninstall exit code ' + IntToStr(ResultCode));
-      // 3010/1641: removed, the driver goes after the next restart.
-      if (ResultCode = 3010) or (ResultCode = 1641) then begin
-        UninstallRestartRequired := True;
-      end;
-    end;
   end;
   if CurUninstallStep = usPostUninstall then begin
     if UninstallKeepData then begin
@@ -289,8 +205,9 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG UDP 28384"" dir=in action=allow protocol=UDP localport=28384 profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG TCP 28385"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG TCP 28385"" dir=in action=allow protocol=TCP localport=28385 profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 4433"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG UDP 4433"" dir=in action=allow protocol=UDP localport=4433 profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 20209"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG UDP 20209"" dir=in action=allow protocol=UDP localport=20209 profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 28386"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG UDP 28386"" dir=in action=allow protocol=UDP localport=28386 profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 ; The launcher listens with its bundled Python. A block rule Windows kept for it after a cancelled
@@ -300,7 +217,8 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 ; Program rule so Windows does not ask on first start. Removing every inbound rule for the program first
 ; also drops the block rule Windows keeps after someone cancelled that prompt, which would override ours.
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\ouisync.exe"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG Ouisync"" dir=in action=allow program=""{app}\vendor\bin\windows-amd64\ouisync.exe"" profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\llng-share.exe"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG Share"" dir=in action=allow program=""{app}\vendor\bin\windows-amd64\llng-share.exe"" profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 ; Resilio Sync is a local drop-in (btsync.exe); trusted in advance so Windows does not ask (LLNG-412).
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\btsync.exe"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG Resilio Sync"" dir=in action=allow program=""{app}\vendor\bin\windows-amd64\btsync.exe"" profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
@@ -318,6 +236,7 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\python\pythonw.exe"""; Flags: runhidden; RunOnceId: "LLNGFirewallPythonw"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\llng-window.exe"""; Flags: runhidden; RunOnceId: "LLNGFirewallWindow"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\ouisync.exe"""; Flags: runhidden; RunOnceId: "LLNGFirewallOuisyncProgram"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\llng-share.exe"""; Flags: runhidden; RunOnceId: "LLNGFirewallShareProgram"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\btsync.exe"""; Flags: runhidden; RunOnceId: "LLNGFirewallResilioProgram"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG Resilio LAN Inbound Block Non-LAN"""; Flags: runhidden; RunOnceId: "LLNGFirewallResilioLanInbound"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG Resilio LAN Outbound Block Non-LAN"""; Flags: runhidden; RunOnceId: "LLNGFirewallResilioLanOutbound"
@@ -326,4 +245,5 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 28384"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP28384"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG TCP 28385"""; Flags: runhidden; RunOnceId: "LLNGFirewallTCP28385"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 20209"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP20209"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 4433"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP4433"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 28386"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP28386"

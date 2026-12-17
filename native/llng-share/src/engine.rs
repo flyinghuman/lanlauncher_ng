@@ -163,10 +163,16 @@ impl Engine {
     }
 
     /// Offer the files of `folder`; later changes are published by themselves.
-    pub async fn publish(&self, name: &str, folder: PathBuf, allow: Option<HashSet<EndpointId>>) -> Result<String> {
+    pub async fn publish(
+        &self,
+        name: &str,
+        folder: PathBuf,
+        allow: Option<HashSet<EndpointId>>,
+        exclude: Vec<String>,
+    ) -> Result<String> {
         let own = self.folder(name)?;
         let _lock = self.lock(name).await;
-        let spec = format!("publish {}", folder.display());
+        let spec = format!("publish {} {exclude:?}", folder.display());
         if let Some((channel, token)) = self.unchanged(name, &spec)? {
             if let Some(shared) = self.node.channels.lock().unwrap().get_mut(&channel) {
                 shared.allow = allow;
@@ -176,14 +182,14 @@ impl Engine {
         self.stop_channel(name).await;
         let channel_key = key(&self.state.join("keys").join(format!("{name}.key")))?;
         let channel = channel_key.public();
-        let stamp = folder_stamp(&folder)?;
-        announce(&self.node, &channel_key, &own, &folder).await?;
+        let stamp = folder_stamp(&folder, &exclude)?;
+        announce(&self.node, &channel_key, &own, &folder, &exclude).await?;
         if let Some(shared) = self.node.channels.lock().unwrap().get_mut(&channel) {
             shared.allow = allow;
             shared.paused = false;
         }
         let state = Arc::new(Mutex::new(State { phase: "publishing", error: None }));
-        let task = tokio::spawn(watch(self.node.clone(), channel_key, own, folder, stamp, state.clone()));
+        let task = tokio::spawn(watch(self.node.clone(), channel_key, own, folder, exclude, stamp, state.clone()));
         let token = token(channel, self.endpoint.id());
         let running = Running { wake: Default::default(), spec, gate: Default::default(), hold: None, channel, token: token.clone(), publishing: true, state, progress: Default::default(), task: Some(task) };
         self.channels.lock().unwrap().insert(name.into(), running);
@@ -359,9 +365,9 @@ fn load_head(own: &Path, channel: &PublicKey) -> Option<Head> {
 
 /// Sign and serve what is in `folder`. The revision only rises when the content changes, so
 /// that a restart does not make every subscriber look at its files again.
-async fn announce(node: &Node, channel_key: &SecretKey, own: &Path, folder: &Path) -> Result<()> {
-    let (folder, cache) = (folder.to_owned(), own.join("files.json"));
-    let (data, bytes) = tokio::task::spawn_blocking(move || Channel::publish(&folder, &cache)).await??;
+async fn announce(node: &Node, channel_key: &SecretKey, own: &Path, folder: &Path, exclude: &[String]) -> Result<()> {
+    let (folder, cache, exclude) = (folder.to_owned(), own.join("files.json"), exclude.to_vec());
+    let (data, bytes) = tokio::task::spawn_blocking(move || Channel::publish(&folder, &cache, &exclude)).await??;
     let hash = Manifest::hash(&bytes);
     let channel = channel_key.public();
     let previous = load_head(own, &channel);
@@ -379,14 +385,22 @@ async fn announce(node: &Node, channel_key: &SecretKey, own: &Path, folder: &Pat
 }
 
 /// Publish changes once the folder has been quiet for one interval, not while files are copied.
-async fn watch(node: Node, key: SecretKey, own: PathBuf, folder: PathBuf, mut published: String, state: Arc<Mutex<State>>) {
+async fn watch(
+    node: Node,
+    key: SecretKey,
+    own: PathBuf,
+    folder: PathBuf,
+    exclude: Vec<String>,
+    mut published: String,
+    state: Arc<Mutex<State>>,
+) {
     let mut seen = published.clone();
     loop {
         tokio::time::sleep(WATCH).await;
         let result = async {
-            let stamp = folder_stamp(&folder)?;
+            let stamp = folder_stamp(&folder, &exclude)?;
             if stamp != published && stamp == seen {
-                announce(&node, &key, &own, &folder).await?;
+                announce(&node, &key, &own, &folder, &exclude).await?;
                 published.clone_from(&stamp);
             }
             seen = stamp;
@@ -653,14 +667,14 @@ mod tests {
         let (source, target) = (folder("source"), folder("target"));
         std::fs::write(source.join("game.bin"), vec![7u8; 100_000]).unwrap();
         let stranger = SecretKey::generate().public();
-        let token = seed.publish("game", source.clone(), Some([stranger].into())).await.unwrap();
+        let token = seed.publish("game", source.clone(), Some([stranger].into()), vec![]).await.unwrap();
         leech.subscribe("game", &token, target.clone(), vec![address]).await.unwrap();
         until("refusal", || leech.status()[0].error.is_some()).await;
         assert!(!target.join("game.bin").exists());
 
         // The same folder and token after a restart of the publisher keep their revision.
         let revision = seed.status()[0].revision;
-        let again = seed.publish("game", source.clone(), Some([leech.endpoint.id()].into())).await.unwrap();
+        let again = seed.publish("game", source.clone(), Some([leech.endpoint.id()].into()), vec![]).await.unwrap();
         assert_eq!((again, seed.status()[0].revision), (token.clone(), revision));
         leech.subscribe("game", &token, target.clone(), vec![address]).await.unwrap();
         leech.pause("game").await.unwrap();

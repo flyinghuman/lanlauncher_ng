@@ -184,7 +184,7 @@ class ApplicationSyncConfigTests(unittest.TestCase):
             app = Application(
                 AppConfig(
                     bind_port=0,
-                    sync_provider="ouisync",
+                    sync_provider="iroh",
                     sync_config_path=str(config_path),
                 )
             )
@@ -242,80 +242,6 @@ class ApplicationSyncConfigTests(unittest.TestCase):
             self.assertEqual(provider.cluster_roles, [])
             # LLNG-429: the party follows the saved LAN mode at once, not with the next watchdog round.
             app._party.refresh.assert_called_once_with("server")  # noqa: SLF001
-
-    def test_ouisync_paths_reuse_repositories_from_previous_storage_root(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            library = root / "library"
-            previous = root / "previous-store"
-            current = root / "current-store"
-            game_repo = previous / "demo" / ".ouisync" / "demo.ouisyncdb"
-            lan_repo = previous / "shared" / ".ouisync" / "lan-repository.ouisyncdb"
-            game_repo.parent.mkdir(parents=True)
-            lan_repo.parent.mkdir(parents=True)
-            game_repo.write_bytes(b"db")
-            lan_repo.write_bytes(b"db")
-
-            app = Application(
-                AppConfig(bind_port=0, library_path=str(library), db_path=str(root / "app.db"))
-            )
-            self.addCleanup(app._server.server_close)
-            app._state.platform_adapter = self._PlatformAdapter()  # noqa: SLF001
-            app._state.user_settings = UserSettings(  # noqa: SLF001
-                nickname="Tester",
-                theme="dark",
-                log_level="WARNING",
-                auto_start_sync=True,
-                library_path_initialized=True,
-                windows_game_drive_letter="D",
-                linux_install_path=str(library),
-                ouisync_storage_path=str(current),
-                ouisync_storage_fallback_paths=[str(previous)],
-            )
-
-            self.assertEqual(
-                app._ouisync_game_repository_path("demo"),  # noqa: SLF001
-                previous / "demo" / ".ouisync" / "demo",
-            )
-            self.assertEqual(
-                app._ouisync_lan_repository_path(str(library / "shared")),  # noqa: SLF001
-                previous / "shared" / ".ouisync" / "lan-repository",
-            )
-
-    def test_settings_update_retains_previous_ouisync_storage_root(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            old_root = root / "old-store"
-            new_root = root / "new-store"
-            settings_path = root / "settings.json"
-            app = Application(AppConfig(bind_port=0, library_path=str(root / "library")))
-            self.addCleanup(app._server.server_close)
-            app._state.settings_store = SettingsStore(str(settings_path))  # noqa: SLF001
-            app._state.platform_adapter = self._PlatformAdapter()  # noqa: SLF001
-            app._state.user_settings = UserSettings(  # noqa: SLF001
-                nickname="Tester",
-                theme="dark",
-                log_level="WARNING",
-                auto_start_sync=True,
-                library_path_initialized=True,
-                windows_game_drive_letter="D",
-                linux_install_path=str(root / "library"),
-                ouisync_storage_path=str(old_root),
-            )
-
-            result = app._settings_update(  # noqa: SLF001
-                {"ouisync_storage_path": str(new_root)}
-            )
-
-            self.assertTrue(result["ok"])
-            self.assertEqual(
-                app._state.user_settings.ouisync_storage_fallback_paths,  # noqa: SLF001
-                [str(old_root.resolve())],
-            )
-            persisted = SettingsStore(str(settings_path)).load(app._state.user_settings)
-            self.assertEqual(
-                persisted.ouisync_storage_fallback_paths, [str(old_root.resolve())]
-            )
 
     def test_lan_folder_inventory_and_share_selection_flow(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

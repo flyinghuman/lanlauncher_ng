@@ -28,14 +28,14 @@ class ConfigLoaderTests(unittest.TestCase):
             if platform.system().lower().startswith("win")
             else "vendor/bin/linux-x64/rslsync"
         )
-        expected_ouisync_binary_path = (
-            "vendor/bin/windows-amd64/ouisync.exe"
+        expected_share_binary_path = (
+            "vendor/bin/windows-amd64/llng-share.exe"
             if platform.system().lower().startswith("win")
-            else "vendor/bin/linux-x64/ouisync"
+            else "vendor/bin/linux-x64/llng-share"
         )
         self.assertEqual(cfg.sync_provider, AppConfig.sync_provider)
         self.assertEqual(cfg.sync_binary_path, expected_sync_binary_path)
-        self.assertEqual(cfg.ouisync_binary_path, expected_ouisync_binary_path)
+        self.assertEqual(cfg.share_binary_path, expected_share_binary_path)
         self.assertEqual(cfg.sync_startup_retry_seconds, AppConfig.sync_startup_retry_seconds)
 
     def test_loads_file_values(self) -> None:
@@ -97,17 +97,6 @@ class ConfigLoaderTests(unittest.TestCase):
             cfg = load_config(str(file_path))
             self.assertEqual(cfg.log_level, "CRITICAL")
 
-    def test_ouisync_listen_port_default_file_env_and_range(self) -> None:
-        self.assertEqual(load_config(path="nonexistent.json").ouisync_listen_port, 20209)
-        with tempfile.TemporaryDirectory() as tmp:
-            file_path = Path(tmp) / "core.json"
-            file_path.write_text(json.dumps({"ouisync_listen_port": 0}), encoding="utf-8")
-            self.assertEqual(load_config(str(file_path)).ouisync_listen_port, 0)
-            file_path.write_text(json.dumps({"ouisync_listen_port": 70000}), encoding="utf-8")
-            self.assertEqual(load_config(str(file_path)).ouisync_listen_port, 20209)
-            with patch.dict(os.environ, {"LLNG_OUISYNC_LISTEN_PORT": "31000"}):
-                self.assertEqual(load_config(str(file_path)).ouisync_listen_port, 31000)
-
     def test_env_overrides_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             file_path = Path(tmp) / "core.json"
@@ -123,28 +112,27 @@ class ConfigLoaderTests(unittest.TestCase):
 
     def test_bundled_binaries_of_the_other_platform_are_never_used(self) -> None:
         # LLNG-411: an update built on Linux brought a core.json naming the Linux binaries.
-        from unittest.mock import patch
 
-        linux = {"sync_binary_path": "vendor/bin/linux-x64/rslsync", "ouisync_binary_path": "vendor/bin/linux-x64/ouisync"}
+        linux = {"sync_binary_path": "vendor/bin/linux-x64/rslsync", "share_binary_path": "vendor/bin/linux-x64/llng-share"}
         windows = {"sync_binary_path": "vendor\\bin\\windows-amd64\\btsync.exe",
-                   "ouisync_binary_path": "./vendor/bin/windows-amd64/ouisync.exe"}
+                   "share_binary_path": "./vendor/bin/windows-amd64/llng-share.exe"}
         with tempfile.TemporaryDirectory() as tmp:
             file_path = Path(tmp) / "core.json"
             for system, values, sync, ouisync in (
-                ("Windows", linux, "vendor/bin/windows-amd64/btsync.exe", "vendor/bin/windows-amd64/ouisync.exe"),
-                ("Linux", windows, "vendor/bin/linux-x64/rslsync", "vendor/bin/linux-x64/ouisync"),
-                ("Linux", linux, linux["sync_binary_path"], linux["ouisync_binary_path"]),
-                ("Windows", windows, windows["sync_binary_path"], windows["ouisync_binary_path"]),
+                ("Windows", linux, "vendor/bin/windows-amd64/btsync.exe", "vendor/bin/windows-amd64/llng-share.exe"),
+                ("Linux", windows, "vendor/bin/linux-x64/rslsync", "vendor/bin/linux-x64/llng-share"),
+                ("Linux", linux, linux["sync_binary_path"], linux["share_binary_path"]),
+                ("Windows", windows, windows["sync_binary_path"], windows["share_binary_path"]),
                 # A binary the operator chose outside the bundled folders stays.
-                ("Windows", {"ouisync_binary_path": "D:/tools/ouisync.exe"}, "vendor/bin/windows-amd64/btsync.exe",
-                 "D:/tools/ouisync.exe"),
+                ("Windows", {"share_binary_path": "D:/tools/llng-share.exe"}, "vendor/bin/windows-amd64/btsync.exe",
+                 "D:/tools/llng-share.exe"),
             ):
                 file_path.write_text(json.dumps(values), encoding="utf-8")
                 with patch("src.core.config.loader.platform.system", return_value=system):
                     cfg = load_config(str(file_path))
-                self.assertEqual((cfg.sync_binary_path, cfg.ouisync_binary_path), (sync, ouisync), (system, values))
+                self.assertEqual((cfg.sync_binary_path, cfg.share_binary_path), (sync, ouisync), (system, values))
 
-    def test_legacy_syncthing_provider_setting_migrates_to_ouisync(self) -> None:
+    def test_legacy_syncthing_provider_setting_migrates_to_iroh(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             file_path = Path(tmp) / "core.json"
             file_path.write_text(
@@ -157,12 +145,12 @@ class ConfigLoaderTests(unittest.TestCase):
                 if platform.system().lower().startswith("win")
                 else "vendor/bin/linux-x64/rslsync"
             )
-            self.assertEqual(cfg.sync_provider, "ouisync")
+            self.assertEqual(cfg.sync_provider, "iroh")
             self.assertEqual(cfg.sync_binary_path, expected_sync_binary_path)
-            self.assertEqual(cfg.ouisync_binary_path, (
-                "vendor/bin/windows-amd64/ouisync.exe"
+            self.assertEqual(cfg.share_binary_path, (
+                "vendor/bin/windows-amd64/llng-share.exe"
                 if platform.system().lower().startswith("win")
-                else "vendor/bin/linux-x64/ouisync"
+                else "vendor/bin/linux-x64/llng-share"
             ))
 
 

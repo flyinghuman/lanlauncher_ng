@@ -15,16 +15,16 @@ from src.core.platform.windows.adapter import WindowsPlatformAdapter
 
 
 class RequiredRulesTests(unittest.TestCase):
-    def test_rules_follow_role_party_flag_and_ouisync_port(self) -> None:
+    def test_rules_follow_role_party_flag_and_share_port(self) -> None:
         specs = lambda rules: [rule.spec for rule in rules]  # noqa: E731
-        self.assertEqual(specs(required_rules("server", party_enabled=True, ouisync_port=20209)), ["28384/udp", "28385/tcp", "20209/udp"])
-        self.assertEqual(specs(required_rules("server", party_enabled=False, ouisync_port=31000)), ["28384/udp", "31000/udp"])
+        self.assertEqual(specs(required_rules("server", party_enabled=True, share_port=4433)), ["28384/udp", "28385/tcp", "4433/udp"])
+        self.assertEqual(specs(required_rules("server", party_enabled=False, share_port=31000)), ["28384/udp", "31000/udp"])
         # A party client listens on the party port: hosted minigames (ADR-0005), connection test (LLNG-410).
-        self.assertEqual(specs(required_rules("client", party_enabled=True, ouisync_port=0)), ["28386/udp", "28385/tcp"])
-        self.assertEqual(specs(required_rules("client", party_enabled=True, ouisync_port=0, host_games=True)),
+        self.assertEqual(specs(required_rules("client", party_enabled=True, share_port=0)), ["28386/udp", "28385/tcp"])
+        self.assertEqual(specs(required_rules("client", party_enabled=True, share_port=0, host_games=True)),
                          ["28386/udp", "28385/tcp"])
-        self.assertEqual(specs(required_rules("client", party_enabled=False, ouisync_port=0, host_games=True)), ["28386/udp"])
-        self.assertEqual(FirewallRule("udp", 20209).name, "LANLauncherNG UDP 20209")
+        self.assertEqual(specs(required_rules("client", party_enabled=False, share_port=0, host_games=True)), ["28386/udp"])
+        self.assertEqual(FirewallRule("udp", 4433).name, "LANLauncherNG UDP 4433")
 
 
 class WindowsFirewallTests(unittest.TestCase):
@@ -102,7 +102,7 @@ class WindowsFirewallHelperTests(unittest.TestCase):
             with self.subTest(argv=bad):
                 self.assertEqual(firewall_helper.main(bad), 2)
         with patch("src.core.platform.windows.firewall_helper.subprocess.run", return_value=SimpleNamespace(returncode=0)) as run:
-            self.assertEqual(firewall_helper.main(["add", "udp:20209"]), 0)
+            self.assertEqual(firewall_helper.main(["add", "udp:4433"]), 0)
         # First the block rule Windows may have kept for the launcher's own program goes (LLNG-410).
         cleared = [call.args[0] for call in run.call_args_list[:2]]
         self.assertEqual([call[:7] for call in cleared], [["netsh", "advfirewall", "firewall", "delete", "rule", "name=all", "dir=in"]] * 2)
@@ -111,17 +111,17 @@ class WindowsFirewallHelperTests(unittest.TestCase):
         trusted = [call.args[0] for call in run.call_args_list[2:6]]
         self.assertEqual([call[3] for call in trusted], ["delete", "add", "delete", "add"])
         self.assertEqual([call[-1] if call[3] == "delete" else call[5] for call in trusted],
-                         [trusted[0][-1], "name=LANLauncherNG Ouisync", trusted[2][-1], "name=LANLauncherNG Resilio Sync"])
-        for delete, add, file_name in ((trusted[0], trusted[1], "ouisync.exe"), (trusted[2], trusted[3], "btsync.exe")):
+                         [trusted[0][-1], "name=LANLauncherNG Share", trusted[2][-1], "name=LANLauncherNG Resilio Sync"])
+        for delete, add, file_name in ((trusted[0], trusted[1], "llng-share.exe"), (trusted[2], trusted[3], "btsync.exe")):
             self.assertEqual(delete[4:7], ["rule", "name=all", "dir=in"])
             self.assertTrue(delete[7].startswith("program=") and delete[7].endswith(file_name), delete)
             self.assertEqual(add[6:], ["dir=in", "action=allow", delete[7], "profile=any"])
         self.assertEqual(
             [call.args[0] for call in run.call_args_list[6:]],
             [
-                ["netsh", "advfirewall", "firewall", "delete", "rule", "name=LANLauncherNG UDP 20209"],
-                ["netsh", "advfirewall", "firewall", "add", "rule", "name=LANLauncherNG UDP 20209", "dir=in",
-                 "action=allow", "protocol=UDP", "localport=20209", "profile=any"],
+                ["netsh", "advfirewall", "firewall", "delete", "rule", "name=LANLauncherNG UDP 4433"],
+                ["netsh", "advfirewall", "firewall", "add", "rule", "name=LANLauncherNG UDP 4433", "dir=in",
+                 "action=allow", "protocol=UDP", "localport=4433", "profile=any"],
             ],
         )
         with patch("src.core.platform.windows.firewall_helper.subprocess.run", return_value=SimpleNamespace(returncode=1)):
@@ -136,9 +136,9 @@ class WindowsFirewallHelperTests(unittest.TestCase):
         from src.core.platform.windows.adapter import untrusted_programs
 
         folder = "C:\\Program Files\\LANLauncherNG\\vendor\\bin\\windows-amd64\\"
-        programs = [folder + "ouisync.exe", folder + "btsync.exe"]
+        programs = [folder + "llng-share.exe", folder + "btsync.exe"]
         allow = "v2.30|Action=Allow|Active=TRUE|Dir=In|App={}|Name=x|"
-        self.assertEqual(untrusted_programs([], programs), ["ouisync.exe", "btsync.exe"])
+        self.assertEqual(untrusted_programs([], programs), ["llng-share.exe", "btsync.exe"])
         self.assertEqual(untrusted_programs([allow.format(programs[0].upper())], programs), ["btsync.exe"])
         both = [allow.format(program) for program in programs]
         self.assertEqual(untrusted_programs(both, programs), [])
@@ -157,9 +157,9 @@ class WindowsInstallerProgramRuleTests(unittest.TestCase):
     def test_installer_replaces_and_removes_the_ouisync_program_rule(self) -> None:
         script = Path("packaging/windows/inno/lanlauncherng.iss").read_text(encoding="utf-8-sig")
         run, uninstall = script.split("\n[Run]")[1].split("\n[UninstallRun]")
-        program = 'program=""{app}\\vendor\\bin\\windows-amd64\\ouisync.exe""'
+        program = 'program=""{app}\\vendor\\bin\\windows-amd64\\llng-share.exe""'
         delete = f"delete rule name=all dir=in {program}"
-        add = f'add rule name=""LANLauncherNG Ouisync"" dir=in action=allow {program} profile=any'
+        add = f'add rule name=""LANLauncherNG Share"" dir=in action=allow {program} profile=any'
         # Deleting first drops an earlier block rule, which would win over the new one.
         self.assertLess(run.index(delete), run.index(add))
         self.assertIn(delete, uninstall)
@@ -168,7 +168,7 @@ class WindowsInstallerProgramRuleTests(unittest.TestCase):
         # LLNG-412: btsync.exe (Resilio Sync) is trusted in advance like Ouisync.
         from src.core.platform.common.firewall import TRUSTED_PROGRAMS
 
-        self.assertEqual(TRUSTED_PROGRAMS, (("LANLauncherNG Ouisync", "ouisync.exe"), ("LANLauncherNG Resilio Sync", "btsync.exe")))
+        self.assertEqual(TRUSTED_PROGRAMS, (("LANLauncherNG Share", "llng-share.exe"), ("LANLauncherNG Resilio Sync", "btsync.exe")))
         script = Path("packaging/windows/inno/lanlauncherng.iss").read_text(encoding="utf-8-sig")
         run, uninstall = script.split("\n[Run]")[1].split("\n[UninstallRun]")
         updater = Path("scripts/wrappers/windows/llng-updater.ps1").read_text(encoding="utf-8-sig")
@@ -186,7 +186,7 @@ class WindowsInstallerProgramRuleTests(unittest.TestCase):
 
 
 class LinuxFirewallTests(unittest.TestCase):
-    RULES = [FirewallRule("udp", 20209), FirewallRule("udp", 28386)]
+    RULES = [FirewallRule("udp", 4433), FirewallRule("udp", 28386)]
 
     def _adapter(self, tmp: str, ufw_enabled: bool = False) -> LinuxPlatformAdapter:
         adapter = LinuxPlatformAdapter()
@@ -203,7 +203,7 @@ class LinuxFirewallTests(unittest.TestCase):
                 if command[1:] == ["--state"]:
                     return SimpleNamespace(stdout="running\n", returncode=0)
                 if command[1:] == ["--list-ports"]:
-                    return SimpleNamespace(stdout="20209/udp 8080/tcp\n", returncode=0)
+                    return SimpleNamespace(stdout="4433/udp 8080/tcp\n", returncode=0)
                 return SimpleNamespace(stdout="", stderr="", returncode=0)
 
             which = lambda name: {"firewall-cmd": "/usr/bin/firewall-cmd", "pkexec": "/usr/bin/pkexec"}.get(name)  # noqa: E731
@@ -218,7 +218,7 @@ class LinuxFirewallTests(unittest.TestCase):
             self.assertEqual(pkexec_call[:3], ["/usr/bin/pkexec", "/bin/sh", "-c"])
             self.assertEqual(
                 pkexec_call[3],
-                "/usr/bin/firewall-cmd --permanent --add-port=20209/udp && "
+                "/usr/bin/firewall-cmd --permanent --add-port=4433/udp && "
                 "/usr/bin/firewall-cmd --permanent --add-port=28386/udp && /usr/bin/firewall-cmd --reload",
             )
 
@@ -226,7 +226,7 @@ class LinuxFirewallTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             adapter = self._adapter(tmp, ufw_enabled=True)
             which = lambda name: {"ufw": "/usr/sbin/ufw", "pkexec": "/usr/bin/pkexec"}.get(name)  # noqa: E731
-            status_output = "Status: active\n\nTo Action From\n20209/udp ALLOW Anywhere\n20209/udp (v6) ALLOW Anywhere (v6)\n"
+            status_output = "Status: active\n\nTo Action From\n4433/udp ALLOW Anywhere\n4433/udp (v6) ALLOW Anywhere (v6)\n"
             with patch("src.core.platform.linux.adapter.shutil.which", side_effect=which), patch(
                 "src.core.platform.linux.adapter.subprocess.run",
                 return_value=SimpleNamespace(stdout=status_output, stderr="", returncode=0),
@@ -238,7 +238,7 @@ class LinuxFirewallTests(unittest.TestCase):
                 adapter.firewall_open(self.RULES)
             self.assertEqual(
                 mocked.call_args.args[0][3],
-                "/usr/sbin/ufw allow 20209/udp comment LANLauncherNG && /usr/sbin/ufw allow 28386/udp comment LANLauncherNG",
+                "/usr/sbin/ufw allow 4433/udp comment LANLauncherNG && /usr/sbin/ufw allow 28386/udp comment LANLauncherNG",
             )
 
     def test_no_firewall_and_missing_pkexec_and_cancel(self) -> None:
@@ -282,7 +282,7 @@ class ApplicationFirewallTests(unittest.TestCase):
             adapter = app._state.platform_adapter
             adapter.firewall_status.return_value = {"backend": "windows", "active": True, "verifiable": True, "missing": ["28385/tcp", "1/udp"]}
             status = app._firewall_status()
-            self.assertEqual(status["required"], ["28384/udp", "28385/tcp", "20209/udp"])
+            self.assertEqual(status["required"], ["28384/udp", "28385/tcp", "4433/udp"])
             self.assertEqual(status["missing"], ["28385/tcp"])
             adapter.firewall_open.return_value = ActionResult(ok=True, message="firewall_rules_added")
             result = app._firewall_repair()

@@ -108,7 +108,7 @@ class ApplicationExtraSyncTests(unittest.TestCase):
         ng = next(item for item in payload["items"] if item["game_id"] == "ng_provider")
         self.assertTrue(ng["is_game_provider"])
         self.assertFalse(ng["has_game_db"])
-        self.assertEqual(ng["game_provider_type"], "ouisync")
+        self.assertEqual(ng["game_provider_type"], "iroh")
         self.assertTrue(ng["is_seeded_default"])
         self.assertFalse(
             any("game_id=eti_launcher" in line for line in captured.output)
@@ -181,7 +181,7 @@ class ApplicationExtraSyncTests(unittest.TestCase):
         self.assertTrue(ng["is_game_provider"])
         self.assertFalse(ng["has_game_db"])
         self.assertNotIn("eti_launcher", {item["game_id"] for item in payload["items"]})
-        self.assertEqual(ng["game_provider_type"], "ouisync")
+        self.assertEqual(ng["game_provider_type"], "iroh")
         self.assertTrue(ng["sync_enabled"])
         self.assertTrue(ng["is_seeded_default"])
         self.assertTrue(
@@ -265,7 +265,7 @@ class ApplicationExtraSyncTests(unittest.TestCase):
                         "game_key": "OUISYNC-READ-KEY",
                         "title_en": "Imported Provider",
                         "title_de": "Importierter Provider",
-                        "game_provider_type": "ouisync",
+                        "game_provider_type": "iroh",
                         "is_game_provider": True,
                         "sync_enabled": False,
                     },
@@ -284,7 +284,7 @@ class ApplicationExtraSyncTests(unittest.TestCase):
             item for item in result["items"] if item["game_id"] == "provider_imported"
         )
         self.assertTrue(imported["is_game_provider"])
-        self.assertEqual(imported["game_provider_type"], "ouisync")
+        self.assertEqual(imported["game_provider_type"], "iroh")
         self.assertFalse(imported["sync_enabled"])
         self.assertNotIn("regular_entry", {item["game_id"] for item in result["items"]})
 
@@ -352,60 +352,18 @@ class ApplicationExtraSyncTests(unittest.TestCase):
                 self.assertEqual(result["message"], "extra_sync_bootstrap_invalid_item")
         self.assertEqual(self.app._state.sync_provider.added, [])  # noqa: SLF001
 
-    def test_extra_sync_ids_by_info_hash_resolves_each_token_once(self) -> None:
-        for game_id, token in (("first", "TOKEN-A"), ("second", "TOKEN-B")):
-            self.app._extra_sync_item_upsert(  # noqa: SLF001
-                {
-                    "item": {
-                        "game_id": game_id,
-                        "game_key": token,
-                        "title_en": game_id,
-                        "is_game_provider": True,
-                        "game_provider_type": "ouisync",
-                        "sync_enabled": False,
-                    }
-                }
-            )
-        provider = Mock()
-        provider.share_token_info_hashes.return_value = {
-            "TOKEN-A": "AAA111",
-            "TOKEN-B": "bbb222",
-        }
-        mapping = self.app._extra_sync_ids_by_info_hash(provider)  # noqa: SLF001
-        self.assertEqual(mapping.get("aaa111"), "first")
-        self.assertEqual(mapping.get("bbb222"), "second")
-        provider.share_token_info_hashes.assert_called_once()
-        provider.repository_token_status.assert_not_called()
-
-    def test_ouisync_lookup_never_falls_back_to_resilio(self) -> None:
+    def test_share_lookup_never_falls_back_to_resilio(self) -> None:
         from src.core.sync.resilio_provider import ResilioSyncProvider
 
         resilio = Mock(spec=ResilioSyncProvider)
         self.app._state.sync_provider = resilio  # noqa: SLF001
-        self.assertIsNone(self.app._sync_provider_for_type("ouisync"))  # noqa: SLF001
+        self.assertIsNone(self.app._sync_provider_for_type("iroh"))  # noqa: SLF001
         self.assertIs(self.app._sync_provider_for_type("resilio"), resilio)  # noqa: SLF001
 
         router = Mock()
         router.provider_for_type.return_value = resilio
         self.app._state.sync_provider = router  # noqa: SLF001
-        self.assertIsNone(self.app._sync_provider_for_type("ouisync"))  # noqa: SLF001
-
-        result = self.app._ouisync_debug_action("reset-ng-provider")  # noqa: SLF001
-        self.assertFalse(result["ok"])
-        self.assertEqual(result["message"], "sync_provider_unavailable")
-        resilio.remove_folder_sync.assert_not_called()
-        resilio.ensure_folder_synced.assert_not_called()
-
-    def test_ouisync_debug_reset_reasons_are_locale_keys(self) -> None:
-        self.app._ensure_default_extra_sync_item()  # noqa: SLF001
-        provider = Mock()
-        provider.status.return_value = Mock(running=False, state="stopped")
-        provider.repository_token_status.return_value = {"available": False}
-        provider.provider_for_type.return_value = provider
-        self.app._state.sync_provider = provider  # noqa: SLF001
-        result = self.app._ouisync_debug_action("reset-ng-provider")  # noqa: SLF001
-        skipped = [line for line in result["lines"] if line["key"] == "ui.ouisync_debug_reset_skipped"]
-        self.assertEqual(skipped[0]["value"], "ui.ouisync_debug_reason_not_running")
+        self.assertIsNone(self.app._sync_provider_for_type("iroh"))  # noqa: SLF001
 
     def test_upsert_persists_game_provider_type(self) -> None:
         result = self.app._extra_sync_item_upsert(  # noqa: SLF001
@@ -417,7 +375,7 @@ class ApplicationExtraSyncTests(unittest.TestCase):
                     "title_de": "Provider Ouisync",
                     "is_game_provider": True,
                     "has_game_db": True,
-                    "game_provider_type": "ouisync",
+                    "game_provider_type": "iroh",
                 }
             }
         )
@@ -425,7 +383,7 @@ class ApplicationExtraSyncTests(unittest.TestCase):
         entry = next(
             item for item in result["items"] if item["game_id"] == "provider_ouisync"
         )
-        self.assertEqual(entry["game_provider_type"], "ouisync")
+        self.assertEqual(entry["game_provider_type"], "iroh")
 
     def test_upsert_persists_packed_image_fields(self) -> None:
         result = self.app._extra_sync_item_upsert(  # noqa: SLF001
@@ -554,7 +512,7 @@ class ApplicationExtraSyncTests(unittest.TestCase):
                             "has_game_db": True,
                             "sync_enabled": True,
                             "visible_in_gamelist": False,
-                            "game_provider_type": "ouisync",
+                            "game_provider_type": "iroh",
                         }
                     ]
                 }
@@ -580,7 +538,7 @@ class ApplicationExtraSyncTests(unittest.TestCase):
         self.assertIn("custom_provider", ids)
         self.assertNotIn("ng_provider", ids)
         custom = next(item for item in payload["items"] if item["game_id"] == "custom_provider")
-        self.assertEqual(custom["game_provider_type"], "ouisync")
+        self.assertEqual(custom["game_provider_type"], "iroh")
 
     def test_default_extra_sync_items_resolve_against_runtime_root(self) -> None:
         runtime_root = self.root / "runtime"

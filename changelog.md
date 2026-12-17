@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.014
+
+### 2026-12-17
+
+- LLNG-467: llng-share replaces Ouisync for games, LAN sharing, the game index and updates. The program ships for Windows and Linux; Ouisync, Dokan and their bundled files are gone. Once the new program has delivered the provider folder, old Ouisync data is deleted on the first start (installed games stay), and Windows asks once for permission to uninstall the Dokany driver and to update the firewall rules. Paired LAN clients have to pair again.
+
 ## 0.8.013
 
 ### 2026-12-17

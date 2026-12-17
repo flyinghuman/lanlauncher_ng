@@ -1,4 +1,4 @@
-"""Catalog games distributed by llng-share (ADR-0007): the parts of the game actions.
+"""What llng-share distributes (ADR-0007): catalog games, LAN sharing and the NG-Provider.
 
 Mixed into ``Application``. A game's channel lives in ``<library>/<game>/.iroh``.
 """
@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import shutil
 from pathlib import Path
+from threading import Thread
 
 from src.core.launcher.game_manager import GameActionResult
 from src.core.sync.share_assets import copy_channel_assets
@@ -28,6 +29,10 @@ _PASSING = {
 }
 
 
+# A LAN server offers these parts of a game folder never: they are its own installation.
+_NOT_OFFERED = ("local", "ouisyncmount")
+
+
 def _failed(message: str) -> dict:
     return {"ok": False, "message": message, "active": False, "progress_percent": 0}
 
@@ -41,6 +46,9 @@ class ShareGamesMixin:
         return provider if hasattr(provider, "run_with_held_folder") else None
 
     def _share_access(self, game_id: str):
+        if self._is_lan_catalog_game(game_id):
+            lookup = getattr(self._state.repository, "lan_game_share_access", None)
+            return lookup(game_id) if callable(lookup) else None
         store = self._state.game_index_store
         return store.share_access(game_id) if store is not None else None
 
@@ -224,3 +232,112 @@ class ShareGamesMixin:
             )
             return reply(False, "share_data_cleanup_failed")
         return reply(True, "share_data_removed", installed_game_kept=installed)
+
+    # -- LAN server ---------------------------------------------------------
+
+    def _share_publish_source(self, game_id: str) -> tuple[Path, tuple[str, ...]]:
+        """The downloaded originals if there are any, else the game folder itself."""
+        channel = self._share_folder(game_id)
+        try:
+            if any(not entry.name.startswith(".") for entry in channel.iterdir()):
+                return channel, ()
+        except OSError:
+            pass
+        return channel.parent, _NOT_OFFERED
+
+    def _share_publish_game(self, game_id: str) -> str:
+        provider = self._share_provider()
+        if provider is None:
+            raise ValueError("share_publisher_unavailable")
+        source, exclude = self._share_publish_source(game_id)
+        try:
+            return provider.publish_folder(str(source), exclude=exclude)
+        except (ShareError, OSError) as exc:
+            raise ValueError(str(exc) if isinstance(exc, ShareError) else "share_state_unwritable")
+
+    def _share_unpublish_except(self, game_ids: set[str]) -> None:
+        provider = self._share_provider()
+        if provider is None:
+            return
+        library = Path(self._effective_library_path()).expanduser().resolve(strict=False)
+        keep = {str(library / "locallansync" / SHARE_FOLDER)}
+        keep.update(str(self._share_publish_source(game_id)[0].resolve()) for game_id in game_ids)
+        for folder in provider.published_folders():
+            if folder not in keep:
+                provider.unpublish(folder)
+
+    def _share_publish_catalog(self) -> str:
+        """Offer the LAN catalog; returns its token."""
+        provider = self._share_provider()
+        if provider is None:
+            raise ValueError("share_publisher_unavailable")
+        folder = Path(self._effective_library_path()) / "locallansync" / SHARE_FOLDER
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            return provider.publish_folder(str(folder.resolve()))
+        except ShareError as exc:
+            raise ValueError(str(exc)) from exc
+
+    def _share_lan_catalog_cycle(self) -> None:
+        """A paired client keeps the server's catalog up to date."""
+        access = self._lan_pair_access_read()
+        provider = self._share_provider()
+        if access is None or provider is None:
+            return
+        provider.set_seeds(access.get("seeds", []))
+        folder = Path(self._effective_library_path()) / "locallansync" / SHARE_FOLDER
+        folder.mkdir(parents=True, exist_ok=True)
+        wanted = provider.wanted(str(folder))
+        if wanted is None or wanted.get("token") != access["catalog_token"]:
+            provider.ensure_folder_synced(str(folder), access["catalog_token"])
+        if provider.download_ready(str(folder)):
+            self._try_import_lan_catalog()
+
+    # -- the folder that brings the game index and LLNG updates ------------------
+
+    def _share_watch_ng_provider(self) -> None:
+        provider = self._share_provider()
+        folder = self._provider_root_path()
+        item = next(
+            (
+                entry
+                for entry in self._extra_sync_items_read().get("items", [])
+                if str(entry.get("game_id", "")).casefold() == "ng_provider"
+            ),
+            None,
+        )
+        if provider is None or item is None or not item.get("sync_enabled"):
+            return
+        token = str(item.get("game_key", "") or "").strip()
+        wanted = provider.wanted(str(folder))
+        if wanted is None or wanted.get("token") != token:
+            self._extra_sync_apply_item(item)
+        elif provider.download_ready(str(folder)):
+            self._remove_ouisync_leftovers()
+
+    def _remove_ouisync_leftovers(self) -> None:
+        """Once llng-share works here; in the background, Windows asks for permission."""
+        if self._ouisync_cleanup_thread is not None and self._ouisync_cleanup_thread.is_alive():
+            return
+        settings = self._state.user_settings
+        roots = [getattr(settings, "ouisync_storage_path", "")]
+        roots += list(getattr(settings, "ouisync_storage_fallback_paths", []) or [])
+        library = Path(self._effective_library_path()).expanduser().resolve(strict=False)
+        cleanup = self._ouisync_cleanup
+        self._ouisync_cleanup_thread = Thread(
+            target=cleanup.run,
+            args=(library, [Path(root).expanduser() for root in roots if str(root or "").strip()]),
+            daemon=True,
+            name="ouisync-cleanup",
+        )
+        self._ouisync_cleanup_thread.start()
+
+    # -- distribution of one game ---------------------------------------------
+
+    def _share_set_distributed(self, game_id: str, shared: bool) -> None:
+        provider = self._share_provider()
+        if provider is None:
+            return
+        folder = self._share_folder(game_id)
+        provider.set_folder_shared(str(folder), shared)
+        provider.set_folder_shared(str(folder.parent), shared)

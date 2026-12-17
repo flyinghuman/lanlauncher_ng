@@ -45,7 +45,7 @@ class ServerFolderMetadataTests(unittest.TestCase):
     def publish(self, shares):
         return publish_shared_games(
             self.root, shares,
-            ouisync_publisher=lambda _folder: {"read_token": "token", "info_hash": "ab" * 20},
+            publisher=lambda _folder: "llng1:" + "ab" * 64,
         )
 
     def save(self, title="Demo", **extra):
@@ -65,7 +65,7 @@ class ServerFolderMetadataTests(unittest.TestCase):
         self.assertEqual(metadata["description"]["en"], "Description")
         shares = [{"path": str(self.folder), "id": "demo-folder"}]
         self.publish(shares)
-        index = self.root / "locallansync" / ".ouisync" / "index.json"
+        index = self.root / "locallansync" / ".iroh" / "index.json"
         self.app._state.repository.reconcile_lan_snapshot(index)
         self.assertTrue(self.save("Updated")["ok"])
         self.publish(shares)
@@ -101,11 +101,11 @@ class ServerFolderMetadataTests(unittest.TestCase):
             (self.folder / metadata["media"]["image_url"]).read_bytes(), b"image bytes"
         )
         self.publish([{"path": str(self.folder), "id": "demo"}])
-        cover = read_snapshot(self.root / "locallansync" / ".ouisync" / "index.json")["games"][0][
+        cover = read_snapshot(self.root / "locallansync" / ".iroh" / "index.json")["games"][0][
             "media"
         ]["image_url"]
         self.assertEqual(
-            (self.root / "locallansync" / ".ouisync" / cover).read_bytes(), b"image bytes"
+            (self.root / "locallansync" / ".iroh" / cover).read_bytes(), b"image bytes"
         )
 
     def test_converted_download_is_saved_and_published_as_local_jpeg(self):
@@ -117,11 +117,11 @@ class ServerFolderMetadataTests(unittest.TestCase):
         metadata = json.loads((self.folder / "metadata.json").read_text(encoding="utf-8"))
         self.assertTrue(metadata["media"]["image_url"].endswith(".jpg"))
         self.publish([{"path": str(self.folder), "id": "demo"}])
-        image = read_snapshot(self.root / "locallansync" / ".ouisync" / "index.json")["games"][0]["media"]["image_url"]
-        self.assertEqual((self.root / "locallansync" / ".ouisync" / image).read_bytes(), b"jpeg data")
+        image = read_snapshot(self.root / "locallansync" / ".iroh" / "index.json")["games"][0]["media"]["image_url"]
+        self.assertEqual((self.root / "locallansync" / ".iroh" / image).read_bytes(), b"jpeg data")
 
     def test_ouisync_metadata_and_cover_are_read_from_repository_folder(self):
-        source = self.folder / ".ouisync"
+        source = self.folder / ".iroh"
         source.mkdir()
         (source / "cover.webp").write_bytes(b"cover")
         (source / "metadata.json").write_text(
@@ -137,10 +137,10 @@ class ServerFolderMetadataTests(unittest.TestCase):
 
         self.publish([{"path": str(self.folder), "id": "demo"}])
 
-        snapshot = read_snapshot(self.root / "locallansync" / ".ouisync" / "index.json")
+        snapshot = read_snapshot(self.root / "locallansync" / ".iroh" / "index.json")
         self.assertEqual(snapshot["games"][0]["title"], "Demo from Ouisync")
         image = snapshot["games"][0]["media"]["image_url"]
-        self.assertTrue((self.root / "locallansync" / ".ouisync" / image).is_file())
+        self.assertTrue((self.root / "locallansync" / ".iroh" / image).is_file())
 
     def test_duplicate_official_id_does_not_create_metadata(self):
         with self.db.connection:

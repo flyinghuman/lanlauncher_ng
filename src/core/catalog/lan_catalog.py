@@ -76,8 +76,8 @@ def reconcile_snapshot(conn: sqlite3.Connection, index_path: Path) -> dict[str, 
 
         for item, metadata, raw in entries:
             game_id = item["game_id"]
-            provider_type = "ouisync"
-            provider_key = metadata.distribution_info_hash
+            provider_type = "iroh"
+            provider_key = str(item["llng"]["distribution"]["token"])[6:70]
             owner = conn.execute(
                 "SELECT game_id, source_id, available, retained FROM lan_catalog_entries WHERE game_id = ? COLLATE NOCASE",
                 (game_id,),

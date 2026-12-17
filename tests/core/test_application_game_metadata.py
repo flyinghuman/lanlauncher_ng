@@ -21,7 +21,7 @@ class ApplicationGameMetadataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             library_root = root / "LAN"
-            source_root = library_root / "demo" / ".ouisync"
+            source_root = library_root / "demo" / ".iroh"
             source_root.mkdir(parents=True)
             image = source_root / "cover.webp"
             image.write_bytes(b"cover")

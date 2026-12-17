@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from src.core.config.loader import AppConfig
 from src.core.sync.provider import NoopSyncProvider, SyncProvider
-from src.core.sync.ouisync_provider import OuisyncSyncProvider
 from src.core.sync.resilio_provider import ResilioSyncProvider
 from src.core.sync.share_provider import ShareSyncProvider
 
@@ -22,9 +21,7 @@ def create_share_provider(config: AppConfig) -> ShareSyncProvider:
 
 def create_sync_provider(config: AppConfig) -> SyncProvider:
     provider = config.sync_provider.lower()
-    if provider == "syncthing":
-        provider = "ouisync"
-    if provider == "iroh":
+    if provider in {"iroh", "ouisync", "syncthing"}:
         return create_share_provider(config)
     if provider == "resilio":
         return ResilioSyncProvider(
@@ -38,15 +35,5 @@ def create_sync_provider(config: AppConfig) -> SyncProvider:
             request_timeout_seconds=config.sync_request_timeout_seconds,
             retry_count=config.sync_retry_count,
             startup_retry_seconds=config.sync_startup_retry_seconds,
-        )
-    if provider == "ouisync":
-        return OuisyncSyncProvider(
-            binary_path=config.ouisync_binary_path,
-            config_dir=config.ouisync_config_dir,
-            log_path=config.ouisync_log_path,
-            repo_root=config.repo_root,
-            startup_timeout_seconds=config.ouisync_startup_timeout_seconds,
-            request_timeout_seconds=config.sync_request_timeout_seconds,
-            listen_port=int(getattr(config, "ouisync_listen_port", 20209)),
         )
     return NoopSyncProvider()

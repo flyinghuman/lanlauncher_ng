@@ -19,7 +19,13 @@ use crate::engine::{Engine, Seed};
 enum Command {
     Node,
     Status,
-    Publish { name: String, folder: PathBuf, allow: Option<HashSet<EndpointId>> },
+    Publish {
+        name: String,
+        folder: PathBuf,
+        allow: Option<HashSet<EndpointId>>,
+        #[serde(default)]
+        exclude: Vec<String>,
+    },
     Subscribe {
         name: String,
         token: String,
@@ -37,9 +43,14 @@ enum Command {
 
 async fn execute(engine: &Engine, command: Command) -> Result<Value> {
     Ok(match command {
-        Command::Node => json!({"node": engine.endpoint.id().to_string()}),
+        Command::Node => {
+            let port = engine.endpoint.bound_sockets().iter().find(|a| a.is_ipv4()).map_or(0, |a| a.port());
+            json!({"node": engine.endpoint.id().to_string(), "port": port})
+        }
         Command::Status => json!({"channels": engine.status()}),
-        Command::Publish { name, folder, allow } => json!({"token": engine.publish(&name, folder, allow).await?}),
+        Command::Publish { name, folder, allow, exclude } => {
+            json!({"token": engine.publish(&name, folder, allow, exclude).await?})
+        }
         Command::Seeds { seeds } => {
             engine.set_seeds(seeds);
             json!({})

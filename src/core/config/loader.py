@@ -22,7 +22,7 @@ class AppConfig:
     log_path: str = "data/logs/log.txt"
     log_level: str = "WARNING"
     default_locale: str = "en"
-    sync_provider: str = "ouisync"
+    sync_provider: str = "iroh"
     sync_binary_path: str = "vendor/bin/windows-amd64/btsync.exe"
     sync_config_path: str = "config/resilio/config.json"
     sync_pid_path: str = "data/sync/rslsync.pid"
@@ -33,12 +33,6 @@ class AppConfig:
     sync_request_timeout_seconds: float = 2.0
     sync_retry_count: int = 3
     sync_startup_retry_seconds: float = 20.0
-    ouisync_binary_path: str = "vendor/bin/windows-amd64/ouisync.exe"
-    ouisync_config_dir: str = "data/ouisync"
-    ouisync_log_path: str = "data/logs/ouisync.log"
-    ouisync_startup_timeout_seconds: float = 15.0
-    # Fixed QUIC port so firewall rules can name it; 0 lets Ouisync pick one.
-    ouisync_listen_port: int = 20209
     share_binary_path: str = "vendor/bin/windows-amd64/llng-share.exe"
     share_state_dir: str = "data/share"
     share_log_path: str = "data/logs/llng-share.log"
@@ -85,13 +79,6 @@ def _default_sync_binary_path(platform_override: str) -> str:
     if effective.startswith("win"):
         return "vendor/bin/windows-amd64/btsync.exe"
     return "vendor/bin/linux-x64/rslsync"
-
-
-def _default_ouisync_binary_path(platform_override: str) -> str:
-    effective = (platform_override or platform.system()).lower()
-    if effective.startswith("win"):
-        return "vendor/bin/windows-amd64/ouisync.exe"
-    return "vendor/bin/linux-x64/ouisync"
 
 
 def _default_share_binary_path(platform_override: str) -> str:
@@ -225,8 +212,8 @@ def load_config(path: str | None = None) -> AppConfig:
         "LLNG_SYNC_PROVIDER",
         str(from_file.get("sync_provider", AppConfig.sync_provider)),
     )
-    if sync_provider.strip().lower() == "syncthing":
-        sync_provider = "ouisync"
+    if sync_provider.strip().lower() in {"ouisync", "syncthing"}:
+        sync_provider = "iroh"
     platform_override = os.getenv(
         "LLNG_PLATFORM_OVERRIDE",
         str(from_file.get("platform_override", AppConfig.platform_override)),
@@ -289,47 +276,6 @@ def load_config(path: str | None = None) -> AppConfig:
         ),
         AppConfig.sync_startup_retry_seconds,
     )
-    ouisync_binary_path = os.getenv(
-        "LLNG_OUISYNC_BINARY_PATH",
-        str(
-            from_file.get(
-                "ouisync_binary_path",
-                _default_ouisync_binary_path(platform_override),
-            )
-        ),
-    )
-    ouisync_binary_path = _native_bundled_path(
-        ouisync_binary_path, _default_ouisync_binary_path(platform_override)
-    )
-    ouisync_config_dir = os.getenv(
-        "LLNG_OUISYNC_CONFIG_DIR",
-        str(from_file.get("ouisync_config_dir", AppConfig.ouisync_config_dir)),
-    )
-    ouisync_log_path = os.getenv(
-        "LLNG_OUISYNC_LOG_PATH",
-        str(from_file.get("ouisync_log_path", AppConfig.ouisync_log_path)),
-    )
-    ouisync_startup_timeout_seconds = _float_or_default(
-        os.getenv(
-            "LLNG_OUISYNC_STARTUP_TIMEOUT_SECONDS",
-            str(
-                from_file.get(
-                    "ouisync_startup_timeout_seconds",
-                    AppConfig.ouisync_startup_timeout_seconds,
-                )
-            ),
-        ),
-        AppConfig.ouisync_startup_timeout_seconds,
-    )
-    ouisync_listen_port = _int_or_default(
-        os.getenv(
-            "LLNG_OUISYNC_LISTEN_PORT",
-            str(from_file.get("ouisync_listen_port", AppConfig.ouisync_listen_port)),
-        ),
-        AppConfig.ouisync_listen_port,
-    )
-    if not 0 <= ouisync_listen_port <= 65535:
-        ouisync_listen_port = AppConfig.ouisync_listen_port
     share_binary_path = os.getenv(
         "LLNG_SHARE_BINARY_PATH",
         str(
@@ -559,11 +505,6 @@ def load_config(path: str | None = None) -> AppConfig:
         sync_request_timeout_seconds=sync_request_timeout_seconds,
         sync_retry_count=sync_retry_count,
         sync_startup_retry_seconds=sync_startup_retry_seconds,
-        ouisync_binary_path=ouisync_binary_path,
-        ouisync_config_dir=ouisync_config_dir,
-        ouisync_log_path=ouisync_log_path,
-        ouisync_startup_timeout_seconds=ouisync_startup_timeout_seconds,
-        ouisync_listen_port=ouisync_listen_port,
         share_binary_path=share_binary_path,
         share_state_dir=share_state_dir,
         share_log_path=share_log_path,

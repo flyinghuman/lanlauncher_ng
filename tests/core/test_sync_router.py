@@ -84,23 +84,23 @@ class _FakeProvider:
 class SyncRouterTests(unittest.TestCase):
     def test_routes_ouisync_default_and_explicit_provider_types(self) -> None:
         resilio = _FakeProvider(name="resilio")
-        ouisync = _FakeProvider(name="ouisync")
+        ouisync = _FakeProvider(name="iroh")
         router = DualSyncProviderRouter(
-            _ProviderPair(resilio=resilio, ouisync=ouisync),
-            default_provider_type="ouisync",
+            _ProviderPair(resilio=resilio, iroh=ouisync),
+            default_provider_type="iroh",
             resolve_game_provider_type=lambda _game_id: None,
         )
 
         self.assertIs(router.provider_for_game("ng_provider"), ouisync)
-        self.assertIs(router.provider_for_type("ouisync"), ouisync)
+        self.assertIs(router.provider_for_type("iroh"), ouisync)
         self.assertIs(router.provider_for_type("resilio"), resilio)
 
     def test_unknown_folder_answer_does_not_hide_a_real_failure(self) -> None:
         resilio = _FakeProvider(name="resilio")
-        ouisync = _FakeProvider(name="ouisync")
+        ouisync = _FakeProvider(name="iroh")
         router = DualSyncProviderRouter(
-            _ProviderPair(resilio=resilio, ouisync=ouisync),
-            default_provider_type="ouisync",
+            _ProviderPair(resilio=resilio, iroh=ouisync),
+            default_provider_type="iroh",
             resolve_game_provider_type=lambda _game_id: None,
         )
         resilio.remove_folder_sync = lambda _path: (True, "not_found")
@@ -116,16 +116,16 @@ class SyncRouterTests(unittest.TestCase):
     def test_stop_logs_duration_per_provider(self) -> None:
         router = DualSyncProviderRouter(
             _ProviderPair(
-                resilio=_FakeProvider(name="resilio"), ouisync=_FakeProvider(name="ouisync")
+                resilio=_FakeProvider(name="resilio"), iroh=_FakeProvider(name="iroh")
             ),
-            default_provider_type="ouisync",
+            default_provider_type="iroh",
             resolve_game_provider_type=lambda _game_id: None,
         )
 
         with self.assertLogs("src.core.sync.router", level="INFO") as logs:
             router.stop()
 
-        for name in ("resilio", "ouisync"):
+        for name in ("resilio", "iroh"):
             self.assertTrue(
                 any(f"sync_provider_stopped provider={name} elapsed_ms=" in line for line in logs.output),
                 logs.output,
@@ -133,12 +133,12 @@ class SyncRouterTests(unittest.TestCase):
 
     def test_start_only_launches_providers_needed_by_catalog(self) -> None:
         resilio = _FakeProvider(name="resilio")
-        ouisync = _FakeProvider(name="ouisync")
+        ouisync = _FakeProvider(name="iroh")
         router = DualSyncProviderRouter(
-            _ProviderPair(resilio=resilio, ouisync=ouisync),
-            default_provider_type="ouisync",
+            _ProviderPair(resilio=resilio, iroh=ouisync),
+            default_provider_type="iroh",
             resolve_game_provider_type=lambda _game_id: None,
-            resolve_catalog_provider_types=lambda: {"ouisync"},
+            resolve_catalog_provider_types=lambda: {"iroh"},
         )
 
         router.start()
@@ -148,9 +148,9 @@ class SyncRouterTests(unittest.TestCase):
 
     def test_status_reports_starting_during_startup_grace(self) -> None:
         resilio = _FakeProvider(name="resilio")
-        ouisync = _FakeProvider(name="ouisync")
+        ouisync = _FakeProvider(name="iroh")
         router = DualSyncProviderRouter(
-            _ProviderPair(resilio=resilio, ouisync=ouisync),
+            _ProviderPair(resilio=resilio, iroh=ouisync),
             default_provider_type="resilio",
             resolve_game_provider_type=lambda _game_id: None,
             startup_retry_seconds=10.0,
@@ -164,9 +164,9 @@ class SyncRouterTests(unittest.TestCase):
 
     def test_status_does_not_mask_failed_provider_as_starting(self) -> None:
         resilio = _FakeProvider(name="resilio", state="failed")
-        ouisync = _FakeProvider(name="ouisync")
+        ouisync = _FakeProvider(name="iroh")
         router = DualSyncProviderRouter(
-            _ProviderPair(resilio=resilio, ouisync=ouisync),
+            _ProviderPair(resilio=resilio, iroh=ouisync),
             default_provider_type="resilio",
             resolve_game_provider_type=lambda _game_id: None,
             startup_retry_seconds=10.0,
@@ -181,12 +181,12 @@ class SyncRouterTests(unittest.TestCase):
     def test_start_logs_partial_provider_errors(self) -> None:
         resilio = _FakeProvider(name="resilio", running=True, state="running")
         ouisync = _FakeProvider(
-            name="ouisync",
+            name="iroh",
             running=True,
             state="running",
         )
         router = DualSyncProviderRouter(
-            _ProviderPair(resilio=resilio, ouisync=ouisync),
+            _ProviderPair(resilio=resilio, iroh=ouisync),
             default_provider_type="resilio",
             resolve_game_provider_type=lambda _game_id: None,
             startup_retry_seconds=10.0,
@@ -194,7 +194,7 @@ class SyncRouterTests(unittest.TestCase):
 
         def _start_with_error() -> SyncStatus:
             return SyncStatus(
-                provider="ouisync",
+                provider="iroh",
                 running=True,
                 state="running",
                 pid=4321,
@@ -212,7 +212,7 @@ class SyncRouterTests(unittest.TestCase):
         self.assertIn("Connection refused", status.last_error)
         logger.warning.assert_called_with(
             "sync_provider_start_result provider=%s running=%s state=%s pid=%s last_error=%s",
-            "ouisync",
+            "iroh",
             True,
             "running",
             4321,
@@ -225,14 +225,14 @@ class SyncRouterTests(unittest.TestCase):
             metrics_error=OSError("[Errno 111] Connection refused"),
         )
         ouisync = _FakeProvider(
-            name="ouisync",
+            name="iroh",
             running=True,
             state="running",
             download_bps=1024,
             upload_bps=512,
         )
         router = DualSyncProviderRouter(
-            _ProviderPair(resilio=resilio, ouisync=ouisync),
+            _ProviderPair(resilio=resilio, iroh=ouisync),
             default_provider_type="resilio",
             resolve_game_provider_type=lambda _game_id: None,
             startup_retry_seconds=10.0,
@@ -254,15 +254,15 @@ class SyncRouterTests(unittest.TestCase):
             metrics_error=OSError("resilio is not installed"),
         )
         ouisync = _FakeProvider(
-            name="ouisync",
+            name="iroh",
             running=True,
             state="running",
             download_bps=64,
             upload_bps=32,
         )
         router = DualSyncProviderRouter(
-            _ProviderPair(resilio=resilio, ouisync=ouisync),
-            default_provider_type="ouisync",
+            _ProviderPair(resilio=resilio, iroh=ouisync),
+            default_provider_type="iroh",
             resolve_game_provider_type=lambda _game_id: None,
         )
 
@@ -291,9 +291,9 @@ class SyncRouterTests(unittest.TestCase):
 
     def test_debug_logs_tag_each_provider_source(self) -> None:
         resilio = _FakeProvider(name="resilio")
-        ouisync = _FakeProvider(name="ouisync")
+        ouisync = _FakeProvider(name="iroh")
         router = DualSyncProviderRouter(
-            _ProviderPair(resilio=resilio, ouisync=ouisync),
+            _ProviderPair(resilio=resilio, iroh=ouisync),
             default_provider_type="resilio",
             resolve_game_provider_type=lambda _game_id: None,
             startup_retry_seconds=10.0,
@@ -303,9 +303,9 @@ class SyncRouterTests(unittest.TestCase):
 
         self.assertEqual(
             [entry.get("provider") for entry in logs],
-            ["ouisync", "resilio"],
+            ["iroh", "resilio"],
         )
-        self.assertEqual(logs[0]["msg"], "ouisync log line")
+        self.assertEqual(logs[0]["msg"], "iroh log line")
         self.assertEqual(logs[1]["msg"], "resilio log line")
 
     def test_debug_logs_merge_by_timestamp_across_providers(self) -> None:
@@ -326,14 +326,14 @@ class SyncRouterTests(unittest.TestCase):
             ],
         )
         ouisync = _TimedProvider(
-            name="ouisync",
+            name="iroh",
             entries=[
                 {"ts": "2026-06-17T10:00:01+00:00", "msg": "ouisync middle"},
                 {"ts": "2026-06-17T10:00:00+00:00", "msg": "ouisync early"},
             ],
         )
         router = DualSyncProviderRouter(
-            _ProviderPair(resilio=resilio, ouisync=ouisync),
+            _ProviderPair(resilio=resilio, iroh=ouisync),
             default_provider_type="resilio",
             resolve_game_provider_type=lambda _game_id: None,
             startup_retry_seconds=10.0,

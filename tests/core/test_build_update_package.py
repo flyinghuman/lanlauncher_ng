@@ -74,7 +74,7 @@ class BuildUpdatePackageTests(unittest.TestCase):
             (package_root / "config").mkdir(parents=True)
             (package_root / "config" / "core.json").write_text(json.dumps({
                 "bind_port": 18080, "sync_binary_path": "vendor/bin/linux-x64/rslsync",
-                "ouisync_binary_path": "vendor/bin/linux-x64/ouisync"}), encoding="utf-8")
+                "share_binary_path": "vendor/bin/linux-x64/llng-share"}), encoding="utf-8")
             staged = module._prepare_cross_platform_payload(package_root, "linux")
             try:
                 config = json.loads((staged / "config" / "core.json").read_text(encoding="utf-8"))

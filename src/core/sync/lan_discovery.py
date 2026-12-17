@@ -25,91 +25,7 @@ DISCOVERY_PORT = 28384
 DISCOVERY_REPLY_PORT = 28386
 _MAX_PACKET = 8192
 _MAX_CAPABILITIES = 6144
-_MAX_CLIENT_PEER_ADDRS = 4
-_MAX_ROSTER_PEER_ADDRS = 64
 _ID = re.compile(r"^(?:[A-Z2-7]{7}-){7}[A-Z2-7]{7}$")
-_QUIC_ADDR = re.compile(r"^quic/([^/:]+):([0-9]{1,5})$")
-
-
-def _peer_address(value: object, *, allow_wildcard: bool = False) -> str | None:
-    if not isinstance(value, str):
-        return None
-    match = _QUIC_ADDR.fullmatch(value)
-    if match is None:
-        return None
-    try:
-        address = ipaddress.ip_address(match.group(1))
-        port = int(match.group(2))
-    except ValueError:
-        return None
-    if address.version != 4 or not 1 <= port <= 65535:
-        return None
-    if address.is_unspecified:
-        return value if allow_wildcard else None
-    if address.is_multicast or address.is_reserved:
-        return None
-    return f"quic/{address}:{port}"
-
-
-def _request_peer_addresses(request: dict, observed_address: str | None) -> list[str]:
-    value = request.get("peer_addrs", [])
-    if not isinstance(value, list) or len(value) > _MAX_CLIENT_PEER_ADDRS:
-        raise ValueError("lan_pair_peer_addresses_invalid")
-    observed = None
-    if observed_address:
-        try:
-            parsed = ipaddress.ip_address(observed_address)
-            if parsed.version == 4 and not parsed.is_multicast and not parsed.is_unspecified:
-                observed = str(parsed)
-        except ValueError:
-            pass
-    result: list[str] = []
-    for item in value:
-        address = _peer_address(item, allow_wildcard=True)
-        if address is None:
-            raise ValueError("lan_pair_peer_addresses_invalid")
-        if address.startswith("quic/0.0.0.0:"):
-            if observed is None:
-                continue
-            address = address.replace("quic/0.0.0.0:", f"quic/{observed}:", 1)
-        if address not in result:
-            result.append(address)
-    return result
-
-
-def paired_peer_addresses(capabilities: dict, server_address: str) -> list[str]:
-    """Resolve owner endpoints and validate its authenticated paired-client roster."""
-    try:
-        owner_ip = ipaddress.ip_address(server_address)
-    except ValueError as exc:
-        raise ValueError("lan_pair_address_invalid") from exc
-    if owner_ip.version != 4 or owner_ip.is_unspecified or owner_ip.is_multicast:
-        raise ValueError("lan_pair_address_invalid")
-    owner_values = capabilities.get("peer_addrs", [])
-    known_values = capabilities.get("known_peer_addrs", [])
-    if (
-        not isinstance(owner_values, list)
-        or len(owner_values) > _MAX_CLIENT_PEER_ADDRS
-        or not isinstance(known_values, list)
-        or len(known_values) > _MAX_ROSTER_PEER_ADDRS
-    ):
-        raise ValueError("lan_pair_peer_addresses_invalid")
-    result: list[str] = []
-    for value in owner_values:
-        address = _peer_address(value, allow_wildcard=True)
-        if address is None:
-            raise ValueError("lan_pair_peer_addresses_invalid")
-        if address.startswith("quic/0.0.0.0:"):
-            address = address.replace("quic/0.0.0.0:", f"quic/{owner_ip}:", 1)
-        if address not in result:
-            result.append(address)
-    for value in known_values:
-        address = _peer_address(value)
-        if address is None:
-            raise ValueError("lan_pair_peer_addresses_invalid")
-        if address not in result:
-            result.append(address)
-    return result[:_MAX_ROSTER_PEER_ADDRS]
 
 
 def _pair_proof(
@@ -149,7 +65,6 @@ class LanPairing:
         self._attempts = 0
         self._locked_until = 0.0
         self._failed_proofs: set[tuple[str, str]] = set()
-        self._peers: dict[str, list[str]] = {}
         self._answers: dict[tuple[str, str, str], tuple[float, dict]] = {}
         self._load()
 
@@ -161,20 +76,6 @@ class LanPairing:
             code, expires = data["code"], float(data["expires_at"])
             if isinstance(code, str) and re.fullmatch(r"[0-9]{4}", code) and self._clock() < expires <= self._clock() + PAIRING_LIFETIME_SECONDS:
                 self._code, self._expires = code, expires
-            peers = data.get("peers", {})
-            if isinstance(peers, dict):
-                for client_id, addresses in peers.items():
-                    if not isinstance(client_id, str) or not _ID.fullmatch(client_id):
-                        continue
-                    if not isinstance(addresses, list):
-                        continue
-                    safe = [
-                        address
-                        for item in addresses[:_MAX_CLIENT_PEER_ADDRS]
-                        if (address := _peer_address(item)) is not None
-                    ]
-                    if safe:
-                        self._peers[client_id] = list(dict.fromkeys(safe))
         except (OSError, ValueError, TypeError, KeyError, OverflowError):
             pass
 
@@ -186,7 +87,7 @@ class LanPairing:
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 json.dump(
-                    {"code": code, "expires_at": expires, "peers": self._peers},
+                    {"code": code, "expires_at": expires},
                     handle,
                     separators=(",", ":"),
                 )
@@ -228,20 +129,11 @@ class LanPairing:
         with self._lock:
             return max(0, math.ceil(self._expires - self._clock())) if self._code else 0
 
-    def accept(self, request: dict, *, observed_address: str | None = None) -> dict | None:
+    def accept(self, request: dict) -> dict | None:
         nonce, server_id, client_id, proof = (request.get(key) for key in ("nonce", "server_id", "client_id", "proof"))
         if not all(isinstance(value, str) for value in (nonce, server_id, client_id, proof)):
             return None
         if not re.fullmatch(r"[a-f0-9]{32}", nonce) or not _ID.fullmatch(server_id) or not _ID.fullmatch(client_id) or server_id == client_id or not re.fullmatch(r"[a-f0-9]{64}", proof):
-            return None
-        try:
-            peer_addrs = _request_peer_addresses(request, observed_address)
-            request_capabilities = (
-                {"peer_addrs": request.get("peer_addrs", [])}
-                if "peer_addrs" in request
-                else None
-            )
-        except ValueError:
             return None
         with self._lock:
             now = self._clock()
@@ -264,7 +156,6 @@ class LanPairing:
                     nonce,
                     server_id,
                     client_id,
-                    request_capabilities,
                 ),
             ):
                 # UDP retries of one failed request count as one attempt.
@@ -293,23 +184,6 @@ class LanPairing:
                     return None
             except Exception:
                 return None
-            if "peer_addrs" in request:
-                if peer_addrs:
-                    self._peers[client_id] = peer_addrs
-                else:
-                    self._peers.pop(client_id, None)
-                self._save(self._code, self._expires)
-            if capabilities is not None:
-                known_peer_addrs = [
-                    address
-                    for peer_id, addresses in self._peers.items()
-                    if peer_id != client_id
-                    for address in addresses
-                ][-_MAX_ROSTER_PEER_ADDRS:]
-                if known_peer_addrs:
-                    capabilities["known_peer_addrs"] = list(
-                        dict.fromkeys(known_peer_addrs)
-                    )
             response = {"type": "llng-paired-v1", "nonce": nonce, "server_id": server_id,
                         "client_id": client_id}
             if capabilities is not None:
@@ -336,7 +210,6 @@ def pair_server_capabilities(
     *,
     port: int = DISCOVERY_PORT,
     timeout: float = 3.0,
-    peer_addrs: list[str] | None = None,
 ) -> dict | None:
     """Pair with a server and return its code-authenticated capability payload."""
     target = ipaddress.ip_address(address)
@@ -345,16 +218,8 @@ def pair_server_capabilities(
     if not _ID.fullmatch(server_id) or not _ID.fullmatch(client_id) or server_id == client_id or not re.fullmatch(r"[0-9]{4}", code):
         raise ValueError("lan_pair_invalid")
     nonce = secrets.token_hex(16)
-    raw_peer_addrs = list(dict.fromkeys(peer_addrs or []))
-    if len(raw_peer_addrs) > _MAX_CLIENT_PEER_ADDRS or any(
-        _peer_address(value, allow_wildcard=True) is None for value in raw_peer_addrs
-    ):
-        raise ValueError("lan_pair_peer_addresses_invalid")
-    request_capabilities = {"peer_addrs": raw_peer_addrs} if peer_addrs is not None else None
     request = {"type": "llng-pair-v1", "nonce": nonce, "server_id": server_id, "client_id": client_id,
-               "proof": _pair_proof(code, "request", nonce, server_id, client_id, request_capabilities)}
-    if peer_addrs is not None:
-        request["peer_addrs"] = raw_peer_addrs
+               "proof": _pair_proof(code, "request", nonce, server_id, client_id)}
     deadline = time.monotonic() + max(0.1, min(timeout, 5.0))
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.connect((str(target), port))
@@ -498,9 +363,7 @@ class LanDiscoveryServer:
                     continue
                 if request.get("type") == "llng-pair-v1":
                     if self._pairing is not None:
-                        response = self._pairing.accept(
-                            request, observed_address=address[0]
-                        )
+                        response = self._pairing.accept(request)
                         if response is not None:
                             self._reply(json.dumps(response).encode("utf-8"), address, source)
                     continue
