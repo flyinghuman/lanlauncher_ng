@@ -85,6 +85,40 @@ class ApplicationShutdownUpdateTests(unittest.TestCase):
         signature = signature_int.to_bytes(key_size, byteorder="big")
         return base64.b64encode(signature).decode("ascii")
 
+    def test_only_a_higher_version_is_offered(self) -> None:
+        """The highest version wins: a stale manifest must never roll a client back."""
+        with tempfile.TemporaryDirectory() as tmp:
+            library = Path(tmp) / "library"
+            (library / "ng_provider").mkdir(parents=True)
+            payload_file = library / "ng_provider" / "payload.bin"
+            payload_file.write_bytes(b"demo-payload")
+            app = Application(
+                AppConfig(
+                    bind_port=0,
+                    library_path=str(library),
+                    update_manifest_path="ng_provider/update-manifest.json",
+                )
+            )
+            self.addCleanup(app._server.server_close)  # noqa: SLF001
+            for version in ("0.0.1", "0.8.6", APP_VERSION):
+                manifest = {
+                    "version": version,
+                    "payload": {
+                        "path": "payload.bin",
+                        "sha256": hashlib.sha256(b"demo-payload").hexdigest(),
+                    },
+                }
+                manifest["signature"] = {
+                    "key_id": "llng-root-2026",
+                    "value": self._sign_manifest(manifest),
+                }
+                (library / "ng_provider" / "update-manifest.json").write_text(
+                    json.dumps(manifest), encoding="utf-8"
+                )
+                candidate = app._resolve_shutdown_update_candidate()  # noqa: SLF001
+                self.assertTrue(candidate["ok"], candidate)
+                self.assertFalse(candidate["update_available"], version)
+
     def test_prepare_reports_ready_when_manifest_has_newer_version(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             library = Path(tmp) / "library"

@@ -119,6 +119,9 @@ $ok = $true
 $netsh = Join-Path $env:SystemRoot 'System32\\netsh.exe'
 & $netsh advfirewall firewall delete rule name=all dir=in 'program={quoted(old)}' | Out-Null
 & $netsh advfirewall firewall delete rule 'name=LANLauncherNG UDP 20209' | Out-Null
+foreach ($direction in 'Inbound', 'Outbound') {{
+    & $netsh advfirewall firewall delete rule "name=LANLauncherNG Ouisync LAN $direction Block Non-LAN" | Out-Null
+}}
 & $netsh advfirewall firewall delete rule name=all dir=in 'program={quoted(new)}' | Out-Null
 & $netsh advfirewall firewall add rule 'name=LANLauncherNG Share' dir=in action=allow 'program={quoted(new)}' profile=any | Out-Null
 & $netsh advfirewall firewall delete rule 'name=LANLauncherNG UDP {port}' | Out-Null
@@ -133,6 +136,21 @@ Get-ItemProperty $keys -ErrorAction SilentlyContinue |
     }}
 if ($ok) {{ exit 0 }} else {{ exit 1 }}
 """
+
+
+def has_lan_rules() -> bool:
+    """Ouisync's LAN mode is visible to everybody as its Windows firewall rules."""
+    netsh = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "netsh.exe")
+    try:
+        result = subprocess.run(
+            [netsh, "advfirewall", "firewall", "show", "rule",
+             "name=LANLauncherNG Ouisync LAN Outbound Block Non-LAN"],
+            capture_output=True, check=False, timeout=15,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
 
 
 def run_elevated(script: str, directory: Path) -> int:
@@ -153,11 +171,18 @@ def run_elevated(script: str, directory: Path) -> int:
 
 class OuisyncCleanup:
     def __init__(self, data_dir: Path, state_dir: Path, app_root: Path, *, windows: bool,
-                 port: int, elevate: Callable[[str, Path], int] = run_elevated) -> None:
+                 port: int, elevate: Callable[[str, Path], int] = run_elevated,
+                 lan_rules: Callable[[], bool] = has_lan_rules) -> None:
         self._data_dir, self._app_root = data_dir, app_root
         self._marker = state_dir / MARKER
         self._windows, self._port, self._elevate = windows, port, elevate
         self._tried_system = False
+        self._lan_rules = lan_rules
+
+    def was_lan_only(self) -> bool:
+        """Whether to start llng-share without internet; asked until a choice is stored."""
+        return (self._windows and (self._data_dir / "ouisync").is_dir()
+                and not (self._marker.parent / "network").exists() and self._lan_rules())
 
     def _read(self) -> dict:
         try:

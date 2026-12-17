@@ -5,14 +5,14 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$ProgramPath,
     # The same firewall rules serve both sync providers; each keeps its own rule set.
-    [ValidateSet("resilio", "ouisync")]
+    [ValidateSet("resilio", "iroh")]
     [string]$Provider = "resilio"
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$providerName = if ($Provider -eq "ouisync") { "Ouisync" } else { "Resilio" }
+$providerName = if ($Provider -eq "iroh") { "Share" } else { "Resilio" }
 $rulePrefix = "LANLauncherNG $providerName LAN"
 $nonLanRanges = @(
     "0.0.0.0-9.255.255.255",
@@ -21,9 +21,10 @@ $nonLanRanges = @(
     "169.255.0.0-172.15.255.255",
     "172.32.0.0-192.167.255.255",
     "192.169.0.0-223.255.255.255",
-    "224.0.0.0-255.255.255.255",
     "2000::/3"
 )
+# LLNG Share finds LAN peers with multicast DNS, so multicast stays open for it.
+$nonLanRanges += if ($Provider -eq "iroh") { "240.0.0.0-255.255.255.255" } else { "224.0.0.0-255.255.255.255" }
 
 function Remove-LanRules {
     $rules = Get-NetFirewallRule -DisplayName "$rulePrefix*" -ErrorAction SilentlyContinue

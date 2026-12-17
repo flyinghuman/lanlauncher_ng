@@ -4,7 +4,7 @@ set -euo pipefail
 MODE="${1:-}"
 # The same rules serve both sync providers; each keeps its own chain.
 PROVIDER="${2:-resilio}"
-if [[ "$PROVIDER" != "resilio" && "$PROVIDER" != "ouisync" ]]; then
+if [[ "$PROVIDER" != "resilio" && "$PROVIDER" != "iroh" ]]; then
   echo "invalid_provider" >&2
   exit 1
 fi
@@ -43,6 +43,10 @@ iptables -A "$CHAIN" -d 10.0.0.0/8 -j RETURN
 iptables -A "$CHAIN" -d 172.16.0.0/12 -j RETURN
 iptables -A "$CHAIN" -d 192.168.0.0/16 -j RETURN
 iptables -A "$CHAIN" -d 169.254.0.0/16 -j RETURN
+# LLNG Share finds LAN peers with multicast DNS.
+if [[ "$PROVIDER" == "iroh" ]]; then
+  iptables -A "$CHAIN" -d 224.0.0.0/4 -j RETURN
+fi
 iptables -A "$CHAIN" -j REJECT
 iptables -A OUTPUT -m owner --uid-owner "$TARGET_UID" -j "$CHAIN"
 echo "lan_mode_rules_applied"

@@ -8724,6 +8724,9 @@ class Application(ShareGamesMixin):
             resolve_game_provider_type=self._resolve_game_provider_type,
             resolve_catalog_provider_types=self._state.repository.list_game_provider_types,
         )
+        share = self._share_provider()
+        if share is not None and self._ouisync_cleanup.was_lan_only():
+            share.set_network("mdns")
         self._state.platform_adapter = create_platform_adapter(
             force_platform=self._config.platform_override or None
         )

@@ -34,6 +34,17 @@ class OuisyncCleanupTests(unittest.TestCase):
         return OuisyncCleanup(self.data, self.data / "share", self.root,
                               windows=windows, port=4433, elevate=elevate)
 
+    def test_lan_mode_of_ouisync_is_taken_over_once(self) -> None:
+        def cleanup(windows: bool = True) -> OuisyncCleanup:
+            return OuisyncCleanup(self.data, self.data / "share", self.root, windows=windows,
+                                  port=4433, lan_rules=lambda: True)
+
+        self.assertTrue(cleanup().was_lan_only())
+        self.assertFalse(cleanup(windows=False).was_lan_only())
+        (self.data / "share").mkdir()
+        (self.data / "share" / "network").write_text("n0")
+        self.assertFalse(cleanup().was_lan_only())
+
     def test_old_data_goes_and_installed_games_stay(self) -> None:
         external = self.root / "storage"
         (external / "demo" / ".ouisync").mkdir(parents=True)

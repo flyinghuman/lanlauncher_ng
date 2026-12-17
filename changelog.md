@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.016
+
+### 2026-12-17
+
+- LLNG-467: Fix: the LAN/Internet buttons of LLNG Share work on Windows and Linux, and LAN mode keeps the multicast discovery open. A computer whose Ouisync ran in LAN mode starts LLNG Share in LAN mode. The cleanup also removes the old Ouisync firewall rules.
+
 ## 0.8.015
 
 ### 2026-12-17

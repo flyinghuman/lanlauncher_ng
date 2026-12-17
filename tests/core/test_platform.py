@@ -346,7 +346,7 @@ class PlatformAdapterTests(unittest.TestCase):
                     script_path=str(script),
                     sync_binary_path=str(binary),
                     mode="lan",
-                    provider="ouisync",
+                    provider="iroh",
                 )
             self.assertTrue(result.ok)
             self.assertEqual(result.message, "network_mode_applied")
@@ -355,16 +355,16 @@ class PlatformAdapterTests(unittest.TestCase):
             self.assertIn("lan", args[0])
             # The rule set is scoped to the provider.
             command = args[0]
-            self.assertEqual(command[command.index("-Provider") + 1], "ouisync")
+            self.assertEqual(command[command.index("-Provider") + 1], "iroh")
 
     def test_network_mode_scripts_keep_a_rule_set_per_provider(self) -> None:
         windows = Path("scripts/wrappers/windows/resilio-network-mode.ps1").read_text(encoding="utf-8")
         linux = Path("scripts/wrappers/linux/resilio-network-mode.sh").read_text(encoding="utf-8")
-        self.assertIn('[ValidateSet("resilio", "ouisync")]', windows)
+        self.assertIn('[ValidateSet("resilio", "iroh")]', windows)
         self.assertIn('"LANLauncherNG $providerName LAN"', windows)
         self.assertIn('CHAIN="LLNG_${PROVIDER^^}_LAN"', linux)
         setup = Path("packaging/windows/inno/lanlauncherng.iss").read_text(encoding="utf-8")
-        for provider in ("Resilio", "Ouisync"):
+        for provider in ("Resilio", "Share"):
             for direction in ("Inbound", "Outbound"):
                 self.assertIn(f"LANLauncherNG {provider} LAN {direction} Block Non-LAN", setup)
 
