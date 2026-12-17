@@ -14,7 +14,7 @@ from src.core.party.service import PartyService
 GAME_ID_MAX_LENGTH = 128
 TITLE_MAX_LENGTH = 120
 # Sync-provider data below a game folder is not the game itself.
-_IGNORED_GAME_SUBFOLDERS = {".ouisync", "ouisyncmount"}
+_IGNORED_GAME_SUBFOLDERS = {".iroh", ".ouisync", "ouisyncmount"}
 
 
 def _pure_path(value: str) -> PurePath:

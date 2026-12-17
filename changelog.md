@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.012
+
+### 2026-12-17
+
+- Games distributed by `llng-share` can be downloaded, paused, installed without mounts, cleaned up and deleted; the program is not bundled yet (LLNG-467).
+
 ## 0.8.011
 
 ### 2026-12-17

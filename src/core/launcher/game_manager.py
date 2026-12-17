@@ -92,7 +92,7 @@ class GameLifecycleManager:
             if metadata is not None:
                 return metadata
         game_root = self._game_dir(game_id)
-        for source_root in (game_root / ".ouisync", game_root):
+        for source_root in (game_root / ".iroh", game_root / ".ouisync", game_root):
             folder_key = str(source_root)
             folder_store = self._local_metadata_stores.get(folder_key)
             if folder_store is None:
@@ -345,7 +345,7 @@ class GameLifecycleManager:
             candidate = Path(metadata.archive_file.replace("\\", "/"))
             if not candidate.is_absolute() and ".." not in candidate.parts:
                 metadata_root = Path(metadata.source_file).parent if metadata.source_file else game_dir
-                if metadata_root.name != ".ouisync":
+                if metadata_root.name not in {".iroh", ".ouisync"}:
                     metadata_root = game_dir
                 resolved = (metadata_root / candidate).resolve(strict=False)
                 try:
@@ -359,7 +359,7 @@ class GameLifecycleManager:
             f"{game_id}.rar".lower(),
             f"{game_id}.tar.gz".lower(),
         }
-        for archive_root in (game_dir / ".ouisync", game_dir):
+        for archive_root in (game_dir / ".iroh", game_dir / ".ouisync", game_dir):
             for filename in (f"{game_id}.eti", f"{game_id}.rar", f"{game_id}.tar.gz"):
                 candidate = archive_root / filename
                 if candidate.is_file():

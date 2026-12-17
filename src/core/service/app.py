@@ -38,6 +38,7 @@ from src.core.catalog.cover_download import download_cover
 from src.core.catalog.lan_publish import publish_shared_games, read_game_folder_metadata
 from src.core.catalog.lan_snapshot import read_snapshot
 from src.core.catalog.lan_shares import InvalidLanShares, LanShareStore
+from src.core.service.share_games import ShareGamesMixin
 from src.core.sync.play_pause import PlayPause
 from src.core.catalog.lan_settings import (
     InvalidLanSettings,
@@ -649,7 +650,7 @@ class AppState:
     started: bool = False
 
 
-class Application:
+class Application(ShareGamesMixin):
     def __init__(self, config: AppConfig):
         self._config = config
         self._feature_flags: FeatureFlags = load_feature_flags(
@@ -3498,6 +3499,8 @@ class Application:
             )
             return result
         if action == "remove-sync-data":
+            if self._resolve_game_provider_type(game_id) == "iroh":
+                return self._share_remove_data(game_id)
             return self._remove_ouisync_game_data(game_id)
 
         if self._state.game_manager is None:
@@ -3644,6 +3647,12 @@ class Application:
             result = (
                 run_ouisync_install("install")
                 if game_provider_type == "ouisync"
+                else self._share_run_install(
+                    game_id,
+                    "install",
+                    lambda line, gid=game_id: self._append_install_console_line(gid, line),
+                )
+                if game_provider_type == "iroh"
                 else manager.install(
                     game_id,
                     output_callback=lambda line, gid=game_id: (
@@ -3682,6 +3691,12 @@ class Application:
             result = (
                 run_ouisync_install("update")
                 if game_provider_type == "ouisync"
+                else self._share_run_install(
+                    game_id,
+                    "update",
+                    lambda line, gid=game_id: self._append_install_console_line(gid, line),
+                )
+                if game_provider_type == "iroh"
                 else manager.update(
                     game_id,
                     output_callback=lambda line, gid=game_id: (
@@ -4133,7 +4148,8 @@ class Application:
             else:
                 remove_for_game = getattr(provider, "remove_folder_sync_for_game", None)
                 if callable(remove_for_game):
-                    ok, detail = remove_for_game(game_id, str(folder), game_provider_type)
+                    synced = self._share_folder(game_id) if game_provider_type == "iroh" else folder
+                    ok, detail = remove_for_game(game_id, str(synced), game_provider_type)
                 else:
                     ok, detail = provider.remove_folder_sync(str(folder))
             if not ok:
@@ -4156,7 +4172,7 @@ class Application:
             else:
                 sync_removed = True
                 sync_detail = detail
-                if game_provider_type != "ouisync":
+                if game_provider_type not in {"ouisync", "iroh"}:
                     # Resilio can keep file handles shortly after remove_folder; give it time to release.
                     time.sleep(0.75)
 
@@ -4260,7 +4276,7 @@ class Application:
             if self._state.local_metadata_stores is None:
                 self._state.local_metadata_stores = {}
             game_root = Path(self._effective_library_path()) / game_key
-            for source_root in (game_root / ".ouisync", game_root):
+            for source_root in (game_root / ".iroh", game_root / ".ouisync", game_root):
                 cache_key = str(source_root)
                 store = self._state.local_metadata_stores.get(cache_key)
                 if store is None:
@@ -4896,6 +4912,8 @@ class Application:
                 "upload_speed": 0,
             }
         status = self._folder_sync_status(folder, float(game.get("size_gb", 0) or 0))
+        if provider_type == "iroh":
+            status.update(self._share_status_fields(game_id))
         if provider_type == "ouisync":
             provider = self._sync_provider_for_game(game_id)
             status_reader = getattr(provider, "folder_sync_status", None)
@@ -5068,6 +5086,8 @@ class Application:
             }
         key = str(game.get("key", "") or "").strip()
         provider_type = self._resolve_game_provider_type(game_id)
+        if provider_type == "iroh":
+            return self._share_start(game_id, game)
         if provider_type == "ouisync":
             access = self._ouisync_game_access(game_id)
             provider = self._sync_provider_for_game(game_id)
@@ -5205,6 +5225,8 @@ class Application:
                 "active": False,
                 "progress_percent": 0,
             }
+        if provider_type == "iroh":
+            return self._share_stop(game_id, installed=was_installed, version=previous_version)
         if provider_type == "ouisync":
             # Record "not wanted" first (LLNG-442): whatever happens while pausing,
             # the automatic resume must not start the download again.
@@ -8952,6 +8974,9 @@ class Application:
         any_started = False
         now = time.monotonic()
         provider_types = ("resilio", "ouisync") if allow_resilio else ("ouisync",)
+        catalog_types = getattr(self._state.repository, "list_game_provider_types", None)
+        if callable(catalog_types) and "iroh" in catalog_types():
+            provider_types = (*provider_types, "iroh")
         for provider_type in provider_types:
             try:
                 selected = provider_for_type(provider_type)
@@ -9167,6 +9192,7 @@ class Application:
                 str(game.get("game_provider_type", "") or "").strip().lower()
             )
             is_ouisync = provider_type == "ouisync"
+            is_share = provider_type == "iroh"
             folder = base / game_id
             local_folder = folder / "local"
             local_folder_ready = local_folder.exists() and local_folder.is_dir()
@@ -9174,7 +9200,9 @@ class Application:
                 continue
 
             archive_file = None
-            if is_ouisync:
+            if is_share:
+                archive_signature = self._share_archive_signature(game_id)
+            elif is_ouisync:
                 access = self._ouisync_game_access(game_id)
                 archive_signature = (
                     str(access.expected_info_hash).lower() if access else None
@@ -9200,14 +9228,17 @@ class Application:
                     continue
                 # Archive payload changed (or disappeared), so clear previous failure lock.
                 failed_archive_signatures.pop(game_id, None)
-            if not is_ouisync and (
+            if not (is_ouisync or is_share) and (
                 archive_file is None
                 or not archive_file.exists()
                 or not archive_file.is_file()
             ):
                 continue
 
-            if is_ouisync:
+            if is_share:
+                if not self._share_download_ready(game_id, game):
+                    continue
+            elif is_ouisync:
                 if not self._ouisync_download_ready(game_id, game, base / game_id):
                     continue
             else:
@@ -9217,7 +9248,7 @@ class Application:
                 if not bool(sync_status.get("active", False)):
                     continue
                 progress_percent = int(sync_status.get("progress_percent", 0) or 0)
-            if not is_ouisync and progress_percent < 100:
+            if not (is_ouisync or is_share) and progress_percent < 100:
                 if not installed:
                     repo.set_install_state(
                         game_id,
@@ -9260,7 +9291,7 @@ class Application:
             else:
                 self._append_install_console_line(game_id, "running install extraction")
                 action = "install"
-            if is_ouisync:
+            if is_ouisync or is_share:
                 result_payload = self._game_action(game_id, action)
                 result = GameActionResult(
                     bool(result_payload.get("ok")),

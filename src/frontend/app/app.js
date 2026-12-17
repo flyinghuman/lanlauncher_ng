@@ -1621,6 +1621,9 @@
 
   function selectedGameProviderLabel() {
     const providerType = selectedGameProviderType() || "resilio";
+    if (providerType === "iroh") {
+      return t("game.provider_iroh", "LLNG Share");
+    }
     return t(
       providerType === "ouisync"
         ? "game.provider_ouisync"
@@ -1951,7 +1954,7 @@
 
     el.syncStart.hidden = isLocalGame;
     el.syncStop.hidden = isLocalGame;
-    const isOuisyncGame = selectedGameProviderType() === "ouisync";
+    const isOuisyncGame = ["ouisync", "iroh"].includes(selectedGameProviderType());
     if (el.syncRemoveData) {
       el.syncRemoveData.hidden = isLocalGame || !isOuisyncGame || !state.selectedGameSync?.repository_present;
       el.syncRemoveData.disabled = !isOuisyncGame || gameBusy;
@@ -1990,7 +1993,7 @@
       gameInstalled ||
       Boolean(state.selectedGameStatus?.game_dir_exists) ||
       syncProgress > 0 ||
-      (selectedGameProviderType() === "ouisync" && Boolean(state.selectedGameSync?.repository_present));
+      (["ouisync", "iroh"].includes(selectedGameProviderType()) && Boolean(state.selectedGameSync?.repository_present));
     el.deleteGameBtn.disabled = !hasSelectedGame || gameInstalling || !(isLocalGame || gameHasData);
     if (el.installProtonCommonDepsBtn) {
       el.installProtonCommonDepsBtn.hidden = !showPrefixDeps;
@@ -13260,10 +13263,10 @@
     const gameId = state.selectedGameId;
     if (!gameId) return;
     const confirmed = window.confirm(
-      t("sync.remove_downloaded_data_confirm", "Remove this game's downloaded Ouisync data? The installed game will remain."),
+      t("sync.remove_downloaded_data_confirm", "Remove this game's downloaded data? The installed game will remain."),
     );
     if (!confirmed) return;
-    const failed = t("sync.remove_downloaded_data_failed", "Could not remove downloaded Ouisync data.");
+    const failed = t("sync.remove_downloaded_data_failed", "Could not remove the downloaded data.");
     el.syncRemoveData.disabled = true;
     el.syncRemoveData.classList.add("is-loading");
     el.syncRemoveData.setAttribute("aria-busy", "true");
@@ -13273,7 +13276,7 @@
       showDetailActionStatus(
         gameId,
         payload?.result?.ok
-          ? t("sync.remove_downloaded_data_done", "Downloaded Ouisync data removed. The installed game was kept.")
+          ? t("sync.remove_downloaded_data_done", "Downloaded data removed. The installed game was kept.")
           : t(`status.error_${String(payload?.result?.message || "ouisync_error")}`, failed),
       );
       await loadSelectedGameSyncStatus();

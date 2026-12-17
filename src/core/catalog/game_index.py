@@ -828,7 +828,8 @@ class GameIndexStore:
             lan_supported=_coerce_optional_bool(
                 raw.get("lan_supported", raw.get("lan_mode"))
             ),
-            game_provider_type=game_provider_type,
+            # An iroh distribution decides the provider; such an entry has no other secret.
+            game_provider_type="iroh" if llng_distribution[0] == "iroh" else game_provider_type,
             distribution_provider=llng_distribution[0],
             distribution_read_token=llng_distribution[1],
             distribution_info_hash=llng_distribution[2],

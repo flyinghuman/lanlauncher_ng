@@ -25,6 +25,7 @@ _MAX_METADATA_BYTES = 1024 * 1024
 
 def _metadata_file(folder: Path) -> Path | None:
     for path in (
+        folder / ".iroh" / "metadata.json",
         folder / ".ouisync" / "metadata.json",
         folder / "metadata.json",
         folder / "metadata" / f"{folder.name}.json",
@@ -64,7 +65,7 @@ def _cover_path(folder: Path, metadata_file: Path, metadata: dict) -> Path | Non
     candidates: list[Path] = []
     if isinstance(value, str) and value and not urlparse(value).scheme:
         candidates.append(metadata_file.parent / value)
-    for base in (metadata_file.parent, folder, folder / ".ouisync", folder / "metadata"):
+    for base in (metadata_file.parent, folder, folder / ".iroh", folder / ".ouisync", folder / "metadata"):
         candidates.extend(base / f"cover{ext}" for ext in sorted(_IMAGE_EXTENSIONS))
     root = folder.resolve(strict=True)
     for candidate in candidates:

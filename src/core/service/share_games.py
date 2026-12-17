@@ -1,0 +1,196 @@
+"""Catalog games distributed by llng-share (ADR-0007): the parts of the game actions.
+
+Mixed into ``Application``. A game's channel lives in ``<library>/<game>/.iroh``.
+"""
+
+from __future__ import annotations
+
+import logging
+import shutil
+from pathlib import Path
+
+from src.core.launcher.game_manager import GameActionResult
+from src.core.sync.share_assets import copy_channel_assets
+from src.core.sync.share_provider import ShareError
+
+SHARE_FOLDER = ".iroh"
+
+
+def _failed(message: str) -> dict:
+    return {"ok": False, "message": message, "active": False, "progress_percent": 0}
+
+
+class ShareGamesMixin:
+    def _share_folder(self, game_id: str) -> Path:
+        return Path(self._effective_library_path()) / game_id / SHARE_FOLDER
+
+    def _share_provider(self):
+        provider = self._sync_provider_for_type("iroh")
+        return provider if hasattr(provider, "run_with_held_folder") else None
+
+    def _share_access(self, game_id: str):
+        store = self._state.game_index_store
+        return store.share_access(game_id) if store is not None else None
+
+    def _share_status_fields(self, game_id: str) -> dict:
+        provider = self._share_provider()
+        if provider is None:
+            return {}
+        folder = str(self._share_folder(game_id))
+        fields = provider.folder_sync_status(folder)
+        channel = provider.channel_status(folder) or {}
+        phase = str(channel.get("phase", ""))
+        if phase == "complete":
+            fields["materialization_phase"] = "complete"
+        elif fields.get("active"):
+            fields["materialization_phase"] = "syncing"
+        else:
+            fields["materialization_phase"] = "idle"
+        fields["materialization_error"] = str(channel.get("error") or "")
+        fields["repository_present"] = self._share_folder(game_id).is_dir()
+        return fields
+
+    def _share_start(self, game_id: str, game: dict) -> dict:
+        access = self._share_access(game_id)
+        provider = self._share_provider()
+        if access is None or provider is None:
+            return _failed("share_catalog_access_unavailable")
+        folder = self._share_folder(game_id)
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return _failed("share_folder_unwritable")
+        if provider.status().state != "running":
+            provider.start()
+        ok, detail = provider.ensure_folder_synced(str(folder), access.token)
+        repo = self._state.repository
+        if ok and repo.current_install_state(game_id) != "installed":
+            repo.set_install_state(
+                game_id, "downloading", str(game.get("installed_version", "") or "")
+            )
+        status = self._game_sync_status_payload(game_id)
+        if ok:
+            status.update(active=True, sync_state="downloading")
+        return {**status, "ok": ok, "message": "started" if ok else detail}
+
+    def _share_stop(self, game_id: str, *, installed: bool, version: str) -> dict:
+        # "Not wanted" first: the automatic resume must not start the download again.
+        self._state.repository.set_install_state(
+            game_id, "installed" if installed else "missing", version if installed else ""
+        )
+        provider = self._share_provider()
+        if provider is None:
+            return _failed("sync_provider_unavailable")
+        ok, detail = provider.pause_folder_sync(str(self._share_folder(game_id)))
+        if not ok:
+            return _failed(detail)
+        status = self._game_sync_status_payload(game_id)
+        status["active"] = False
+        return {**status, "ok": True, "message": "stopped"}
+
+    def _share_download_ready(self, game_id: str, game: dict) -> bool:
+        """Whether a wanted download is complete; a forgotten one is asked for again."""
+        state = str(game.get("install_state", "") or "missing").lower()
+        resumable = state in {"downloading", "installing"}
+        if not (resumable or (state == "installed" and game.get("needs_update"))):
+            return False
+        provider = self._share_provider()
+        if provider is None:
+            return False
+        folder = str(self._share_folder(game_id))
+        if provider.download_ready(folder):
+            return True
+        if resumable and provider.channel_status(folder) is None:
+            access = self._share_access(game_id)
+            if access is not None:
+                provider.ensure_folder_synced(folder, access.token)
+        elif resumable:
+            percent = provider.folder_sync_status(folder)["progress_percent"]
+            self._append_install_console_line_once(
+                game_id, f"downloading archive: {percent}%"
+            )
+        return False
+
+    def _share_archive_signature(self, game_id: str) -> str | None:
+        provider = self._share_provider()
+        if provider is None:
+            return None
+        channel = provider.channel_status(str(self._share_folder(game_id)))
+        return str(channel.get("revision", "")) if channel else None
+
+    def _share_run_install(
+        self, game_id: str, operation: str, output
+    ) -> GameActionResult:
+        def failed(message: str) -> GameActionResult:
+            return GameActionResult(False, operation, game_id, message, {})
+
+        access = self._share_access(game_id)
+        provider = self._share_provider()
+        manager = self._state.game_manager
+        if access is None or provider is None:
+            return failed("share_catalog_access_unavailable")
+        folder = self._share_folder(game_id)
+
+        def install(channel_dir: Path) -> GameActionResult:
+            copy_channel_assets(
+                channel_dir,
+                channel_dir.parent,
+                game_id=game_id,
+                editable_files=access.editable_files,
+            )
+            action = manager.update if operation == "update" else manager.install
+            return action(game_id, output_callback=output, archive_source_root=channel_dir)
+
+        try:
+            # No update touches the folder while it is being installed from.
+            return provider.run_with_held_folder(str(folder), install)
+        except ShareError as exc:
+            return failed(str(exc))
+        except (OSError, ValueError) as exc:
+            logging.getLogger(__name__).warning(
+                "share_install_failed game_id=%s", game_id, exc_info=exc
+            )
+            message = str(exc)
+            return failed(message if message.startswith("share_") else "share_install_failed")
+
+    def _share_remove_data(self, game_id: str) -> dict:
+        """Delete the download of a game; an installed game stays."""
+
+        def reply(ok: bool, message: str, **details) -> dict:
+            return {
+                "ok": ok,
+                "action": "remove-sync-data",
+                "game_id": game_id,
+                "message": message,
+                "details": details,
+            }
+
+        repo = self._state.repository
+        game = repo.get_game(game_id, locale="en") if repo else None
+        if game is None:
+            return reply(False, "game_not_found")
+        provider = self._share_provider()
+        if provider is None:
+            return reply(False, "sync_provider_unavailable")
+        folder = self._share_folder(game_id)
+        installed = str(game.get("install_state", "") or "").lower() == "installed"
+        installed = installed and self._installed_game_ready(folder.parent)
+        repo.set_install_state(
+            game_id,
+            "installed" if installed else "missing",
+            str(game.get("installed_version", "") or "") if installed else "",
+        )
+        if self._state.install_failed_archive_signatures is not None:
+            self._state.install_failed_archive_signatures.pop(game_id, None)
+        ok, detail = provider.remove_folder_sync(str(folder))
+        if not ok:
+            return reply(False, detail)
+        try:
+            if folder.is_dir() and not folder.is_symlink():
+                shutil.rmtree(folder)
+        except OSError as exc:
+            logging.getLogger(__name__).warning(
+                "share_data_cleanup_failed game_id=%s error=%s", game_id, type(exc).__name__
+            )
+            return reply(False, "share_data_cleanup_failed")
+        return reply(True, "share_data_removed", installed_game_kept=installed)
