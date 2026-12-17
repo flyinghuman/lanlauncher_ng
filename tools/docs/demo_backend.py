@@ -50,7 +50,7 @@ GAMES = [
     ("openttd", "OpenTTD", 4, 0.2, "16", "2024", "installing",
      "Build a transport empire with trains, ships, buses and planes.",
      "Baue ein Transport-Imperium mit Zügen, Schiffen, Bussen und Flugzeugen."),
-    ("teeworlds", "Teeworlds", 3, 0.1, "16", "2022", "missing",
+    ("teeworlds", "Teeworlds", 3, 0.1, "16", "2022", "downloading",
      "Cute 2D shooter with grappling hooks and capture the flag.",
      "Niedlicher 2D-Shooter mit Enterhaken und Capture the Flag."),
     ("warzone2100", "Warzone 2100", 1, 1.4, "10", "2024", "installed",
@@ -235,7 +235,7 @@ class DemoBackend:
         repo = CatalogRepository(conn, metadata_root=self.root / "metadata")
         for game_id, *_rest in GAMES:
             state = _rest[5]
-            if state in {"installed", "installing", "update"}:
+            if state in {"installed", "installing", "update", "downloading"}:
                 repo.set_install_state(game_id, "installed" if state == "update" else state, "0.9" if state == "update" else "1.0")
         return repo
 
@@ -270,7 +270,11 @@ class DemoBackend:
     def _game_sync_status(self, game_id: str) -> dict:
         state = next((g[6] for g in GAMES if g[0] == game_id), "missing")
         installing = state == "installing"
-        return {"active": installing, "progress_percent": 63 if installing else (100 if state != "missing" else 0),
+        if state == "downloading":
+            return {"active": True, "progress_percent": 45, "install_state": state, "sync_state": state,
+                    "installed": False, "needs_update": False, "down_speed": 6_100_000, "upload_speed": 0, "down_eta": 40}
+        return {"distribution_paused": game_id == "xonotic",
+                "active": installing, "progress_percent": 63 if installing else (100 if state != "missing" else 0),
                 "install_state": "installed" if state == "update" else state, "sync_state": "syncing" if installing else "idle",
                 "installed": state in {"installed", "update"}, "needs_update": state == "update",
                 "down_speed": 7_400_000 if installing else 0, "upload_speed": 0, "down_eta": 95 if installing else 0}

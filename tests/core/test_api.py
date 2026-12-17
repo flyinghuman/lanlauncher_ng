@@ -360,6 +360,7 @@ class ApiServerTests(unittest.TestCase):
             },
             app_log_level_update=self._app_log_level_update,
             ui_preferences_update=self._ui_preferences_update,
+            distribution_pause_set=lambda game_id, paused: {"ok": True, "game": game_id, "paused": paused},
             logs_read=lambda _limit: {
                 "entries": [
                     {
@@ -1303,6 +1304,12 @@ class ApiServerTests(unittest.TestCase):
         status, payload = self._get_json("/catalog/games/demo/sync-start")
         self.assertEqual(status, 200)
         self.assertTrue(payload["result"]["active"])
+
+    def test_distribution_pause_endpoints(self) -> None:
+        for verb, paused in (("pause", True), ("resume", False)):
+            status, payload = self._get_json(f"/catalog/games/demo/distribution-{verb}")
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["result"], {"ok": True, "game": "demo", "paused": paused})
 
     def test_game_sync_stop_endpoint(self) -> None:
         status, payload = self._get_json("/catalog/games/demo/sync-stop")

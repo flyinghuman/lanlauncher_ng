@@ -1,4 +1,7 @@
-﻿- [x] LLNG-447 After a failed install the game cannot be installed again: the start button is disabled while the complete download keeps syncing and the watchdog does not retry.
+﻿- [ ] LLNG-450 Option to stop the sync services while a game runs (frees memory); during an installation or mount Ouisync stays, offline. Built; open: check the game detection, the restart and mounting with sync switched off (Dokan) on Windows.
+- [x] LLNG-449 Pause and resume the distribution of a single game, kept across restarts.
+- [x] LLNG-448 Show download progress and a running installation on the game tiles.
+- [x] LLNG-447 After a failed install the game cannot be installed again: the start button is disabled while the complete download keeps syncing and the watchdog does not retry.
 - [x] LLNG-446 Windows: the install after an Ouisync download fails with `ouisync_mount_path_unsafe` because the mount root becomes a junction when mounting.
 - [x] LLNG-445 Resilio start on Linux flaps between starting and failed: the forked daemon is treated as gone (closed-port cache, exit code 0) and the watchdog restarts it.
 - [ ] LLNG-444 Ouisync: the index stalls on the LAN because queued requests are sent while choked; fix it and prefer local peers. Built and shipped; open: LAN test with several machines, memory use during large downloads, then decide about an upstream pull request.

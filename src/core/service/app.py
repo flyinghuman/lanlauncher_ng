@@ -36,6 +36,7 @@ from src.core.catalog.cover_download import download_cover
 from src.core.catalog.lan_publish import publish_shared_games, read_game_folder_metadata
 from src.core.catalog.lan_snapshot import read_snapshot
 from src.core.catalog.lan_shares import InvalidLanShares, LanShareStore
+from src.core.sync.play_pause import PlayPause
 from src.core.catalog.lan_settings import (
     InvalidLanSettings,
     display_links as lan_settings_display_links,
@@ -679,6 +680,22 @@ class Application:
             Path(config.db_path).expanduser().resolve(strict=False).parent / "lan"
         )
         self._lan_shares = LanShareStore(self._lan_state_dir / "shared-games.json")
+        # Games the user took out of distribution (LLNG-449); same plain list of game ids.
+        self._distribution_pauses = LanShareStore(self._lan_state_dir / "distribution-paused.json")
+        self._distribution_enforce_next = 0.0
+        self._play_repositories_path = self._lan_state_dir / "paused-while-playing.json"
+        # Held while services stop for a game, and to count running Ouisync installations:
+        # they read from a mount that the Ouisync process serves and must never lose it.
+        # Resilio content is already on disk, so its installations do not count.
+        self._install_gate = Lock()
+        self._installs_running = 0
+        self._play_pause = PlayPause(
+            enabled=lambda: bool(getattr(self._state.user_settings, "pause_sync_while_playing", False)),
+            running_game=self._detect_running_game,
+            pause=self._pause_sync_for_play,
+            resume=self._resume_sync_after_play,
+            maintain=self._stop_ouisync_when_free,
+        )
         self._lan_pairing = LanPairing(
             self._lan_pairing_server_id,
             self._lan_pairing_issue_capabilities,
@@ -773,6 +790,7 @@ class Application:
             party_hub=self._party,
             firewall_status=self._firewall_status,
             firewall_repair=self._firewall_repair,
+            distribution_pause_set=self._set_distribution_paused,
             ui_preferences_update=self._ui_preferences_update,
         )
 
@@ -1360,6 +1378,7 @@ class Application:
                         *(
                             str(self._ouisync_lan_repository_path(folder["path"]))
                             for folder in shared
+                            if Path(folder["path"]).name.casefold() not in self._paused_games()
                         ),
                     ]
                 )
@@ -1624,14 +1643,25 @@ class Application:
         if self._party.role == "off" or time.monotonic() < self._party_activity_next:
             return
         self._party_activity_next = time.monotonic() + 5.0
-        adapter = self._state.platform_adapter
         repo = self._state.repository
-        scan = getattr(adapter, "running_process_paths", None)
-        if repo is None or not callable(scan):
+        game_id = self._detect_running_game()
+        if game_id is None:
             return
+        title = ""
+        if game_id and repo is not None:
+            game = repo.get_game(game_id, locale="en") or {}
+            title = str(game.get("title") or game_id)
+        self._party.report_activity(game_id, title)
+
+    def _detect_running_game(self) -> str | None:
+        """Id of the library game that runs now, empty for none, None if it cannot be told."""
+        repo = self._state.repository
+        scan = getattr(self._state.platform_adapter, "running_process_paths", None)
+        if repo is None or not callable(scan):
+            return None
         try:
             library = str(Path(self._effective_library_path()).expanduser().resolve(strict=False))
-            game_id = detect_running_game(
+            return detect_running_game(
                 scan(),
                 library,
                 lambda candidate: repo.get_game(candidate, locale="en") is not None,
@@ -1639,12 +1669,161 @@ class Application:
             )
         except (OSError, ValueError) as exc:
             logging.getLogger(__name__).debug("party_activity_scan_failed error=%s", exc)
+            return None
+
+    def _paused_games(self) -> set[str]:
+        try:
+            return {game_id.casefold() for game_id in self._distribution_pauses.read()}
+        except InvalidLanShares:
+            logging.getLogger(__name__).warning("distribution_pause_list_invalid")
+            return set()
+
+    def _game_repository_paths(self, game_id: str) -> list[str]:
+        """The download replica and the LAN share of one Ouisync game."""
+        paths = []
+        folder = Path(self._effective_library_path()) / game_id
+        for path_of in (
+            lambda: self._ouisync_game_repository_path(game_id),
+            lambda: self._ouisync_lan_repository_path(str(folder)),
+        ):
+            try:
+                paths.append(str(path_of()))
+            except (OSError, ValueError):
+                continue
+        return paths
+
+    def _set_distribution_paused(self, game_id: str, paused: bool) -> dict:
+        """Take a game out of syncing for good, or bring it back (LLNG-449)."""
+        repo = self._state.repository
+        game = repo.get_game(game_id, locale="en") if repo is not None else None
+        if game is None:
+            return {"ok": False, "message": "game_not_found"}
+        provider_type = self._resolve_game_provider_type(game_id)
+        if provider_type == "local":
+            return {"ok": False, "message": "local_game_no_sync"}
+        installed = str(game.get("install_state", "")).lower() == "installed"
+        if not paused:
+            self._end_play_pause_for_user()
+        if paused:
+            # Stop first: stopping must not be undone by the flag it sets.
+            self._game_sync_stop(game_id)
+        try:
+            self._distribution_pauses.set_shared(game_id, paused)
+        except (OSError, InvalidLanShares):
+            return {"ok": False, "message": "distribution_pause_save_failed"}
+        switch = getattr(self._sync_provider_for_game(game_id), "switch_repositories", None)
+        if paused:
+            if callable(switch):
+                switch(self._game_repository_paths(game_id), False)
+        elif provider_type == "ouisync" and installed and callable(switch):
+            paths = self._game_repository_paths(game_id)
+            shared = set()
+            if self._lan_mode() == "server":
+                try:
+                    shared = {value.casefold() for value in self._lan_shares.read()}
+                except InvalidLanShares:
+                    shared = set()
+            switch(paths if game_id.casefold() in shared else paths[:1], True)
+        else:
+            self._game_sync_start(game_id)
+        logging.getLogger(__name__).info("distribution_pause game_id=%s paused=%s", game_id, paused)
+        return {
+            "ok": True,
+            "message": "distribution_paused" if paused else "distribution_resumed",
+            "distribution_paused": paused,
+        }
+
+    def _enforce_distribution_pauses(self) -> None:
+        """Installing and LAN publishing switch a repository on; switch a paused one off again."""
+        if time.monotonic() < self._distribution_enforce_next:
             return
-        title = ""
-        if game_id:
-            game = repo.get_game(game_id, locale="en") or {}
-            title = str(game.get("title") or game_id)
-        self._party.report_activity(game_id, title)
+        self._distribution_enforce_next = time.monotonic() + 10.0
+        paused = self._paused_games()
+        if not paused:
+            return
+        provider = self._sync_provider_for_type("ouisync")
+        switch = getattr(provider, "switch_repositories", None)
+        busy = getattr(provider, "busy_with_repository", None)
+        if not callable(switch) or (callable(busy) and busy()):
+            return
+        switch([path for game_id in sorted(paused) for path in self._game_repository_paths(game_id)], False)
+
+    def _sync_busy_for_pause(self) -> bool:
+        if self._installs_running:
+            return True
+        busy = getattr(self._sync_provider_for_type("ouisync"), "busy_with_repository", None)
+        return bool(callable(busy) and busy())
+
+    def _play_repositories(self) -> list[str]:
+        """Repositories taken off the network for a game and not yet switched on again."""
+        try:
+            value = json.loads(self._play_repositories_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        return [str(path) for path in value] if isinstance(value, list) else []
+
+    def _pause_sync_for_play(self) -> bool:
+        if (
+            self._state.sync_provider is None
+            or not self._state.desired_sync_running
+            or self._state.sync_watchdog_paused
+        ):
+            return False
+        ouisync = self._sync_provider_for_type("ouisync")
+        enabled = getattr(ouisync, "enabled_repository_paths", None)
+        switch = getattr(ouisync, "switch_repositories", None)
+        with self._install_gate:
+            self._state.sync_watchdog_paused = True
+            if callable(enabled) and callable(switch):
+                # Ouisync remembers the setting, so remember on disk what to switch on again.
+                paths = sorted(set(self._play_repositories()) | set(enabled()))
+                self._play_repositories_path.parent.mkdir(parents=True, exist_ok=True)
+                self._play_repositories_path.write_text(json.dumps(paths), encoding="utf-8")
+                ouisync.set_network_paused(True)
+                switch(paths, False)
+            if self._sync_busy_for_pause():
+                # An install or mount needs the Ouisync process; it is offline now.
+                resilio = self._sync_provider_for_type("resilio")
+                if resilio is not None:
+                    resilio.stop()
+            else:
+                self._state.sync_provider.stop()
+        return True
+
+    def _stop_ouisync_when_free(self) -> None:
+        """Stop what had to keep running for an install or mount during a pause."""
+        ouisync = self._sync_provider_for_type("ouisync")
+        with self._install_gate:
+            if self._sync_busy_for_pause() or ouisync is None or ouisync.status().state != "running":
+                return
+            self._state.sync_provider.stop()
+
+    def _end_play_pause_for_user(self) -> None:
+        """Syncing asked for by hand during a game: bring everything back and keep it."""
+        if self._play_pause.paused:
+            self._play_pause.user_override()
+            self._resume_sync_after_play()
+
+    def _restore_play_repositories(self) -> None:
+        ouisync = self._sync_provider_for_type("ouisync")
+        switch = getattr(ouisync, "switch_repositories", None)
+        if self._play_pause.paused or not callable(switch):
+            return
+        ouisync.set_network_paused(False)
+        if not self._play_repositories_path.exists() or ouisync.status().state != "running":
+            return
+        if switch(self._play_repositories(), True):
+            self._play_repositories_path.unlink(missing_ok=True)
+            self._distribution_enforce_next = 0.0
+
+    def _resume_sync_after_play(self) -> None:
+        if self._state.sync_provider is None or not self._state.desired_sync_running:
+            return
+        self._state.sync_watchdog_paused = False
+        self._state.sync_watchdog_last_restart_at = 0.0
+        if self._state.sync_provider.start().running:
+            self._apply_all_extra_sync_items()
+        self._restore_play_repositories()
 
     def _firewall_rules(self) -> list:
         return required_rules(
@@ -1870,6 +2049,7 @@ class Application:
             "state": status.state,
             "pid": status.pid,
             "last_error": status.last_error,
+            "paused_while_playing": self._play_pause.paused,
         }
 
     def _is_shutdown_update_finalize_pending(self) -> bool:
@@ -2009,7 +2189,7 @@ class Application:
             game_key = str(target.get("key", "") or "").strip()
             progress["current_game_id"] = game_id
             progress["current_title"] = game_title
-            if self._is_game_disabled(game_id):
+            if self._is_game_disabled(game_id) or game_id.casefold() in self._paused_games():
                 progress["skipped"] += 1
                 progress["processed"] += 1
                 continue
@@ -2117,6 +2297,7 @@ class Application:
                 "pid": None,
                 "last_error": "library_path_not_initialized",
             }
+        self._play_pause.user_override()
         self._state.sync_watchdog_paused = False
         self._state.desired_sync_running = True
         self._state.sync_watchdog_last_restart_at = time.monotonic()
@@ -2166,6 +2347,7 @@ class Application:
     def _sync_stop(self) -> dict:
         if self._state.sync_provider is None:
             return self._sync_status()
+        self._play_pause.user_override()
         self._state.sync_watchdog_paused = True
         self._state.desired_sync_running = False
         self._state.sync_watchdog_last_restart_at = 0.0
@@ -2241,6 +2423,7 @@ class Application:
                     exc,
                 )
 
+        self._end_play_pause_for_user()
         if normalized_provider_type == "resilio":
             self._persist_resilio_library_path(self._effective_library_path())
 
@@ -3259,6 +3442,19 @@ class Application:
         return "en"
 
     def _game_action(
+        self, game_id: str, action: str, game_lang: str = "", join_address: str = ""
+    ) -> dict:
+        if action not in {"install", "update"} or self._resolve_game_provider_type(game_id) != "ouisync":
+            return self._run_game_action(game_id, action, game_lang, join_address)
+        with self._install_gate:
+            self._installs_running += 1
+        try:
+            return self._run_game_action(game_id, action, game_lang, join_address)
+        finally:
+            with self._install_gate:
+                self._installs_running -= 1
+
+    def _run_game_action(
         self, game_id: str, action: str, game_lang: str = "", join_address: str = ""
     ) -> dict:
         if self._is_game_disabled(game_id):
@@ -4612,6 +4808,7 @@ class Application:
             install_state = "missing"
         if install_state == "installed" and not self._installed_game_ready(folder):
             install_state = "missing"
+        status["distribution_paused"] = game_id.casefold() in self._paused_games()
         sync_state = install_state
         active = bool(status.get("active", False))
         progress_percent = int(status.get("progress_percent", 0) or 0)
@@ -4679,6 +4876,13 @@ class Application:
         return self._game_sync_status_payload(game_id)
 
     def _game_sync_start(self, game_id: str) -> dict:
+        self._end_play_pause_for_user()
+        if game_id.casefold() in self._paused_games():
+            # Starting by hand takes the game back into distribution.
+            try:
+                self._distribution_pauses.set_shared(game_id, False)
+            except (OSError, InvalidLanShares):
+                logging.getLogger(__name__).warning("distribution_pause_save_failed game_id=%s", game_id)
         result = self._game_sync_start_result(game_id)
         ok = bool(result.get("ok"))
         logging.getLogger(__name__).log(
@@ -6606,6 +6810,7 @@ class Application:
                 "log_level": "WARNING",
                 "auto_start_sync": True,
                 "sync_only_mode": False,
+                "pause_sync_while_playing": False,
                 "library_path_initialized": False,
                 "windows_game_drive_letter": self._config.windows_game_drive_letter,
                 "linux_install_path": default_linux_install_path(
@@ -6630,6 +6835,7 @@ class Application:
             "log_level": settings.log_level,
             "auto_start_sync": settings.auto_start_sync,
             "sync_only_mode": settings.sync_only_mode,
+            "pause_sync_while_playing": settings.pause_sync_while_playing,
             "library_path_initialized": settings.library_path_initialized,
             "windows_game_drive_letter": settings.windows_game_drive_letter,
             "linux_install_path": settings.linux_install_path,
@@ -8505,6 +8711,13 @@ class Application:
                 self._try_import_lan_catalog()
             except (OSError, ValueError, sqlite3.Error) as exc:
                 logger.warning("lan_catalog_import_failed error=%s", exc)
+            try:
+                self._play_pause.tick()
+                if not self._state.sync_watchdog_paused:
+                    self._restore_play_repositories()
+                    self._enforce_distribution_pauses()
+            except Exception as exc:  # noqa: BLE001 - the watchdog must survive
+                logger.warning("sync_pause_tick_failed error=%s", exc)
             provider = self._state.sync_provider
             if (
                 provider is not None
@@ -8794,7 +9007,7 @@ class Application:
             game_id = str(target.get("id", "") or "").strip()
             if not game_id:
                 continue
-            if self._is_game_disabled(game_id):
+            if self._is_game_disabled(game_id) or game_id.casefold() in self._paused_games():
                 continue
             game = repo.get_game(game_id, locale="en")
             if game is None:

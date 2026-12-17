@@ -18,11 +18,20 @@ The first-run wizard summarizes the distribution choices. OpenSourceGameIndex ga
 ![Game library with the selected game's details](../assets/screenshots/en/library.webp)
 
 1. Use the search, category, and status filters above the game list. Select a game to see its description, version, links, and current state.
-2. For a game that is not on disk, choose **Start Sync**. LAN games download when requested; the launcher then installs them automatically when synchronization finishes. With **Sync archives only** enabled, use **Install Anyway** after the archive is ready.
+2. For a game that is not on disk, choose **Start Sync**. LAN games download when requested; the launcher then installs them automatically when synchronization finishes. With **Sync archives only** enabled, use **Install Anyway** after the archive is ready. If a game is downloaded completely but not installed (for example after a failed installation), **Install Now** installs it again.
 3. When installation is complete, choose **Start Game**. Use **Start Server** when the game provides a separate server launch action.
 4. If a game offers an update, synchronize it before launching the updated version.
 
 You can open the library or the selected game folder from its detail panel. The game list distinguishes downloading, installing, installed, and update-available states.
+
+While a game downloads, its tile turns from grey to color from left to right as far as the download has come. During installation an animation runs over the tile.
+
+## Pause distribution and syncing
+
+- **One game:** **Pause distribution** in the detail panel takes the game out of synchronization for good, also after a restart. It is then neither downloaded (updates included) nor passed on to others. **Resume distribution** or **Start Sync** lifts the pause. A game that is already downloaded completely can still be installed.
+- **While playing:** the option **Pause syncing while playing** (Settings → Library) stops the sync services while a library game runs, which also frees their memory. They start again about 30 seconds after the game has ended. Installing stays possible during the pause. While an Ouisync installation runs or a repository is mounted, only the Ouisync process stays, without exchanging data, because it serves the mounted files itself; it is stopped afterwards. Resilio content is already on disk as files. Sync that you stopped yourself stays stopped, and a manual start during the game is kept. A LAN server supplies no other computer during that time.
+
+![Setting to pause syncing while playing](../assets/screenshots/en/settings-library.webp)
 
 ## Join a LAN game library
 

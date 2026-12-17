@@ -5,6 +5,14 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.7.997
+
+### 2026-12-17
+
+- Game tiles show the download progress: the artwork turns from grey to color as far as the download has come, and an animation runs over the tile while a game is installed (LLNG-448).
+- The distribution of a single game can be paused and resumed on its detail page; the pause survives restarts (LLNG-449).
+- New setting "Pause syncing while playing": the sync services stop while a library game runs and start again afterwards, also during an installation: Ouisync then stays only to serve the files, without exchanging data (LLNG-450).
+
 ## 0.7.996
 
 ### 2026-12-17

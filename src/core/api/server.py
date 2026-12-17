@@ -153,6 +153,7 @@ def make_handler(
     firewall_status: Callable[[], dict] | None = None,
     firewall_repair: Callable[[], dict] | None = None,
     ui_preferences_update: Callable[[dict], dict] | None = None,
+    distribution_pause_set: Callable[[str, bool], dict] | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Create request handler bound to runtime callbacks."""
     # A page that is only reloading also reports that it is leaving. Wait for it to come back.
@@ -954,6 +955,16 @@ def make_handler(
                         return
                     self._send_json({"result": game_sync_stop(base_id)})
                     return
+                if distribution_pause_set and game_id.endswith(("/distribution-pause", "/distribution-resume")):
+                    base_id, _, verb = game_id.rpartition("/")
+                    if is_game_disabled(base_id):
+                        self._send_json(
+                            {"error": "not_found", "message": "Game not found"},
+                            status=HTTPStatus.NOT_FOUND,
+                        )
+                        return
+                    self._send_json({"result": distribution_pause_set(base_id, verb == "distribution-pause")})
+                    return
                 if game_id.endswith("/sync-remove"):
                     base_id = game_id.replace("/sync-remove", "")
                     if is_game_disabled(base_id):
@@ -1381,6 +1392,7 @@ def create_server(
     firewall_status: Callable[[], dict] | None = None,
     firewall_repair: Callable[[], dict] | None = None,
     ui_preferences_update: Callable[[dict], dict] | None = None,
+    distribution_pause_set: Callable[[str, bool], dict] | None = None,
 ) -> ThreadingHTTPServer:
     handler = make_handler(
         started_ok,
@@ -1458,5 +1470,6 @@ def create_server(
         firewall_status=firewall_status,
         firewall_repair=firewall_repair,
         ui_preferences_update=ui_preferences_update,
+        distribution_pause_set=distribution_pause_set,
     )
     return _ApiHttpServer((host, port), handler)

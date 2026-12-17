@@ -559,6 +559,9 @@
                             Start Sync
                         </button>
                         <button id="sync-stop" type="button">Stop Sync</button>
+                        <button id="distribution-pause" type="button" hidden>
+                            Pause distribution
+                        </button>
                         <button id="sync-remove-data" type="button" hidden>
                             Remove downloaded data
                         </button>
@@ -986,6 +989,16 @@
                                 <option value="proton">Proton</option>
                                 <option value="proton-ge">Proton GE</option>
                             </select>
+                        </div>
+                        <div class="settings-field">
+                            <label class="inline-check" for="play-pause-checkbox">
+                                <input id="play-pause-checkbox" type="checkbox" />
+                                <span id="label-play-pause">Pause syncing while playing</span>
+                            </label>
+                            <small id="hint-play-pause" class="settings-hint"
+                                >Stops the sync services while a game runs. A LAN server then
+                                supplies no other computer.</small
+                            >
                         </div>
                         <details class="settings-more" data-settings-more="storage">
                             <summary class="settings-more-summary">More</summary>

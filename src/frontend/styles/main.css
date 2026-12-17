@@ -1499,6 +1499,89 @@ button.is-loading::after {
     filter: grayscale(0%);
 }
 
+/* Grey veil over the part of a tile that is still missing. */
+.tile-veil {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: var(--progress, 0%);
+    backdrop-filter: grayscale(100%) brightness(0.8);
+    border-left: 2px solid rgba(70, 155, 255, 0.85);
+    pointer-events: none;
+    transition: left 600ms ease;
+}
+
+.tile-veil[hidden] {
+    display: none;
+}
+
+.not-installed:hover .tile-veil {
+    opacity: 0;
+}
+
+.game-thumb-wrap .tile-veil {
+    border-radius: 0 10px 10px 0;
+}
+
+/* Installing: a light band runs over the artwork, a bar runs along the bottom. */
+.game-card.is-installing .game-card-btn::before,
+.game-card.is-installing .game-card-btn::after,
+.game-row.is-installing .game-thumb-wrap::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.game-card.is-installing .game-card-btn::before,
+.game-row.is-installing .game-thumb-wrap::after {
+    inset: 0;
+    background: linear-gradient(105deg, transparent 35%, rgba(120, 255, 230, 0.38) 50%, transparent 65%);
+    background-size: 250% 100%;
+    animation: tile-install-sweep 1.8s linear infinite;
+}
+
+.game-card.is-installing .game-card-btn::after {
+    left: 0;
+    bottom: 0;
+    width: 35%;
+    height: 4px;
+    background: rgb(0, 191, 166);
+    animation: tile-install-bar 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes tile-install-sweep {
+    from {
+        background-position: 100% 0;
+    }
+    to {
+        background-position: -150% 0;
+    }
+}
+
+@keyframes tile-install-bar {
+    from {
+        transform: translateX(0);
+    }
+    to {
+        transform: translateX(186%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .game-card.is-installing .game-card-btn::before,
+    .game-row.is-installing .game-thumb-wrap::after {
+        animation: none;
+        background-position: 50% 0;
+    }
+
+    .game-card.is-installing .game-card-btn::after {
+        width: 100%;
+        animation: none;
+    }
+}
+
 .empty-row,
 .empty-state {
     color: var(--muted);

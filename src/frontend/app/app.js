@@ -116,6 +116,7 @@
       log_level: "WARNING",
       auto_start_sync: true,
       sync_only_mode: false,
+      pause_sync_while_playing: false,
       library_path_initialized: false,
       windows_game_drive_letter: "D",
       linux_install_path: "/media/library",
@@ -397,6 +398,7 @@
     detailReadme: document.getElementById("detail-readme"),
     syncStart: document.getElementById("sync-start"),
     syncStop: document.getElementById("sync-stop"),
+    distributionPause: document.getElementById("distribution-pause"),
     syncRemoveData: document.getElementById("sync-remove-data"),
     openLibrary: document.getElementById("open-library"),
     openGameFolder: document.getElementById("open-game-folder"),
@@ -478,6 +480,9 @@
     autoSyncCheckbox: document.getElementById("auto-sync-checkbox"),
     labelAutoSync: document.getElementById("label-auto-sync"),
     syncOnlyModeCheckbox: document.getElementById("sync-only-mode-checkbox"),
+    playPauseCheckbox: document.getElementById("play-pause-checkbox"),
+    labelPlayPause: document.getElementById("label-play-pause"),
+    hintPlayPause: document.getElementById("hint-play-pause"),
     labelSyncOnlyMode: document.getElementById("label-sync-only-mode"),
     lanModeSelect: document.getElementById(
       "lan-mode-select",
@@ -1934,6 +1939,17 @@
     }
     el.syncStart.disabled = !canStartSync || isLocalGame;
     el.syncStop.disabled = !canStopSync || isLocalGame;
+    if (el.distributionPause) {
+      const paused = Boolean(state.selectedGameSync?.distribution_paused);
+      el.distributionPause.hidden =
+        isLocalGame ||
+        !hasSelectedGame ||
+        !(paused || gameInstalled || gameSyncActive || state.selectedGameSync?.repository_present);
+      el.distributionPause.disabled = gameInstalling;
+      el.distributionPause.textContent = paused
+        ? t("sync.distribution_resume", "Resume distribution")
+        : t("sync.distribution_pause", "Pause distribution");
+    }
     el.openGameFolder.disabled = !hasSelectedGame || gameBusy;
     if (el.installAnywayBtn) {
       el.installAnywayBtn.textContent = syncOnlyMode
@@ -10435,6 +10451,9 @@
     if (el.syncOnlyModeCheckbox) {
       el.syncOnlyModeCheckbox.checked = Boolean(state.settings.sync_only_mode);
     }
+    if (el.playPauseCheckbox) {
+      el.playPauseCheckbox.checked = Boolean(state.settings.pause_sync_while_playing);
+    }
     if (el.lanModeSelect) {
       el.lanModeSelect.value =
         state.settings.lan_mode || "client";
@@ -10965,6 +10984,13 @@
       el.labelSyncOnlyMode.textContent = t(
         "settings.sync_only_mode",
         "Sync archives only",
+      );
+    }
+    if (el.labelPlayPause) {
+      el.labelPlayPause.textContent = t("settings.pause_sync_while_playing", "Pause syncing while playing");
+      el.hintPlayPause.textContent = t(
+        "settings.pause_sync_while_playing_hint",
+        "Stops the sync services while a game runs. A LAN server then supplies no other computer.",
       );
     }
     if (el.labelLanMode) {
@@ -12041,6 +12067,7 @@
             sync_state: String(
               result.sync_state || result.install_state || "",
             ).toLowerCase(),
+            distribution_paused: Boolean(result.distribution_paused),
           };
         }
       }
@@ -12077,6 +12104,7 @@
         item.hidden,
         effectiveInstallState(item),
         effectiveSyncState(item),
+        Boolean(sync.distribution_paused),
         grid ? "" : listSyncProgressState(item).show ? sync.progress_percent : -1,
         scheduleGameMark(item.id),
       ].join("|");
@@ -12085,6 +12113,33 @@
       ? `load:${state.catalogRepositoryLoading?.percent || 0}`
       : "";
     return [state.viewMode, state.locale, state.installed === "hidden", loading, ...rows].join("\n");
+  }
+
+  // The not yet downloaded part of a tile stays grey (LLNG-448). Updated in place so that a
+  // poll does not rebuild the cards just because a download moved on.
+  function applyTileProgress(li, item) {
+    const image = li.querySelector(".game-card-image, .game-thumb");
+    const veil = li.querySelector(".tile-veil");
+    if (!image || !veil) {
+      return;
+    }
+    const installState = effectiveInstallState(item);
+    const color =
+      isInstalled(installState) ||
+      isInstalling(installState) ||
+      isReadyToInstall(effectiveSyncState(item));
+    const sync = state.listSyncStatus?.[String(item?.id || "")] || {};
+    const progress = color
+      ? 0
+      : Math.max(0, Math.min(100, Math.round(Number(sync.progress_percent || 0))));
+    const partial = progress > 0 && progress < 100;
+    image.classList.toggle("grayscale", !color && !partial);
+    veil.hidden = !partial;
+    veil.style.setProperty("--progress", `${progress}%`);
+    const percent = li.querySelector(".download-percent");
+    if (percent) {
+      percent.textContent = partial ? ` ${progress}%` : "";
+    }
   }
 
   function renderGameList(items) {
@@ -12109,6 +12164,12 @@
     }
 
     if (el.gameList.childElementCount && !renderChanged("game-list", gameListSignature(items))) {
+      for (const item of items) {
+        const card = el.gameList.querySelector(`[data-game-id="${CSS.escape(String(item.id))}"]`);
+        if (card) {
+          applyTileProgress(card, item);
+        }
+      }
       highlightSelectedGameInList();
       return;
     }
@@ -12159,7 +12220,10 @@
           ? "download-overlay download-overlay-grid"
           : "download-overlay download-overlay-list";
       spinnerOverlay.hidden = !downloading;
-      spinnerOverlay.innerHTML = `<span class="inline-spinner" aria-hidden="true"></span><span>${t("game.downloading", "Downloading")}</span>`;
+      spinnerOverlay.innerHTML = `<span class="inline-spinner" aria-hidden="true"></span><span>${t("game.downloading", "Downloading")}<span class="download-percent"></span></span>`;
+      const veil = document.createElement("div");
+      veil.className = "tile-veil";
+      veil.hidden = true;
 
       const title = document.createElement("span");
       title.className = "game-title";
@@ -12190,6 +12254,12 @@
         localBadge.textContent = t("game.local_label", "Local");
         badges.append(localBadge);
       }
+      if (state.listSyncStatus?.[String(item?.id || "")]?.distribution_paused) {
+        const pausedBadge = document.createElement("span");
+        pausedBadge.className = "meta-badge meta-badge-paused";
+        pausedBadge.textContent = t("game.distribution_paused", "Distribution paused");
+        badges.append(pausedBadge);
+      }
       if (installing) {
         const installingBadge = document.createElement("span");
         installingBadge.className = "meta-badge installing-badge-inline";
@@ -12219,11 +12289,11 @@
         const overlay = document.createElement("div");
         overlay.className = "game-card-overlay";
         overlay.append(title, badges);
-        btn.append(image, spinnerOverlay, overlay);
+        btn.append(image, veil, spinnerOverlay, overlay);
       } else {
         const thumbWrap = document.createElement("div");
         thumbWrap.className = "game-thumb-wrap";
-        thumbWrap.append(image, spinnerOverlay);
+        thumbWrap.append(image, veil, spinnerOverlay);
         const meta = document.createElement("span");
         meta.className = "game-meta";
         meta.textContent = item.genre || "-";
@@ -12260,6 +12330,7 @@
       );
 
       li.append(btn);
+      applyTileProgress(li, item);
       el.gameList.append(li);
     }
 
@@ -12517,6 +12588,7 @@
       state.selectedGameSync = {
         active: Boolean(result.active),
         repository_present: Boolean(result.repository_present),
+        distribution_paused: Boolean(result.distribution_paused),
         progress_percent: Number(result.progress_percent || 0),
         install_state: String(result.install_state || "missing").toLowerCase(),
         sync_state: String(
@@ -12774,7 +12846,9 @@
       pid: Number.isFinite(syncPid) && sync?.pid !== null ? syncPid : null,
       last_error: String(sync?.last_error || ""),
     };
-    el.syncState.textContent = `${t("sync.state", "sync")}: ${sync?.state || t("sync.unavailable", "unavailable")}`;
+    el.syncState.textContent = sync?.paused_while_playing
+      ? t("sync.paused_while_playing", "Sync paused while playing")
+      : `${t("sync.state", "sync")}: ${sync?.state || t("sync.unavailable", "unavailable")}`;
   }
 
 
@@ -12892,6 +12966,7 @@
       log_level: el.logLevelSelect.value,
       auto_start_sync: el.autoSyncCheckbox.checked,
       sync_only_mode: Boolean(el.syncOnlyModeCheckbox?.checked),
+      pause_sync_while_playing: Boolean(el.playPauseCheckbox?.checked),
       lan_mode: String(
         el.lanModeSelect?.value || state.settings.lan_mode || "client",
       ),
@@ -13037,6 +13112,26 @@
     renderDetailMeta();
     await refreshSyncWidgets();
     await loadLogs();
+    await loadCatalog();
+  }
+
+  async function onDistributionPause() {
+    if (!state.selectedGameId) {
+      return;
+    }
+    const verb = state.selectedGameSync?.distribution_paused ? "resume" : "pause";
+    const payload = await apiGet(
+      `/catalog/games/${encodeURIComponent(state.selectedGameId)}/distribution-${verb}`,
+    );
+    if (!payload?.result?.ok) {
+      el.settingsStatus.textContent = t(
+        "sync.distribution_failed",
+        "Could not change distribution for this game.",
+      );
+    }
+    await loadSelectedGameSyncStatus();
+    renderDetailMeta();
+    await refreshSyncWidgets();
     await loadCatalog();
   }
 
@@ -14214,6 +14309,7 @@
     el.installCheckBtn.addEventListener("click", onInstallCheck);
     el.syncStart.addEventListener("click", onSyncStart);
     el.syncStop.addEventListener("click", onSyncStop);
+    el.distributionPause?.addEventListener("click", onDistributionPause);
     el.syncRemoveData?.addEventListener("click", onSyncRemoveData);
     el.openLibrary.addEventListener("click", onOpenLibrary);
     el.openGameFolder.addEventListener("click", onOpenGameFolder);

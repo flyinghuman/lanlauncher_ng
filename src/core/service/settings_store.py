@@ -21,6 +21,7 @@ class UserSettings:
     linux_proton_ge_path: str = ""
     extra_sync_items: list[dict] = field(default_factory=list)
     sync_only_mode: bool = False
+    pause_sync_while_playing: bool = False
     lan_mode: str = "client"
     ouisync_storage_path: str = ""
     ouisync_storage_fallback_paths: list[str] = field(default_factory=list)
@@ -215,6 +216,9 @@ class SettingsStore:
         else:
             sync_only_mode = bool(sync_only_raw)
 
+        play_pause_raw = payload.get("pause_sync_while_playing", fallback.pause_sync_while_playing)
+        pause_sync_while_playing = str(play_pause_raw).strip().lower() in {"1", "true", "yes", "on"}
+
         lan_mode = _normalize_lan_mode(
             str(
                 payload.get(
@@ -230,6 +234,7 @@ class SettingsStore:
             log_level=log_level,
             auto_start_sync=auto_start_sync,
             sync_only_mode=sync_only_mode,
+            pause_sync_while_playing=pause_sync_while_playing,
             library_path_initialized=bool(
                 payload.get(
                     "library_path_initialized", fallback.library_path_initialized

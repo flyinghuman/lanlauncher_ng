@@ -342,8 +342,12 @@ async def ensure_repository_synced(
     repository_path: Path,
     cancelled: threading.Event | None = None,
     progress: Callable[[str, int, int], None] | None = None,
+    offline: bool = False,
 ) -> Any:
-    """Open or join a read-only repository and wait until its complete snapshot is local."""
+    """Open or join a read-only repository and wait until its complete snapshot is local.
+
+    ``offline`` leaves the sync of a complete replica switched off (paused while playing).
+    """
     token = str(getattr(access, "read_token", "") or "").strip()
     if not token:
         raise ValueError("ouisync_repository_token_missing")
@@ -374,7 +378,12 @@ async def ensure_repository_synced(
             await repository.set_sync_enabled(enabled=False)
         raise ValueError("ouisync_repository_info_hash_mismatch")
     if not await repository.is_sync_enabled():
-        await repository.set_sync_enabled(enabled=True)
+        complete = False
+        if offline:
+            have = await repository.get_sync_progress()
+            complete = bool(have.total) and int(have.value or 0) >= int(have.total)
+        if not complete:
+            await repository.set_sync_enabled(enabled=True)
     if not public and await repository.is_dht_enabled():
         # Private LAN repositories are found through paired peers only.
         await repository.set_dht_enabled(enabled=False)
@@ -458,6 +467,7 @@ async def run_with_repository_mount(
     action: Callable[[Path], Any],
     cancelled: threading.Event | None = None,
     progress: Callable[[str, int, int], None] | None = None,
+    offline: bool = False,
 ) -> Any:
     """Run one operation against a mounted repository and always unmount afterward."""
     repository = await ensure_repository_synced(
@@ -466,6 +476,7 @@ async def run_with_repository_mount(
         repository_path=repository_path,
         cancelled=cancelled,
         progress=progress,
+        offline=offline,
     )
     mount_root = plain_path(mount_root)
     mount_root.mkdir(parents=True, exist_ok=True)

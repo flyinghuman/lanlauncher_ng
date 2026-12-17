@@ -18,11 +18,20 @@ Der Erststart-Assistent fasst die Verteilungswege zusammen. Spiele aus dem OpenS
 ![Spielebibliothek mit den Details des ausgewählten Spiels](../assets/screenshots/de/library.webp)
 
 1. Über Suche, Kategorie und Statusfilter oberhalb der Liste die Spiele eingrenzen. Ein Spiel auswählen, um Beschreibung, Version, Links und aktuellen Status zu sehen.
-2. Für ein noch nicht vorhandenes Spiel **Sync starten** wählen. LAN-Spiele werden auf Anfrage heruntergeladen und nach Abschluss der Synchronisierung automatisch installiert. Bei aktivierter Option **Nur Archive synchronisieren** nach dem Download **Trotzdem installieren** wählen.
+2. Für ein noch nicht vorhandenes Spiel **Sync starten** wählen. LAN-Spiele werden auf Anfrage heruntergeladen und nach Abschluss der Synchronisierung automatisch installiert. Bei aktivierter Option **Nur Archive synchronisieren** nach dem Download **Trotzdem installieren** wählen. Ist ein Spiel vollständig geladen, aber nicht installiert (zum Beispiel nach einer fehlgeschlagenen Installation), installiert **Jetzt installieren** es erneut.
 3. Nach der Installation **Spiel starten** wählen. **Server starten** verwenden, wenn das Spiel eine eigene Server-Startaktion anbietet.
 4. Bei einem verfügbaren Update zuerst synchronisieren und dann die aktualisierte Version starten.
 
 Im Detailbereich lassen sich die Bibliothek und der Ordner des ausgewählten Spiels öffnen. Die Statusanzeige unterscheidet unter anderem Download, Installation, installiert und verfügbares Update.
+
+Während eines Downloads wird die Spielkachel von links nach rechts farbig, entsprechend dem Fortschritt. Während der Installation läuft eine Animation über die Kachel.
+
+## Verteilung und Sync pausieren
+
+- **Ein Spiel:** **Verteilung pausieren** im Detailbereich nimmt das Spiel dauerhaft aus der Synchronisierung, auch nach einem Neustart. Es wird dann weder geladen (auch keine Updates) noch an andere verteilt. **Verteilung fortsetzen** oder **Sync starten** hebt die Pause auf. Die Installation eines bereits vollständig geladenen Spiels bleibt möglich.
+- **Beim Spielen:** Die Option **Sync beim Spielen pausieren** (Einstellungen → Bibliothek) stoppt die Sync-Dienste, solange ein Spiel aus der Bibliothek läuft, und gibt so auch deren Arbeitsspeicher frei. Etwa 30 Sekunden nach Spielende startet sie sie wieder. Installationen sind auch während der Pause möglich. Läuft eine Ouisync-Installation oder ist ein Repository eingebunden, bleibt nur der Ouisync-Prozess ohne Datenaustausch aktiv, weil er die eingebundenen Dateien selbst bereitstellt, und wird danach beendet. Resilio-Inhalte liegen bereits als Dateien vor. Ein manuell gestoppter Sync bleibt gestoppt; ein manueller Start während des Spiels bleibt bestehen. Auf einem LAN-Server erhalten andere Rechner in dieser Zeit nichts von ihm.
+
+![Einstellung zum Pausieren des Sync beim Spielen](../assets/screenshots/de/settings-library.webp)
 
 ## Einer LAN-Spielebibliothek beitreten
 

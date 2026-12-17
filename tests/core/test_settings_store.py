@@ -31,6 +31,15 @@ class SettingsStoreTests(unittest.TestCase):
             loaded = store.load(defaults)
             self.assertEqual(loaded, defaults)
 
+    def test_pause_while_playing_is_off_by_default_and_saved(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            current = self._defaults(tmp)
+            self.assertFalse(current.pause_sync_while_playing)
+            store = SettingsStore(str(Path(tmp) / "settings.json"))
+            merged = store.merge_and_validate(current, {"pause_sync_while_playing": True})
+            store.save(merged)
+            self.assertTrue(store.load(current).pause_sync_while_playing)
+
     def test_merge_and_validate_updates_fields(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             current = self._defaults(tmp)

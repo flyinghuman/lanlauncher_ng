@@ -270,6 +270,7 @@ SHOTS: dict[str, tuple[str, float]] = {
         2.0,
     ),
     "settings-look": (_SETTINGS.format(category="profile"), 1.2),
+    "settings-library": (_SETTINGS.format(category="library"), 1.2),
     "settings-network": (_SETTINGS.format(category="network"), 1.2),
     # Bulwark stays last: the host cannot leave a cooperative game before the picture,
     # so it would show up in every later shot.

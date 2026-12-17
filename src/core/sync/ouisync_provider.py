@@ -155,6 +155,7 @@ class OuisyncSyncProvider:
         self._materializations: dict[str, dict[str, Any]] = {}
         self._repository_mount_lock = threading.Lock()
         self._manual_mount_roots: dict[str, str | None] = {}
+        self._network_paused = False
         self._cache_server_status: dict[str, tuple[bool | None, float]] = {}
         self._token_info_hashes: dict[str, str] = {}
         # info_hash -> (present, total) block counts at which the current snapshot was
@@ -775,6 +776,7 @@ class OuisyncSyncProvider:
                     action=action,
                     cancelled=cancelled,
                     progress=progress,
+                    offline=self._network_paused,
                 ),
                 timeout=24 * 60 * 60,
             )
@@ -1915,6 +1917,59 @@ class OuisyncSyncProvider:
                 "info_hash": "",
                 "error": self._error_key(exc),
             }
+
+    def set_network_paused(self, paused: bool) -> None:
+        """While set, mounting a complete repository does not switch its sync on."""
+        self._network_paused = bool(paused)
+
+    def busy_with_repository(self) -> bool:
+        """An install reads a mount, or the user mounted a repository."""
+        if self._manual_mount_roots:
+            return True
+        if not self._repository_mount_lock.acquire(blocking=False):
+            return True
+        self._repository_mount_lock.release()
+        return False
+
+    def enabled_repository_paths(self) -> list[str]:
+        """Repositories that are syncing now, to bring back after a restart."""
+        if self.status().state != "running" or self._session is None:
+            return []
+
+        async def collect() -> list[str]:
+            return [
+                str(await repository.get_path())
+                for repository in (await self._session.list_repositories()).values()
+                if await repository.is_sync_enabled()
+            ]
+
+        try:
+            return self._submit(collect(), timeout=self._request_timeout_seconds)
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).warning("ouisync_repository_list_failed error=%s", self._error_key(exc))
+            return []
+
+    def switch_repositories(self, paths: list[str], enabled: bool) -> bool:
+        """Set the sync state of the repositories at ``paths`` (folder or database path)."""
+        if self.status().state != "running" or self._session is None:
+            return False
+
+        def key(path: str) -> str:
+            return str(Path(str(path).removesuffix(".ouisyncdb")).expanduser().resolve(strict=False))
+
+        wanted = {key(path) for path in paths}
+
+        async def switch() -> None:
+            for repository in (await self._session.list_repositories()).values():
+                if key(await repository.get_path()) in wanted and await repository.is_sync_enabled() != enabled:
+                    await repository.set_sync_enabled(enabled=enabled)
+
+        try:
+            self._submit(switch(), timeout=self._request_timeout_seconds)
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).warning("ouisync_repository_switch_failed error=%s", self._error_key(exc))
+            return False
+        return True
 
     def set_folder_shared(self, folder_path: str, shared: bool) -> tuple[bool, str]:
         repository_path = self._repository_path(folder_path)
