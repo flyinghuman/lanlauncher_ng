@@ -1,4 +1,10 @@
-﻿- [x] LLNG-454 Versions use `MAJOR.MINOR.NNN` with three digits; 999 rolls over to the next minor.
+﻿- [x] LLNG-455 Deleting with an empty or dot game id removed the whole library (review finding); the same for removing extra sync entries.
+- [x] LLNG-456 Updates had no health check: the updaters now require the new version to load.
+- [x] LLNG-457 Switch and documentation for the LAN page statistics (default stays on).
+- [x] LLNG-458 "Install Now" reported into the settings view.
+- [x] LLNG-459 Filter link targets in the frontend.
+- [ ] LLNG-460 Windows: the elevated updater script runs from the temp folder, a program of the same user could replace it. Needs an elevated part that verifies the signed manifest itself; decide before redesigning.
+- [x] LLNG-454 Versions use `MAJOR.MINOR.NNN` with three digits; 999 rolls over to the next minor.
 - [x] LLNG-453 "Remove downloaded data" seemed to do nothing: the result went to the settings view, a wanted download recreated the repository, and the finished job kept reporting 100 %.
 - [ ] LLNG-452 Windows: an update is rolled back because copying `data` stumbles over the dead junction a Dokan mount leaves in `data/ouisync/mounts`. Fixed in both updaters and the provider; open: verify on Windows. Installations up to 0.7.998 with such a link need it removed once by hand before updating.
 - [x] LLNG-451 Sync & providers: more room for the repository list, repository settings collapsed at the bottom.

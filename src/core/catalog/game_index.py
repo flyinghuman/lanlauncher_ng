@@ -22,6 +22,7 @@ from src.core.catalog.publisher_trust import (
     strict_json_loads,
     verify_catalog_signature,
 )
+from src.core.catalog.game_ids import is_safe_game_id
 
 _GAME_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _INFO_HASH_RE = re.compile(r"^[^\s\x00]{1,256}$")
@@ -169,7 +170,8 @@ def _resolve_media_url(base_url: str, local_base_url: str, raw: Any) -> str:
 
 
 def _valid_game_id(game_id: str) -> bool:
-    return bool(_GAME_ID_RE.match(_coerce_string(game_id)))
+    text = _coerce_string(game_id)
+    return is_safe_game_id(text) and bool(_GAME_ID_RE.match(text))
 
 
 def _safe_relative_file_path(raw: Any) -> str:

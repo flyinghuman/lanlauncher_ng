@@ -117,6 +117,7 @@
       auto_start_sync: true,
       sync_only_mode: false,
       pause_sync_while_playing: false,
+      send_lan_statistics: true,
       library_path_initialized: false,
       windows_game_drive_letter: "D",
       linux_install_path: "/media/library",
@@ -482,6 +483,9 @@
     labelAutoSync: document.getElementById("label-auto-sync"),
     syncOnlyModeCheckbox: document.getElementById("sync-only-mode-checkbox"),
     playPauseCheckbox: document.getElementById("play-pause-checkbox"),
+    lanStatisticsCheckbox: document.getElementById("lan-statistics-checkbox"),
+    labelLanStatistics: document.getElementById("label-lan-statistics"),
+    hintLanStatistics: document.getElementById("hint-lan-statistics"),
     labelPlayPause: document.getElementById("label-play-pause"),
     hintPlayPause: document.getElementById("hint-play-pause"),
     labelSyncOnlyMode: document.getElementById("label-sync-only-mode"),
@@ -1887,6 +1891,11 @@
     el.detailActionStatus.hidden = !message || gameId !== state.selectedGameId;
   }
 
+  function isSafeLinkTarget(url) {
+    const compact = String(url || "").replace(/[\u0000-\u0020]/g, "").toLowerCase();
+    return Boolean(compact) && !/^(javascript|data|vbscript|file):/.test(compact);
+  }
+
   function updateDetailActionStates() {
     if (el.detailActionStatus && el.detailActionStatus.dataset.gameId !== state.selectedGameId) {
       el.detailActionStatus.hidden = true;
@@ -2160,7 +2169,7 @@
     }
     for (const entry of links) {
       const url = String(entry?.url || "").trim();
-      if (!url) {
+      if (!isSafeLinkTarget(url)) {
         continue;
       }
       const label = localizedText(entry?.label, state.locale) || url;
@@ -10462,6 +10471,9 @@
     if (el.syncOnlyModeCheckbox) {
       el.syncOnlyModeCheckbox.checked = Boolean(state.settings.sync_only_mode);
     }
+    if (el.lanStatisticsCheckbox) {
+      el.lanStatisticsCheckbox.checked = state.settings.send_lan_statistics !== false;
+    }
     if (el.playPauseCheckbox) {
       el.playPauseCheckbox.checked = Boolean(state.settings.pause_sync_while_playing);
     }
@@ -10998,6 +11010,11 @@
       );
     }
     if (el.labelPlayPause) {
+      el.labelLanStatistics.textContent = t("settings.send_lan_statistics", "Send statistics to the LAN page");
+      el.hintLanStatistics.textContent = t(
+        "settings.send_lan_statistics_hint",
+        "Computer name, network address (MAC), player name, system data and the running game, unencrypted.",
+      );
       el.labelPlayPause.textContent = t("settings.pause_sync_while_playing", "Pause syncing while playing");
       el.hintPlayPause.textContent = t(
         "settings.pause_sync_while_playing_hint",
@@ -12978,6 +12995,7 @@
       auto_start_sync: el.autoSyncCheckbox.checked,
       sync_only_mode: Boolean(el.syncOnlyModeCheckbox?.checked),
       pause_sync_while_playing: Boolean(el.playPauseCheckbox?.checked),
+      send_lan_statistics: el.lanStatisticsCheckbox ? Boolean(el.lanStatisticsCheckbox.checked) : true,
       lan_mode: String(
         el.lanModeSelect?.value || state.settings.lan_mode || "client",
       ),
@@ -13204,6 +13222,7 @@
   }
 
   async function onInstallAnyway() {
+    const gameId = state.selectedGameId;
     if (!state.selectedGameId || !el.installAnywayBtn) {
       return;
     }
@@ -13220,16 +13239,16 @@
         `/catalog/games/${encodeURIComponent(state.selectedGameId)}/${action}`,
       );
       if (payload?.result?.ok) {
-        el.settingsStatus.textContent = t(
+        showDetailActionStatus(gameId, t(
           "game.install_anyway_ok",
           "Manual extraction completed.",
-        );
+        ));
       } else {
         const backendMessage = String(payload?.result?.message || "error");
-        el.settingsStatus.textContent = `${t(
+        showDetailActionStatus(gameId, `${t(
           "game.install_anyway_failed",
           "Manual extraction could not be completed.",
-        )} (${t(`game.install_error_${backendMessage}`, backendMessage)})`;
+        )} (${t(`game.install_error_${backendMessage}`, backendMessage)})`);
       }
       await loadSelectedGameSyncStatus();
       renderDetailMeta();
@@ -13238,10 +13257,10 @@
       await loadCatalog();
     } catch (err) {
       const backendMessage = String(err?.message || "error");
-      el.settingsStatus.textContent = `${t(
+      showDetailActionStatus(gameId, `${t(
         "game.install_anyway_failed",
         "Manual extraction could not be completed.",
-      )} (${t(`game.install_error_${backendMessage}`, backendMessage)})`;
+      )} (${t(`game.install_error_${backendMessage}`, backendMessage)})`);
     } finally {
       el.installAnywayBtn.classList.remove("is-loading");
       el.installAnywayBtn.setAttribute("aria-busy", "false");
@@ -14611,7 +14630,7 @@
     if (el.topLinksSelect) {
       el.topLinksSelect.addEventListener("change", (event) => {
         const url = String(event.target?.value || "").trim();
-        if (url) {
+        if (isSafeLinkTarget(url)) {
           window.open(url, "_blank", "noopener,noreferrer");
         }
         el.topLinksSelect.value = "";

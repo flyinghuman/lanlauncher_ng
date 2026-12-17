@@ -5,6 +5,16 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.002
+
+### 2026-12-17
+
+- Deleting a game can no longer remove the whole library or its surroundings: ids that leave the library are refused and only games of the catalog are deleted (LLNG-455).
+- An update is rolled back when the new version cannot be loaded (LLNG-456).
+- The statistics report to the LAN page can be switched off and is described in the user documentation (LLNG-457).
+- "Install Now" shows its result on the game page (LLNG-458).
+- Links from the LAN page and game data no longer open script or local file targets (LLNG-459).
+
 ## 0.8.001
 
 ### 2026-12-17

@@ -10,6 +10,7 @@ from pathlib import Path
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import Any
 from urllib.parse import urlparse
+from src.core.catalog.game_ids import is_safe_game_id
 
 _GAME_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _SUPPORTED_RUNNERS = {"", "wine", "proton", "proton-ge", "native", "auto", "windows"}
@@ -583,7 +584,8 @@ def _safe_game_id(game_id: str) -> str:
 
 
 def _is_valid_game_id(game_id: str) -> bool:
-    return bool(_GAME_ID_RE.match(_safe_game_id(game_id)))
+    text = _safe_game_id(game_id)
+    return is_safe_game_id(text) and bool(_GAME_ID_RE.match(text))
 
 
 def _safe_archive_path(raw: Any, archive_format: str = "") -> str:

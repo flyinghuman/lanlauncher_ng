@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -45,9 +46,25 @@ class LinuxUpdaterWrapperTests(unittest.TestCase):
         self.assertNotIn("refresh_default_extra_sync_items_config", script)
         self.assertNotIn("restore_default_extra_sync_items_config", script)
 
-    def _update(self, root: Path, target: Path) -> subprocess.CompletedProcess:
+    @unittest.skipUnless(os.name == "posix", "Linux wrapper test requires POSIX shell")
+    def test_version_that_does_not_load_is_rolled_back(self) -> None:
+        for source, expected in (("import sys\n", 0), ("import does_not_exist\n", 11)):
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                target = root / "app-root"
+                (target / ".venv-runtime-lin" / "bin").mkdir(parents=True)
+                (target / ".venv-runtime-lin" / "bin" / "python").symlink_to(sys.executable)
+                (target / "old.txt").write_text("old", encoding="utf-8")
+                core = root / "payload-content" / "new" / "app" / "src" / "core"
+                core.mkdir(parents=True)
+                (core / "main.py").write_text(source, encoding="utf-8")
+                result = self._update(root, target, preserve="data,.venv-runtime-lin")
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                self.assertEqual((target / "old.txt").is_file(), expected != 0)
+
+    def _update(self, root: Path, target: Path, preserve: str = "data") -> subprocess.CompletedProcess:
         payload = root / "payload-content" / "new"
-        payload.mkdir(parents=True)
+        payload.mkdir(parents=True, exist_ok=True)
         (payload / "new.txt").write_text("new", encoding="utf-8")
         archive_path = root / "payload.tar"
         with tarfile.open(archive_path, "w") as archive:
@@ -62,7 +79,7 @@ class LinuxUpdaterWrapperTests(unittest.TestCase):
             "payload-sha256": hashlib.sha256(archive_path.read_bytes()).hexdigest(),
             "install-mode": "directory_swap",
             "install-target-path": target,
-            "preserve-paths-csv": "data",
+            "preserve-paths-csv": preserve,
             "repo-root": target,
         }
         command = ["sh", str(self.script_path)]

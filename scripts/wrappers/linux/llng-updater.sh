@@ -250,6 +250,20 @@ restore_user_owner_if_known() {
   chmod -R u+rwX "$TARGET_PATH" 2>/dev/null || true
 }
 
+new_version_loads() {
+  # A version that cannot even be loaded by its own Python is rolled back (LLNG-456).
+  PYTHON="$1/.venv-runtime-lin/bin/python"
+  if [ ! -x "$PYTHON" ] || [ ! -f "$1/app/src/core/main.py" ]; then
+    return 0
+  fi
+  if LOAD_OUTPUT="$(cd "$1" && PYTHONPATH=app "$PYTHON" -B -c 'import src.core.main' 2>&1)"; then
+    return 0
+  fi
+  SWAP_ERROR="$(printf '%s' "$LOAD_OUTPUT" | tail -n 1 | tr -d '"\\')"
+  echo "[updater] new version does not load: $SWAP_ERROR"
+  return 1
+}
+
 remove_mount_links() {
   # A stale Ouisync mount or a dead link below data/ouisync/mounts makes copying "data"
   # fail (LLNG-452). Only mounts and links are removed, never anything behind them.
@@ -531,7 +545,7 @@ if [ "$INSTALL_MODE" = "directory_swap" ]; then
     fi
 
     write_journal "swap" "ok" "directory_swap_complete"
-    if post_update_health_ok "$RESOLVED_TARGET_PATH"; then
+    if new_version_loads "$RESOLVED_TARGET_PATH" && post_update_health_ok "$RESOLVED_TARGET_PATH"; then
       write_journal "health" "ok" "health_check_passed"
       # Keep backup outside target during swap/health and relocate only after success.
       if [ "$BACKUP_OUTSIDE_TARGET" = "1" ]; then

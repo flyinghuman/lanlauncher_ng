@@ -33,6 +33,10 @@ While a game downloads, its tile turns from grey to color from left to right as 
 
 ![Setting to pause syncing while playing](../assets/screenshots/en/settings-library.webp)
 
+## Statistics for the LAN page
+
+The launcher reports the computer name, network address (MAC), player name, system data and the running game to the LAN page (`stats_url`, by default `http://launcher.lan/stats.php`). The transfer is not encrypted. Switch it off with **Settings → Library → Send statistics to the LAN page**.
+
 ## Join a LAN game library
 
 The LAN host must be running LANLauncherNG with Ouisync available, have its library ready, and be on the same reachable network as the clients. LLNG handles discovery and pairing directly; Ouisync carries the catalog and selected game repositories.

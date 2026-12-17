@@ -33,6 +33,10 @@ Während eines Downloads wird die Spielkachel von links nach rechts farbig, ents
 
 ![Einstellung zum Pausieren des Sync beim Spielen](../assets/screenshots/de/settings-library.webp)
 
+## Statistik für die LAN-Seite
+
+Der Launcher meldet Rechnername, Netzwerkadresse (MAC), Spielername, Systemdaten und das laufende Spiel an die LAN-Seite (`stats_url`, standardmäßig `http://launcher.lan/stats.php`). Die Übertragung ist unverschlüsselt. Abschalten lässt sie sich unter **Einstellungen → Bibliothek → Statistik an die LAN-Seite senden**.
+
 ## Einer LAN-Spielebibliothek beitreten
 
 Der LAN-Server muss LANLauncherNG mit verfügbarem Ouisync ausführen, die Spieldateien bereitstellen und aus dem Netzwerk der Clients erreichbar sein. LLNG übernimmt Suche und Kopplung selbst; Ouisync überträgt den Katalog und ausgewählte Spiele-Repositories.

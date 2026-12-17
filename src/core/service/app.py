@@ -93,6 +93,7 @@ from src.core.sync.lan_discovery import (
     pair_server_capabilities,
 )
 from src.core.tools.bundle_check import run_bundle_checks
+from src.core.catalog.game_ids import is_safe_game_id
 from src.core.version import APP_VERSION
 
 _SHA256_DIGEST_INFO_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
@@ -3457,6 +3458,8 @@ class Application:
     def _run_game_action(
         self, game_id: str, action: str, game_lang: str = "", join_address: str = ""
     ) -> dict:
+        if not is_safe_game_id(game_id):
+            return {"ok": False, "action": action, "game_id": game_id, "message": "game_not_found", "details": {}}
         if self._is_game_disabled(game_id):
             return {
                 "ok": False,
@@ -4007,10 +4010,14 @@ class Application:
                 "details": {},
             }
 
+        # This removes a whole folder: only for a game of the catalog, and only a folder
+        # directly inside the library (LLNG-455).
+        game = self._state.repository.get_game(game_id, locale="en") if is_safe_game_id(game_id) else None
+        if game is None:
+            return {"ok": False, "action": "delete", "game_id": game_id, "message": "game_not_found", "details": {}}
         folder = Path(self._effective_library_path()) / game_id
         provider = self._state.sync_provider
         game_provider_type = ""
-        game = self._state.repository.get_game(game_id, locale="en") or {}
         game_provider_type = (
             str(game.get("game_provider_type", "") or "").strip().lower()
         )
@@ -5916,6 +5923,13 @@ class Application:
                 **self._extra_sync_items_read(),
             }
 
+        # The id comes from the request and names a folder that may be removed: it must
+        # be an existing entry and stay inside the library (LLNG-455).
+        known = is_safe_game_id(game_id) and self._state.database.connection.execute(
+            "SELECT 1 FROM extra_sync_items WHERE game_id = ?", (game_id,)
+        ).fetchone()
+        if not known:
+            return {"ok": False, "message": "extra_sync_item_not_found", **self._extra_sync_items_read()}
         folder = self._extra_item_folder_path(game_id)
         provider = self._state.sync_provider
         if provider is not None:
@@ -6433,6 +6447,8 @@ class Application:
                 self._state.stats_report_inflight = False
 
     def _schedule_stats_report(self, force: bool = False) -> None:
+        if not getattr(self._state.user_settings, "send_lan_statistics", True):
+            return
         now = time.time()
         interval = max(5.0, float(self._config.launcher_stats_interval_seconds))
         with self._launcher_site_lock():
@@ -6831,6 +6847,7 @@ class Application:
                 "auto_start_sync": True,
                 "sync_only_mode": False,
                 "pause_sync_while_playing": False,
+                "send_lan_statistics": True,
                 "library_path_initialized": False,
                 "windows_game_drive_letter": self._config.windows_game_drive_letter,
                 "linux_install_path": default_linux_install_path(
@@ -6856,6 +6873,7 @@ class Application:
             "auto_start_sync": settings.auto_start_sync,
             "sync_only_mode": settings.sync_only_mode,
             "pause_sync_while_playing": settings.pause_sync_while_playing,
+            "send_lan_statistics": settings.send_lan_statistics,
             "library_path_initialized": settings.library_path_initialized,
             "windows_game_drive_letter": settings.windows_game_drive_letter,
             "linux_install_path": settings.linux_install_path,

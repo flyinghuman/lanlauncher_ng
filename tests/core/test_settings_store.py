@@ -40,6 +40,16 @@ class SettingsStoreTests(unittest.TestCase):
             store.save(merged)
             self.assertTrue(store.load(current).pause_sync_while_playing)
 
+    def test_lan_statistics_are_on_by_default_and_can_be_switched_off(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            current = self._defaults(tmp)
+            self.assertTrue(current.send_lan_statistics)
+            store = SettingsStore(str(Path(tmp) / "settings.json"))
+            merged = store.merge_and_validate(current, {"send_lan_statistics": False})
+            store.save(merged)
+            self.assertFalse(store.load(current).send_lan_statistics)
+            self.assertFalse(store.merge_and_validate(merged, {}).send_lan_statistics)
+
     def test_merge_and_validate_updates_fields(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             current = self._defaults(tmp)

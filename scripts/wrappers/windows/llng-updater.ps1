@@ -448,7 +448,39 @@ function Expand-PayloadToStaging([string]$sourcePayload, [string]$targetStagingD
     throw "unsupported payload format for directory_swap: $sourcePayload"
 }
 
+function Test-NewVersionLoads([string]$basePath) {
+    # A version that cannot even be loaded by its own Python is rolled back (LLNG-456).
+    $python = Join-Path $basePath "vendor/bin/windows-amd64/python/python.exe"
+    if (-not (Test-Path -LiteralPath $python) -or -not (Test-Path -LiteralPath (Join-Path $basePath "app/src/core/main.py"))) {
+        return $true
+    }
+    Push-Location -LiteralPath $basePath
+    $previousPreference = $ErrorActionPreference
+    $previousPath = $env:PYTHONPATH
+    try {
+        $ErrorActionPreference = "Continue"
+        $env:PYTHONPATH = "app"
+        # "$_" per record: Windows PowerShell would otherwise wrap stderr in its own error text.
+        $output = @(& $python -B -c "import src.core.main" 2>&1 | ForEach-Object { "$_" })
+        if ($LASTEXITCODE -eq 0) {
+            return $true
+        }
+        $script:swapError = [string]($output | Where-Object { $_.Trim() } | Select-Object -Last 1)
+        return $false
+    } catch {
+        $script:swapError = $_.Exception.Message
+        return $false
+    } finally {
+        $ErrorActionPreference = $previousPreference
+        $env:PYTHONPATH = $previousPath
+        Pop-Location
+    }
+}
+
 function Test-PostUpdateHealth([string]$basePath) {
+    if (-not (Test-NewVersionLoads $basePath)) {
+        return $false
+    }
     if ($HealthCheckType -eq "none") {
         return $true
     }

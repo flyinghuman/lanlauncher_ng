@@ -22,6 +22,7 @@ class UserSettings:
     extra_sync_items: list[dict] = field(default_factory=list)
     sync_only_mode: bool = False
     pause_sync_while_playing: bool = False
+    send_lan_statistics: bool = True
     lan_mode: str = "client"
     ouisync_storage_path: str = ""
     ouisync_storage_fallback_paths: list[str] = field(default_factory=list)
@@ -218,6 +219,8 @@ class SettingsStore:
 
         play_pause_raw = payload.get("pause_sync_while_playing", fallback.pause_sync_while_playing)
         pause_sync_while_playing = str(play_pause_raw).strip().lower() in {"1", "true", "yes", "on"}
+        statistics_raw = payload.get("send_lan_statistics", fallback.send_lan_statistics)
+        send_lan_statistics = str(statistics_raw).strip().lower() in {"1", "true", "yes", "on"}
 
         lan_mode = _normalize_lan_mode(
             str(
@@ -235,6 +238,7 @@ class SettingsStore:
             auto_start_sync=auto_start_sync,
             sync_only_mode=sync_only_mode,
             pause_sync_while_playing=pause_sync_while_playing,
+            send_lan_statistics=send_lan_statistics,
             library_path_initialized=bool(
                 payload.get(
                     "library_path_initialized", fallback.library_path_initialized

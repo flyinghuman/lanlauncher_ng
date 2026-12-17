@@ -282,6 +282,8 @@
   "sync.distribution_resume": "Resume distribution",
   "sync.distribution_failed": "Could not change distribution for this game.",
   "sync.paused_while_playing": "Sync paused while playing",
+  "settings.send_lan_statistics": "Send statistics to the LAN page",
+  "settings.send_lan_statistics_hint": "Computer name, network address (MAC), player name, system data and the running game, unencrypted.",
   "settings.pause_sync_while_playing": "Pause syncing while playing",
   "settings.pause_sync_while_playing_hint": "Stops the sync services while a game runs and starts them again afterwards. A LAN server then supplies no other computer.",
   "game.install_again": "Install Now",
