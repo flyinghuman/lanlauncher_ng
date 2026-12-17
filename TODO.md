@@ -1,4 +1,5 @@
-﻿- [x] LLNG-445 Resilio start on Linux flaps between starting and failed: the forked daemon is treated as gone (closed-port cache, exit code 0) and the watchdog restarts it.
+﻿- [x] LLNG-446 Windows: the install after an Ouisync download fails with `ouisync_mount_path_unsafe` because the mount root becomes a junction when mounting.
+- [x] LLNG-445 Resilio start on Linux flaps between starting and failed: the forked daemon is treated as gone (closed-port cache, exit code 0) and the watchdog restarts it.
 - [ ] LLNG-444 Ouisync: the index stalls on the LAN because queued requests are sent while choked; fix it and prefer local peers. Built and shipped; open: LAN test with several machines, memory use during large downloads, then decide about an upstream pull request.
 - [x] LLNG-443 Ouisync: a replica with an incomplete index never requests blocks; detect this stall and create the replica again.
 - [x] LLNG-442 Ouisync: stopping a download failed with a timeout on a busy repository and the download resumed by itself.

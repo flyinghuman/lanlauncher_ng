@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.7.995
+
+### 2026-12-17
+
+- Windows: installing a game from Ouisync no longer fails with "unsafe mount path". Mounting turns the mount folder into a link to a volume, which the path check did not expect (LLNG-446).
+
 ## 0.7.994
 
 ### 2026-12-17

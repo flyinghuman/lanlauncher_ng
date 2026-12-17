@@ -430,6 +430,25 @@ async def ensure_repository_synced(
     return repository
 
 
+def plain_path(path: str | os.PathLike[str]) -> Path:
+    """Absolute path without following links.
+
+    Windows turns the Ouisync mount root into a junction to a volume when it mounts
+    (LLNG-446). Resolving would name the volume instead of the folder, and differently
+    before and after the mount.
+    """
+    return Path(os.path.abspath(Path(path).expanduser()))
+
+
+def is_inside_mount_root(mount_path: str | os.PathLike[str], mount_root: Path) -> bool:
+    """Whether a mount point reported by Ouisync lies beneath the mount root."""
+    path, root = plain_path(mount_path), plain_path(mount_root)
+    if Path(os.path.normcase(path)).is_relative_to(os.path.normcase(root)):
+        return True
+    # Ouisync may report the real location; compare both as they are now.
+    return path.resolve(strict=False).is_relative_to(root.resolve(strict=False))
+
+
 async def run_with_repository_mount(
     *,
     session: Any,
@@ -448,11 +467,11 @@ async def run_with_repository_mount(
         cancelled=cancelled,
         progress=progress,
     )
-    mount_root = Path(mount_root).expanduser().resolve(strict=False)
+    mount_root = plain_path(mount_root)
     mount_root.mkdir(parents=True, exist_ok=True)
     await session.set_mount_root(path=str(mount_root))
-    mount_path = Path(await repository.mount()).resolve(strict=False)
-    if not mount_path.is_relative_to(mount_root):
+    mount_path = plain_path(await repository.mount())
+    if not is_inside_mount_root(mount_path, mount_root):
         await repository.unmount()
         raise ValueError("ouisync_mount_path_unsafe")
     try:

@@ -116,6 +116,81 @@ class OuisyncRepositoryTests(unittest.TestCase):
             self.assertTrue(session.repository.unmounted)
             self.assertEqual(session.created["token"], "private")
 
+    def test_mount_root_that_becomes_a_link_on_mount_is_accepted(self) -> None:
+        # Windows: mounting turns the mount root into a junction to a volume.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            mounts, volume = root / "mounts", root / "volume"
+            session = _Session(mounts)
+
+            class LinkingRepository(_Repository):
+                async def mount(self) -> str:
+                    if not mounts.is_symlink():
+                        (mounts / "demo").rmdir()
+                        mounts.rmdir()
+                        (volume / "demo").mkdir(parents=True)
+                        mounts.symlink_to(volume, target_is_directory=True)
+                    return self.mount_path
+
+            session.repository = LinkingRepository()
+            session.repository.mount_path = str(mounts / "demo")
+            roots: list[str] = []
+            set_root = session.set_mount_root
+
+            async def record(*, path: str) -> None:
+                roots.append(path)
+                if not mounts.is_symlink():
+                    await set_root(path=path)
+
+            session.set_mount_root = record
+            # The second run finds the link already there and must still name the folder.
+            for _attempt in range(2):
+                result = asyncio.run(
+                    run_with_repository_mount(
+                        session=session,
+                        access=SimpleNamespace(read_token="private", expected_info_hash="expected"),
+                        repository_path=root / "storage" / "demo",
+                        mount_root=mounts,
+                        action=lambda mounted: str(mounted),
+                    )
+                )
+                self.assertEqual(result, str(mounts / "demo"))
+            self.assertEqual(roots, [str(mounts), str(mounts)])
+
+    def test_archive_path_on_a_linked_mount_keeps_the_folder_name(self) -> None:
+        from src.core.launcher.game_manager import GameLifecycleManager as GameManager
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "volume" / "demo").mkdir(parents=True)
+            (root / "volume" / "demo" / "demo.tar.gz").write_bytes(b"x")
+            (root / "mounts").symlink_to(root / "volume", target_is_directory=True)
+            manager = unittest.mock.Mock(spec=GameManager)
+            manager._metadata.return_value = None
+            manager._game_dir.return_value = root / "library" / "demo"
+
+            found = GameManager._archive_path(manager, "demo", root / "mounts" / "demo")
+
+            self.assertEqual(found, root / "mounts" / "demo" / "demo.tar.gz")
+
+    def test_mount_point_outside_the_mount_root_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            session = _Session(root / "mounts")
+            session.repository.mount_path = str(root / "mounts" / ".." / "elsewhere")
+
+            with self.assertRaisesRegex(ValueError, "mount_path_unsafe"):
+                asyncio.run(
+                    run_with_repository_mount(
+                        session=session,
+                        access=SimpleNamespace(read_token="private", expected_info_hash="expected"),
+                        repository_path=root / "storage" / "demo",
+                        mount_root=root / "mounts",
+                        action=lambda mounted: mounted.name,
+                    )
+                )
+            self.assertTrue(session.repository.unmounted)
+
     def test_repository_hash_mismatch_disables_sync_and_prevents_mount(self) -> None:
         class TamperedRepository(_Repository):
             async def get_info_hash(self) -> str:

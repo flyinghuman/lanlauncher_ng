@@ -313,17 +313,19 @@ class GameLifecycleManager:
         game_dir = self._game_dir(game_id)
         metadata = self._metadata(game_id)
         if archive_source_root is not None:
-            source_root = Path(archive_source_root).resolve(strict=False)
+            # Keep the folder as named: on a Windows Ouisync mount resolving gives a volume
+            # path that the unpacking tools need not understand (LLNG-446).
+            source_root = Path(os.path.abspath(archive_source_root))
             if metadata is not None and metadata.archive_file:
                 candidate = Path(metadata.archive_file.replace("\\", "/"))
                 if self._path_is_safe_relative(candidate):
-                    resolved = (source_root / candidate).resolve(strict=False)
+                    inside = source_root / candidate
                     try:
-                        resolved.relative_to(source_root)
+                        inside.resolve(strict=False).relative_to(source_root.resolve(strict=False))
                     except (OSError, ValueError):
                         pass
                     else:
-                        return resolved
+                        return inside
             for filename in (
                 f"{game_id}.eti",
                 f"{game_id}.rar",

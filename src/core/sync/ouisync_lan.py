@@ -10,6 +10,8 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from src.core.sync.ouisync_repository import is_inside_mount_root, plain_path
+
 
 _REPOSITORY_NAME = "lan-repository"
 _PUBLISH_MANIFEST = ".llng-published.json"
@@ -251,14 +253,14 @@ async def publish_lan_game(
             await repository.create_directory(path=f"/{name}")
 
     mount_parent = (
-        Path(mount_root).expanduser().resolve(strict=False)
+        plain_path(mount_root)
         if mount_root is not None
         else source.parent / ".llng-ouisync-mounts"
     )
     mount_parent.mkdir(parents=True, exist_ok=True)
     await session.set_mount_root(path=str(mount_parent))
-    mounted = Path(await repository.mount()).resolve(strict=False)
-    if not mounted.is_relative_to(mount_parent):
+    mounted = plain_path(await repository.mount())
+    if not is_inside_mount_root(mounted, mount_parent):
         await repository.unmount()
         raise ValueError("ouisync_mount_path_unsafe")
     try:

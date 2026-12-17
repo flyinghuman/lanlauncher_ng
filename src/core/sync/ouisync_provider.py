@@ -21,6 +21,8 @@ from src.core.catalog.game_index import OuisyncRepositoryAccess
 from src.core.sync.ouisync_orphans import reap_orphaned_ouisync
 from src.core.sync.ouisync_session import load_session_api
 from src.core.sync.ouisync_repository import (
+    is_inside_mount_root,
+    plain_path,
     ensure_repository_synced,
     nudge_repository,
     run_with_repository_mount,
@@ -1724,8 +1726,10 @@ class OuisyncSyncProvider:
         mount_root = game_root / "ouisyncmount"
         try:
             mount_root.mkdir(parents=True, exist_ok=True)
-            mount_root = mount_root.resolve(strict=True)
-            if not mount_root.is_relative_to(game_root):
+            # Once something is mounted on it Windows shows the folder as a junction to a
+            # volume; anything else must really lie inside the game folder (LLNG-446).
+            resolved_root = mount_root.resolve(strict=True)
+            if not resolved_root.is_relative_to(game_root) and not str(resolved_root).startswith("\\\\?\\Volume{"):
                 return {"ok": False, "message": "ouisync_repository_entry_unsafe"}
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "message": self._error_key(exc)}
@@ -1743,7 +1747,7 @@ class OuisyncSyncProvider:
             if int(access_mode) != 1:
                 return {"ok": False, "message": "ouisync_repository_read_only_required"}
             current_mount = await selected.get_mount_point()
-            if current_mount and Path(current_mount).resolve(strict=False).is_relative_to(mount_root):
+            if current_mount and is_inside_mount_root(current_mount, mount_root):
                 return {"ok": True, "message": "ouisync_repository_mounted", "mount_point": str(current_mount)}
             for repo in repositories.values():
                 if repo is not selected and await repo.get_mount_point():
@@ -1753,8 +1757,8 @@ class OuisyncSyncProvider:
                 if current_mount:
                     await selected.unmount()
                 await self._session.set_mount_root(path=str(mount_root))
-                mounted_path = Path(await selected.mount()).resolve(strict=False)
-                if not mounted_path.is_relative_to(mount_root):
+                mounted_path = plain_path(await selected.mount())
+                if not is_inside_mount_root(mounted_path, mount_root):
                     await selected.unmount()
                     raise ValueError("ouisync_mount_path_unsafe")
                 self._manual_mount_roots[requested_hash] = str(previous_root) if previous_root else None
