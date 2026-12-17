@@ -1322,8 +1322,10 @@ class ResilioSyncProvider:
         attempt runs into its timeout. The window asks for status, speed and logs
         every few seconds, so without Resilio every such request took 0.3 s and
         more, kept the browser's few connections busy and made game inputs wait.
-        A no is therefore kept for a while. With a process of our own it is never
-        kept: its API may come up at any moment.
+        A no is therefore kept for a while. It is never kept while a Resilio of
+        ours runs or starts: its API may come up at any moment. On Linux rslsync
+        forks into the background, so it has no process handle and is found by
+        its pid file or command line (LLNG-445).
         """
         parsed = urlsplit(self._api_url)
         if parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
@@ -1335,13 +1337,21 @@ class ResilioSyncProvider:
                 self._api_closed_until = 0.0
                 return True
         except (OSError, ValueError):
-            if self._state.process is None:
+            if (
+                self._state.process is None
+                and not self._startup_grace_active()
+                and not self._is_running()[0]
+            ):
                 self._api_closed_until = time.monotonic() + self.API_PORT_CLOSED_SECONDS
             return False
 
     def _api_known_closed(self) -> bool:
         """True while the last look at the API port found nothing and we started nothing since."""
-        return self._state.process is None and time.monotonic() < self._api_closed_until
+        return (
+            self._state.process is None
+            and not self._startup_grace_active()
+            and time.monotonic() < self._api_closed_until
+        )
 
     def _fail_if_api_closed(self) -> None:
         # Each request below retries, and on Windows a refused local connection takes
@@ -1514,6 +1524,8 @@ class ResilioSyncProvider:
                     cmd,
                     **popen_kwargs,
                 )
+                # An earlier "nothing listens there" no longer holds.
+                self._api_closed_until = 0.0
                 self._start_process_output_forwarders(self._state.process)
                 logger.info("sync_process_started pid=%s", self._state.process.pid)
             except OSError as exc:
@@ -1528,9 +1540,11 @@ class ResilioSyncProvider:
             while time.time() < deadline:
                 proc = self._state.process
                 exit_code = self._process_exit_code(proc)
-                if exit_code is not None:
-                    tail = self._startup_log_tail()
-                    existing_instance_hint = self._startup_looks_like_existing_instance(tail)
+                tail = self._startup_log_tail() if exit_code is not None else []
+                existing_instance_hint = exit_code is not None and self._startup_looks_like_existing_instance(tail)
+                # Exit code 0 on Linux: rslsync forked into the background; keep waiting for its API.
+                forked = exit_code == 0 and not existing_instance_hint and not _is_windows()
+                if exit_code is not None and not forked:
                     if existing_instance_hint:
                         # Resilio can briefly report an already-running pid while no
                         # matching process/API is actually available. That is a stale
@@ -1644,6 +1658,8 @@ class ResilioSyncProvider:
         if status.running or status.state != "failed" or self._startup_grace_active():
             return status
 
+        # Ask the port itself before a process is killed.
+        self._api_closed_until = 0.0
         # A short burst distinguishes a transient API hiccup from a stuck service.
         for attempt in range(3):
             if self._is_api_reachable():

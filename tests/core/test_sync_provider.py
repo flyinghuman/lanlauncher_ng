@@ -710,6 +710,76 @@ class ResilioProviderTests(unittest.TestCase):
                 provider._state.log_handle.close()  # noqa: SLF001 test cleanup
                 provider._state.log_handle = None  # noqa: SLF001 test cleanup
 
+    def _daemon_provider(self, base: Path) -> ResilioSyncProvider:
+        provider = ResilioSyncProvider(
+            binary_path=str(base / "rslsync"),
+            config_path=str(base / "config.json"),
+            pid_path=str(base / "rslsync.pid"),
+            log_path=str(base / "resilio.log"),
+            license_key_path=str(base / "llng.btskey"),
+            api_url="http://127.0.0.1:13338/api",
+            api_key="",
+            request_timeout_seconds=0.1,
+            retry_count=1,
+            startup_retry_seconds=2.0,
+        )
+        Path(provider._binary_path).write_text("stub", encoding="utf-8")  # noqa: SLF001
+        return provider
+
+    def test_closed_port_is_not_remembered_while_a_daemon_runs(self) -> None:
+        # rslsync forks into the background, so there is no process handle although it runs.
+        with tempfile.TemporaryDirectory() as tmp:
+            provider = self._daemon_provider(Path(tmp))
+            with (
+                patch.object(provider, "_is_running", return_value=(True, 4321)),
+                patch(
+                    "src.core.sync.resilio_provider.socket.create_connection",
+                    side_effect=ConnectionRefusedError,
+                ),
+            ):
+                self.assertFalse(provider._api_port_open())  # noqa: SLF001
+            self.assertFalse(provider._api_known_closed())  # noqa: SLF001
+
+    def test_start_of_a_forking_daemon_ignores_the_remembered_closed_port(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            provider = self._daemon_provider(Path(tmp))
+            # The window asked for the status just before the start.
+            provider._api_closed_until = time.monotonic() + 10  # noqa: SLF001
+
+            class ForkedParent:
+                pid = 4320
+                stdout = None
+                stderr = None
+
+                def poll(self) -> int:
+                    return 0
+
+            answers = [RuntimeError("starting"), {"download": 0, "upload": 0}]
+
+            def speed():
+                self.assertFalse(provider._api_known_closed())  # noqa: SLF001
+                answer = answers.pop(0)
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+
+            with (
+                patch.object(provider, "_prepare_runtime_storage", return_value=True),
+                patch.object(provider, "_ensure_identity_and_license", return_value=True),
+                patch.object(provider, "_is_running", return_value=(False, None)),
+                patch.object(provider, "_is_api_reachable", return_value=False),
+                patch.object(provider, "metrics", side_effect=speed),
+                patch("src.core.sync.resilio_provider._is_windows", return_value=False),
+                patch("src.core.sync.resilio_provider.subprocess.Popen", return_value=ForkedParent()),
+                patch("src.core.sync.resilio_provider.time.sleep"),
+            ):
+                result = provider.start()
+
+            self.assertEqual(result.state, "running")
+            self.assertEqual(answers, [])
+            provider._state.process = None  # noqa: SLF001
+            self.assertFalse(provider._api_known_closed())  # noqa: SLF001
+
     def test_startup_grace_keeps_status_in_starting_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

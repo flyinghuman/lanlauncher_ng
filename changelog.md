@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.7.994
+
+### 2026-12-17
+
+- Resilio on Linux: the status no longer jumps between "starting" and "failed" after the launcher starts. Resilio moves itself into the background, so a freshly started one was treated as not running, or as exited, and was restarted again and again (LLNG-445).
+
 ## 0.7.993
 
 ### 2026-12-17
