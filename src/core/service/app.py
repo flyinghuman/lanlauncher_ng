@@ -192,7 +192,7 @@ def _coerce_game_provider_type(raw: object) -> str:
     value = str(raw or "").strip().lower()
     if value == "syncthing":
         return "ouisync"
-    if value in {"resilio", "ouisync", "local"}:
+    if value in {"resilio", "ouisync", "iroh", "local"}:
         return value
     return "ouisync"
 
@@ -895,7 +895,7 @@ class Application:
                 return None
         # The router falls back to Resilio for unknown types. Ouisync-specific
         # actions (reset, mount, inventory) must never run against Resilio.
-        if str(provider_type or "").strip().lower() == "ouisync" and isinstance(
+        if str(provider_type or "").strip().lower() in {"ouisync", "iroh"} and isinstance(
             provider, (ResilioSyncProvider, NoopSyncProvider)
         ):
             return None

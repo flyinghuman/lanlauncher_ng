@@ -542,7 +542,7 @@ def _parse_metadata(
     ).lower()
     if game_provider_type == "syncthing":
         game_provider_type = "ouisync"
-    if game_provider_type not in {"", "resilio", "ouisync", "local"}:
+    if game_provider_type not in {"", "resilio", "ouisync", "iroh", "local"}:
         game_provider_type = ""
 
     return GameMetadata(

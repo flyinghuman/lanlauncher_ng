@@ -39,6 +39,13 @@ class AppConfig:
     ouisync_startup_timeout_seconds: float = 15.0
     # Fixed QUIC port so firewall rules can name it; 0 lets Ouisync pick one.
     ouisync_listen_port: int = 20209
+    share_binary_path: str = "vendor/bin/windows-amd64/llng-share.exe"
+    share_state_dir: str = "data/share"
+    share_log_path: str = "data/logs/llng-share.log"
+    # Fixed UDP port so firewall rules can name it; 0 takes any.
+    share_listen_port: int = 4433
+    # "n0" (public lookup and relays), "mdns" or "lan"
+    share_network: str = "n0"
     platform_override: str = ""
     tool_manifest_path: str = "tools/manifest.json"
     repo_root: str = "."
@@ -85,6 +92,13 @@ def _default_ouisync_binary_path(platform_override: str) -> str:
     if effective.startswith("win"):
         return "vendor/bin/windows-amd64/ouisync.exe"
     return "vendor/bin/linux-x64/ouisync"
+
+
+def _default_share_binary_path(platform_override: str) -> str:
+    effective = (platform_override or platform.system()).lower()
+    if effective.startswith("win"):
+        return "vendor/bin/windows-amd64/llng-share.exe"
+    return "vendor/bin/linux-x64/llng-share"
 
 
 _BUNDLED_PLATFORM_FOLDERS = ("vendor/bin/linux-x64/", "vendor/bin/windows-amd64/")
@@ -316,6 +330,42 @@ def load_config(path: str | None = None) -> AppConfig:
     )
     if not 0 <= ouisync_listen_port <= 65535:
         ouisync_listen_port = AppConfig.ouisync_listen_port
+    share_binary_path = os.getenv(
+        "LLNG_SHARE_BINARY_PATH",
+        str(
+            from_file.get(
+                "share_binary_path", _default_share_binary_path(platform_override)
+            )
+        ),
+    )
+    share_binary_path = _native_bundled_path(
+        share_binary_path, _default_share_binary_path(platform_override)
+    )
+    share_state_dir = os.getenv(
+        "LLNG_SHARE_STATE_DIR",
+        str(from_file.get("share_state_dir", AppConfig.share_state_dir)),
+    )
+    share_log_path = os.getenv(
+        "LLNG_SHARE_LOG_PATH",
+        str(from_file.get("share_log_path", AppConfig.share_log_path)),
+    )
+    share_listen_port = _int_or_default(
+        os.getenv(
+            "LLNG_SHARE_LISTEN_PORT",
+            str(from_file.get("share_listen_port", AppConfig.share_listen_port)),
+        ),
+        AppConfig.share_listen_port,
+    )
+    if not 0 <= share_listen_port <= 65535:
+        share_listen_port = AppConfig.share_listen_port
+    share_network = str(
+        os.getenv(
+            "LLNG_SHARE_NETWORK",
+            str(from_file.get("share_network", AppConfig.share_network)),
+        )
+    ).strip().lower()
+    if share_network not in {"n0", "mdns", "lan"}:
+        share_network = AppConfig.share_network
     tool_manifest_path = os.getenv(
         "LLNG_TOOL_MANIFEST_PATH",
         str(from_file.get("tool_manifest_path", AppConfig.tool_manifest_path)),
@@ -514,6 +564,11 @@ def load_config(path: str | None = None) -> AppConfig:
         ouisync_log_path=ouisync_log_path,
         ouisync_startup_timeout_seconds=ouisync_startup_timeout_seconds,
         ouisync_listen_port=ouisync_listen_port,
+        share_binary_path=share_binary_path,
+        share_state_dir=share_state_dir,
+        share_log_path=share_log_path,
+        share_listen_port=share_listen_port,
+        share_network=share_network,
         platform_override=platform_override,
         tool_manifest_path=tool_manifest_path,
         repo_root=repo_root,

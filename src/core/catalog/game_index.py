@@ -26,6 +26,7 @@ from src.core.catalog.game_ids import is_safe_game_id
 
 _GAME_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _INFO_HASH_RE = re.compile(r"^[^\s\x00]{1,256}$")
+_SHARE_TOKEN_RE = re.compile(r"llng1:[0-9a-f]{128}")
 _MAX_OUISYNC_TOKEN_LENGTH = 8192
 _MAX_EDITABLE_FILES = 4096
 
@@ -191,6 +192,33 @@ def _safe_relative_file_path(raw: Any) -> str:
     return posix.as_posix()
 
 
+def _parse_editable_files(distribution: dict) -> list[str] | None:
+    raw_editable_files = distribution.get("editable_files", [])
+    if not isinstance(raw_editable_files, list) or len(raw_editable_files) > _MAX_EDITABLE_FILES:
+        return None
+    editable_files: list[str] = []
+    seen: set[str] = set()
+    for item in raw_editable_files:
+        path = _safe_relative_file_path(item)
+        if not path or path.casefold() in seen:
+            return None
+        seen.add(path.casefold())
+        editable_files.append(path)
+    return editable_files
+
+
+def _parse_share_distribution(distribution: dict) -> tuple[str, str, str, list[str]] | None:
+    token = distribution.get("token")
+    editable_files = _parse_editable_files(distribution)
+    if (
+        not isinstance(token, str)
+        or not _SHARE_TOKEN_RE.fullmatch(token)
+        or editable_files is None
+    ):
+        return None
+    return "iroh", token, "", editable_files
+
+
 def _parse_llng_distribution(raw: Any) -> tuple[str, str, str, list[str]] | None:
     if raw is None:
         return "", "", "", []
@@ -202,6 +230,8 @@ def _parse_llng_distribution(raw: Any) -> tuple[str, str, str, list[str]] | None
     if not isinstance(distribution, dict):
         return None
     provider = _coerce_string(distribution.get("provider")).lower()
+    if provider == "iroh":
+        return _parse_share_distribution(distribution)
     raw_read_token = distribution.get("read_token")
     if (
         provider != "ouisync"
@@ -214,17 +244,9 @@ def _parse_llng_distribution(raw: Any) -> tuple[str, str, str, list[str]] | None
     if not isinstance(raw_info_hash, str):
         return None
     info_hash = raw_info_hash
-    raw_editable_files = distribution.get("editable_files", [])
-    if not isinstance(raw_editable_files, list) or len(raw_editable_files) > _MAX_EDITABLE_FILES:
+    editable_files = _parse_editable_files(distribution)
+    if editable_files is None:
         return None
-    editable_files: list[str] = []
-    seen: set[str] = set()
-    for item in raw_editable_files:
-        path = _safe_relative_file_path(item)
-        if not path or path.casefold() in seen:
-            return None
-        seen.add(path.casefold())
-        editable_files.append(path)
     if (
         not read_token
         or len(read_token) > _MAX_OUISYNC_TOKEN_LENGTH
@@ -253,6 +275,15 @@ class OuisyncRepositoryAccess:
     editable_files: tuple[str, ...] = ()
     repository_namespace: str = "repository"
     peer_addrs: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ShareAccess:
+    """The token of one game distributed by llng-share, from a verified index."""
+
+    game_id: str
+    token: str = field(repr=False)
+    editable_files: tuple[str, ...] = ()
 
 
 class GameIndexStore:
@@ -382,8 +413,8 @@ class GameIndexStore:
                 for metadata in snapshot.entries.values()
                 if metadata.lan_supported is not False
                 and (
-                    metadata.distribution_provider == "ouisync"
-                    or metadata.game_provider_type == "ouisync"
+                    metadata.distribution_provider in {"ouisync", "iroh"}
+                    or metadata.game_provider_type in {"ouisync", "iroh"}
                 )
             ]
 
@@ -467,6 +498,20 @@ class GameIndexStore:
             game_id=metadata.game_id,
             read_token=metadata.distribution_read_token,
             expected_info_hash=metadata.distribution_info_hash,
+            editable_files=tuple(metadata.distribution_editable_files),
+        )
+
+    def share_access(self, game_id: str) -> ShareAccess | None:
+        metadata = self.get(game_id)
+        if (
+            metadata is None
+            or metadata.distribution_provider != "iroh"
+            or not metadata.distribution_read_token
+        ):
+            return None
+        return ShareAccess(
+            game_id=metadata.game_id,
+            token=metadata.distribution_read_token,
             editable_files=tuple(metadata.distribution_editable_files),
         )
 
@@ -692,7 +737,7 @@ class GameIndexStore:
         ).lower()
         if game_provider_type == "syncthing":
             game_provider_type = "ouisync"
-        if game_provider_type not in {"", "resilio", "ouisync", "local"}:
+        if game_provider_type not in {"", "resilio", "ouisync", "iroh", "local"}:
             game_provider_type = ""
 
         archive_file = ""

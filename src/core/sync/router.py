@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from src.core.config.loader import AppConfig
+from src.core.sync.factory import create_share_provider
 from src.core.sync.provider import NoopSyncProvider, SyncMetrics, SyncProvider, SyncStatus
 from src.core.sync.ouisync_provider import OuisyncSyncProvider
 from src.core.sync.resilio_provider import ResilioSyncProvider
@@ -18,7 +19,7 @@ def _normalize_provider_type(raw: object) -> str:
     value = str(raw or "").strip().lower()
     if value == "syncthing":
         return "ouisync"
-    if value in {"resilio", "ouisync", "local"}:
+    if value in {"resilio", "ouisync", "iroh", "local"}:
         return value
     return "ouisync"
 
@@ -27,6 +28,7 @@ def _normalize_provider_type(raw: object) -> str:
 class _ProviderPair:
     resilio: SyncProvider
     ouisync: SyncProvider | None = None
+    iroh: SyncProvider | None = None
 
 
 class DualSyncProviderRouter:
@@ -52,6 +54,9 @@ class DualSyncProviderRouter:
         provider = _normalize_provider_type(provider_type)
         if provider == "local":
             return NoopSyncProvider()
+        if provider == "iroh":
+            # Never another provider: its secrets mean nothing to them.
+            return self._providers.iroh or NoopSyncProvider()
         if provider == "ouisync" and self._providers.ouisync is not None:
             return self._providers.ouisync
         return self._providers.resilio
@@ -66,6 +71,8 @@ class DualSyncProviderRouter:
         ]
         if self._providers.ouisync is not None:
             providers.append(("ouisync", self._providers.ouisync))
+        if self._providers.iroh is not None:
+            providers.append(("iroh", self._providers.iroh))
         return providers
 
     def _is_starting(self, provider_name: str, status: SyncStatus | None = None) -> bool:
@@ -431,7 +438,9 @@ def create_dual_sync_provider(
         listen_port=int(getattr(config, "ouisync_listen_port", 20209)),
     )
     return DualSyncProviderRouter(
-        _ProviderPair(resilio=resilio, ouisync=ouisync),
+        _ProviderPair(
+            resilio=resilio, ouisync=ouisync, iroh=create_share_provider(config)
+        ),
         default_provider_type=config.sync_provider,
         resolve_game_provider_type=resolve_game_provider_type,
         resolve_catalog_provider_types=resolve_catalog_provider_types,

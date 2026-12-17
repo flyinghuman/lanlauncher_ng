@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.011
+
+### 2026-12-17
+
+- Configuration, provider router and game index accept the provider type `iroh`; existing games are unaffected (LLNG-467).
+
 ## 0.8.010
 
 ### 2026-12-17
