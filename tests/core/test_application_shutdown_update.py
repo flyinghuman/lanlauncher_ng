@@ -134,6 +134,24 @@ class ApplicationShutdownUpdateTests(unittest.TestCase):
             finally:
                 app._server.server_close()  # noqa: SLF001
 
+    def test_payload_checksum_is_calculated_once_per_file_version(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = Path(tmp) / "update.zip"
+            payload.write_bytes(b"first")
+            app = Application(AppConfig(bind_port=0))
+            self.addCleanup(app._server.server_close)  # noqa: SLF001
+
+            with patch.object(app, "_sha256_for_path", wraps=app._sha256_for_path) as hashed:  # noqa: SLF001
+                for _ in range(3):
+                    self.assertEqual(app._payload_sha256(payload), hashlib.sha256(b"first").hexdigest())  # noqa: SLF001
+                self.assertEqual(hashed.call_count, 1)
+
+                payload.write_bytes(b"second package")
+                self.assertEqual(
+                    app._payload_sha256(payload), hashlib.sha256(b"second package").hexdigest()  # noqa: SLF001
+                )
+                self.assertEqual(hashed.call_count, 2)
+
     def test_prepare_stops_without_update_when_manifest_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             library = Path(tmp) / "library"

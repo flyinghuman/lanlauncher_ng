@@ -698,6 +698,8 @@ class Application:
         # Held while services stop for a game, and to count running Ouisync installations:
         # they read from a mount that the Ouisync process serves and must never lose it.
         # Resilio content is already on disk, so its installations do not count.
+        # (file identity, digest) of the last hashed update payload (LLNG-466).
+        self._payload_digest: tuple[tuple, str] | None = None
         self._install_gate = Lock()
         self._installs_running = 0
         self._installing_games: Counter[str] = Counter()
@@ -7971,7 +7973,7 @@ class Application:
                 "message": "shutdown_update_payload_missing",
             }
         try:
-            actual_sha256 = self._sha256_for_path(payload_path)
+            actual_sha256 = self._payload_sha256(payload_path)
         except OSError:
             return {
                 "ok": False,
@@ -8096,6 +8098,21 @@ class Application:
             "health_check_path": health_check_path,
             "message": "shutdown_update_checked",
         }
+
+    def _payload_sha256(self, target: Path) -> str:
+        """Hash an update payload once per file version.
+
+        The UI asks for updates every few seconds and the package is large. The updater
+        verifies the checksum again before it installs, so reusing it here is safe.
+        """
+        info = target.stat()
+        identity = (str(target), info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_ino)
+        cached = self._payload_digest
+        if cached is not None and cached[0] == identity:
+            return cached[1]
+        digest = self._sha256_for_path(target)
+        self._payload_digest = (identity, digest)
+        return digest
 
     def _sha256_for_path(self, target: Path) -> str:
         digest = hashlib.sha256()

@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.007
+
+### 2026-12-17
+
+- The update check no longer reads the whole update package every 15 seconds; the checksum is calculated again only when the file changes (LLNG-466).
+
 ## 0.8.006
 
 ### 2026-12-17
