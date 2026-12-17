@@ -3785,7 +3785,8 @@ class Application:
             str(game.get("installed_version", "") or "") if installed else "",
         )
         self._ouisync_download_resume.pop(game_id, None)
-        self._install_failed_archive_signatures.pop(game_id, None)
+        if self._state.install_failed_archive_signatures is not None:
+            self._state.install_failed_archive_signatures.pop(game_id, None)
         ok, message = remove(str(repository_path), game_id)
         logging.getLogger(__name__).log(
             logging.INFO if ok else logging.WARNING,

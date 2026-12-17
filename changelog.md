@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.001
+
+### 2026-12-17
+
+- "Remove downloaded data" no longer fails with an internal error in 0.8.000 (LLNG-453).
+
 ## 0.8.000
 
 ### 2026-12-17

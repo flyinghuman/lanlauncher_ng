@@ -55,9 +55,8 @@ class ServiceResetsTheStateTests(unittest.TestCase):
             "installed_version": "",
         }
         calls.remove.return_value = (True, "ouisync_repository_removed")
-        service._state = mock.Mock(repository=calls.repo)
+        service._state = mock.Mock(repository=calls.repo, install_failed_archive_signatures={"demo": "x"})
         service._ouisync_download_resume = {"demo": (0.0, 1.0)}
-        service._install_failed_archive_signatures = {"demo": "x"}
         provider = mock.Mock(delete_game_repository=calls.remove)
         with (
             mock.patch.object(service, "_sync_provider_for_game", return_value=provider),
@@ -72,6 +71,7 @@ class ServiceResetsTheStateTests(unittest.TestCase):
         self.assertLess(names.index("repo.set_install_state"), names.index("remove"))
         calls.repo.set_install_state.assert_called_once_with("demo", "missing", "")
         self.assertEqual(service._ouisync_download_resume, {})
+        self.assertEqual(service._state.install_failed_archive_signatures, {})
 
 
 class DetailPageFeedbackTests(unittest.TestCase):

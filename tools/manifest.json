@@ -84,8 +84,8 @@
       "name": "llng-window",
       "platform": "windows-amd64",
       "path": "vendor/bin/windows-amd64/llng-window.exe",
-      "version": "0.8.000",
-      "sha256": "8e33bc39e08ddf07a0dda667a84b0ecd7348bd9991fa1f3ec3001e9180307dff",
+      "version": "0.8.001",
+      "sha256": "b1c6c57bd5afaa202cd4821c754ac221d4998732bb6fb8816f300c0d0e83c7f7",
       "license_file": "vendor/licenses/llng-window/THIRD-PARTY-NOTICES.txt",
       "required": false,
       "notes": "Native LANLauncherNG window (Rust + WebView2, tray, ADR-0006); built from native/llng-window with tools/scripts/build-llng-window.sh. Optional: without it or without the WebView2 runtime the launcher falls back to a browser app window"
