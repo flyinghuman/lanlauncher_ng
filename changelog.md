@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.005
+
+### 2026-12-17
+
+- "Delete Game" works for games from Ouisync repositories, also after a failed installation or during a download; read-only files no longer stop it, and the result is shown on the game page (LLNG-465).
+
 ## 0.8.004
 
 ### 2026-12-17

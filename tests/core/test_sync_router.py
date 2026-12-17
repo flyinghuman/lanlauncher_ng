@@ -95,6 +95,24 @@ class SyncRouterTests(unittest.TestCase):
         self.assertIs(router.provider_for_type("ouisync"), ouisync)
         self.assertIs(router.provider_for_type("resilio"), resilio)
 
+    def test_unknown_folder_answer_does_not_hide_a_real_failure(self) -> None:
+        resilio = _FakeProvider(name="resilio")
+        ouisync = _FakeProvider(name="ouisync")
+        router = DualSyncProviderRouter(
+            _ProviderPair(resilio=resilio, ouisync=ouisync),
+            default_provider_type="ouisync",
+            resolve_game_provider_type=lambda _game_id: None,
+        )
+        resilio.remove_folder_sync = lambda _path: (True, "not_found")
+        cases = (
+            ((False, "ouisync_repository_busy"), (False, "ouisync_repository_busy")),
+            ((False, "ouisync_repository_not_found"), (True, "not_found")),
+            ((True, "ouisync_repository_paused"), (True, "ouisync_repository_paused")),
+        )
+        for answer, expected in cases:
+            ouisync.remove_folder_sync = lambda _path, answer=answer: answer
+            self.assertEqual(router.remove_folder_sync("/games/demo"), expected)
+
     def test_stop_logs_duration_per_provider(self) -> None:
         router = DualSyncProviderRouter(
             _ProviderPair(

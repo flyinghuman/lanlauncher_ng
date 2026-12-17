@@ -1935,7 +1935,6 @@
       (gameSyncActive || gameDownloading) &&
       !gameInstalling;
     const canEditLocalGame = isLocalGame && hasSelectedGame && !gameBusy;
-    const canDeleteGame = hasSelectedGame && !gameBusy;
 
     const effectiveRuntime = String(
       state.selectedGameLaunchSettings?.effective_linux_runtime ||
@@ -1986,10 +1985,12 @@
     el.startGameBtn.disabled = !canUseGameActions;
     el.startServerBtn.hidden = !serverStartExists;
     el.startServerBtn.disabled = !canUseGameActions;
-    el.deleteGameBtn.disabled = !canUseGameActions;
-    if (isLocalGame) {
-      el.deleteGameBtn.disabled = !canDeleteGame;
-    }
+    // Anything on disk can be deleted, also after a failed install or during a download.
+    const gameHasData =
+      gameInstalled ||
+      syncProgress > 0 ||
+      (selectedGameProviderType() === "ouisync" && Boolean(state.selectedGameSync?.repository_present));
+    el.deleteGameBtn.disabled = !hasSelectedGame || gameInstalling || !(isLocalGame || gameHasData);
     if (el.installProtonCommonDepsBtn) {
       el.installProtonCommonDepsBtn.hidden = !showPrefixDeps;
       el.installProtonCommonDepsBtn.disabled = !showPrefixDeps || gameBusy;
@@ -13601,6 +13602,7 @@
     if (!state.selectedGameId || !state.selectedGame) {
       return;
     }
+    const gameId = state.selectedGameId;
     const gameTitle = String(state.selectedGame.title || state.selectedGameId);
     const isLocalGame = selectedGameProviderType() === "local";
     const confirmed = window.confirm(
@@ -13633,9 +13635,10 @@
           : "deleting game data from disk ...",
       ),
     ]);
+    showDetailActionStatus(gameId, t("game.delete_running", "Deleting game…"));
     try {
       const payload = await apiGet(
-        `/catalog/games/${encodeURIComponent(state.selectedGameId)}/delete`,
+        `/catalog/games/${encodeURIComponent(gameId)}/delete`,
       );
       const ok = Boolean(payload?.result?.ok);
       if (ok) {
@@ -13668,6 +13671,7 @@
           isLocalGame ? "game.delete_local_ok" : "game.delete_ok",
           "Game deleted from sync and disk.",
         );
+        showDetailActionStatus(gameId, el.settingsStatus.textContent);
       } else {
         const message = String(payload?.result?.message || "error");
         setLaunchConsoleLines([
@@ -13679,7 +13683,8 @@
         el.settingsStatus.textContent = `${t(
           "game.delete_failed_with_title",
           "Game {title} could not be deleted.",
-        ).replace("{title}", gameTitle)} (${message})`;
+        ).replace("{title}", gameTitle)} (${t(`status.error_${message}`, message)})`;
+        showDetailActionStatus(gameId, el.settingsStatus.textContent);
       }
       await loadCatalog();
       await loadGameDetail(state.selectedGameId);
@@ -13696,6 +13701,7 @@
         isLocalGame ? "game.delete_local_failed_with_title" : "game.delete_failed_with_title",
         "Game {title} could not be deleted.",
       ).replace("{title}", gameTitle);
+      showDetailActionStatus(gameId, el.settingsStatus.textContent);
     }
   }
 

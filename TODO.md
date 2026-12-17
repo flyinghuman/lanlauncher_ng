@@ -7,6 +7,7 @@
 - [x] LLNG-461 Windows: installing from an Ouisync repository failed with `ouisync_repository_mount_failed` although the mount worked; the real error was not logged.
 - [ ] LLNG-462 Faster Ouisync index and download, no throttling for LAN peers. Built and tested locally; transfer rates in a real LAN still to be checked. Open: receive while saving, cheaper index summary updates.
 - [x] LLNG-463 Show the progress of a running installation where the download progress was shown.
+- [x] LLNG-465 "Delete Game" failed for Ouisync games: the repository stayed open because the wrong file was looked up and another provider's "not found" hid the failure; the button was disabled for incomplete installations.
 - [x] LLNG-464 Installing from a mounted repository read a tar.gz several times before anything was written; unpack it in one pass and drop the checksum check.
 - [x] LLNG-454 Versions use `MAJOR.MINOR.NNN` with three digits; 999 rolls over to the next minor.
 - [x] LLNG-453 "Remove downloaded data" seemed to do nothing: the result went to the settings view, a wanted download recreated the repository, and the finished job kept reporting 100 %.

@@ -16,6 +16,8 @@ LAN game folders are synchronized on demand. LLNG waits for the repository snaps
 
 Uninstall removes the installed `local/` tree and launcher helper scripts while retaining the synchronized payload and archive by default. LAN unsharing or catalog removal does not delete client files. Incomplete downloads are removed from the visible catalog state; installed copies are retained and cannot sync again until the share returns.
 
+Delete Game removes the whole game folder, including downloaded synchronisation data and a partly installed game. It first closes and deletes the game's Ouisync repository; if that fails, nothing is deleted and the reason is shown on the game page. A running download is stopped. While the game is being installed, deleting is refused.
+
 ## Launch contract
 
 The default client entry point is `game_start.cmd` on Windows and `game_start.sh` on Linux. A separate `server_start.cmd` or `server_start.sh` may be used for the **Start Server** action. A metadata `game_start.file` overrides the client entry point; `game_start.args` are appended to the legacy arguments:

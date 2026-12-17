@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 import base64
 import ctypes
 import hashlib
@@ -15,6 +16,7 @@ import shlex
 import re
 import secrets
 import shutil
+import stat
 import sqlite3
 import subprocess
 import tempfile
@@ -334,6 +336,14 @@ def _read_linux_block_device_io_sample(
         read_sectors * 512,
         write_sectors * 512,
     )
+
+
+def _remove_read_only(function, path, exc) -> None:
+    """``rmtree`` handler: Windows refuses to delete files marked read-only."""
+    if not isinstance(exc, PermissionError) or os.access(path, os.W_OK):
+        raise exc
+    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+    function(path)
 
 
 class _IO_COUNTERS(ctypes.Structure):
@@ -690,6 +700,7 @@ class Application:
         # Resilio content is already on disk, so its installations do not count.
         self._install_gate = Lock()
         self._installs_running = 0
+        self._installing_games: Counter[str] = Counter()
         self._play_pause = PlayPause(
             enabled=lambda: bool(getattr(self._state.user_settings, "pause_sync_while_playing", False)),
             running_game=self._detect_running_game,
@@ -3445,15 +3456,20 @@ class Application:
     def _game_action(
         self, game_id: str, action: str, game_lang: str = "", join_address: str = ""
     ) -> dict:
-        if action not in {"install", "update"} or self._resolve_game_provider_type(game_id) != "ouisync":
+        if action not in {"install", "update"}:
             return self._run_game_action(game_id, action, game_lang, join_address)
+        # Only Ouisync installs hold back the services that stop while a game runs.
+        ouisync = self._resolve_game_provider_type(game_id) == "ouisync"
+        key = str(game_id or "").lower()
         with self._install_gate:
-            self._installs_running += 1
+            self._installs_running += int(ouisync)
+            self._installing_games[key] += 1
         try:
             return self._run_game_action(game_id, action, game_lang, join_address)
         finally:
             with self._install_gate:
-                self._installs_running -= 1
+                self._installs_running -= int(ouisync)
+                self._installing_games[key] -= 1
 
     def _run_game_action(
         self, game_id: str, action: str, game_lang: str = "", join_address: str = ""
@@ -3469,7 +3485,16 @@ class Application:
                 "details": {},
             }
         if action == "delete":
-            return self._delete_game_action(game_id)
+            result = self._delete_game_action(game_id)
+            logging.getLogger(__name__).log(
+                logging.INFO if result["ok"] else logging.WARNING,
+                "delete_game game_id=%s ok=%s message=%s error=%s",
+                game_id,
+                result["ok"],
+                result["message"],
+                result["details"].get("error") or result["details"].get("sync_error", ""),
+            )
+            return result
         if action == "remove-sync-data":
             return self._remove_ouisync_game_data(game_id)
 
@@ -4001,6 +4026,39 @@ class Application:
             "effective_linux_runtime": self._effective_linux_runtime_for_game(game_key),
         }
 
+    def _delete_ouisync_replicas(self, game_id: str) -> tuple[bool, str]:
+        """Close and delete every local replica of a game before its folder is removed."""
+        provider = self._sync_provider_for_game(game_id)
+        remove = getattr(provider, "delete_game_repository", None)
+        if not callable(remove):
+            return False, "sync_provider_unavailable"
+        cancel = getattr(provider, "cancel_game_materialization", None)
+        if callable(cancel):
+            cancel(game_id)
+        detail = "not_synced"
+        # A server can hold a second (LAN) replica beside the catalog one.
+        for _attempt in range(3):
+            try:
+                path = self._ouisync_game_repository_path(game_id)
+            except ValueError as exc:
+                return False, str(exc)
+            present = path.exists() or Path(f"{path}.ouisyncdb").exists()
+            status = getattr(provider, "status", None)
+            if callable(status) and str(getattr(status(), "state", "")) != "running":
+                if not present:
+                    break
+                start = getattr(provider, "start", None)
+                if callable(start):
+                    start()
+            elif not present and detail != "not_synced":
+                break
+            ok, detail = remove(str(path), game_id)
+            if not ok:
+                return False, detail
+            if not present:
+                break
+        return True, detail
+
     def _delete_game_action(
         self, game_id: str, *, ignore_sync_errors: bool = False
     ) -> dict:
@@ -4049,12 +4107,36 @@ class Application:
                     "sync_detail": "not_synced",
                 },
             }
-        sync_removed = False
-        sync_detail = "not_synced"
-        if provider is not None and game_provider_type != "local":
-            ok, detail = provider.remove_folder_sync(str(folder))
+        with self._install_gate:
+            installing = self._installing_games[game_id.lower()] > 0
+        if installing:
+            return {
+                "ok": False,
+                "action": "delete",
+                "game_id": game_id,
+                "message": "game_install_running",
+                "details": {},
+            }
+        # "Not wanted" first: a wanted download would recreate the repository right away.
+        previous = (
+            str(game.get("install_state", "") or "missing"),
+            str(game.get("installed_version", "") or ""),
+        )
+        self._state.repository.set_install_state(game_id, "missing", "")
+        self._ouisync_download_resume.pop(game_id, None)
+        sync_removed, sync_detail = False, "not_synced"
+        if provider is not None:
+            if game_provider_type == "ouisync":
+                ok, detail = self._delete_ouisync_replicas(game_id)
+            else:
+                remove_for_game = getattr(provider, "remove_folder_sync_for_game", None)
+                if callable(remove_for_game):
+                    ok, detail = remove_for_game(game_id, str(folder), game_provider_type)
+                else:
+                    ok, detail = provider.remove_folder_sync(str(folder))
             if not ok:
                 if not ignore_sync_errors:
+                    self._state.repository.set_install_state(game_id, *previous)
                     return {
                         "ok": False,
                         "action": "delete",
@@ -4072,15 +4154,16 @@ class Application:
             else:
                 sync_removed = True
                 sync_detail = detail
-                # Resilio can keep file handles shortly after remove_folder; give it time to release.
-                time.sleep(0.75)
+                if game_provider_type != "ouisync":
+                    # Resilio can keep file handles shortly after remove_folder; give it time to release.
+                    time.sleep(0.75)
 
         if folder.exists():
             last_error = None
             for attempt in range(5):
                 try:
                     if folder.is_dir():
-                        shutil.rmtree(folder)
+                        shutil.rmtree(folder, onexc=_remove_read_only)
                     else:
                         folder.unlink()
                     last_error = None

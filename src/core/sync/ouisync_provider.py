@@ -1052,6 +1052,10 @@ class OuisyncSyncProvider:
         private_path = content / "lan-repository"
         if private_path.exists() or Path(f"{private_path}.ouisyncdb").exists():
             return private_path
+        # Catalog games keep their replica under the game's own id.
+        game_path = content / root.name
+        if game_path.exists() or Path(f"{game_path}.ouisyncdb").exists():
+            return game_path
         return global_path
 
     async def _find_repository(

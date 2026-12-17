@@ -256,6 +256,18 @@ class DualSyncProviderRouter:
         results: list[tuple[bool, str]] = []
         for _name, provider in self._all_providers():
             results.append(provider.remove_folder_sync(folder_path))
+        # "Not found" only says a provider does not manage the folder. It must not hide
+        # the failure of the one that does.
+
+        def unknown(detail: str) -> bool:
+            return str(detail).endswith("not_found")
+
+        for ok, detail in results:
+            if ok and not unknown(detail):
+                return True, detail
+        for ok, detail in results:
+            if not ok and not unknown(detail):
+                return False, detail
         for ok, detail in results:
             if ok:
                 return True, detail

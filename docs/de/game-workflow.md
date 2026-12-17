@@ -16,6 +16,8 @@ LAN-Spieleordner werden bei Bedarf synchronisiert. LLNG wartet auf den Repositor
 
 Eine Deinstallation entfernt den installierten Ordner `local/` und Launcher-Hilfsskripte. Synchronisiertes Paket und Archiv bleiben standardmäßig erhalten. Das Aufheben einer LAN-Freigabe oder das Entfernen eines Katalogeintrags löscht keine Clientdateien. Unvollständige Downloads werden aus dem sichtbaren Katalogstatus entfernt. Installierte Kopien bleiben erhalten, können aber erst nach Rückkehr der Freigabe wieder synchronisieren.
 
+„Spiel löschen“ entfernt den ganzen Spielordner samt heruntergeladener Synchronisationsdaten und einem teilweise installierten Spiel. Zuerst wird das Ouisync-Repository des Spiels geschlossen und gelöscht; gelingt das nicht, wird nichts gelöscht und der Grund auf der Spielseite angezeigt. Ein laufender Download wird beendet. Während der Installation ist das Löschen gesperrt.
+
 ## Startkonvention
 
 Standardmäßig startet der Client `game_start.cmd` unter Windows beziehungsweise `game_start.sh` unter Linux. Für die Aktion **Server starten** kann `server_start.cmd` oder `server_start.sh` vorhanden sein. `game_start.file` in den Metadaten ersetzt den Client-Startpfad; `game_start.args` werden an die bisherigen Argumente angehängt:

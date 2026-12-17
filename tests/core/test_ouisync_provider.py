@@ -30,6 +30,20 @@ class OuisyncProviderTests(unittest.TestCase):
         values.update(overrides)
         return OuisyncSyncProvider(**values)
 
+    def test_catalog_replica_is_found_for_its_game_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp).resolve() / "0ad"
+            (game / ".ouisync").mkdir(parents=True)
+            (game / ".ouisync" / "0ad.ouisyncdb").write_bytes(b"db")
+            provider = OuisyncSyncProvider(
+                binary_path="unused",
+                log_path=str(Path(tmp) / "ouisync.log"),
+                config_dir=str(Path(tmp) / "config"),
+                repo_root=tmp,
+                orphan_reaper=lambda _path: None,
+            )
+            self.assertEqual(provider._repository_path(str(game)), game / ".ouisync" / "0ad")
+
     def test_bind_network_uses_the_configured_port_and_falls_back(self) -> None:
         class Session:
             def __init__(self, listeners):
