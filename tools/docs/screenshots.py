@@ -273,6 +273,7 @@ SHOTS: dict[str, tuple[str, float]] = {
         _TAB.format(tab="providers")
         + "document.getElementById('provider-tab-iroh-btn').click();"
         "await new Promise(r=>setTimeout(r,1500));"
+        "document.querySelectorAll('.share-toggle')[1]?.click();"
         "document.getElementById('share-panel').scrollIntoView();",
         2.0,
     ),

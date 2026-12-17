@@ -817,6 +817,13 @@ main.layout {
 .share-table td { padding: 0.45rem; text-align: left; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
 .share-table th { color: var(--muted); font-size: 0.82rem; }
 .share-table td:first-child { overflow-wrap: anywhere; }
+.share-channel-row { cursor: pointer; }
+.share-channel-row:hover { background: rgba(255, 255, 255, 0.04); }
+.share-toggle { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; text-transform: none; letter-spacing: normal; cursor: pointer; }
+.share-toggle::before { content: "▸"; display: inline-block; width: 1.1em; color: var(--muted); }
+.share-toggle[aria-expanded="true"]::before { content: "▾"; }
+.share-peer-row > td { padding: 0.25rem 0.45rem 0.75rem 1.5rem; }
+.share-peer-table { font-size: 0.85rem; }
 
 .sync-block {
     font-size: 0.82rem;

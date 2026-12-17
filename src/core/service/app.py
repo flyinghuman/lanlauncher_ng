@@ -695,6 +695,7 @@ class Application(ShareGamesMixin):
             port=config.share_listen_port,
         )
         self._ouisync_cleanup_thread: Thread | None = None
+        self._firewall_asked_path = data_dir / "share" / "firewall-asked"
         self._install_gate = Lock()
         self._installing_games: Counter[str] = Counter()
         self._play_pause = PlayPause(
@@ -8699,6 +8700,48 @@ class Application(ShareGamesMixin):
             self._state.scanner.scan(force=True)
         return True
 
+    def _prepare_share_start(self) -> None:
+        """Windows: make the firewall rules before llng-share first listens (LLNG-469).
+
+        The updater of an older version does not know the program, and Windows asks
+        "allow access?" about one that listens without a rule. So llng-share waits for
+        one administrator prompt, which also removes Dokan after Ouisync.
+        """
+        share, adapter = self._share_provider(), self._state.platform_adapter
+        if (share is None or adapter is None or adapter.platform_name().lower() != "windows"
+                or os.environ.get("LLNG_SKIP_FIREWALL") == "1"):
+            return
+        cleanup = self._ouisync_cleanup if self._ouisync_cleanup.system_pending() else None
+        rules = self._firewall_rules()
+        if cleanup is None:
+            status = adapter.firewall_status(rules)
+            if not status.get("active") or "llng-share.exe" not in status.get("programs", []):
+                return
+            # One question per version; after "no" the banner in the window offers it.
+            asked = self._firewall_asked_path
+            try:
+                if asked.read_text(encoding="utf-8") == APP_VERSION:
+                    return
+            except OSError:
+                pass
+            asked.parent.mkdir(parents=True, exist_ok=True)
+            asked.write_text(APP_VERSION, encoding="utf-8")
+        share.hold_start()
+
+        def prepare() -> None:
+            try:
+                if cleanup is not None:
+                    cleanup.run_system()
+                else:
+                    result = adapter.firewall_open(rules)
+                    logging.getLogger(__name__).info("share_firewall_rules result=%s", result.message)
+            finally:
+                share.release_start()
+                # The first start had no program to hand them to.
+                self._apply_all_extra_sync_items()
+
+        Thread(target=prepare, name="share-firewall", daemon=True).start()
+
     def bootstrap(self) -> None:
         bundle_check = run_bundle_checks(
             manifest_path=self._config.tool_manifest_path,
@@ -8784,6 +8827,7 @@ class Application(ShareGamesMixin):
                 logging.getLogger(__name__).warning(
                     "linux_proton_paths_autodiscovery_save_failed error=%s", exc
                 )
+        self._prepare_share_start()
         self._state.desired_sync_running = self._state.user_settings.auto_start_sync
         self._state.sync_watchdog_paused = False
         effective_library_path = self._effective_library_path()

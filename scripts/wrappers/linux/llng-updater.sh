@@ -393,6 +393,16 @@ extract_payload_to_staging() {
   resolve_staged_root "$EXTRACT_ROOT"
 }
 
+# LLNG-469: with root rights an update also opens the port of llng-share, like install.sh.
+open_share_port() {
+  [ "$(id -u)" -eq 0 ] && [ "${LLNG_SKIP_FIREWALL:-0}" != "1" ] || return 0
+  if command -v firewall-cmd >/dev/null 2>&1 && [ "$(firewall-cmd --state 2>/dev/null || true)" = "running" ]; then
+    firewall-cmd --permanent --add-port=4433/udp >/dev/null 2>&1 && firewall-cmd --reload >/dev/null 2>&1 || true
+  elif command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "^Status: active"; then
+    ufw allow 4433/udp comment "LANLauncherNG" >/dev/null 2>&1 || true
+  fi
+}
+
 post_update_health_ok() {
   BASE_PATH="$1"
   if [ "$HEALTH_CHECK_TYPE" = "none" ]; then
@@ -547,6 +557,7 @@ if [ "$INSTALL_MODE" = "directory_swap" ]; then
     write_journal "swap" "ok" "directory_swap_complete"
     if new_version_loads "$RESOLVED_TARGET_PATH" && post_update_health_ok "$RESOLVED_TARGET_PATH"; then
       write_journal "health" "ok" "health_check_passed"
+      open_share_port
       # Keep backup outside target during swap/health and relocate only after success.
       if [ "$BACKUP_OUTSIDE_TARGET" = "1" ]; then
         FINAL_BACKUP_ROOT="${RESOLVED_TARGET_PATH}/data/update/backup"

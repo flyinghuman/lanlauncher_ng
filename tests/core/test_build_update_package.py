@@ -137,6 +137,9 @@ class BuildUpdatePackageTests(unittest.TestCase):
                     "vendor/bin/windows-amd64/btsync.exe",
                     "vendor/bin/linux-x64/rslsync",
                     "vendor/licenses/resilio/llng.btskey",
+                    "unins000.exe",
+                    "unins000.dat",
+                    "unins000.msg",
                 ]
                 if os.name == "nt"
                 else [
@@ -145,6 +148,9 @@ class BuildUpdatePackageTests(unittest.TestCase):
                     "vendor/bin/windows-amd64/btsync.exe",
                     "vendor/bin/linux-x64/rslsync",
                     "vendor/licenses/resilio/llng.btskey",
+                    "unins000.exe",
+                    "unins000.dat",
+                    "unins000.msg",
                 ]
             )
             self.assertEqual(
@@ -321,6 +327,9 @@ class BuildUpdatePackageTests(unittest.TestCase):
                     "vendor/bin/windows-amd64/btsync.exe",
                     "vendor/bin/linux-x64/rslsync",
                     "vendor/licenses/resilio/llng.btskey",
+                    "unins000.exe",
+                    "unins000.dat",
+                    "unins000.msg",
                 ],
             )
             with ZipFile(payload_path, "r") as archive:
@@ -362,6 +371,9 @@ class BuildUpdatePackageTests(unittest.TestCase):
                     "vendor/bin/windows-amd64/btsync.exe",
                     "vendor/bin/linux-x64/rslsync",
                     "vendor/licenses/resilio/llng.btskey",
+                    "unins000.exe",
+                    "unins000.dat",
+                    "unins000.msg",
                 ],
             )
 

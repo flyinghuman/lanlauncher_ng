@@ -5,6 +5,14 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.018
+
+### 2026-12-17
+
+- LLNG-469: Windows no longer asks whether llng-share may accept connections after an update: the firewall rules for program and ports are created with one administrator prompt before it starts. The Linux updater opens its port when it runs as root.
+- LLNG-470: Fix: an update from inside the launcher no longer removes the Windows uninstaller. Installations that already lost it get it back by running the current setup once.
+- LLNG-468: The sync view shows a channel's peers when you click its row: role, connection, address, latency and the data received from and sent to each.
+
 ## 0.8.017
 
 ### 2026-12-17

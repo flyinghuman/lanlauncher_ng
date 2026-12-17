@@ -28,7 +28,8 @@ for line in sys.stdin:
         reply["node"] = "node"
     elif command["cmd"] == "subscribe":
         channels[name] = {"name": name, "phase": "complete", "total_bytes": 10,
-                          "done_bytes": 10, "downloaded": 10, "uploaded": 0, "peers": []}
+                          "done_bytes": 10, "downloaded": 10, "uploaded": 0,
+                          "peers": [{"id": "aa", "connected": True}, {"id": "bb", "connected": False}]}
     elif command["cmd"] == "publish":
         reply["token"] = "llng1:" + "cd" * 64
     elif command["cmd"] == "status":
@@ -84,6 +85,23 @@ class ShareProviderTests(unittest.TestCase):
         self.assertEqual(len(subscribes), 2)
         self.assertEqual(subscribes[-1]["name"], channel_name(self.folder))
         self.assertEqual(subscribes[-1]["token"], TOKEN)
+
+    def test_channels_count_connected_peers_and_list_all(self) -> None:
+        provider = self.provider()
+        provider.start()
+        provider.ensure_folder_synced(self.folder, TOKEN)
+        provider._status_at = 0.0
+        channel = provider.channels()[0]
+        self.assertEqual(channel["peers"], 1)
+        self.assertEqual([peer["id"] for peer in channel["peer_list"]], ["aa", "bb"])
+
+    def test_program_stays_off_while_the_start_is_held(self) -> None:
+        provider = self.provider()
+        provider.hold_start()
+        self.assertFalse(provider.start().running)
+        self.assertFalse((self.root / "commands.jsonl").exists())
+        provider.release_start()
+        self.assertTrue(provider.status().running)
 
     def test_paused_channel_stays_paused_after_a_restart(self) -> None:
         first = self.provider()

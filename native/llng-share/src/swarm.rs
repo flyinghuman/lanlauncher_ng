@@ -137,6 +137,7 @@ impl Swarm {
                     queue: queue.clone(),
                     limit: limit.clone(),
                     progress: self.progress.clone(),
+                    node: self.node.clone(),
                 };
                 let peer = peer.clone();
                 tasks.spawn(async move { (peer.id, one.run(peer).await) });
@@ -191,6 +192,7 @@ struct OnePeer {
     queue: Arc<Mutex<Queue>>,
     limit: Arc<Semaphore>,
     progress: Arc<Progress>,
+    node: Node,
 }
 
 impl OnePeer {
@@ -198,6 +200,9 @@ impl OnePeer {
         let (pool, channel, manifest) = self.swarm;
         let id = peer.id;
         let conn = pool.connect(&peer).await?;
+        if let Some(shared) = self.node.channels.lock().unwrap().get_mut(&channel) {
+            shared.stat(id).conn = Some(conn.clone());
+        }
         let has = Arc::new(Mutex::new(Vec::<u8>::new()));
         let mut workers: JoinSet<Result<()>> = JoinSet::new();
         {
@@ -220,7 +225,7 @@ impl OnePeer {
         }
         for _ in 0..PER_PEER {
             let (conn, has, data, queue, limit) = (conn.clone(), has.clone(), self.data.clone(), self.queue.clone(), self.limit.clone());
-            let (manifest, progress) = (manifest.clone(), self.progress.clone());
+            let (manifest, progress, node) = (manifest.clone(), self.progress.clone(), self.node.clone());
             workers.spawn(async move {
                 loop {
                     let permit = limit.acquire().await?;
@@ -239,6 +244,12 @@ impl OnePeer {
                     let ask = Request::Piece { channel, manifest: manifest.clone(), index };
                     // A peer that sends wrong data or fails is dropped; others take the piece.
                     let result = receive(&conn, &ask, &data, index, &progress.downloaded).await;
+                    if result.is_ok() {
+                        let size = data.pieces.get(index).map_or(0, |piece| piece.len);
+                        if let Some(shared) = node.channels.lock().unwrap().get_mut(&channel) {
+                            shared.stat(id).received += size;
+                        }
+                    }
                     let mut queue = queue.lock().unwrap();
                     match result {
                         Ok(()) => queue.done(index),

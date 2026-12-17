@@ -20,7 +20,7 @@ use tokio::{
 use crate::{
     channel::{Channel, folder_stamp},
     manifest::{Head, Manifest, safe_path, write_atomic},
-    net::{ALPN, Node, Pool, Request, peer_addr, request},
+    net::{ALPN, Node, Pool, Request, peer_addr, request, Shared},
     swarm::{Backoff, Progress, Swarm},
 };
 
@@ -105,8 +105,61 @@ pub struct Status {
     pub done_bytes: u64,
     pub downloaded: u64,
     pub uploaded: u64,
-    /// (node id, reached directly)
-    pub peers: Vec<(String, bool)>,
+    /// Everybody this channel was exchanged with since the start, connected ones first.
+    pub peers: Vec<PeerInfo>,
+}
+
+#[derive(Serialize)]
+pub struct PeerInfo {
+    pub id: String,
+    pub connected: bool,
+    /// Reached directly rather than through a relay; meaningful while connected.
+    pub direct: bool,
+    pub address: String,
+    pub rtt_ms: Option<u64>,
+    pub received: u64,
+    pub sent: u64,
+    pub publisher: bool,
+    /// Found on the local network.
+    pub local: bool,
+}
+
+fn peer_info(shared: &mut Shared, publisher: Option<EndpointId>, lan: &HashMap<EndpointId, EndpointAddr>) -> Vec<PeerInfo> {
+    let mut list: Vec<PeerInfo> = shared
+        .stats
+        .iter_mut()
+        .map(|(id, stat)| {
+            let mut info = PeerInfo {
+                id: id.to_string(),
+                connected: false,
+                direct: false,
+                address: String::new(),
+                rtt_ms: None,
+                received: stat.received,
+                sent: stat.sent,
+                publisher: publisher == Some(*id),
+                local: lan.contains_key(id),
+            };
+            if let Some(conn) = stat.conn.as_ref().filter(|c| c.close_reason().is_none()) {
+                info.connected = true;
+                if let Some(path) = conn.paths().iter().find(|path| path.is_selected()) {
+                    info.direct = !path.is_relay();
+                    info.rtt_ms = Some(path.rtt().as_millis() as u64);
+                    stat.address = match path.remote_addr() {
+                        iroh::TransportAddr::Ip(addr) => addr.to_string(),
+                        iroh::TransportAddr::Relay(url) => url.to_string(),
+                        other => format!("{other:?}"),
+                    };
+                }
+            } else {
+                stat.conn = None;
+            }
+            info.address = stat.address.clone();
+            info
+        })
+        .collect();
+    list.sort_by(|a, b| (b.connected, b.received + b.sent, &a.id).cmp(&(a.connected, a.received + a.sent, &b.id)));
+    list
 }
 
 pub struct Engine {
@@ -314,11 +367,14 @@ impl Engine {
 
     pub fn status(&self) -> Vec<Status> {
         let channels = self.channels.lock().unwrap();
-        let served = self.node.channels.lock().unwrap();
+        let mut served = self.node.channels.lock().unwrap();
+        let lan = self.lan.lock().unwrap().clone();
         let mut list: Vec<Status> = channels
             .iter()
             .map(|(name, running)| {
                 let state = running.state.lock().unwrap().clone();
+                let publisher = parse_token(&running.token).ok().map(|(_, id)| id);
+                let peers = served.get_mut(&running.channel).map(|s| peer_info(s, publisher, &lan)).unwrap_or_default();
                 let shared = served.get(&running.channel);
                 let (total, done) = shared.and_then(|s| s.data.as_ref()).map_or((0, 0), |d| d.progress());
                 Status {
@@ -334,7 +390,7 @@ impl Engine {
                     done_bytes: done,
                     downloaded: running.progress.downloaded.load(Ordering::Relaxed),
                     uploaded: shared.map_or(0, |s| s.uploaded),
-                    peers: running.progress.peers.lock().unwrap().iter().map(|(id, d)| (id.to_string(), *d)).collect(),
+                    peers,
                 }
             })
             .collect();
@@ -553,6 +609,12 @@ impl Subscription {
                 (peer, Err(_)) => self.backoff.lock().unwrap().failed(peer.id),
             }
         }
+        // Also a publisher that only says nothing changed shows up as a peer.
+        if let Some(shared) = self.node.channels.lock().unwrap().get_mut(&self.channel) {
+            for (peer, conn, _) in &answers {
+                shared.stat(peer.id).conn = Some(conn.clone());
+            }
+        }
         answers.sort_by_key(|(_, _, head)| std::cmp::Reverse(head.revision));
         let Some((_, conn, head)) = answers.first() else { bail!("no_source") };
         let bytes = request(conn, &Request::Manifest { channel: self.channel }).await?.1;
@@ -688,6 +750,10 @@ mod tests {
         leech.subscribe("game", &token, target.clone(), vec![address]).await.unwrap();
         wait_complete(&leech, "game").await.unwrap();
         assert_eq!(std::fs::read(target.join("game.bin")).unwrap(), vec![7u8; 100_000]);
+        let from = &leech.status()[0].peers[0];
+        assert!(from.publisher && from.connected && from.direct && from.received == 100_000 && from.sent == 0);
+        let to = &seed.status()[0].peers[0];
+        assert!(!to.publisher && to.sent == 100_000 && to.address.starts_with("127.0.0.1:"));
 
         // While held, a new revision is not applied.
         assert_eq!(leech.hold("game").await.unwrap(), revision);

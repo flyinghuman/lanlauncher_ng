@@ -73,28 +73,30 @@ class OuisyncCleanupTests(unittest.TestCase):
         (self.data / "ouisync" / "config.json").unlink()
         (self.data / "ouisync").rmdir()
         self.cleanup(windows=True).run(self.library, [])
+        self.cleanup(windows=True).run_system()
         self.assertTrue((self.library / "demo" / ".ouisync").exists())
         self.assertEqual(self.scripts, [])
 
     def test_windows_asks_once_per_start_until_it_worked(self) -> None:
         self.answer = 1
         cleanup = self.cleanup(windows=True)
-        cleanup.run(self.library, [])
-        cleanup.run(self.library, [])
+        cleanup.run_system()
+        cleanup.run_system()
         self.assertEqual(len(self.scripts), 1)
         for _ in range(SYSTEM_ATTEMPTS + 2):
-            self.cleanup(windows=True).run(self.library, [])
+            self.cleanup(windows=True).run_system()
         self.assertEqual(len(self.scripts), SYSTEM_ATTEMPTS)
 
     def test_windows_is_done_after_success(self) -> None:
+        self.cleanup(windows=True).run_system()
         self.cleanup(windows=True).run(self.library, [])
-        self.cleanup(windows=True).run(self.library, [])
+        self.cleanup(windows=True).run_system()
         self.assertEqual(len(self.scripts), 1)
 
     def test_windows_script_removes_dokan_and_swaps_the_firewall_rules(self) -> None:
         script = windows_script(Path("app's"), 4433)
         for part in ("Dokan Library 2.3.0*", "'/x'", "ouisync.exe", "llng-share.exe",
-                     "localport=4433", "app''s"):
+                     "localport=4433", "localport=28384", "localport=28385", "localport=28386", "app''s"):
             self.assertIn(part, script)
 
 

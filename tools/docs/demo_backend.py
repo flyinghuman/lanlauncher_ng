@@ -286,8 +286,20 @@ class DemoBackend:
                 "name": name, "publishing": publishing, "paused": False, "error": "",
                 "phase": "publishing" if publishing else ("complete" if done == size else "downloading"),
                 "total_bytes": size, "done_bytes": done, "downloaded": done, "uploaded": size // 3,
-                "peers": peers, "outside_library": False,
+                "peers": sum(1 for peer in demo_peers[:peers] if peer["connected"]), "peer_list": demo_peers[:peers],
+                "path": name, "outside_library": False,
             }
+
+        def peer(start, address, rtt, received, sent, publisher=False, local=False, direct=True):
+            return {"id": start * 8, "connected": rtt is not None, "direct": direct, "address": address,
+                    "rtt_ms": rtt, "received": received, "sent": sent, "publisher": publisher, "local": local}
+
+        demo_peers = [
+            peer("7c1e9a40b2", "203.0.113.20:4433", 31, 410_000_000, 0, publisher=True),
+            peer("a94f03d781", "192.168.10.23:4433", 1, 960_000_000, 220_000_000, local=True),
+            peer("3be27c5510", "192.168.10.41:4433", 2, 540_000_000, 310_000_000, local=True),
+            peer("e0d8146f9a", "https://relay.example.org/", None, 0, 120_000_000, direct=False),
+        ]
 
         return {
             "available": True,

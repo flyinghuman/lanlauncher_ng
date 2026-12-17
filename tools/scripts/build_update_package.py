@@ -200,6 +200,11 @@ def _normalize_preserve_paths(
         "vendor/bin/windows-amd64/btsync.exe",
         "vendor/bin/linux-x64/rslsync",
         "vendor/licenses/resilio/llng.btskey",
+        # The Windows uninstaller is written by the setup, not by packages (LLNG-470).
+        # Installed updaters read this list, so they keep it too.
+        "unins000.exe",
+        "unins000.dat",
+        "unins000.msg",
     ]
     for item in local_assets:
         if item not in cleaned:

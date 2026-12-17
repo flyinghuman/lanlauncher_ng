@@ -91,6 +91,8 @@
       localStorage.getItem("llng.active_provider_tab") || "iroh",
     shareChannelsLoading: false,
     shareChannelsLastRefresh: 0,
+    shareChannelsPayload: null,
+    shareOpenChannels: new Set(),
     shutdownUpdatePollTimer: 0,
     shutdownUpdateAutoCloseTimer: 0,
     shutdownUpdateSessionId: "",
@@ -2951,8 +2953,62 @@
     return t(`ui.share_phase_${phase}`, phase);
   }
 
+  function sharePeerDetails(channel) {
+    const row = document.createElement("tr");
+    row.className = "share-peer-row";
+    const cell = document.createElement("td");
+    cell.colSpan = 7;
+    row.append(cell);
+    const peers = Array.isArray(channel.peer_list) ? channel.peer_list : [];
+    if (!peers.length) {
+      cell.textContent = t("ui.share_peers_empty", "No peer has exchanged data on this channel since LLNG Share started.");
+      return row;
+    }
+    const table = document.createElement("table");
+    table.className = "share-table share-peer-table";
+    const head = table.createTHead().insertRow();
+    for (const [column, fallback] of [["id", "Peer"], ["role", "Role"], ["connection", "Connection"], ["address", "Address"], ["latency", "Latency"], ["received", "Received"], ["sent", "Sent"]]) {
+      const th = document.createElement("th");
+      th.textContent = t(`ui.share_peer_${column}`, fallback);
+      head.append(th);
+    }
+    const body = table.createTBody();
+    for (const peer of peers) {
+      const roles = [];
+      if (peer.publisher) roles.push(t("ui.share_peer_publisher", "Publisher"));
+      if (peer.local) roles.push(t("ui.share_peer_local", "Local network"));
+      const connection = !peer.connected
+        ? t("ui.share_peer_disconnected", "Not connected")
+        : peer.direct
+          ? t("ui.share_peer_direct", "Direct")
+          : t("ui.share_peer_relay", "Via relay");
+      const values = [
+        String(peer.id || "").slice(0, 10),
+        roles.join(", ") || "-",
+        connection,
+        String(peer.address || "-"),
+        peer.connected && peer.rtt_ms !== null ? `${peer.rtt_ms} ms` : "-",
+        formatBytes(peer.received),
+        formatBytes(peer.sent),
+      ];
+      const line = body.insertRow();
+      for (const value of values) line.insertCell().textContent = value;
+      line.cells[0].title = String(peer.id || "");
+    }
+    cell.append(table);
+    return row;
+  }
+
+  function toggleShareChannel(path) {
+    if (!state.shareOpenChannels.delete(path)) state.shareOpenChannels.add(path);
+    renderShareChannels(state.shareChannelsPayload);
+  }
+
   function renderShareChannels(payload) {
     if (!el.shareStatus || !el.shareChannelList) return;
+    state.shareChannelsPayload = payload;
+    // The list is rebuilt every few seconds; keyboard users keep their place.
+    const focused = document.activeElement?.dataset?.sharePath;
     const channels = Array.isArray(payload?.channels) ? payload.channels : [];
     el.shareStatus.textContent = !payload?.available
       ? t("ui.share_unavailable", "LLNG Share is not running.")
@@ -2960,8 +3016,12 @@
         ? ""
         : t("ui.share_empty", "Nothing is being downloaded or offered yet.");
     el.shareChannelList.replaceChildren(
-      ...channels.map((channel) => {
+      ...channels.flatMap((channel) => {
+        const path = String(channel.path || channel.name || "");
+        const open = state.shareOpenChannels.has(path);
         const row = document.createElement("tr");
+        row.className = "share-channel-row";
+        row.addEventListener("click", () => toggleShareChannel(path));
         const total = Number(channel.total_bytes || 0);
         const done = Number(channel.done_bytes || 0);
         const values = [
@@ -2973,14 +3033,29 @@
           formatBytes(channel.downloaded),
           formatBytes(channel.uploaded),
         ];
-        for (const value of values) {
+        values.forEach((value, index) => {
           const cell = document.createElement("td");
-          cell.textContent = value;
+          if (index === 0) {
+            const toggle = document.createElement("button");
+            toggle.type = "button";
+            toggle.className = "share-toggle";
+            toggle.dataset.sharePath = path;
+            toggle.setAttribute("aria-expanded", open ? "true" : "false");
+            toggle.textContent = value;
+            cell.append(toggle);
+          } else {
+            cell.textContent = value;
+          }
           row.append(cell);
-        }
-        return row;
+        });
+        return open ? [row, sharePeerDetails(channel)] : [row];
       }),
     );
+    if (focused) {
+      for (const toggle of el.shareChannelList.querySelectorAll(".share-toggle")) {
+        if (toggle.dataset.sharePath === focused) toggle.focus({ preventScroll: true });
+      }
+    }
   }
 
   async function refreshShareChannels(force = false) {

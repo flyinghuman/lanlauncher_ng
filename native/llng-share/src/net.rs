@@ -52,6 +52,19 @@ pub struct Reply {
     pub error: Option<String>,
 }
 
+/// Peers remembered per channel for the view; the oldest closed ones make room.
+const MAX_STATS: usize = 200;
+
+/// What went to and came from one peer since the program started.
+#[derive(Default)]
+pub struct PeerStat {
+    pub received: u64,
+    pub sent: u64,
+    /// The latest connection, and the address last seen on it.
+    pub conn: Option<Connection>,
+    pub address: String,
+}
+
 /// What this node knows about one channel.
 #[derive(Default)]
 pub struct Shared {
@@ -64,6 +77,19 @@ pub struct Shared {
     pub allow: Option<HashSet<EndpointId>>,
     pub paused: bool,
     pub uploaded: u64,
+    pub stats: HashMap<EndpointId, PeerStat>,
+}
+
+impl Shared {
+    pub fn stat(&mut self, peer: EndpointId) -> &mut PeerStat {
+        if self.stats.len() >= MAX_STATS && !self.stats.contains_key(&peer) {
+            let gone = self.stats.iter().find(|(_, s)| s.conn.as_ref().is_none_or(|c| c.close_reason().is_some()));
+            if let Some(id) = gone.map(|(id, _)| *id) {
+                self.stats.remove(&id);
+            }
+        }
+        self.stats.entry(peer).or_default()
+    }
 }
 
 #[derive(Clone)]
@@ -84,7 +110,8 @@ impl Node {
         Self { channels: Default::default(), sending: Arc::new(Semaphore::new(16)) }
     }
 
-    fn answer(&self, peer: EndpointId, addrs: Vec<SocketAddr>, request: Request) -> Result<(Reply, Body)> {
+    fn answer(&self, conn: &Connection, addrs: Vec<SocketAddr>, request: Request) -> Result<(Reply, Body)> {
+        let peer = conn.remote_id();
         let mut reply = Reply::default();
         let mut channels = self.channels.lock().unwrap();
         let (channel, wanted) = match &request {
@@ -103,6 +130,7 @@ impl Node {
         if let Some(wanted) = wanted {
             ensure!(shared.head.as_ref().is_some_and(|h| h.manifest == wanted), "other revision");
         }
+        shared.stat(peer).conn = Some(conn.clone());
         let body = match request {
             Request::Head { .. } => {
                 reply.head = shared.head.clone();
@@ -119,7 +147,9 @@ impl Node {
             }
             Request::Piece { index, .. } => {
                 let data = shared.data.clone().context("no data")?;
-                shared.uploaded += data.pieces.get(index).map_or(0, |piece| piece.len);
+                let size = data.pieces.get(index).map_or(0, |piece| piece.len);
+                shared.uploaded += size;
+                shared.stat(peer).sent += size;
                 drop(channels);
                 let (file, len) = data.reader(index)?;
                 reply.body = len;
@@ -133,10 +163,9 @@ impl Node {
     async fn serve(&self, conn: Connection, mut send: SendStream, mut recv: RecvStream) -> Result<()> {
         let request: Request = serde_json::from_slice(&read_frame(&mut recv).await?)?;
         let _permit = self.sending.acquire().await?;
-        let peer = conn.remote_id();
         let addrs = direct_addrs(&conn);
-        let node = self.clone();
-        let answer = tokio::task::spawn_blocking(move || node.answer(peer, addrs, request)).await?;
+        let (node, asking) = (self.clone(), conn.clone());
+        let answer = tokio::task::spawn_blocking(move || node.answer(&asking, addrs, request)).await?;
         let (reply, body) = match answer {
             Ok(answer) => answer,
             Err(err) => (Reply { error: Some(err.to_string()), ..Reply::default() }, Body::Bytes(Vec::new())),

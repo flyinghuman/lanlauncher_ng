@@ -16,6 +16,8 @@ import subprocess
 from pathlib import Path
 from collections.abc import Callable, Iterable
 
+from src.core.platform.common.firewall import INSTALLER_RULES, SHARE_DEFAULT_PORT
+
 MARKER = "ouisync-cleanup.json"
 # A declined administrator prompt is asked again at the next starts, not for ever.
 SYSTEM_ATTEMPTS = 3
@@ -114,6 +116,14 @@ def windows_script(app_root: Path, port: int) -> str:
     def quoted(value: str) -> str:
         return value.replace("'", "''")
 
+    rules = [(rule.name, rule.protocol.upper(), rule.port) for rule in INSTALLER_RULES if rule.port != SHARE_DEFAULT_PORT]
+    rules.append((f"LANLauncherNG UDP {port}", "UDP", port))
+    port_rules = "\n".join(
+        f"& $netsh advfirewall firewall delete rule 'name={name}' | Out-Null\n"
+        f"& $netsh advfirewall firewall add rule 'name={name}' dir=in action=allow protocol={protocol} localport={number} profile=any | Out-Null"
+        for name, protocol, number in rules
+    )
+
     return f"""$ErrorActionPreference = 'Continue'
 $ok = $true
 $netsh = Join-Path $env:SystemRoot 'System32\\netsh.exe'
@@ -124,8 +134,7 @@ foreach ($direction in 'Inbound', 'Outbound') {{
 }}
 & $netsh advfirewall firewall delete rule name=all dir=in 'program={quoted(new)}' | Out-Null
 & $netsh advfirewall firewall add rule 'name=LANLauncherNG Share' dir=in action=allow 'program={quoted(new)}' profile=any | Out-Null
-& $netsh advfirewall firewall delete rule 'name=LANLauncherNG UDP {port}' | Out-Null
-& $netsh advfirewall firewall add rule 'name=LANLauncherNG UDP {port}' dir=in action=allow protocol=UDP localport={port} profile=any | Out-Null
+{port_rules}
 $keys = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*', 'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'
 # Only the Dokan version that LANLauncherNG installed.
 Get-ItemProperty $keys -ErrorAction SilentlyContinue |
@@ -195,30 +204,45 @@ class OuisyncCleanup:
         self._marker.parent.mkdir(parents=True, exist_ok=True)
         self._marker.write_text(json.dumps(state), encoding="utf-8")
 
-    def run(self, library: Path, storage_roots: Iterable[Path]) -> None:
-        """Safe to call again and again; each part runs until it has worked."""
+    def _state(self) -> dict:
         state = self._read()
         if "used" not in state:
             state["used"] = (self._data_dir / "ouisync").is_dir()
             self._write(state)
-        if not state["used"]:
+        return state
+
+    def system_pending(self) -> bool:
+        """Whether Windows still needs the administrator step."""
+        if not self._windows or self._tried_system:
+            return False
+        state = self._state()
+        return bool(state["used"]) and not state.get("system") and int(state.get("attempts", 0)) < SYSTEM_ATTEMPTS
+
+    def run_system(self) -> None:
+        """Dokan and the firewall rules, with one administrator prompt per start."""
+        if not self.system_pending():
             return
-        if not state.get("files"):
-            state["files"] = not remove_files(library, storage_roots, self._data_dir)
-            self._write(state)
-            logging.getLogger(__name__).info("ouisync_cleanup_files done=%s", state["files"])
-        attempts = int(state.get("attempts", 0))
-        if (not self._windows or state.get("system") or self._tried_system
-                or attempts >= SYSTEM_ATTEMPTS):
-            return
-        self._tried_system = True  # one prompt per start
-        state["attempts"] = attempts + 1
+        self._tried_system = True
+        state = self._state()
+        state["attempts"] = int(state.get("attempts", 0)) + 1
         self._write(state)
         try:
             code = self._elevate(windows_script(self._app_root, self._port), self._app_root)
         except OSError as exc:
             logging.getLogger(__name__).warning("ouisync_cleanup_elevation_failed error=%s", exc)
             return
+        # The files may have been removed meanwhile; keep what was noted about them.
+        state = self._state()
         state["system"] = code == 0
         self._write(state)
         logging.getLogger(__name__).info("ouisync_cleanup_system exit=%s", code)
+
+    def run(self, library: Path, storage_roots: Iterable[Path]) -> None:
+        """Delete the old data; safe to call again and again until it has worked."""
+        state = self._state()
+        if not state["used"]:
+            return
+        if not state.get("files"):
+            state["files"] = not remove_files(library, storage_roots, self._data_dir)
+            self._write(state)
+            logging.getLogger(__name__).info("ouisync_cleanup_files done=%s", state["files"])

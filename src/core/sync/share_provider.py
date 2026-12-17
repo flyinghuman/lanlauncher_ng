@@ -110,6 +110,7 @@ class ShareSyncProvider:
         self._rate_sample: tuple[float, int, int] | None = None
         self._metrics = SyncMetrics(download_bps=0, upload_bps=0)
         self._wanted = self._load_wanted()
+        self._start_held = False
         self._network = self._load_network()
 
     def _load_network(self) -> str:
@@ -149,7 +150,21 @@ class ShareSyncProvider:
     def _alive(self) -> bool:
         return self._process is not None and self._process.poll() is None
 
+    def hold_start(self) -> None:
+        """Keep the program off until ``release_start``, e.g. while firewall rules are made:
+        Windows asks about a program that listens before a rule names it."""
+        with self._lock:
+            self._start_held = True
+
+    def release_start(self) -> None:
+        with self._lock:
+            self._start_held = False
+            self._last_start = 0.0
+        self._ensure_process()
+
     def _spawn(self) -> None:
+        if self._start_held:
+            raise ShareError("share_not_running")
         command = self._command
         if command is None:
             if not self._binary_path.is_file():
@@ -260,7 +275,7 @@ class ShareSyncProvider:
 
     def _ensure_process(self) -> None:
         with self._lock:
-            if not self._desired_running or self._alive():
+            if self._start_held or not self._desired_running or self._alive():
                 return
             if time.monotonic() - self._last_start < RESTART_DELAY_SECONDS:
                 return
@@ -268,6 +283,7 @@ class ShareSyncProvider:
             try:
                 self._spawn()
                 self._replay()
+                self._last_error = ""
             except ShareError as exc:
                 self._last_error = str(exc)
 
@@ -635,7 +651,8 @@ class ShareSyncProvider:
                     "done_bytes": channel.get("done_bytes", 0),
                     "downloaded": channel.get("downloaded", 0),
                     "uploaded": channel.get("uploaded", 0),
-                    "peers": len(channel.get("peers", [])),
+                    "peers": sum(1 for peer in channel.get("peers", []) if peer.get("connected")),
+                    "peer_list": channel.get("peers", []),
                 }
             )
         return result
@@ -652,7 +669,7 @@ class ShareSyncProvider:
                     "phase": channel.get("phase", ""),
                     "total_bytes": channel.get("total_bytes", 0),
                     "done_bytes": channel.get("done_bytes", 0),
-                    "peers": len(channel.get("peers", [])),
+                    "peers": sum(1 for peer in channel.get("peers", []) if peer.get("connected")),
                 }
             )
         return {"root_path": "", "folders": folders}
