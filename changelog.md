@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.015
+
+### 2026-12-17
+
+- LLNG-467: The sync view lists what LLNG Share downloads and offers (state, progress, size, peers, traffic) instead of the Ouisync repository browser. Settings, logs and texts name LLNG Share.
+
 ## 0.8.014
 
 ### 2026-12-17

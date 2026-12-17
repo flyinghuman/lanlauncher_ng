@@ -739,12 +739,12 @@
             <h3 id="provider-console-title" class="provider-console-title">Provider console</h3>
             <div class="provider-tabs" role="tablist" aria-label="Providers">
                 <button
-                    id="provider-tab-ouisync-btn"
+                    id="provider-tab-iroh-btn"
                     type="button"
                     class="provider-tab is-active"
-                    data-provider-tab="ouisync"
+                    data-provider-tab="iroh"
                 >
-                    Ouisync
+                    LLNG Share
                 </button>
                 <button
                     id="provider-tab-resilio-btn"
@@ -756,86 +756,15 @@
                 </button>
             </div>
             <div class="provider-frame-shell">
-                <section id="ouisync-native-panel" class="ouisync-native-panel" hidden>
-                    <p id="ouisync-inventory-status" class="provider-frame-status" aria-live="polite"></p>
-                    <section class="ouisync-health-card" aria-labelledby="ouisync-health-title">
-                        <h3 id="ouisync-health-title">Ouisync status</h3>
-                        <div id="ouisync-health-summary" class="ouisync-health-summary" aria-live="polite"></div>
-                        <div class="ouisync-debug-actions">
-                            <button id="ouisync-debug-health" type="button">Check Ouisync</button>
-                            <button id="ouisync-debug-seed" type="button">Check ng_provider</button>
-                            <button id="ouisync-reset-seed" type="button">Reset and reconnect ng_provider</button>
-                        </div>
-                    </section>
-                    <div class="ouisync-inventory-grid">
-                        <section class="ouisync-inventory-card" aria-labelledby="ouisync-catalog-title">
-                            <h3 id="ouisync-catalog-title">Open Source Game Index</h3>
-                            <ul id="ouisync-catalog-list" class="ouisync-catalog-list"></ul>
-                        </section>
-                        <section class="ouisync-inventory-card" aria-labelledby="ouisync-repositories-title">
-                            <h3 id="ouisync-repositories-title">Repositories</h3>
-                            <div class="ouisync-table-wrap">
-                                <table class="ouisync-repository-table">
-                                    <thead><tr>
-                                        <th id="ouisync-th-repository">Repository</th><th id="ouisync-th-peers">Peers</th><th id="ouisync-th-local">Local</th><th id="ouisync-th-size">Repo size</th><th id="ouisync-th-download">Download</th><th id="ouisync-th-upload">Upload</th>
-                                    </tr></thead>
-                                    <tbody id="ouisync-repository-list"></tbody>
-                                </table>
-                            </div>
-                        </section>
-                        <section id="ouisync-peers-card" class="ouisync-inventory-card ouisync-peers-card" aria-labelledby="ouisync-peers-title" hidden>
-                            <h3 id="ouisync-peers-title">Peers</h3>
-                            <p id="ouisync-peers-hint" class="ouisync-settings-hint"></p>
-                            <div class="ouisync-table-wrap">
-                                <table class="ouisync-repository-table ouisync-peer-table">
-                                    <thead><tr>
-                                        <th id="ouisync-peer-th-address">Address</th><th id="ouisync-peer-th-source">Source</th><th id="ouisync-peer-th-state">State</th><th id="ouisync-peer-th-download">Download</th><th id="ouisync-peer-th-upload">Upload</th><th id="ouisync-peer-th-received">Received</th><th id="ouisync-peer-th-sent">Sent</th><th></th>
-                                    </tr></thead>
-                                    <tbody id="ouisync-peer-list"></tbody>
-                                </table>
-                            </div>
-                            <p id="ouisync-peer-listeners" class="ouisync-settings-hint"></p>
-                            <form id="ouisync-peer-add-form" class="ouisync-peer-add">
-                                <label id="ouisync-peer-add-label" for="ouisync-peer-add-input">Add peer manually</label>
-                                <div class="ouisync-peer-add-row">
-                                    <input id="ouisync-peer-add-input" type="text" spellcheck="false" autocomplete="off" placeholder="192.168.1.20:20209">
-                                    <button id="ouisync-peer-add-button" type="submit">Add</button>
-                                </div>
-                            </form>
-                            <p id="ouisync-peer-status" class="ouisync-settings-hint" aria-live="polite"></p>
-                        </section>
-                        <section class="ouisync-inventory-card ouisync-directory-card" aria-labelledby="ouisync-directory-title">
-                            <div class="ouisync-directory-head">
-                                <button id="ouisync-directory-up" class="ouisync-directory-up" type="button" disabled aria-label="Up" title="Up">↑</button>
-                                <h3 id="ouisync-directory-title">Repository contents</h3>
-                            </div>
-                            <p id="ouisync-directory-path" class="ouisync-directory-path">/</p>
-                            <ul id="ouisync-directory-list" class="ouisync-directory-list"></ul>
-                            <label class="ouisync-copy-target-label" for="ouisync-copy-target">Copy destination directory</label>
-                            <input id="ouisync-copy-target" type="text" value="." spellcheck="false">
-                            <p id="ouisync-copy-status" class="ouisync-settings-hint" aria-live="polite"></p>
-                        </section>
-                        <details class="ouisync-inventory-card ouisync-settings-card settings-more">
-                            <summary class="settings-more-summary">More</summary>
-                            <h3 id="ouisync-settings-title">Repository settings</h3>
-                            <p id="ouisync-settings-repository" class="ouisync-settings-repository"></p>
-                            <label class="ouisync-setting-row"><input id="ouisync-setting-dht" type="checkbox" disabled><span id="ouisync-setting-dht-label">DHT</span></label>
-                            <label class="ouisync-setting-row"><input id="ouisync-setting-pex" type="checkbox" disabled><span id="ouisync-setting-pex-label">Peer Exchange</span></label>
-                            <label class="ouisync-setting-row"><input id="ouisync-setting-cache" type="checkbox" disabled><span id="ouisync-setting-cache-label">Use Cache Servers</span></label>
-                            <p id="ouisync-settings-hint" class="ouisync-settings-hint" aria-live="polite"></p>
-                            <div class="ouisync-mount-actions">
-                                <button id="ouisync-nudge-sync" type="button" disabled>Nudge sync</button>
-                            </div>
-                            <p id="ouisync-nudge-status" class="ouisync-settings-hint" aria-live="polite"></p>
-                            <hr>
-                            <h4 id="ouisync-mount-title">Read-only mount</h4>
-                            <p id="ouisync-mount-status" class="ouisync-settings-hint" aria-live="polite"></p>
-                            <div class="ouisync-mount-actions">
-                                <button id="ouisync-mount-start" type="button" disabled>Mount</button>
-                                <button id="ouisync-mount-stop" type="button" disabled>Unmount</button>
-                                <button id="ouisync-mount-force-stop" type="button" disabled>Force unmount</button>
-                            </div>
-                        </details>
+                <section id="share-panel" class="share-panel" hidden>
+                    <p id="share-status" class="provider-frame-status" aria-live="polite"></p>
+                    <div class="share-table-wrap">
+                        <table class="share-table">
+                            <thead><tr>
+                                <th id="share-th-name">Name</th><th id="share-th-state">State</th><th id="share-th-progress">Progress</th><th id="share-th-size">Size</th><th id="share-th-peers">Peers</th><th id="share-th-download">Downloaded</th><th id="share-th-upload">Uploaded</th>
+                            </tr></thead>
+                            <tbody id="share-channel-list"></tbody>
+                        </table>
                     </div>
                 </section>
                 <div id="provider-frame-status" class="provider-frame-status">
@@ -851,14 +780,6 @@
                 ></iframe>
             </div>
         </section>
-        <dialog id="ouisync-debug-modal" class="ouisync-debug-modal" aria-labelledby="ouisync-debug-modal-title">
-            <div class="ouisync-debug-modal-head">
-                <h2 id="ouisync-debug-modal-title">Ouisync diagnostics</h2>
-                <button id="ouisync-debug-modal-close" type="button" aria-label="Close">×</button>
-            </div>
-            <pre id="ouisync-debug-log" class="ouisync-debug-log" aria-live="polite"></pre>
-        </dialog>
-
         <section
             id="settings-panel"
             class="panel settings-panel settings tab-panel hud-settings"
@@ -1016,16 +937,6 @@
                         <details class="settings-more" data-settings-more="storage">
                             <summary class="settings-more-summary">More</summary>
                             <div class="settings-field">
-                                <label for="ouisync-storage-input" id="label-ouisync-storage"
-                                    >Ouisync repository storage (optional)</label
-                                >
-                                <input
-                                    id="ouisync-storage-input"
-                                    type="text"
-                                    placeholder="Use install path"
-                                />
-                            </div>
-                            <div class="settings-field">
                                 <label class="inline-check" for="sync-only-mode-checkbox">
                                     <input
                                         id="sync-only-mode-checkbox"
@@ -1175,11 +1086,11 @@
                                 <button id="sync-mode-internet-btn" type="button">
                                     Resilio Internet Mode
                                 </button>
-                                <button id="ouisync-mode-lan-btn" type="button">
-                                    Ouisync LAN Mode
+                                <button id="share-mode-lan-btn" type="button">
+                                    LLNG Share LAN Mode
                                 </button>
-                                <button id="ouisync-mode-internet-btn" type="button">
-                                    Ouisync Internet Mode
+                                <button id="share-mode-internet-btn" type="button">
+                                    LLNG Share Internet Mode
                                 </button>
                                 <button id="set-network-private-btn" type="button">
                                     Set Local Network To Private
@@ -2083,7 +1994,7 @@
                             <option value="all">All logs</option>
                             <option value="lanlauncherng">LANLauncherNG</option>
                             <option value="resilio">Resilio</option>
-                            <option value="ouisync">Ouisync</option>
+                            <option value="iroh">LLNG Share</option>
                             <option value="unknown">Unknown</option>
                         </select>
                     </label>
@@ -2364,7 +2275,7 @@
                     >Provider Type</label
                 >
                 <select id="extra-sync-provider-type">
-                    <option value="ouisync" data-i18n="settings.extra_sync_provider_type_ouisync">Ouisync</option>
+                    <option value="iroh" data-i18n="settings.extra_sync_provider_type_iroh">LLNG Share</option>
                     <option value="resilio" data-i18n="settings.extra_sync_provider_type_resilio">Resilio</option>
                 </select>
                 <label class="inline-check" for="extra-sync-is-provider">

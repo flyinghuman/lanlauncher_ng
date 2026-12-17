@@ -86,17 +86,11 @@
     settingsDirty: false,
     activeTab: localStorage.getItem("llng.active_tab") || "home",
     activeStatusProvider:
-      localStorage.getItem("llng.active_status_provider") || "resilio",
+      localStorage.getItem("llng.active_status_provider") || "iroh",
     activeProviderTab:
-      localStorage.getItem("llng.active_provider_tab") || "ouisync",
-    ouisyncInventoryLoading: false,
-    ouisyncInventoryRefreshPending: false,
-    ouisyncInventoryLastRefresh: 0,
-    ouisyncSelectedRepositoryHash: "",
-    ouisyncDirectoryPath: "/",
-    ouisyncCopyBusy: false,
-    ouisyncNudgeBusy: false,
-    ouisyncNudgeHash: "",
+      localStorage.getItem("llng.active_provider_tab") || "iroh",
+    shareChannelsLoading: false,
+    shareChannelsLastRefresh: 0,
     shutdownUpdatePollTimer: 0,
     shutdownUpdateAutoCloseTimer: 0,
     shutdownUpdateSessionId: "",
@@ -290,44 +284,12 @@
     settingsPanel: document.getElementById("settings-panel"),
     logsPanel: document.getElementById("logs-panel"),
     providerTabs: {
-      ouisync: document.getElementById("provider-tab-ouisync-btn"),
+      iroh: document.getElementById("provider-tab-iroh-btn"),
       resilio: document.getElementById("provider-tab-resilio-btn"),
     },
-    ouisyncNativePanel: document.getElementById("ouisync-native-panel"),
-    ouisyncInventoryStatus: document.getElementById("ouisync-inventory-status"),
-    ouisyncHealthSummary: document.getElementById("ouisync-health-summary"),
-    ouisyncCatalogList: document.getElementById("ouisync-catalog-list"),
-    ouisyncRepositoryList: document.getElementById("ouisync-repository-list"),
-    ouisyncDirectoryPath: document.getElementById("ouisync-directory-path"),
-    ouisyncDirectoryList: document.getElementById("ouisync-directory-list"),
-    ouisyncDirectoryUp: document.getElementById("ouisync-directory-up"),
-    ouisyncSettingsRepository: document.getElementById("ouisync-settings-repository"),
-    ouisyncSettingsHint: document.getElementById("ouisync-settings-hint"),
-    ouisyncSettingDht: document.getElementById("ouisync-setting-dht"),
-    ouisyncSettingPex: document.getElementById("ouisync-setting-pex"),
-    ouisyncSettingCache: document.getElementById("ouisync-setting-cache"),
-    ouisyncMountStatus: document.getElementById("ouisync-mount-status"),
-    ouisyncMountStart: document.getElementById("ouisync-mount-start"),
-    ouisyncMountStop: document.getElementById("ouisync-mount-stop"),
-    ouisyncMountForceStop: document.getElementById("ouisync-mount-force-stop"),
-    ouisyncCopyTarget: document.getElementById("ouisync-copy-target"),
-    ouisyncCopyStatus: document.getElementById("ouisync-copy-status"),
-    ouisyncNudgeSync: document.getElementById("ouisync-nudge-sync"),
-    ouisyncNudgeStatus: document.getElementById("ouisync-nudge-status"),
-    ouisyncPeersCard: document.getElementById("ouisync-peers-card"),
-    ouisyncPeersHint: document.getElementById("ouisync-peers-hint"),
-    ouisyncPeerList: document.getElementById("ouisync-peer-list"),
-    ouisyncPeerListeners: document.getElementById("ouisync-peer-listeners"),
-    ouisyncPeerAddForm: document.getElementById("ouisync-peer-add-form"),
-    ouisyncPeerAddInput: document.getElementById("ouisync-peer-add-input"),
-    ouisyncPeerAddButton: document.getElementById("ouisync-peer-add-button"),
-    ouisyncPeerStatus: document.getElementById("ouisync-peer-status"),
-    ouisyncDebugHealth: document.getElementById("ouisync-debug-health"),
-    ouisyncDebugSeed: document.getElementById("ouisync-debug-seed"),
-    ouisyncResetSeed: document.getElementById("ouisync-reset-seed"),
-    ouisyncDebugModal: document.getElementById("ouisync-debug-modal"),
-    ouisyncDebugModalClose: document.getElementById("ouisync-debug-modal-close"),
-    ouisyncDebugLog: document.getElementById("ouisync-debug-log"),
+    sharePanel: document.getElementById("share-panel"),
+    shareStatus: document.getElementById("share-status"),
+    shareChannelList: document.getElementById("share-channel-list"),
     providerFrameStatus: document.getElementById("provider-frame-status"),
     providerIframe: document.getElementById("provider-iframe"),
     providerOpenExternalBtn: document.getElementById(
@@ -582,8 +544,6 @@
     lanServerSettingsStatus: document.getElementById("lan-server-settings-status"),
     labelStorage: document.getElementById("label-storage"),
     storageInput: document.getElementById("storage-input"),
-    ouisyncStorageInput: document.getElementById("ouisync-storage-input"),
-    labelOuisyncStorage: document.getElementById("label-ouisync-storage"),
     storageSelect: document.getElementById("storage-select"),
     labelLinuxRuntime: document.getElementById("label-linux-runtime"),
     linuxRuntimeSelect: document.getElementById("linux-runtime-select"),
@@ -604,8 +564,8 @@
     syncModeLanBtn: document.getElementById("sync-mode-lan-btn"),
     syncModeInternetBtn: document.getElementById("sync-mode-internet-btn"),
     setNetworkPrivateBtn: document.getElementById("set-network-private-btn"),
-    ouisyncModeLanBtn: document.getElementById("ouisync-mode-lan-btn"),
-    ouisyncModeInternetBtn: document.getElementById("ouisync-mode-internet-btn"),
+    shareModeLanBtn: document.getElementById("share-mode-lan-btn"),
+    shareModeInternetBtn: document.getElementById("share-mode-internet-btn"),
     extraSyncTitle: document.getElementById("extra-sync-title"),
     extraSyncAddBtn: document.getElementById("extra-sync-add-btn"),
     extraSyncImportBtn: document.getElementById("extra-sync-import-btn"),
@@ -1625,14 +1585,10 @@
       return t("game.provider_iroh", "LLNG Share");
     }
     return t(
-      providerType === "ouisync"
-        ? "game.provider_ouisync"
-        : providerType === "local"
+      providerType === "local"
           ? "game.provider_local"
           : "game.provider_resilio",
-      providerType === "ouisync"
-        ? "Ouisync"
-        : providerType === "local"
+      providerType === "local"
           ? "Local"
           : "Resilio",
     );
@@ -1677,7 +1633,7 @@
       value === "lanlauncherng" ||
       value === "sync" ||
       value === "resilio" ||
-      value === "ouisync" ||
+      value === "iroh" ||
       value === "unknown"
     ) {
       if (value === "app") {
@@ -1699,7 +1655,7 @@
       value === "lanlauncherng" ||
       value === "sync" ||
       value === "resilio" ||
-      value === "ouisync" ||
+      value === "iroh" ||
       value === "unknown"
     ) {
       if (value === "app") {
@@ -1724,8 +1680,8 @@
         return t("logs.source_lanlauncherng", "LANLauncherNG");
       case "resilio":
         return t("logs.source_resilio", "Resilio");
-      case "ouisync":
-        return t("logs.source_ouisync", "Ouisync");
+      case "iroh":
+        return t("logs.source_iroh", "LLNG Share");
       default:
         return t("logs.source_unknown", "Unknown");
     }
@@ -1954,10 +1910,10 @@
 
     el.syncStart.hidden = isLocalGame;
     el.syncStop.hidden = isLocalGame;
-    const isOuisyncGame = ["ouisync", "iroh"].includes(selectedGameProviderType());
+    const isShareGame = selectedGameProviderType() === "iroh";
     if (el.syncRemoveData) {
-      el.syncRemoveData.hidden = isLocalGame || !isOuisyncGame || !state.selectedGameSync?.repository_present;
-      el.syncRemoveData.disabled = !isOuisyncGame || gameBusy;
+      el.syncRemoveData.hidden = isLocalGame || !isShareGame || !state.selectedGameSync?.repository_present;
+      el.syncRemoveData.disabled = !isShareGame || gameBusy;
     }
     el.syncStart.disabled = !canStartSync || isLocalGame;
     el.syncStop.disabled = !canStopSync || isLocalGame;
@@ -1993,7 +1949,7 @@
       gameInstalled ||
       Boolean(state.selectedGameStatus?.game_dir_exists) ||
       syncProgress > 0 ||
-      (["ouisync", "iroh"].includes(selectedGameProviderType()) && Boolean(state.selectedGameSync?.repository_present));
+      (selectedGameProviderType() === "iroh" && Boolean(state.selectedGameSync?.repository_present));
     el.deleteGameBtn.disabled = !hasSelectedGame || gameInstalling || !(isLocalGame || gameHasData);
     if (el.installProtonCommonDepsBtn) {
       el.installProtonCommonDepsBtn.hidden = !showPrefixDeps;
@@ -2375,11 +2331,11 @@
     if (el.syncModeInternetBtn) {
       el.syncModeInternetBtn.disabled = disabled;
     }
-    if (el.ouisyncModeLanBtn) {
-      el.ouisyncModeLanBtn.disabled = disabled;
+    if (el.shareModeLanBtn) {
+      el.shareModeLanBtn.disabled = disabled;
     }
-    if (el.ouisyncModeInternetBtn) {
-      el.ouisyncModeInternetBtn.disabled = disabled;
+    if (el.shareModeInternetBtn) {
+      el.shareModeInternetBtn.disabled = disabled;
     }
     if (el.setNetworkPrivateBtn) {
       el.setNetworkPrivateBtn.disabled = state.settings.platform !== "windows";
@@ -2685,10 +2641,7 @@
 
   function normalizeProviderTabName(raw) {
     const value = String(raw || "").trim().toLowerCase();
-    if (value === "ouisync") {
-      return value;
-    }
-    return "resilio";
+    return value === "resilio" ? value : "iroh";
   }
 
   function providerInterfaceList() {
@@ -2723,7 +2676,7 @@
         (item) => item.provider_type === normalized,
       ) || {
         provider_type: normalized,
-        title: normalized === "ouisync" ? "Ouisync" : "Resilio",
+        title: normalized === "iroh" ? "LLNG Share" : "Resilio",
         iframe_url: "",
         open_url: "",
         running: false,
@@ -2978,224 +2931,6 @@
     }
   }
 
-  function renderOuisyncInventory(payload) {
-    if (!el.ouisyncInventoryStatus || !el.ouisyncRepositoryList) {
-      return;
-    }
-    const repositories = Array.isArray(payload?.repositories)
-      ? payload.repositories
-      : [];
-    const catalog = Array.isArray(payload?.catalog) ? payload.catalog : [];
-    const repositoryByHash = new Map(
-      repositories.map((item) => [String(item.info_hash || "").toLowerCase(), item]),
-    );
-    const network = payload?.network || {};
-    const provider = payload?.provider || {};
-    if (el.ouisyncHealthSummary) {
-      const runtime = provider.running
-        ? t("ui.ouisync_runtime_running", "Ouisync process is running")
-        : t("ui.ouisync_runtime_stopped", "Ouisync process is stopped");
-      el.ouisyncHealthSummary.textContent = `${runtime} · ${repositories.length} ${t("ui.ouisync_repository_count", "repositories")} · ${Number(payload?.connected_peer_count || 0)}/${Number(payload?.peer_count || 0)} ${t("ui.ouisync_peers_active", "active/known peers")} · ${t("ui.ouisync_download", "Download")}: ${formatSpeed(Number(network.throughput_rx || 0))} · ${t("ui.ouisync_upload", "Upload")}: ${formatSpeed(Number(network.throughput_tx || 0))}${provider.last_error ? ` · ${provider.last_error}` : ""}`;
-    }
-    if (!payload?.available || payload?.error) {
-      const error = String(payload?.error || "ouisync_session_unavailable");
-      el.ouisyncInventoryStatus.textContent = providerErrorLabel(error) || t(
-        "status.ouisync_unavailable",
-        "Ouisync repository inventory is unavailable.",
-      );
-    } else {
-      el.ouisyncInventoryStatus.textContent = `${t("ui.ouisync_network", "Ouisync network")}: ${formatSpeed(Number(network.throughput_rx || 0))} ${t("sync.down", "down")} / ${formatSpeed(Number(network.throughput_tx || 0))} ${t("sync.up", "up")}`;
-    }
-
-    if (el.ouisyncCatalogList) {
-      el.ouisyncCatalogList.replaceChildren();
-      if (!catalog.length) {
-        const empty = document.createElement("li");
-        empty.textContent = t("ui.ouisync_catalog_empty", "No verified Ouisync games are in the local catalog.");
-        el.ouisyncCatalogList.append(empty);
-      }
-      for (const item of catalog) {
-        const row = document.createElement("li");
-        const title = document.createElement("span");
-        title.textContent = String(item.title || item.game_id || "");
-        const repository = repositoryByHash.get(String(item.info_hash || "").toLowerCase());
-        const stateLabel = document.createElement("small");
-        stateLabel.textContent = repository
-          ? t("ui.ouisync_repository_present", "Repository available")
-          : t("ui.ouisync_repository_not_joined", "Not downloaded");
-        row.append(title, stateLabel);
-        el.ouisyncCatalogList.append(row);
-      }
-    }
-
-    el.ouisyncRepositoryList.replaceChildren();
-    if (!repositories.length) {
-      const empty = document.createElement("tr");
-      const cell = document.createElement("td");
-      cell.colSpan = 6;
-      cell.className = "ouisync-empty-state";
-      cell.textContent = payload?.available
-        ? t("ui.ouisync_repositories_empty", "No Ouisync repositories are currently imported.")
-        : t("ui.ouisync_inventory_waiting", "Start Ouisync to inspect imported repositories.");
-      empty.append(cell);
-      el.ouisyncRepositoryList.append(empty);
-    }
-    for (const repository of repositories) {
-      const row = document.createElement("tr");
-      row.className = "ouisync-repository-row";
-      row.title = String(repository.local_path || "");
-      row.classList.toggle(
-        "is-selected",
-        String(repository.info_hash || "").toLowerCase() === state.ouisyncSelectedRepositoryHash,
-      );
-      row.addEventListener("click", () => {
-        state.ouisyncSelectedRepositoryHash = String(repository.info_hash || "").toLowerCase();
-        state.ouisyncDirectoryPath = "/";
-        refreshOuisyncInventory(true);
-      });
-      const cells = [
-        String(repository.label || repository.game_id || repository.info_hash || ""),
-        `${Number(repository.connected_peer_count ?? payload?.connected_peer_count ?? 0)}/${Number(repository.peer_count ?? payload?.peer_count ?? 0)}`,
-        Number(repository.local_block_count || 0).toLocaleString(),
-        Number(repository.repository_block_count || 0).toLocaleString(),
-        formatSpeed(Number(repository.throughput_rx || 0)),
-        formatSpeed(Number(repository.throughput_tx || 0)),
-      ];
-      for (const [index, value] of cells.entries()) {
-        const cell = document.createElement("td");
-        if (index === 0) {
-          const name = document.createElement("strong");
-          name.textContent = value;
-          const nameButton = document.createElement("button");
-          nameButton.type = "button";
-          nameButton.className = "ouisync-repository-select";
-          nameButton.append(name);
-          const progress = document.createElement("small");
-          const total = Number(repository.repository_block_count || 0);
-          const done = Number(repository.local_block_count || 0);
-          // 0/0 blocks means no snapshot index has arrived yet, not a finished sync.
-          const percent = total > 0 ? Math.min(100, Math.floor(done * 100 / total)) : 0;
-          const progressText = repository.content_verified
-            ? t("ui.ouisync_content_verified", "content complete (verified)")
-            : `${percent}%`;
-          progress.textContent = `${repository.sync_enabled ? t("ui.ouisync_syncing", "Sync enabled") : t("ui.ouisync_paused", "Paused")} · ${progressText} · ${done.toLocaleString()}/${total.toLocaleString()} ${t("ui.ouisync_blocks", "blocks")}`;
-          if (repository.content_verified) {
-            progress.title = t("ui.ouisync_content_verified_hint", "Ouisync's block counter stalled, but every file of the current snapshot was read successfully. The remaining blocks belong to older snapshots.");
-          }
-          cell.append(nameButton, document.createElement("br"), progress);
-        } else {
-          cell.textContent = value;
-        }
-        row.append(cell);
-      }
-      el.ouisyncRepositoryList.append(row);
-    }
-
-    const selected = repositories.find(
-      (item) => String(item.info_hash || "").toLowerCase() === state.ouisyncSelectedRepositoryHash,
-    );
-    const selectedSettings = selected?.settings || {};
-    if (el.ouisyncSettingsRepository) {
-      el.ouisyncSettingsRepository.textContent = selected
-        ? `${t("ui.ouisync_settings_for", "Settings for")}: ${String(selected.game_id || selected.label || selected.info_hash)}`
-        : t("ui.ouisync_select_repository", "Select a repository to browse its files.");
-    }
-    for (const [input, key] of [
-      [el.ouisyncSettingDht, "dht_enabled"],
-      [el.ouisyncSettingPex, "peer_exchange_enabled"],
-      [el.ouisyncSettingCache, "cache_servers_enabled"],
-    ]) {
-      if (!input) continue;
-      input.checked = Boolean(selectedSettings[key]);
-      input.disabled = !selected || !selectedSettings.available ||
-        (key === "cache_servers_enabled" &&
-          (!selectedSettings.cache_servers_writable || selectedSettings.cache_servers_enabled == null));
-    }
-    if (el.ouisyncSettingsHint) {
-      el.ouisyncSettingsHint.textContent = selected && !selectedSettings.cache_servers_writable
-        ? t("ui.ouisync_cache_servers_read_only", "Cache server settings require a repository opened with write access.")
-        : selected && selectedSettings.available && selectedSettings.cache_servers_enabled == null
-          ? t("ui.ouisync_cache_servers_unreachable", "The cache server is unreachable; its setting is unavailable offline.")
-        : selected && !selectedSettings.available
-          ? t("ui.ouisync_settings_sync_disabled", "Enable repository sync to change DHT and Peer Exchange settings.")
-          : "";
-    }
-    if (el.ouisyncDirectoryList) {
-      el.ouisyncDirectoryList.replaceChildren();
-      if (!selected) {
-        const empty = document.createElement("li");
-        empty.textContent = t("ui.ouisync_select_repository", "Select a repository to browse its files.");
-        el.ouisyncDirectoryList.append(empty);
-      } else if (selected.directory_error) {
-        const error = document.createElement("li");
-        error.textContent = providerErrorLabel(selected.directory_error) || t("ui.ouisync_directory_unavailable", "Directory contents are unavailable.");
-        el.ouisyncDirectoryList.append(error);
-      } else if (!selected.entries?.length) {
-        const empty = document.createElement("li");
-        empty.textContent = t("ui.ouisync_directory_empty", "This directory is empty.");
-        el.ouisyncDirectoryList.append(empty);
-      } else {
-        for (const entry of selected.entries) {
-          const row = document.createElement("li");
-          const entryContent = document.createElement("span");
-          if (entry.type === "directory") {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "ouisync-directory-entry";
-            button.textContent = `▸ ${entry.name}`;
-            button.addEventListener("click", () => {
-              state.ouisyncDirectoryPath = String(entry.path || "/");
-              refreshOuisyncInventory(true);
-            });
-            entryContent.append(button);
-          } else {
-            entryContent.textContent = `📄 ${String(entry.name || "")}`;
-          }
-          const copyButton = document.createElement("button");
-          copyButton.type = "button";
-          copyButton.className = "ouisync-copy-entry";
-          copyButton.textContent = t("ui.ouisync_copy_to_disk", "Copy to disk");
-          copyButton.title = t("ui.ouisync_copy_to_disk", "Copy to disk");
-          copyButton.disabled = !selected.game_id || selected.access_mode === "blind";
-          copyButton.addEventListener("click", (event) => {
-            event.stopPropagation();
-            copyOuisyncRepositoryEntry(entry.path, copyButton);
-          });
-          row.append(entryContent, copyButton);
-          el.ouisyncDirectoryList.append(row);
-        }
-      }
-    }
-    if (el.ouisyncDirectoryPath) {
-      el.ouisyncDirectoryPath.textContent = selected ? state.ouisyncDirectoryPath : "/";
-    }
-    if (el.ouisyncDirectoryUp) {
-      el.ouisyncDirectoryUp.disabled =
-        !selected || state.ouisyncDirectoryPath === "/";
-    }
-    const mountPath = String(selected?.mount_point || "");
-    const readOnlyRepository = selected?.access_mode === "read";
-    if (el.ouisyncMountStatus) {
-      el.ouisyncMountStatus.textContent = mountPath
-        ? `${t("ui.ouisync_mounted_at", "Mounted at")}: ${mountPath}`
-        : selected && !readOnlyRepository
-          ? t("ui.ouisync_mount_read_only_required", "Mount requires a repository opened with read-only access.")
-          : selected
-            ? t("ui.ouisync_not_mounted", "Repository is not mounted.")
-            : "";
-    }
-    if (el.ouisyncMountStart) el.ouisyncMountStart.disabled = !selected || !readOnlyRepository || Boolean(mountPath);
-    if (el.ouisyncMountStop) el.ouisyncMountStop.disabled = !selected || !mountPath;
-    if (el.ouisyncMountForceStop) el.ouisyncMountForceStop.disabled = !selected || !mountPath;
-    if (el.ouisyncCopyStatus && !state.ouisyncCopyBusy) el.ouisyncCopyStatus.textContent = "";
-    if (el.ouisyncNudgeSync) el.ouisyncNudgeSync.disabled = !selected || state.ouisyncNudgeBusy;
-    // The nudge result belongs to one repository; drop it when another is selected.
-    if (el.ouisyncNudgeStatus && (!selected || state.ouisyncNudgeHash !== state.ouisyncSelectedRepositoryHash)) {
-      el.ouisyncNudgeStatus.textContent = "";
-    }
-    renderOuisyncPeers(payload, Boolean(selected));
-  }
-
   function formatBytes(value) {
     const units = ["B", "KB", "MB", "GB", "TB"];
     let amount = Math.max(0, Number(value || 0));
@@ -3207,285 +2942,58 @@
     return `${amount.toLocaleString(undefined, { maximumFractionDigits: unit ? 1 : 0 })} ${units[unit]}`;
   }
 
-  function renderOuisyncPeers(payload, repositorySelected) {
-    if (!el.ouisyncPeersCard || !el.ouisyncPeerList) return;
-    // Peers are session-wide in Ouisync; show them once a repository is selected.
-    el.ouisyncPeersCard.hidden = !repositorySelected;
-    if (!repositorySelected) return;
-    const peers = Array.isArray(payload?.peers) ? payload.peers : [];
-    const stateOrder = { active: 0, handshaking: 1, connecting: 2, known: 3 };
-    peers.sort((a, b) =>
-      (stateOrder[a.state] ?? 4) - (stateOrder[b.state] ?? 4) ||
-      String(a.addr || "").localeCompare(String(b.addr || "")));
-    el.ouisyncPeerList.replaceChildren();
-    if (!peers.length) {
-      const row = document.createElement("tr");
-      const cell = document.createElement("td");
-      cell.colSpan = 8;
-      cell.textContent = t("ui.ouisync_peers_empty", "No peers are known yet.");
-      row.append(cell);
-      el.ouisyncPeerList.append(row);
-    }
-    for (const peer of peers) {
-      const row = document.createElement("tr");
-      const protocol = String(peer.protocol || "").toUpperCase();
-      const values = [
-        protocol ? `${String(peer.address || "")} (${protocol})` : String(peer.addr || ""),
-        t(`ui.ouisync_peer_source_${peer.source}`, String(peer.source || "")),
-        t(`ui.ouisync_peer_state_${peer.state}`, String(peer.state || "")),
-        formatSpeed(Number(peer.throughput_rx || 0)),
-        formatSpeed(Number(peer.throughput_tx || 0)),
-        formatBytes(peer.bytes_rx),
-        formatBytes(peer.bytes_tx),
-      ];
-      for (const value of values) {
-        const cell = document.createElement("td");
-        cell.textContent = value;
-        row.append(cell);
-      }
-      const actionCell = document.createElement("td");
-      if (peer.user_provided) {
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "ouisync-peer-remove";
-        remove.textContent = t("ui.ouisync_peer_remove", "Remove");
-        remove.addEventListener("click", () => runOuisyncPeerAction("remove", String(peer.addr || ""), remove));
-        actionCell.append(remove);
-      }
-      row.append(actionCell);
-      el.ouisyncPeerList.append(row);
-    }
-    if (el.ouisyncPeerListeners) {
-      const listeners = Array.isArray(payload?.listener_addrs) ? payload.listener_addrs : [];
-      el.ouisyncPeerListeners.textContent = listeners.length
-        ? `${t("ui.ouisync_peer_listeners", "This device listens on")}: ${listeners.join(", ")} · ${t("ui.ouisync_peer_listeners_hint", "On another device, add this device's LAN IP address with this port.")}`
-        : "";
-    }
+  const SHARE_PHASES = ["publishing", "complete", "downloading", "checking", "waiting"];
+
+  function shareChannelState(channel) {
+    if (channel.paused) return t("ui.share_phase_paused", "Paused");
+    if (channel.error) return t(`status.error_${channel.error}`, channel.error);
+    const phase = SHARE_PHASES.includes(channel.phase) ? channel.phase : "waiting";
+    return t(`ui.share_phase_${phase}`, phase);
   }
 
-  async function nudgeOuisyncRepository() {
-    if (!state.ouisyncSelectedRepositoryHash || state.ouisyncNudgeBusy) return;
-    const infoHash = state.ouisyncSelectedRepositoryHash;
-    const showStatus = (text) => {
-      if (el.ouisyncNudgeStatus && state.ouisyncSelectedRepositoryHash === infoHash) {
-        el.ouisyncNudgeStatus.textContent = text;
-      }
-    };
-    state.ouisyncNudgeBusy = true;
-    state.ouisyncNudgeHash = infoHash;
-    if (el.ouisyncNudgeSync) el.ouisyncNudgeSync.disabled = true;
-    showStatus(t("ui.ouisync_nudge_working", "Nudging repository sync…"));
-    try {
-      const response = await apiPost("/sync/providers/ouisync/repository-action", {
-        action: "nudge",
-        info_hash: infoHash,
-      });
-      const result = response?.result || {};
-      if (!result.ok) throw new Error(result.message || "ouisync_repository_nudge_failed");
-      const actions = (Array.isArray(result.actions) ? result.actions : [])
-        .map((action) => t(`ui.ouisync_nudge_action_${action}`, action));
-      showStatus(`${t("ui.ouisync_nudge_done", "Sync nudged")}: ${actions.join(", ") || "-"}`);
-    } catch (error) {
-      showStatus(`${t("ui.ouisync_nudge_failed", "Could not nudge sync")}: ${providerErrorLabel(String(error?.message || error)) || String(error?.message || error)}`);
-    } finally {
-      state.ouisyncNudgeBusy = false;
-      await refreshOuisyncInventory(true);
-    }
-  }
-
-  async function runOuisyncPeerAction(action, address, button) {
-    if (!address) return;
-    if (button) button.disabled = true;
-    if (el.ouisyncPeerStatus) el.ouisyncPeerStatus.textContent = t("ui.ouisync_peer_working", "Updating peers…");
-    try {
-      const response = await apiPost("/sync/providers/ouisync/peers", { action, address });
-      const result = response?.result || {};
-      if (!result.ok) throw new Error(result.message || "ouisync_peer_action_failed");
-      if (el.ouisyncPeerStatus) {
-        el.ouisyncPeerStatus.textContent = `${t(action === "add" ? "ui.ouisync_peer_added" : "ui.ouisync_peer_removed", action === "add" ? "Peer added" : "Peer removed")}: ${result.address || address}`;
-      }
-      if (action === "add" && el.ouisyncPeerAddInput) el.ouisyncPeerAddInput.value = "";
-    } catch (error) {
-      if (el.ouisyncPeerStatus) {
-        el.ouisyncPeerStatus.textContent = `${t("ui.ouisync_peer_action_failed", "Peer update failed")}: ${providerErrorLabel(String(error?.message || error)) || String(error?.message || error)}`;
-      }
-    } finally {
-      if (button) button.disabled = false;
-      await refreshOuisyncInventory(true);
-    }
-  }
-
-  async function refreshOuisyncInventory(force = false) {
-    if (!el.ouisyncNativePanel || el.ouisyncNativePanel.hidden) {
-      return;
-    }
-    if (state.ouisyncInventoryLoading) {
-      state.ouisyncInventoryRefreshPending =
-        state.ouisyncInventoryRefreshPending || force;
-      return;
-    }
-    if (!force && Date.now() - state.ouisyncInventoryLastRefresh < 5000) {
-      return;
-    }
-    state.ouisyncInventoryLoading = true;
-    state.ouisyncInventoryLastRefresh = Date.now();
-    try {
-      const query = new URLSearchParams({ locale: state.locale || "en" });
-      if (state.ouisyncSelectedRepositoryHash) {
-        query.set("info_hash", state.ouisyncSelectedRepositoryHash);
-        query.set("path", state.ouisyncDirectoryPath || "/");
-      }
-      const payload = await apiGet(`/sync/providers/ouisync/repositories?${query.toString()}`);
-      renderOuisyncInventory(payload);
-    } catch (error) {
-      renderOuisyncInventory({
-        available: false,
-        error: String(error?.message || "ouisync_session_unavailable"),
-        repositories: [],
-        catalog: [],
-        network: {},
-      });
-    } finally {
-      state.ouisyncInventoryLoading = false;
-      if (state.ouisyncInventoryRefreshPending) {
-        state.ouisyncInventoryRefreshPending = false;
-        refreshOuisyncInventory(true);
-      }
-    }
-  }
-
-  async function updateOuisyncRepositorySetting(key, value, input) {
-    if (!state.ouisyncSelectedRepositoryHash || !input) return;
-    input.disabled = true;
-    if (el.ouisyncSettingsHint) {
-      el.ouisyncSettingsHint.textContent = t("ui.ouisync_settings_saving", "Saving repository settings…");
-    }
-    try {
-      const response = await apiPost("/sync/providers/ouisync/settings", {
-        info_hash: state.ouisyncSelectedRepositoryHash,
-        settings: { [key]: value },
-      });
-      const result = response?.result || {};
-      if (!result.ok) throw new Error(result.message || "ouisync_repository_settings_update_failed");
-      if (el.ouisyncSettingsHint) {
-        el.ouisyncSettingsHint.textContent = t("ui.ouisync_settings_saved", "Repository setting updated.");
-      }
-      await refreshOuisyncInventory(true);
-    } catch (error) {
-      if (el.ouisyncSettingsHint) {
-        el.ouisyncSettingsHint.textContent = `${t("ui.ouisync_settings_failed", "Could not update repository setting")}: ${providerErrorLabel(String(error?.message || error)) || String(error?.message || error)}`;
-      }
-      await refreshOuisyncInventory(true);
-    }
-  }
-
-  async function runOuisyncMountAction(action) {
-    if (!state.ouisyncSelectedRepositoryHash) return;
-    if (action === "force-unmount" && !window.confirm(t("ui.ouisync_force_unmount_confirm", "This restarts Ouisync and briefly interrupts synchronization to release open mount handles. Continue?"))) return;
-    for (const button of [el.ouisyncMountStart, el.ouisyncMountStop, el.ouisyncMountForceStop]) {
-      if (button) button.disabled = true;
-    }
-    if (el.ouisyncMountStatus) el.ouisyncMountStatus.textContent = t("ui.ouisync_mount_working", "Applying mount action…");
-    try {
-      const response = await apiPost("/sync/providers/ouisync/repository-action", {
-        action,
-        info_hash: state.ouisyncSelectedRepositoryHash,
-      });
-      const result = response?.result || {};
-      if (!result.ok) throw new Error(result.message || "ouisync_mount_action_failed");
-      await refreshOuisyncInventory(true);
-    } catch (error) {
-      if (el.ouisyncMountStatus) el.ouisyncMountStatus.textContent = providerErrorLabel(String(error?.message || error)) || String(error?.message || error);
-      await refreshOuisyncInventory(true);
-    }
-  }
-
-  async function copyOuisyncRepositoryEntry(entryPath, button) {
-    if (!state.ouisyncSelectedRepositoryHash || !button) return;
-    state.ouisyncCopyBusy = true;
-    button.disabled = true;
-    if (el.ouisyncCopyStatus) el.ouisyncCopyStatus.textContent = t("ui.ouisync_copying", "Copying repository entry to disk…");
-    try {
-      const response = await apiPost("/sync/providers/ouisync/copy-entry", {
-        info_hash: state.ouisyncSelectedRepositoryHash,
-        path: entryPath,
-        destination_directory: el.ouisyncCopyTarget?.value || ".",
-      });
-      const result = response?.result || {};
-      if (!result.ok) throw new Error(result.message || "ouisync_repository_entry_copy_failed");
-      if (el.ouisyncCopyStatus) el.ouisyncCopyStatus.textContent = `${t("ui.ouisync_copied_to", "Copied to")}: ${result.destination || ""}`;
-    } catch (error) {
-      if (el.ouisyncCopyStatus) el.ouisyncCopyStatus.textContent = `${t("ui.ouisync_copy_failed", "Copy failed")}: ${providerErrorLabel(String(error?.message || error)) || String(error?.message || error)}`;
-    } finally {
-      state.ouisyncCopyBusy = false;
-      button.disabled = false;
-    }
-  }
-
-  async function runOuisyncDebugAction(action) {
-    if (!el.ouisyncDebugModal || !el.ouisyncDebugLog) return;
-    const labels = {
-      health: t("ui.ouisync_debug_health_title", "Checking Ouisync"),
-      "ng-provider": t("ui.ouisync_debug_seed_title", "Checking ng_provider"),
-      "reset-ng-provider": t("ui.ouisync_debug_reset_title", "Resetting ng_provider"),
-    };
-    el.ouisyncDebugLog.textContent = `${labels[action] || action}…\n`;
-    if (!el.ouisyncDebugModal.open) el.ouisyncDebugModal.showModal();
-    const buttons = [el.ouisyncDebugHealth, el.ouisyncDebugSeed, el.ouisyncResetSeed];
-    buttons.forEach((button) => { if (button) button.disabled = true; });
-    const seenProviderLines = new Set();
-    const providerLogTimer = window.setInterval(async () => {
-      try {
-        const payload = await apiGet("/debug/log?limit=30");
-        const entries = payload?.logs?.providers || payload?.logs?.sync || [];
-        for (const entry of entries) {
-          const message = String(entry?.msg || entry?.message || "").trim();
-          if (!message || seenProviderLines.has(message)) continue;
-          seenProviderLines.add(message);
-          el.ouisyncDebugLog.textContent += `${t("ui.ouisync_debug_provider_log", "Ouisync log")}: ${message}\n`;
-          el.ouisyncDebugLog.scrollTop = el.ouisyncDebugLog.scrollHeight;
+  function renderShareChannels(payload) {
+    if (!el.shareStatus || !el.shareChannelList) return;
+    const channels = Array.isArray(payload?.channels) ? payload.channels : [];
+    el.shareStatus.textContent = !payload?.available
+      ? t("ui.share_unavailable", "LLNG Share is not running.")
+      : channels.length
+        ? ""
+        : t("ui.share_empty", "Nothing is being downloaded or offered yet.");
+    el.shareChannelList.replaceChildren(
+      ...channels.map((channel) => {
+        const row = document.createElement("tr");
+        const total = Number(channel.total_bytes || 0);
+        const done = Number(channel.done_bytes || 0);
+        const values = [
+          String(channel.name || ""),
+          shareChannelState(channel),
+          total ? `${Math.floor((Math.min(done, total) / total) * 100)} %` : "-",
+          total ? formatBytes(total) : "-",
+          String(Number(channel.peers || 0)),
+          formatBytes(channel.downloaded),
+          formatBytes(channel.uploaded),
+        ];
+        for (const value of values) {
+          const cell = document.createElement("td");
+          cell.textContent = value;
+          row.append(cell);
         }
-      } catch (_error) {
-        // Keep the action modal usable when provider logs are temporarily unavailable.
-      }
-    }, 500);
+        return row;
+      }),
+    );
+  }
+
+  async function refreshShareChannels(force = false) {
+    if (state.shareChannelsLoading) return;
+    if (!force && Date.now() - state.shareChannelsLastRefresh < 2000) return;
+    state.shareChannelsLoading = true;
+    state.shareChannelsLastRefresh = Date.now();
     try {
-      const response = await fetch("/sync/providers/ouisync/debug", {
-        method: "POST",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
-      });
-      const payload = await response.json();
-      const result = payload?.result || {};
-      const lines = Array.isArray(result.lines) ? result.lines : [];
-      for (const line of lines) {
-        const label = t(String(line.key || ""), String(line.key || ""));
-        let value = String(line.value || "");
-        if (value === "true") value = t("ui.yes", "yes");
-        else if (value === "false") value = t("ui.no", "no");
-        else if (value === "present") value = t("ui.ouisync_present", "present");
-        else if (value === "missing") value = t("ui.ouisync_missing", "missing");
-        else if (value === "connected") value = t("ui.ouisync_connected", "connected");
-        else if (value === "unavailable") value = t("ui.ouisync_unavailable", "unavailable");
-        else if (value === "available") value = t("ui.ouisync_available", "available");
-        else if (value.startsWith("ui.")) value = t(value, value);
-        const lineState = String(line.state || "");
-        if (lineState === "present") value += ` (${t("ui.ouisync_present", "present")})`;
-        else if (lineState === "missing") value += ` (${t("ui.ouisync_missing", "missing")})`;
-        el.ouisyncDebugLog.textContent += `${label}${value ? `: ${value}` : ""}\n`;
-        el.ouisyncDebugLog.scrollTop = el.ouisyncDebugLog.scrollHeight;
-      }
-      const outcome = response.ok && result.ok
-        ? t("ui.ouisync_debug_complete", "Completed successfully.")
-        : `${t("ui.ouisync_debug_failed", "Check failed")}: ${result.message || `HTTP ${response.status}`}`;
-      el.ouisyncDebugLog.textContent += `${outcome}\n`;
-      if (action === "reset-ng-provider") refreshOuisyncInventory(true);
-    } catch (error) {
-      el.ouisyncDebugLog.textContent += `${t("ui.ouisync_debug_request_failed", "Request failed")}: ${String(error?.message || error)}\n`;
+      renderShareChannels(await apiGet("/sync/providers/iroh/channels"));
+    } catch (_error) {
+      renderShareChannels({ available: false });
     } finally {
-      window.clearInterval(providerLogTimer);
-      buttons.forEach((button) => { if (button) button.disabled = false; });
+      state.shareChannelsLoading = false;
     }
   }
 
@@ -3493,16 +3001,16 @@
     if (!el.providerFrameStatus) {
       return;
     }
-    const isOuisync = state.activeProviderTab === "ouisync";
-    if (el.ouisyncNativePanel) {
-      el.ouisyncNativePanel.hidden = !isOuisync;
+    const isShare = state.activeProviderTab === "iroh";
+    if (el.sharePanel) {
+      el.sharePanel.hidden = !isShare;
     }
     if (el.providerIframe) {
-      el.providerIframe.hidden = isOuisync;
+      el.providerIframe.hidden = isShare;
     }
-    el.providerFrameStatus.hidden = isOuisync;
-    if (isOuisync) {
-      refreshOuisyncInventory();
+    el.providerFrameStatus.hidden = isShare;
+    if (isShare) {
+      refreshShareChannels();
       if (el.providerOpenExternalBtn) {
         el.providerOpenExternalBtn.disabled = true;
         el.providerOpenExternalBtn.dataset.url = "";
@@ -3513,7 +3021,7 @@
       return;
     }
     const provider = providerInterfaceForType(state.activeProviderTab);
-    const title = provider.title || (provider.provider_type === "ouisync" ? "Ouisync" : "Resilio");
+    const title = provider.title || "Resilio";
     const iframeUrl = provider.iframe_url || "";
     const openUrl = provider.open_url || iframeUrl;
     const runningText = providerStateLabel(provider.state);
@@ -8940,7 +8448,7 @@
         if (generation === lanPairGeneration) el.lanPairServerStatus.textContent = t("settings.lan_pair_expired", "Approval code expired.");
       }, seconds * 1000);
     } catch (_err) {
-      if (generation === lanPairGeneration) el.lanPairServerStatus.textContent = t("settings.lan_pair_begin_failed", "Could not create a code. Check that Ouisync is running.");
+      if (generation === lanPairGeneration) el.lanPairServerStatus.textContent = t("settings.lan_pair_begin_failed", "Could not create a code. Check that LLNG Share is running.");
     } finally {
       if (generation === lanPairGeneration) button.disabled = false;
     }
@@ -8975,7 +8483,7 @@
         // Specific reasons (no reply, timeout, missing catalog) where known.
         const key = String(error?.message || "");
         const specific = key ? t(`status.error_${key}`, "") : "";
-        el.lanPairStatus.textContent = specific || t("settings.lan_pair_failed", "Connection failed. Check the code, server and Ouisync status.");
+        el.lanPairStatus.textContent = specific || t("settings.lan_pair_failed", "Connection failed. Check the code, server and LLNG Share status.");
       }
     } finally {
       if (generation === lanPairGeneration) {
@@ -9115,7 +8623,7 @@
           `${t("status.provider_name", "Provider")}: ${overall.provider || "-"}`,
           `${t("status.running", "Running")}: ${overall.running ? t("ui.yes", "yes") : t("ui.no", "no")}`,
           `${t("status.resilio_pid", "Resilio PID")}: ${providerPid("resilio")}`,
-          `${t("status.ouisync_pid", "Ouisync PID")}: ${providerPid("ouisync")}`,
+          `${t("status.share_pid", "LLNG Share PID")}: ${providerPid("iroh")}`,
           `${t("status.last_error", "Last error")}: ${providerErrorLabel(overall.last_error) || t("status.no_error", "none")}`,
         ],
       },
@@ -9515,9 +9023,6 @@
     el.storageInput.value = isWindows
       ? state.settings.windows_game_drive_letter
       : state.settings.linux_install_path;
-    if (el.ouisyncStorageInput) {
-      el.ouisyncStorageInput.value = state.settings.ouisync_storage_path || "";
-    }
   }
 
   function updateLinuxRuntimeControl() {
@@ -9939,8 +9444,8 @@
         ? t("settings.extra_sync_is_provider_enabled", "provider")
         : t("settings.extra_sync_is_provider_disabled", "regular");
       const providerType = String(item.game_provider_type || "resilio").toLowerCase();
-      const providerTypeLabel = providerType === "ouisync"
-        ? t("settings.extra_sync_provider_type_ouisync", "Ouisync")
+      const providerTypeLabel = providerType === "iroh"
+        ? t("settings.extra_sync_provider_type_iroh", "LLNG Share")
         : t("settings.extra_sync_provider_type_resilio", "Resilio");
       const hasGameDb = item.has_game_db
         ? t("settings.extra_sync_has_game_db_enabled", "game.db")
@@ -10854,70 +10359,13 @@
         "If the embedded view is blocked, open the provider externally.",
       );
     }
-    if (el.providerTabs.ouisync) {
-      el.providerTabs.ouisync.textContent = t("ui.provider_ouisync", "Ouisync");
+    if (el.providerTabs.iroh) {
+      el.providerTabs.iroh.textContent = t("ui.provider_iroh", "LLNG Share");
     }
-    const ouisyncCatalogTitle = document.getElementById("ouisync-catalog-title");
-    if (ouisyncCatalogTitle) {
-      ouisyncCatalogTitle.textContent = t("ui.ouisync_catalog_title", "Open Source Game Index");
+    for (const [column, fallback] of [["name", "Name"], ["state", "State"], ["progress", "Progress"], ["size", "Size"], ["peers", "Peers"], ["download", "Downloaded"], ["upload", "Uploaded"]]) {
+      const node = document.getElementById(`share-th-${column}`);
+      if (node) node.textContent = t(`ui.share_column_${column}`, fallback);
     }
-    const ouisyncRepositoriesTitle = document.getElementById("ouisync-repositories-title");
-    if (ouisyncRepositoriesTitle) {
-      ouisyncRepositoriesTitle.textContent = t("ui.ouisync_repositories_title", "Repositories");
-    }
-    const ouisyncDirectoryTitle = document.getElementById("ouisync-directory-title");
-    if (ouisyncDirectoryTitle) {
-      ouisyncDirectoryTitle.textContent = t("ui.ouisync_directory_title", "Repository contents");
-    }
-    if (el.ouisyncDirectoryUp) {
-      el.ouisyncDirectoryUp.textContent = t("ui.ouisync_directory_up", "Up");
-    }
-    const ouiText = (id, key, fallback) => {
-      const node = document.getElementById(id);
-      if (node) node.textContent = t(key, fallback);
-    };
-    ouiText("ouisync-health-title", "ui.ouisync_health_title", "Ouisync status");
-    ouiText("ouisync-settings-title", "ui.ouisync_settings_title", "Repository settings");
-    ouiText("ouisync-setting-dht-label", "ui.ouisync_setting_dht", "DHT");
-    ouiText("ouisync-setting-pex-label", "ui.ouisync_setting_pex", "Peer Exchange");
-    ouiText("ouisync-setting-cache-label", "ui.ouisync_setting_cache", "Use Cache Servers");
-    ouiText("ouisync-mount-title", "ui.ouisync_mount_title", "Read-only mount");
-    ouiText("ouisync-mount-start", "ui.ouisync_mount_start", "Mount");
-    ouiText("ouisync-mount-stop", "ui.ouisync_mount_stop", "Unmount");
-    ouiText("ouisync-mount-force-stop", "ui.ouisync_mount_force_stop", "Force unmount");
-    ouiText("ouisync-directory-up", "ui.ouisync_directory_arrow", "↑");
-    if (el.ouisyncDirectoryUp) {
-      el.ouisyncDirectoryUp.textContent = "↑";
-      const upLabel = t("ui.ouisync_directory_up", "Up one directory");
-      el.ouisyncDirectoryUp.title = upLabel;
-      el.ouisyncDirectoryUp.setAttribute("aria-label", upLabel);
-    }
-    const copyTargetLabel = document.querySelector('label[for="ouisync-copy-target"]');
-    if (copyTargetLabel) copyTargetLabel.textContent = t("ui.ouisync_copy_destination", "Copy destination directory");
-    ouiText("ouisync-debug-health", "ui.ouisync_debug_health_button", "Check Ouisync");
-    ouiText("ouisync-debug-seed", "ui.ouisync_debug_seed_button", "Check ng_provider");
-    ouiText("ouisync-reset-seed", "ui.ouisync_debug_reset_button", "Reset and reconnect ng_provider");
-    ouiText("ouisync-th-repository", "ui.ouisync_column_repository", "Repository");
-    ouiText("ouisync-th-peers", "ui.ouisync_column_peers", "Peers");
-    ouiText("ouisync-th-local", "ui.ouisync_column_local", "Local");
-    ouiText("ouisync-th-size", "ui.ouisync_column_size", "Total blocks");
-    ouiText("ouisync-th-download", "ui.ouisync_download", "Download");
-    ouiText("ouisync-th-upload", "ui.ouisync_upload", "Upload");
-    ouiText("ouisync-debug-modal-title", "ui.ouisync_debug_modal_title", "Ouisync diagnostics");
-    ouiText("ouisync-peers-title", "ui.ouisync_peers_title", "Peers");
-    ouiText("ouisync-nudge-sync", "ui.ouisync_nudge_button", "Nudge sync");
-    if (el.ouisyncNudgeSync) el.ouisyncNudgeSync.title = t("ui.ouisync_nudge_hint", "Re-adds known peers, restarts the DHT lookup and reconnects this repository. LLNG also does this automatically when a repository still has no local block after 60 seconds.");
-    ouiText("ouisync-peers-hint", "ui.ouisync_peers_session_hint", "Ouisync reports peers for the whole session, not per repository, so this list applies to all repositories.");
-    ouiText("ouisync-peer-th-address", "ui.ouisync_peer_column_address", "Address");
-    ouiText("ouisync-peer-th-source", "ui.ouisync_peer_column_source", "Source");
-    ouiText("ouisync-peer-th-state", "ui.ouisync_peer_column_state", "State");
-    ouiText("ouisync-peer-th-download", "ui.ouisync_download", "Download");
-    ouiText("ouisync-peer-th-upload", "ui.ouisync_upload", "Upload");
-    ouiText("ouisync-peer-th-received", "ui.ouisync_peer_column_received", "Received");
-    ouiText("ouisync-peer-th-sent", "ui.ouisync_peer_column_sent", "Sent");
-    ouiText("ouisync-peer-add-label", "ui.ouisync_peer_add_label", "Add peer manually (IP:port or quic/IP:port; Ouisync keeps it across restarts)");
-    ouiText("ouisync-peer-add-button", "ui.ouisync_peer_add", "Add");
-    ouiText("ouisync-debug-modal-close", "ui.close", "Close");
 
     el.settingsTitle.textContent = t("settings.title", "Settings");
     el.settingsSectionGeneralTitle.textContent = t(
@@ -11032,8 +10480,8 @@
         "Resilio",
       );
       el.logsSourceFilterSelect.options[3].text = t(
-        "logs.source_ouisync",
-        "Ouisync",
+        "logs.source_iroh",
+        "LLNG Share",
       );
       el.logsSourceFilterSelect.options[4].text = t(
         "logs.source_unknown",
@@ -11127,16 +10575,6 @@
       state.settings.platform === "windows"
         ? t("settings.storage_windows", "Windows drive letter")
         : t("settings.storage_linux", "Install path");
-    if (el.labelOuisyncStorage) {
-      el.labelOuisyncStorage.textContent = t(
-        "settings.ouisync_storage_path",
-        "Ouisync repository storage (optional)",
-      );
-      el.ouisyncStorageInput.placeholder = t(
-        "settings.ouisync_storage_path_placeholder",
-        "Leave empty to use the install path",
-      );
-    }
     el.storageInput.placeholder =
       state.settings.platform === "windows" ? "D" : "/media/library";
     if (el.labelLinuxRuntime) {
@@ -11210,13 +10648,13 @@
       "settings.sync_mode_internet_btn",
       "Resilio Internet Mode",
     );
-    el.ouisyncModeLanBtn.textContent = t(
-      "settings.ouisync_mode_lan_btn",
-      "Ouisync LAN Mode",
+    el.shareModeLanBtn.textContent = t(
+      "settings.share_mode_lan_btn",
+      "LLNG Share LAN Mode",
     );
-    el.ouisyncModeInternetBtn.textContent = t(
-      "settings.ouisync_mode_internet_btn",
-      "Ouisync Internet Mode",
+    el.shareModeInternetBtn.textContent = t(
+      "settings.share_mode_internet_btn",
+      "LLNG Share Internet Mode",
     );
     el.setNetworkPrivateBtn.textContent = t(
       "settings.network_private_btn",
@@ -11337,8 +10775,8 @@
     );
     if (el.extraSyncProviderType?.options?.length >= 2) {
       el.extraSyncProviderType.options[0].textContent = t(
-        "settings.extra_sync_provider_type_ouisync",
-        "Ouisync",
+        "settings.extra_sync_provider_type_iroh",
+        "LLNG Share",
       );
       el.extraSyncProviderType.options[1].textContent = t(
         "settings.extra_sync_provider_type_resilio",
@@ -13087,7 +12525,6 @@
         state.settings.platform === "linux"
           ? String(el.linuxProtonGePathInput?.value || "").trim()
           : state.settings.linux_proton_ge_path,
-      ouisync_storage_path: String(el.ouisyncStorageInput?.value || "").trim(),
     };
 
     try {
@@ -13277,7 +12714,7 @@
         gameId,
         payload?.result?.ok
           ? t("sync.remove_downloaded_data_done", "Downloaded data removed. The installed game was kept.")
-          : t(`status.error_${String(payload?.result?.message || "ouisync_error")}`, failed),
+          : t(`status.error_${String(payload?.result?.message || "share_request_failed")}`, failed),
       );
       await loadSelectedGameSyncStatus();
       await refreshSyncWidgets();
@@ -13976,21 +13413,21 @@
     }
   }
 
-  // Resilio and Ouisync share the handler: LAN mode keeps the provider off the
-  // internet (firewall rules; Ouisync also turns DHT and peer exchange off).
+  // Both providers share the handler: LAN mode keeps the provider off the internet
+  // (firewall rules; LLNG Share also stops using public relays and discovery).
   async function onSetResilioNetworkMode(mode, sourceButton, provider = "resilio") {
     if (!sourceButton) {
       return;
     }
-    const ouisync = provider === "ouisync";
-    const prefix = ouisync ? "settings.ouisync_mode" : "settings.sync_mode";
-    const name = ouisync ? "Ouisync" : "Resilio";
+    const share = provider === "iroh";
+    const prefix = share ? "settings.share_mode" : "settings.sync_mode";
+    const name = share ? "LLNG Share" : "Resilio";
     sourceButton.disabled = true;
     sourceButton.classList.add("is-loading");
     sourceButton.setAttribute("aria-busy", "true");
     try {
       const payload = await apiPost(
-        ouisync ? "/platform/ouisync-network-mode" : "/platform/resilio-network-mode",
+        share ? "/platform/iroh-network-mode" : "/platform/resilio-network-mode",
         { mode },
       );
       if (payload?.result?.ok) {
@@ -14455,25 +13892,6 @@
         }
       });
     }
-    el.ouisyncDebugHealth?.addEventListener("click", () => runOuisyncDebugAction("health"));
-    el.ouisyncSettingDht?.addEventListener("change", (event) => updateOuisyncRepositorySetting("dht_enabled", event.currentTarget.checked, event.currentTarget));
-    el.ouisyncSettingPex?.addEventListener("change", (event) => updateOuisyncRepositorySetting("peer_exchange_enabled", event.currentTarget.checked, event.currentTarget));
-    el.ouisyncSettingCache?.addEventListener("change", (event) => updateOuisyncRepositorySetting("cache_servers_enabled", event.currentTarget.checked, event.currentTarget));
-    el.ouisyncMountStart?.addEventListener("click", () => runOuisyncMountAction("mount"));
-    el.ouisyncNudgeSync?.addEventListener("click", () => nudgeOuisyncRepository());
-    el.ouisyncPeerAddForm?.addEventListener("submit", (event) => {
-      event.preventDefault();
-      runOuisyncPeerAction("add", String(el.ouisyncPeerAddInput?.value || "").trim(), el.ouisyncPeerAddButton);
-    });
-    el.ouisyncMountStop?.addEventListener("click", () => runOuisyncMountAction("unmount"));
-    el.ouisyncMountForceStop?.addEventListener("click", () => runOuisyncMountAction("force-unmount"));
-    el.ouisyncDebugSeed?.addEventListener("click", () => runOuisyncDebugAction("ng-provider"));
-    el.ouisyncResetSeed?.addEventListener("click", () => {
-      if (window.confirm(t("ui.ouisync_debug_reset_confirm", "This deletes the local ng_provider cache and reconnects its trusted repository. Continue?"))) {
-        runOuisyncDebugAction("reset-ng-provider");
-      }
-    });
-    el.ouisyncDebugModalClose?.addEventListener("click", () => el.ouisyncDebugModal?.close());
     if (el.installProtonCommonDepsBtn) {
       el.installProtonCommonDepsBtn.addEventListener(
         "click",
@@ -14547,11 +13965,11 @@
     el.syncModeLanBtn.addEventListener("click", () =>
       onSetResilioNetworkMode("lan", el.syncModeLanBtn),
     );
-    el.ouisyncModeLanBtn.addEventListener("click", () =>
-      onSetResilioNetworkMode("lan", el.ouisyncModeLanBtn, "ouisync"),
+    el.shareModeLanBtn.addEventListener("click", () =>
+      onSetResilioNetworkMode("lan", el.shareModeLanBtn, "iroh"),
     );
-    el.ouisyncModeInternetBtn.addEventListener("click", () =>
-      onSetResilioNetworkMode("internet", el.ouisyncModeInternetBtn, "ouisync"),
+    el.shareModeInternetBtn.addEventListener("click", () =>
+      onSetResilioNetworkMode("internet", el.shareModeInternetBtn, "iroh"),
     );
     el.syncModeInternetBtn.addEventListener("click", () =>
       onSetResilioNetworkMode("internet", el.syncModeInternetBtn),
@@ -14636,16 +14054,6 @@
       button.addEventListener("click", () => {
         setActiveProviderTab(providerType);
         refreshProviderPanel(true);
-      });
-    }
-    if (el.ouisyncDirectoryUp) {
-      el.ouisyncDirectoryUp.addEventListener("click", () => {
-        const parts = String(state.ouisyncDirectoryPath || "/")
-          .split("/")
-          .filter(Boolean);
-        parts.pop();
-        state.ouisyncDirectoryPath = parts.length ? `/${parts.join("/")}` : "/";
-        refreshOuisyncInventory(true);
       });
     }
     if (el.providerOpenExternalBtn) {

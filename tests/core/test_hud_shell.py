@@ -119,13 +119,12 @@ class HudShellStaticTests(unittest.TestCase):
     def test_rarely_used_fields_fold_under_more(self) -> None:
         blocks = dict(re.findall(r'data-settings-more="([a-z]+)">(.*?)</details>', self.html, re.S))
         self.assertEqual(set(blocks), {"storage", "network", "library"})
-        self.assertIn('id="ouisync-storage-input"', blocks["storage"])
         self.assertIn('id="linux-proton-ge-path-input"', blocks["storage"])
         self.assertNotIn('id="linux-runtime-select"', blocks["storage"])
         # Start/stop/status details live under Sync & Provider; the network block has the mode buttons.
         self.assertNotIn('id="service-sync-start"', self.html)
-        self.assertIn('id="ouisync-mode-lan-btn"', blocks["network"])
-        self.assertIn('id="ouisync-mode-internet-btn"', blocks["network"])
+        self.assertIn('id="share-mode-lan-btn"', blocks["network"])
+        self.assertIn('id="share-mode-internet-btn"', blocks["network"])
         self.assertIn('id="sync-mode-lan-btn"', blocks["network"])
         self.assertIn('id="install-prereq-btn"', blocks["library"])
         self.assertIn('t("settings.more", "More")', self.app_js)

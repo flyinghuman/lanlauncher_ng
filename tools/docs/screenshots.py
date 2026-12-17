@@ -271,9 +271,9 @@ SHOTS: dict[str, tuple[str, float]] = {
     "providers": (_TAB.format(tab="providers"), 1.5),
     "providers-repositories": (
         _TAB.format(tab="providers")
-        + "document.getElementById('provider-tab-ouisync-btn').click();"
+        + "document.getElementById('provider-tab-iroh-btn').click();"
         "await new Promise(r=>setTimeout(r,1500));"
-        "document.getElementById('ouisync-native-panel').scrollIntoView();",
+        "document.getElementById('share-panel').scrollIntoView();",
         2.0,
     ),
     "party-diagnostics": (_TAB.format(tab="diag"), 1.5),

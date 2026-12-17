@@ -123,7 +123,7 @@ class FrontendDefaultsTests(unittest.TestCase):
             app_js,
         )
         self.assertIn(
-            'activeStatusProvider:\n      localStorage.getItem("llng.active_status_provider") || "resilio"',
+            'activeStatusProvider:\n      localStorage.getItem("llng.active_status_provider") || "iroh"',
             app_js,
         )
         self.assertIn("function updateTopbarUpdateState()", app_js)
@@ -160,17 +160,14 @@ class FrontendDefaultsTests(unittest.TestCase):
         self.assertIn('labelGridSize: document.getElementById("label-grid-size")', app_js)
         self.assertIn('activeTab: localStorage.getItem("llng.active_tab") || "home"', app_js)
         self.assertIn(
-            'activeProviderTab:\n      localStorage.getItem("llng.active_provider_tab") || "ouisync"',
+            'activeProviderTab:\n      localStorage.getItem("llng.active_provider_tab") || "iroh"',
             app_js,
         )
-        self.assertIn('data-provider-tab="ouisync"', html)
-        self.assertIn('id="ouisync-native-panel"', html)
-        self.assertIn("/sync/providers/ouisync/repositories?", app_js)
-        self.assertIn("function renderOuisyncInventory(payload)", app_js)
-        self.assertIn('id="ouisync-debug-modal"', html)
-        self.assertIn('id="ouisync-reset-seed"', html)
-        self.assertIn('String(line.key || "")', app_js)
-        self.assertIn('function runOuisyncDebugAction(action)', app_js)
+        self.assertIn('data-provider-tab="iroh"', html)
+        self.assertIn('id="share-panel"', html)
+        self.assertIn('id="provider-frame-status"', html)
+        self.assertIn('apiGet("/sync/providers/iroh/channels")', app_js)
+        self.assertIn("function renderShareChannels(payload)", app_js)
         self.assertIn("if (state.logsLoading) return;", app_js)
         self.assertIn(
             'tabHomeBtn: document.getElementById("tab-home-btn")',
@@ -205,9 +202,9 @@ class FrontendDefaultsTests(unittest.TestCase):
         self.assertIn("function renderTopProviderBadges()", app_js)
         self.assertIn("function renderStatusPanel()", app_js)
         self.assertIn('providerPid("resilio")', app_js)
-        self.assertIn('providerPid("ouisync")', app_js)
+        self.assertIn('providerPid("iroh")', app_js)
         self.assertIn('status.resilio_pid', app_js)
-        self.assertIn('status.ouisync_pid', app_js)
+        self.assertIn('status.share_pid', app_js)
         self.assertIn("function providerErrorLabel(errorText)", app_js)
         self.assertIn("providerErrorLabel(provider.last_error)", app_js)
         self.assertIn('"/settings/extra-sync-items/import-bootstrap"', app_js)
@@ -218,29 +215,6 @@ class FrontendDefaultsTests(unittest.TestCase):
         self.assertLess(
             bootstrap_import.index("if (result.ok === false)"),
             bootstrap_import.index("settings.provider_imported"),
-        )
-        self.assertIn('else if (value.startsWith("ui.")) value = t(value, value);', app_js)
-        self.assertIn('String(line.state || "")', app_js)
-        self.assertIn("ui.ouisync_cache_servers_unreachable", app_js)
-        self.assertIn("selectedSettings.cache_servers_enabled == null", app_js)
-        self.assertIn("repository.content_verified", app_js)
-        self.assertIn("ui.ouisync_content_verified_hint", app_js)
-        self.assertIn('id="ouisync-nudge-sync"', html)
-        self.assertIn('action: "nudge"', app_js)
-        self.assertIn("ui.ouisync_nudge_action_", app_js)
-        # A nudge result is shown only for the repository it belongs to.
-        self.assertIn("state.ouisyncNudgeHash !== state.ouisyncSelectedRepositoryHash", app_js)
-        self.assertIn("state.ouisyncSelectedRepositoryHash === infoHash", app_js)
-        for locale in ("en", "de"):
-            ui = json.loads(Path(f"src/frontend/app/locales/{locale}/ui.json").read_text(encoding="utf-8"))
-            self.assertIn("status.error_ouisync_repository_nudge_failed", ui)
-        self.assertIn('id="ouisync-peers-card"', html)
-        self.assertIn('id="ouisync-peer-add-form"', html)
-        self.assertIn('apiPost("/sync/providers/ouisync/peers"', app_js)
-        self.assertIn("ui.ouisync_peers_session_hint", app_js)
-        self.assertIn("if (peer.user_provided)", app_js)
-        self.assertIn(
-            "total > 0 ? Math.min(100, Math.floor(done * 100 / total)) : 0;", app_js
         )
         self.assertIn('id="extra-sync-import-file"', html)
         self.assertIn('id="extra-sync-import-btn"', html)
@@ -272,7 +246,7 @@ class FrontendDefaultsTests(unittest.TestCase):
         self.assertIn('logs.length_2000', app_js)
         self.assertIn('logs.source_lanlauncherng', app_js)
         self.assertIn('logs.source_resilio', app_js)
-        self.assertIn('logs.source_ouisync', app_js)
+        self.assertIn('logs.source_iroh', app_js)
         self.assertIn('logs.source_unknown', app_js)
         self.assertIn('logs.source_filter', app_js)
         self.assertIn('logs.log_level', app_js)
@@ -300,7 +274,7 @@ class FrontendDefaultsTests(unittest.TestCase):
         self.assertIn(".logs-control", css)
         self.assertIn(".logs-line-source-lanlauncherng", css)
         self.assertIn(".logs-line-source-resilio", css)
-        self.assertIn(".logs-line-source-ouisync", css)
+        self.assertIn(".logs-line-source-iroh", css)
         self.assertIn("main.layout {", css)
         self.assertIn("width: 98vw;", css)
         self.assertIn("grid-template-columns: minmax(0, 1fr);", css)

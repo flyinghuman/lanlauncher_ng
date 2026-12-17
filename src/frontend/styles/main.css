@@ -809,159 +809,14 @@ main.layout {
     display: none;
 }
 
-.ouisync-native-panel {
-    display: grid;
-    gap: 0.8rem;
-}
-
-.ouisync-native-panel[hidden] {
-    display: none;
-}
-
-.ouisync-inventory-grid {
-    display: grid;
-    grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr);
-    gap: 0.75rem;
-    align-items: start;
-}
-
-.ouisync-health-card {
-    display: grid;
-    gap: 0.55rem;
-    padding: 0.8rem 0.9rem;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 12px;
-}
-
-.ouisync-health-card h3 { margin: 0; }
-.ouisync-health-summary { color: var(--muted); overflow-wrap: anywhere; }
-.ouisync-debug-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.ouisync-table-wrap { overflow-x: auto; }
-.ouisync-repository-table { width: 100%; border-collapse: collapse; white-space: nowrap; }
-.ouisync-repository-table th,
-.ouisync-repository-table td { padding: 0.45rem; text-align: left; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
-.ouisync-repository-table th { color: var(--muted); font-size: 0.82rem; }
-/* The repository list has to fit its column without sideways scrolling: headers and the
-   status line under each name wrap. */
-.ouisync-repository-table:not(.ouisync-peer-table) th { white-space: normal; letter-spacing: normal; }
-.ouisync-repository-table:not(.ouisync-peer-table) th,
-.ouisync-repository-table:not(.ouisync-peer-table) td { padding: 0.45rem 0.3rem; }
-.ouisync-repository-table:not(.ouisync-peer-table) td:first-child { white-space: normal; overflow-wrap: anywhere; }
-.ouisync-repository-row { cursor: pointer; }
-.ouisync-repository-row:hover,
-.ouisync-repository-row.is-selected { background: rgba(255, 255, 255, 0.06); }
-.ouisync-repository-select { padding: 0; color: inherit; text-align: left; background: transparent; border: 0; }
-.ouisync-debug-modal {
-    width: min(640px, calc(100vw - 2rem));
-    max-height: min(70vh, 680px);
-    padding: 1rem;
-    color: inherit;
-    background: #10131a;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 12px;
-}
-.ouisync-debug-modal::backdrop { background: rgba(0, 0, 0, 0.65); }
-.ouisync-debug-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-.ouisync-debug-modal-head h2 { margin: 0; font-size: 1.1rem; }
-.ouisync-debug-log { max-height: 55vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-
-.ouisync-inventory-card {
-    min-width: 0;
-    padding: 0.9rem;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.025);
-}
-
-.ouisync-inventory-card h3 {
-    margin: 0 0 0.7rem;
-}
-
-.ouisync-catalog-list,
-.ouisync-directory-list {
-    display: grid;
-    gap: 0.45rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.ouisync-catalog-list li,
-.ouisync-directory-list li {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.5rem;
-    overflow-wrap: anywhere;
-}
-
-.ouisync-catalog-list small,
-.ouisync-repository-row small,
-.ouisync-directory-path,
-.ouisync-empty-state {
-    color: var(--muted);
-}
-
-.ouisync-repository-list {
-    display: grid;
-    gap: 0.5rem;
-}
-
-.ouisync-directory-card,
-.ouisync-peers-card,
-.ouisync-settings-card {
-    grid-column: 1 / -1;
-}
-.ouisync-peer-table .ouisync-peer-remove { padding: 0.2rem 0.5rem; font-size: 0.82rem; }
-.ouisync-peer-add { display: grid; gap: 0.35rem; margin-top: 0.6rem; }
-.ouisync-peer-add-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-#ouisync-peer-add-input { flex: 1 1 16rem; min-width: 0; box-sizing: border-box; }
-
-.ouisync-settings-card > summary { cursor: pointer; }
-.ouisync-settings-card[open] > summary { margin-bottom: 0.7rem; }
-.ouisync-directory-card #ouisync-copy-target { max-width: 32rem; }
-.ouisync-settings-repository,
-.ouisync-settings-hint { color: var(--muted); overflow-wrap: anywhere; }
-.ouisync-setting-row { display: flex; align-items: center; gap: 0.65rem; margin: 0.65rem 0; }
-.ouisync-setting-row input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
-.ouisync-setting-row input:disabled { opacity: 0.55; }
-.ouisync-settings-hint { min-height: 1.2em; margin-bottom: 0; }
-.ouisync-mount-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.ouisync-mount-actions button,
-.ouisync-copy-entry { padding: 0.25rem 0.5rem; font-size: 0.82rem; }
-.ouisync-copy-target-label { display: block; margin-bottom: 0.35rem; }
-#ouisync-copy-target { width: 100%; box-sizing: border-box; }
-
-.ouisync-directory-head {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.ouisync-directory-head h3 {
-    margin: 0;
-}
-
-.ouisync-directory-up { width: 1.8rem; height: 1.8rem; padding: 0; line-height: 1; font-size: 1.1rem; }
-.ouisync-directory-up:disabled { opacity: 0.4; }
-.ouisync-directory-list li { align-items: center; }
-.ouisync-copy-entry { flex: 0 0 auto; }
-
-.ouisync-directory-entry {
-    padding: 0.2rem 0.4rem;
-    text-align: left;
-}
-
-@media (max-width: 900px) {
-    .ouisync-inventory-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .ouisync-directory-card,
-    .ouisync-peers-card,
-    .ouisync-settings-card {
-        grid-column: auto;
-    }
-}
+.share-panel { padding: 0.75rem; overflow: auto; }
+.share-panel[hidden] { display: none; }
+.share-table-wrap { overflow-x: auto; }
+.share-table { width: 100%; border-collapse: collapse; }
+.share-table th,
+.share-table td { padding: 0.45rem; text-align: left; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.share-table th { color: var(--muted); font-size: 0.82rem; }
+.share-table td:first-child { overflow-wrap: anywhere; }
 
 .sync-block {
     font-size: 0.82rem;
@@ -2337,7 +2192,7 @@ button.is-loading::after {
     color: var(--accent);
 }
 
-.logs-line-source-ouisync {
+.logs-line-source-iroh {
     color: var(--accent-2);
 }
 
