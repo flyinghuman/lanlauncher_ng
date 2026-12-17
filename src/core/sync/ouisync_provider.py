@@ -1771,7 +1771,8 @@ class OuisyncSyncProvider:
             mount_root.mkdir(parents=True, exist_ok=True)
             # Once something is mounted on it Windows shows the folder as a junction to a
             # volume; anything else must really lie inside the game folder (LLNG-446).
-            resolved_root = mount_root.resolve(strict=True)
+            # Not strict: a live Dokan mount only resolves to its volume (LLNG-461).
+            resolved_root = mount_root.resolve(strict=False)
             if not resolved_root.is_relative_to(game_root) and not str(resolved_root).startswith("\\\\?\\Volume{"):
                 return {"ok": False, "message": "ouisync_repository_entry_unsafe"}
         except Exception as exc:  # noqa: BLE001

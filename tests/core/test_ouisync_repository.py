@@ -8,6 +8,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from src.core.sync.ouisync_repository import (
     copy_repository_assets,
@@ -366,6 +367,30 @@ class OuisyncRepositoryTests(unittest.TestCase):
             self.assertFalse((game / ".ouisync" / "metadata.json").exists())
             self.assertTrue((game / "game_start.sh").is_file())
             self.assertTrue((game / "local" / "settings.ini").is_file())
+
+    def test_assets_are_copied_from_a_mount_that_cannot_be_resolved_strictly(self) -> None:
+        # Windows with Dokan: resolve(strict=True) fails on a live mount (LLNG-461).
+        original = Path.resolve
+
+        def resolve(path, strict=False):
+            if strict and path.name == "source":
+                raise FileNotFoundError(2, "mount", str(path))
+            return original(path, strict=strict)
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source"
+            source.mkdir()
+            (source / "metadata.json").write_text('{"game_id": "demo"}', encoding="utf-8")
+            with mock.patch.object(Path, "resolve", resolve):
+                copied = copy_repository_assets(source, Path(directory) / "demo", game_id="demo")
+            self.assertEqual(copied, ["metadata.json"])
+
+    def test_assets_need_an_existing_source(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(FileNotFoundError):
+                copy_repository_assets(
+                    Path(directory) / "gone", Path(directory) / "demo", game_id="demo"
+                )
 
 
 if __name__ == "__main__":

@@ -3583,6 +3583,9 @@ class Application:
             except Exception as exc:  # noqa: BLE001 - convert provider/mount failures to stable result
                 if provider_stopped():
                     return interrupted()
+                logging.getLogger(__name__).warning(
+                    "ouisync_repository_install_failed game_id=%s", game_id, exc_info=exc
+                )
                 message = (
                     str(exc)
                     if str(exc).startswith("ouisync_")

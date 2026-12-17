@@ -573,7 +573,10 @@ def copy_repository_assets(
     editable_files: tuple[str, ...] = (),
 ) -> list[str]:
     """Copy non-archive payload files needed after the temporary mount closes."""
-    source_root = Path(source_root).resolve(strict=True)
+    # Not resolved: a live Dokan mount cannot be resolved strictly on Windows (LLNG-461).
+    source_root = plain_path(source_root)
+    if not source_root.is_dir():
+        raise FileNotFoundError("ouisync_repository_mount_failed")
     game_directory = Path(game_directory).resolve(strict=False)
     content_directory = game_directory / ".ouisync"
     stage = game_directory / f".llng-ouisync-stage-{uuid.uuid4().hex}"

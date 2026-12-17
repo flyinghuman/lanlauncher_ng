@@ -4,6 +4,8 @@
 - [x] LLNG-458 "Install Now" reported into the settings view.
 - [x] LLNG-459 Filter link targets in the frontend.
 - [ ] LLNG-460 Windows: the elevated updater script runs from the temp folder, a program of the same user could replace it. Needs an elevated part that verifies the signed manifest itself; decide before redesigning.
+- [x] LLNG-461 Windows: installing from an Ouisync repository failed with `ouisync_repository_mount_failed` although the mount worked; the real error was not logged.
+- [ ] LLNG-462 Faster Ouisync index and download, no throttling for LAN peers. Built and tested locally; transfer rates in a real LAN still to be checked. Open: receive while saving, cheaper index summary updates.
 - [x] LLNG-454 Versions use `MAJOR.MINOR.NNN` with three digits; 999 rolls over to the next minor.
 - [x] LLNG-453 "Remove downloaded data" seemed to do nothing: the result went to the settings view, a wanted download recreated the repository, and the finished job kept reporting 100 %.
 - [ ] LLNG-452 Windows: an update is rolled back because copying `data` stumbles over the dead junction a Dokan mount leaves in `data/ouisync/mounts`. Fixed in both updaters and the provider; open: verify on Windows. Installations up to 0.7.998 with such a link need it removed once by hand before updating.

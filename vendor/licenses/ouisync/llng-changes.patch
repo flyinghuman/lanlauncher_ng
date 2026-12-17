@@ -1,7 +1,7 @@
 From 525b44ce4aacd2033c8679c398f2d735ad080ec2 Mon Sep 17 00:00:00 2001
 From: flyinghuman <3713548+flyinghuman@users.noreply.github.com>
 Date: Wed, 2 Dec 2026 21:51:48 +0100
-Subject: [PATCH 1/3] lib: Don't queue duplicate send events on unchoke
+Subject: [PATCH 1/6] lib: Don't queue duplicate send events on unchoke
 
 Every unchoke sends all ready requests of the client again through its
 unbounded event channel, regardless of whether an event for the same
@@ -250,7 +250,7 @@ index a0a6b4e9..62c24614 100644
 From f9215cc26154a57b041794650fad4896bf9f638e Mon Sep 17 00:00:00 2001
 From: flyinghuman <3713548+flyinghuman@users.noreply.github.com>
 Date: Wed, 16 Dec 2026 23:36:58 +0100
-Subject: [PATCH 2/3] lib: Don't send requests while choked
+Subject: [PATCH 2/6] lib: Don't send requests while choked
 
 A send event queued before a Choke was still sent after it. The peer discards
 what it receives while we are choked, but each request held one of the
@@ -323,7 +323,7 @@ index 62c24614..85e0e5b9 100644
 From d689eb0e2b38afef326c60cd042aa5304ef3f8f4 Mon Sep 17 00:00:00 2001
 From: flyinghuman <3713548+flyinghuman@users.noreply.github.com>
 Date: Wed, 16 Dec 2026 23:39:15 +0100
-Subject: [PATCH 3/3] lib: Prefer peers on the local network
+Subject: [PATCH 3/6] lib: Prefer peers on the local network
 
 They are much faster: requests they can serve go to them first, with the
 others taking over as soon as they are choked or gone. They also get their
@@ -694,6 +694,585 @@ index 85e0e5b9..23642d09 100644
  #[tokio::test]
  async fn fallback_after_unchoke() {
      let mut rng = StdRng::seed_from_u64(0);
+-- 
+2.56.1
+
+
+From 62f9214430bf7971b3ff985d960dffcd0185ca25 Mon Sep 17 00:00:00 2001
+From: flyinghuman <3713548+flyinghuman@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 11:05:21 +0100
+Subject: [PATCH 4/6] lib: faster downloads (background checkpoint, writer
+ cache, less frequent trash)
+
+---
+ lib/src/db/mod.rs            | 105 ++++++++++++++++++++++++++++++++---
+ lib/src/repository/worker.rs |  43 ++++++++++++--
+ 2 files changed, 134 insertions(+), 14 deletions(-)
+
+diff --git a/lib/src/db/mod.rs b/lib/src/db/mod.rs
+index 48165428..bf460136 100644
+--- a/lib/src/db/mod.rs
++++ b/lib/src/db/mod.rs
+@@ -13,7 +13,7 @@ use tracing::{Instrument, Span};
+ use deadlock::ExpectShortLifetime;
+ use ref_cast::RefCast;
+ use sqlx::{
+-    ConnectOptions, Row, SqlitePool, TransactionManager,
++    ConnectOptions, Connection as _, Row, SqlitePool, TransactionManager,
+     sqlite::{
+         Sqlite, SqliteAutoVacuum, SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions,
+         SqliteSynchronous, SqliteTransactionManager,
+@@ -24,17 +24,72 @@ use std::{
+     ops::{Deref, DerefMut},
+     panic::Location,
+     path::{Path, PathBuf},
++    sync::{Arc, Mutex},
+     time::Duration,
+ };
+ #[cfg(test)]
+ use tempfile::TempDir;
+ use thiserror::Error;
+-use tokio::{fs, sync::Semaphore, task};
++use tokio::{
++    fs,
++    sync::{Semaphore, watch},
++    task, time,
++};
+ 
+ const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+ const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+ const WARN_AFTER_CONNECTION_LIFETIME: Duration = Duration::from_secs(30);
+ 
++// Page cache of the single writing connection. A batch of 1024 blocks touches far more index
++// pages than the 2 MiB default holds. The reading connections keep the default.
++const WRITE_CACHE_SIZE: &str = "-65536"; // KiB
++// The writing connection checkpoints only as a last resort (64 MiB of 4 KiB pages): a
++// checkpoint inside COMMIT holds up the download. The checkpointer does it on the side.
++const WRITE_AUTOCHECKPOINT_PAGES: &str = "16384";
++const CHECKPOINT_WAL_BYTES: u64 = 8 * 1024 * 1024;
++const CHECKPOINT_PERIOD: Duration = Duration::from_millis(500);
++
++/// Test switch: LLNG_OFF=ckpt,cache,trash restores the previous behaviour.
++pub(crate) fn llng_off(name: &str) -> bool {
++    std::env::var("LLNG_OFF").is_ok_and(|value| value.split(',').any(|part| part == name))
++}
++
++/// Writes the WAL back into the database while the writer goes on, instead of during its commit.
++async fn checkpoint(options: SqliteConnectOptions, mut stop: watch::Receiver<bool>) {
++    let mut wal = options.get_filename().as_os_str().to_owned();
++    wal.push("-wal");
++    let wal = PathBuf::from(wal);
++
++    loop {
++        tokio::select! {
++            // Also ends when the pool was dropped without being closed.
++            _ = stop.changed() => return,
++            _ = time::sleep(CHECKPOINT_PERIOD) => (),
++        }
++
++        if !fs::metadata(&wal).await.is_ok_and(|meta| meta.len() >= CHECKPOINT_WAL_BYTES) {
++            continue;
++        }
++
++        // A connection only for this, closed again so that idle repositories hold nothing.
++        match options.connect().await {
++            Ok(mut conn) => {
++                if let Err(error) = sqlx::query("PRAGMA wal_checkpoint(PASSIVE)")
++                    .execute(&mut conn)
++                    .await
++                {
++                    tracing::debug!(?error, "checkpoint failed");
++                }
++                conn.close().await.ok();
++            }
++            Err(error) => tracing::debug!(?error, "checkpoint connection failed"),
++        }
++
++        // PASSIVE does not shrink the file; give the writer time to start it over.
++        time::sleep(CHECKPOINT_PERIOD).await;
++    }
++}
++
+ // Maximum number of parameters that can be bound to a single statement. This is the value of the
+ // [`SQLITE_LIMIT_VARIABLE_NUMBER`](https://sqlite.org/c3ref/c_limit_attached.html#sqlitelimitvariablenumber)
+ // limit.
+@@ -51,6 +106,13 @@ pub struct Pool {
+     reads: SqlitePool,
+     // Pool with a single writable connection.
+     write: SqlitePool,
++    // Stops the checkpointer; dropping the last clone does so too.
++    checkpointer: Arc<Checkpointer>,
++}
++
++struct Checkpointer {
++    stop: watch::Sender<bool>,
++    task: Mutex<Option<task::JoinHandle<()>>>,
+ }
+ 
+ impl Pool {
+@@ -80,23 +142,41 @@ impl Pool {
+             .idle_timeout(IDLE_TIMEOUT)
+             .acquire_timeout(ACQUIRE_TIMEOUT);
+ 
++        let mut write_options = conn_options
++            .clone()
++            .auto_vacuum(SqliteAutoVacuum::Full)
++            .optimize_on_close(true, Some(1000));
++        if !llng_off("cache") {
++            write_options = write_options.pragma("cache_size", WRITE_CACHE_SIZE);
++        }
++        if !llng_off("ckpt") {
++            write_options = write_options.pragma("wal_autocheckpoint", WRITE_AUTOCHECKPOINT_PAGES);
++        }
+         let write = pool_options
+             .clone()
+             .max_connections(1)
+-            .connect_with(
+-                conn_options
+-                    .clone()
+-                    .auto_vacuum(SqliteAutoVacuum::Full)
+-                    .optimize_on_close(true, Some(1000)),
+-            )
++            .connect_with(write_options)
+             .await?;
+ 
++        let (stop, stop_rx) = watch::channel(false);
++        let task = (!llng_off("ckpt"))
++            .then(|| task::spawn(checkpoint(conn_options.clone(), stop_rx)));
++        let checkpointer = Arc::new(Checkpointer {
++            stop,
++            task: Mutex::new(task),
++        });
++
+         let reads = pool_options
+             .max_connections(8)
+             .connect_with(conn_options.read_only(true))
+             .await?;
+ 
+-        Ok(Self { path, reads, write })
++        Ok(Self {
++            path,
++            reads,
++            write,
++            checkpointer,
++        })
+     }
+ 
+     /// Return path to the database file.
+@@ -136,6 +216,13 @@ impl Pool {
+         // Make sure to first close `reads` and only then `write`. That way when closing the write
+         // connection it is the last remaining connection and so it performs a WAL checkpoint and
+         // removes the auxiliary db files (*-wal and *-shm).
++        // The checkpointer's connection must be gone before the writer closes as the last one.
++        self.checkpointer.stop.send(true).ok();
++        let task = self.checkpointer.task.lock().unwrap().take();
++        if let Some(task) = task {
++            task.await.ok();
++        }
++
+         self.reads.close().await;
+         self.write.close().await;
+ 
+diff --git a/lib/src/repository/worker.rs b/lib/src/repository/worker.rs
+index ef3c36d1..ed228519 100644
+--- a/lib/src/repository/worker.rs
++++ b/lib/src/repository/worker.rs
+@@ -11,8 +11,12 @@ use crate::{
+ };
+ use async_recursion::async_recursion;
+ use futures_util::{StreamExt, stream};
+-use std::{future, sync::Arc};
+-use tokio::select;
++use std::{
++    future,
++    sync::{Arc, Mutex},
++    time::Duration,
++};
++use tokio::{select, time::Instant};
+ 
+ #[cfg(test)]
+ mod tests;
+@@ -31,6 +35,8 @@ pub(super) async fn run(shared: Arc<Shared>) {
+         .filter(|branch| branch.keys().write().is_some())
+         .map(|branch| branch.with_event_scope(event_scope));
+ 
++    let last_trash = Mutex::new(None);
++
+     // Maintain (merge, prune and trash)
+     let maintain = async {
+         let (unlock_tx, unlock_rx) = unlock::channel();
+@@ -75,7 +81,7 @@ pub(super) async fn run(shared: Arc<Shared>) {
+         let commands = stream::select(events, unlocks);
+ 
+         utils::run(
+-            || maintain(&shared, local_branch.as_ref(), &unlock_tx),
++            || maintain(&shared, local_branch.as_ref(), &unlock_tx, &last_trash),
+             commands,
+         )
+         .await;
+@@ -124,7 +130,32 @@ pub(super) async fn run(shared: Arc<Shared>) {
+     }
+ }
+ 
+-async fn maintain(shared: &Shared, local_branch: Option<&Branch>, unlock_tx: &unlock::Sender) {
++// While blocks are still missing, every received batch starts another run, and each run walks
++// the whole repository to find unreachable blocks. Once in a while is enough then; the run after
++// the last block always does it.
++const TRASH_INTERVAL_WHILE_INCOMPLETE: Duration = Duration::from_secs(30);
++
++async fn trash_is_due(shared: &Shared, last_trash: &Mutex<Option<Instant>>) -> bool {
++    let recent = last_trash
++        .lock()
++        .unwrap()
++        .is_some_and(|at| at.elapsed() < TRASH_INTERVAL_WHILE_INCOMPLETE);
++    if !recent || crate::db::llng_off("trash") {
++        return true;
++    }
++
++    match shared.vault.store().sync_progress().await {
++        Ok(progress) => progress.value >= progress.total,
++        Err(_) => true,
++    }
++}
++
++async fn maintain(
++    shared: &Shared,
++    local_branch: Option<&Branch>,
++    unlock_tx: &unlock::Sender,
++    last_trash: &Mutex<Option<Instant>>,
++) {
+     let mut status = JobStatus::Skipped;
+ 
+     // Merge branches
+@@ -148,7 +179,8 @@ async fn maintain(shared: &Shared, local_branch: Option<&Branch>, unlock_tx: &un
+     status.merge(result.unwrap_or_default());
+ 
+     // Collect unreachable blocks
+-    if shared.credentials.read().unwrap().secrets.can_read() {
++    let can_read = shared.credentials.read().unwrap().secrets.can_read();
++    if can_read && trash_is_due(shared, last_trash).await {
+         let result = shared
+             .vault
+             .monitor
+@@ -156,6 +188,7 @@ async fn maintain(shared: &Shared, local_branch: Option<&Branch>, unlock_tx: &un
+             .run(trash::run(shared, local_branch, unlock_tx))
+             .await;
+         status.merge(result.unwrap_or_default());
++        *last_trash.lock().unwrap() = Some(Instant::now());
+     }
+ 
+     match status {
+-- 
+2.56.1
+
+
+From f479cfc1f00eb9d690e6fad1cfda5f3dd3f6836d Mon Sep 17 00:00:00 2001
+From: flyinghuman <3713548+flyinghuman@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 12:11:23 +0100
+Subject: [PATCH 5/6] lib: no throttling for LAN peers, fuller write batches
+
+---
+ lib/src/network/choke.rs     | 47 +++++++++++++++++++++++++++---------
+ lib/src/network/client.rs    | 14 ++++++-----
+ lib/src/network/constants.rs | 10 +++++---
+ lib/src/network/server.rs    | 10 ++++++--
+ 4 files changed, 59 insertions(+), 22 deletions(-)
+
+diff --git a/lib/src/network/choke.rs b/lib/src/network/choke.rs
+index cd9fd7a5..dd15ba5a 100644
+--- a/lib/src/network/choke.rs
++++ b/lib/src/network/choke.rs
+@@ -1,52 +1,63 @@
+-use std::{fmt, sync::Arc};
++use std::{fmt, future, sync::Arc};
+ 
+ use tokio::{
+     sync::{Semaphore, SemaphorePermit, TryAcquireError},
+     time::{self, Instant},
+ };
+ 
+-use super::constants::{MAX_UNCHOKED_COUNT, MAX_UNCHOKED_DURATION, MAX_UNCHOKED_LOCAL_COUNT};
++use super::constants::{MAX_UNCHOKED_COUNT, MAX_UNCHOKED_DURATION};
+ 
+ /// Mechanism to ensure only a given number of peers are active (sending/receiving messages from us)
+ /// at any given time but rotates them in regular intervals so that every peer gets equal time share.
+ #[derive(Clone)]
+ pub(super) struct Choker {
+     shared: Arc<Semaphore>,
+-    local: Arc<Semaphore>,
++    // Peers on the local network are never held back.
++    local: bool,
+ }
+ 
+ impl Choker {
+     pub fn new() -> Self {
+         Self {
+             shared: Arc::new(Semaphore::new(MAX_UNCHOKED_COUNT)),
+-            local: Arc::new(Semaphore::new(MAX_UNCHOKED_LOCAL_COUNT)),
++            local: false,
+         }
+     }
+ 
+-    /// The choker for peers on the local network: more slots, not shared with the others.
++    /// The choker for peers on the local network: no limit and no rotation.
+     pub fn for_local(&self) -> Self {
+         Self {
+-            shared: self.local.clone(),
+-            local: self.local.clone(),
++            shared: Arc::new(Semaphore::new(1)),
++            local: true,
+         }
+     }
+ 
++    pub fn is_local(&self) -> bool {
++        self.local
++    }
++
+     pub fn choke(&self) -> Choked<'_> {
+         Choked {
+             shared: &self.shared,
++            local: self.local,
+         }
+     }
+ }
+ 
+ pub(super) struct Choked<'a> {
+     shared: &'a Semaphore,
++    local: bool,
+ }
+ 
+ impl<'a> Choked<'a> {
+     /// Waits until unchoked.
+     pub async fn unchoke(self) -> Unchoked<'a> {
+         // unwrap is OK because we never close the semaphore.
+-        let permit = self.shared.acquire().await.unwrap();
++        let permit = if self.local {
++            None
++        } else {
++            Some(self.shared.acquire().await.unwrap())
++        };
+         let expiry = Instant::now() + MAX_UNCHOKED_DURATION;
+ 
+         Unchoked {
+@@ -57,14 +68,23 @@ impl<'a> Choked<'a> {
+     }
+ 
+     pub fn try_unchoke(self) -> Result<Unchoked<'a>, Self> {
++        if self.local {
++            return Ok(Unchoked {
++                shared: self.shared,
++                permit: None,
++                expiry: Instant::now() + MAX_UNCHOKED_DURATION,
++            });
++        }
++
+         match self.shared.try_acquire() {
+             Ok(permit) => Ok(Unchoked {
+                 shared: self.shared,
+-                permit,
++                permit: Some(permit),
+                 expiry: Instant::now() + MAX_UNCHOKED_DURATION,
+             }),
+             Err(TryAcquireError::NoPermits) => Err(Self {
+                 shared: self.shared,
++                local: false,
+             }),
+             Err(TryAcquireError::Closed) => unreachable!(),
+         }
+@@ -79,18 +99,23 @@ impl fmt::Debug for Choked<'_> {
+ 
+ pub(super) struct Unchoked<'a> {
+     shared: &'a Semaphore,
+-    #[allow(dead_code)]
+-    permit: SemaphorePermit<'a>,
++    // None for a peer on the local network.
++    permit: Option<SemaphorePermit<'a>>,
+     expiry: Instant,
+ }
+ 
+ impl<'a> Unchoked<'a> {
+     /// Waits until choked.
+     pub async fn choke(self) -> Choked<'a> {
++        if self.permit.is_none() {
++            future::pending::<()>().await;
++        }
++
+         time::sleep_until(self.expiry).await;
+ 
+         Choked {
+             shared: self.shared,
++            local: self.permit.is_none(),
+         }
+     }
+ }
+diff --git a/lib/src/network/client.rs b/lib/src/network/client.rs
+index 632d814c..1253ee04 100644
+--- a/lib/src/network/client.rs
++++ b/lib/src/network/client.rs
+@@ -1,5 +1,5 @@
+ use super::{
+-    constants::RESPONSE_BATCH_SIZE,
++    constants::{RESPONSE_BATCH_LINGER, RESPONSE_BATCH_SIZE},
+     debug_payload::{DebugRequest, DebugResponse},
+     message::{Message, Response},
+     request_tracker::{
+@@ -27,7 +27,7 @@ use std::{
+     iter,
+     time::Instant,
+ };
+-use tokio::{select, sync::mpsc};
++use tokio::{select, sync::mpsc, time};
+ use tracing::{Instrument, Level, instrument};
+ 
+ mod future {
+@@ -788,9 +788,11 @@ impl PreparedResponseReceiver<'_> {
+     /// Waits for at least one item to become available (or the chanel getting closed) and then
+     /// yields all the buffered items from the channel.
+     async fn recv_iter(&mut self) -> impl Iterator<Item = PreparedResponse> + '_ {
+-        self.rx
+-            .recv()
+-            .await
++        let first = self.rx.recv().await;
++        if first.is_some() && self.rx.len() < RESPONSE_BATCH_SIZE / 2 {
++            time::sleep(RESPONSE_BATCH_LINGER).await;
++        }
++        first
+             .into_iter()
+             .chain(iter::from_fn(|| self.rx.try_recv().ok()))
+             .inspect(|_| self.monitor.responses_queued.decrement(1))
+@@ -872,7 +874,7 @@ mod tests {
+     use rand::{RngExt, SeedableRng, rngs::StdRng};
+     use state_monitor::StateMonitor;
+     use tempfile::TempDir;
+-    use tokio::time;
++    
+ 
+     #[tokio::test]
+     async fn receive_root_node_with_invalid_proof() {
+diff --git a/lib/src/network/constants.rs b/lib/src/network/constants.rs
+index 00b55809..257c30bc 100644
+--- a/lib/src/network/constants.rs
++++ b/lib/src/network/constants.rs
+@@ -6,9 +6,6 @@ pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+ 
+ /// Maximum number of unchoked peers at the same time.
+ pub(super) const MAX_UNCHOKED_COUNT: usize = 3;
+-/// Same for peers on the local network. They have their own slots, so they don't wait behind slow
+-/// remote peers. Bounded because a seed may serve many of them at once.
+-pub(super) const MAX_UNCHOKED_LOCAL_COUNT: usize = 8;
+ /// Maximum duration that a peer remains unchoked.
+ pub(super) const MAX_UNCHOKED_DURATION: Duration = Duration::from_secs(30);
+ 
+@@ -32,5 +29,12 @@ pub(super) const REQUEST_BUFFER_SIZE: usize = RESPONSE_BUFFER_SIZE;
+ /// the number of tasks that already released their db connection but are waiting for the response
+ /// to be sent. Without this limit we would be vulnerable to memory exhaustion by malicious peers.
+ pub(super) const MAX_CONCURRENT_REQUESTS: usize = 16;
++/// Same for a peer on the local network, where the link is not the limit. A response holds at most
++/// one block, so this stays at a few MiB per peer.
++pub(super) const MAX_CONCURRENT_LOCAL_REQUESTS: usize = 128;
++
++/// How long the client waits for more responses before it starts a write transaction when only few
++/// are queued. Fewer, fuller transactions are much cheaper.
++pub(super) const RESPONSE_BATCH_LINGER: Duration = Duration::from_millis(20);
+ 
+ const _: () = assert!(RESPONSE_BUFFER_SIZE >= RESPONSE_BATCH_SIZE);
+diff --git a/lib/src/network/server.rs b/lib/src/network/server.rs
+index bd423652..5fe10fab 100644
+--- a/lib/src/network/server.rs
++++ b/lib/src/network/server.rs
+@@ -9,7 +9,9 @@ use crate::{
+     crypto::{Hash, sign::PublicKey},
+     error::{Error, Result},
+     event::{Event, Payload},
+-    network::constants::{MAX_CONCURRENT_REQUESTS, UNCHOKED_IDLE_TIMEOUT},
++    network::constants::{
++        MAX_CONCURRENT_LOCAL_REQUESTS, MAX_CONCURRENT_REQUESTS, UNCHOKED_IDLE_TIMEOUT,
++    },
+     protocol::{BlockContent, BlockId, RootNode, RootNodeFilter},
+     repository::{Vault, monitor::TrafficMonitor},
+     store,
+@@ -131,7 +133,11 @@ impl Inner {
+         }
+ 
+         // Limits the number of concurrently processed requests.
+-        let semaphore = Semaphore::new(MAX_CONCURRENT_REQUESTS);
++        let semaphore = Semaphore::new(if self.choker.is_local() {
++            MAX_CONCURRENT_LOCAL_REQUESTS
++        } else {
++            MAX_CONCURRENT_REQUESTS
++        });
+         // Latest received request, waiting for permit.
+         let mut request = None;
+ 
+-- 
+2.56.1
+
+
+From 4ca162f646600db9df20544c00c3a5549d0faed0 Mon Sep 17 00:00:00 2001
+From: flyinghuman <3713548+flyinghuman@users.noreply.github.com>
+Date: Thu, 17 Dec 2026 12:17:32 +0100
+Subject: [PATCH 6/6] lib: drop the measurement switches
+
+---
+ lib/src/db/mod.rs            | 17 ++++-------------
+ lib/src/repository/worker.rs |  2 +-
+ 2 files changed, 5 insertions(+), 14 deletions(-)
+
+diff --git a/lib/src/db/mod.rs b/lib/src/db/mod.rs
+index bf460136..4a434456 100644
+--- a/lib/src/db/mod.rs
++++ b/lib/src/db/mod.rs
+@@ -49,11 +49,6 @@ const WRITE_AUTOCHECKPOINT_PAGES: &str = "16384";
+ const CHECKPOINT_WAL_BYTES: u64 = 8 * 1024 * 1024;
+ const CHECKPOINT_PERIOD: Duration = Duration::from_millis(500);
+ 
+-/// Test switch: LLNG_OFF=ckpt,cache,trash restores the previous behaviour.
+-pub(crate) fn llng_off(name: &str) -> bool {
+-    std::env::var("LLNG_OFF").is_ok_and(|value| value.split(',').any(|part| part == name))
+-}
+-
+ /// Writes the WAL back into the database while the writer goes on, instead of during its commit.
+ async fn checkpoint(options: SqliteConnectOptions, mut stop: watch::Receiver<bool>) {
+     let mut wal = options.get_filename().as_os_str().to_owned();
+@@ -146,12 +141,9 @@ impl Pool {
+             .clone()
+             .auto_vacuum(SqliteAutoVacuum::Full)
+             .optimize_on_close(true, Some(1000));
+-        if !llng_off("cache") {
+-            write_options = write_options.pragma("cache_size", WRITE_CACHE_SIZE);
+-        }
+-        if !llng_off("ckpt") {
+-            write_options = write_options.pragma("wal_autocheckpoint", WRITE_AUTOCHECKPOINT_PAGES);
+-        }
++        write_options = write_options
++            .pragma("cache_size", WRITE_CACHE_SIZE)
++            .pragma("wal_autocheckpoint", WRITE_AUTOCHECKPOINT_PAGES);
+         let write = pool_options
+             .clone()
+             .max_connections(1)
+@@ -159,8 +151,7 @@ impl Pool {
+             .await?;
+ 
+         let (stop, stop_rx) = watch::channel(false);
+-        let task = (!llng_off("ckpt"))
+-            .then(|| task::spawn(checkpoint(conn_options.clone(), stop_rx)));
++        let task = Some(task::spawn(checkpoint(conn_options.clone(), stop_rx)));
+         let checkpointer = Arc::new(Checkpointer {
+             stop,
+             task: Mutex::new(task),
+diff --git a/lib/src/repository/worker.rs b/lib/src/repository/worker.rs
+index ed228519..11e060b2 100644
+--- a/lib/src/repository/worker.rs
++++ b/lib/src/repository/worker.rs
+@@ -140,7 +140,7 @@ async fn trash_is_due(shared: &Shared, last_trash: &Mutex<Option<Instant>>) -> b
+         .lock()
+         .unwrap()
+         .is_some_and(|at| at.elapsed() < TRASH_INTERVAL_WHILE_INCOMPLETE);
+-    if !recent || crate::db::llng_off("trash") {
++    if !recent {
+         return true;
+     }
+ 
 -- 
 2.56.1
 

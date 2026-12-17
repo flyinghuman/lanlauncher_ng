@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.003
+
+### 2026-12-17
+
+- Windows: installing a game from an Ouisync repository no longer fails with "mount failed" after a complete download, and the underlying error is now logged (LLNG-461).
+- Faster Ouisync index transfer and downloads; peers on the local network are no longer throttled (LLNG-462).
+
 ## 0.8.002
 
 ### 2026-12-17

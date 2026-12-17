@@ -24,8 +24,8 @@
       "name": "ouisync",
       "platform": "windows-amd64",
       "path": "vendor/bin/windows-amd64/ouisync.exe",
-      "version": "0.10.2+llng.d689eb0e",
-      "sha256": "18dbcd0fc4db1ce307fec647495a108f393fc03227e82cf9fb711f77214b3ac7",
+      "version": "0.10.2+llng.4ca162f6",
+      "sha256": "898d597b4e987fd58ff6685b9c20c43896dccb88dba59cfc6d48c920964e5ed3",
       "license_file": "vendor/licenses/ouisync/MPL-2.0.txt",
       "required": true,
       "notes": "Ouisync CLI built from upstream master commit 499fafe5f8b145fcf8c69dce8f672f5fe7a655b4 plus the LLNG changes in vendor/licenses/ouisync/llng-changes.patch; includes upstream reused-leaf fix and read-only repair migration; Dokan VFS mount support; requires the bundled Dokan 2.3 driver installer on Windows"
@@ -64,8 +64,8 @@
       "name": "ouisync",
       "platform": "linux-x64",
       "path": "vendor/bin/linux-x64/ouisync",
-      "version": "0.10.2+llng.d689eb0e",
-      "sha256": "1c1181c6aa23362f39ebbd95427a58a5c10db3b3fc9524ad974e849c2fb6f600",
+      "version": "0.10.2+llng.4ca162f6",
+      "sha256": "49ea276947b9201c9f8b83149f63de9b65e3a9dc8fa5def2d81fc73a228cafda",
       "license_file": "vendor/licenses/ouisync/MPL-2.0.txt",
       "required": true,
       "notes": "Ouisync CLI built from upstream master commit 499fafe5f8b145fcf8c69dce8f672f5fe7a655b4 plus the LLNG changes in vendor/licenses/ouisync/llng-changes.patch; includes upstream reused-leaf fix and read-only repair migration; FUSE VFS support; requires glibc 2.36 or newer and access to /dev/fuse for temporary mounts"
@@ -74,8 +74,8 @@
       "name": "ouisync",
       "platform": "linux-arm64",
       "path": "vendor/bin/linux-arm64/ouisync",
-      "version": "0.10.2+llng.d689eb0e",
-      "sha256": "f2ffd2b558f9d371d33ce4ea4787227cfd6e8fb6b67f284201f2dd17cb342891",
+      "version": "0.10.2+llng.4ca162f6",
+      "sha256": "18ee2904225947b574b6807e8a193a1f8d8c32c1daba26bde2f445e3cb4d0f8f",
       "license_file": "vendor/licenses/ouisync/MPL-2.0.txt",
       "required": false,
       "notes": "Same source as the other Ouisync binaries, cross-built for an ARM64 publisher node; not packed into update packages"
@@ -84,8 +84,8 @@
       "name": "llng-window",
       "platform": "windows-amd64",
       "path": "vendor/bin/windows-amd64/llng-window.exe",
-      "version": "0.8.002",
-      "sha256": "94d9f3428030d1597d97229b11f434833eec1f0c6902c9cad53154fb546b5227",
+      "version": "0.8.003",
+      "sha256": "aae6fe086ec691790a0e0eb4c4912e0cadcba34ecef1c72aa88db02413ffd667",
       "license_file": "vendor/licenses/llng-window/THIRD-PARTY-NOTICES.txt",
       "required": false,
       "notes": "Native LANLauncherNG window (Rust + WebView2, tray, ADR-0006); built from native/llng-window with tools/scripts/build-llng-window.sh. Optional: without it or without the WebView2 runtime the launcher falls back to a browser app window"
