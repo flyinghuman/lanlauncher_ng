@@ -35,6 +35,7 @@ nav:
           - ADR-0004 LAN Party Event Channel: shared/adr/ADR-0004.md
           - ADR-0005 Host-Run Minigames: shared/adr/ADR-0005.md
           - ADR-0006 WebView2 Window: shared/adr/ADR-0006.md
+          - ADR-0007 Distribution over iroh: shared/adr/ADR-0007.md
           - Development Workflow: en/development.md
           - Local Test Lab: en/test-lab.md
           - LANPage Development Setup: en/lanpage-development.md
@@ -62,6 +63,7 @@ nav:
           - ADR-0004 LAN-Party-Ereigniskanal: shared/adr/ADR-0004.md
           - ADR-0005 Minispiele beim Host: shared/adr/ADR-0005.md
           - ADR-0006 WebView2-Fenster: shared/adr/ADR-0006.md
+          - ADR-0007 Verteilung über iroh: shared/adr/ADR-0007.md
           - Entwicklungsablauf: de/entwicklung.md
           - Lokales Testlabor: de/testlabor.md
           - LANPage Entwicklungssetup: de/lanpage-entwicklung.md

@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.010
+
+### 2026-12-17
+
+- Sync provider for `llng-share`, not yet selected by the launcher; a paired server that is also the publisher keeps its addresses (LLNG-467).
+
 ## 0.8.009
 
 ### 2026-12-17

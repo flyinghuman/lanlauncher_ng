@@ -1,0 +1,521 @@
+"""Sync provider for ``llng-share``, the bundled distribution program (ADR-0007).
+
+The program runs as a child process and is driven by JSON lines on stdin; it ends when
+stdin closes. It keeps no list of channels, so this provider persists what LLNG asked for
+and repeats it after every start.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import re
+import subprocess
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable, TypeVar
+
+from src.core.sync.provider import SyncMetrics, SyncStatus
+
+PROVIDER = "llng-share"
+TOKEN_PATTERN = re.compile(r"llng1:[0-9a-f]{128}")
+# Status is asked for once per game and poll; one answer serves them all.
+STATUS_CACHE_SECONDS = 1.0
+RESTART_DELAY_SECONDS = 5.0
+_Result = TypeVar("_Result")
+
+
+class ShareError(RuntimeError):
+    """A failed request; the text is a stable message key."""
+
+
+def channel_name(folder: str | Path) -> str:
+    """The channel of a folder, stable across restarts."""
+    normalized = os.path.normcase(os.path.abspath(str(folder)))
+    return "c-" + hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:20]
+
+
+def _error_key(detail: str) -> str:
+    known = {
+        "channel_busy",
+        "channel_incomplete",
+        "invalid_name",
+        "invalid_token",
+        "no_source",
+        "unknown_channel",
+    }
+    return f"share_{detail}" if detail in known else "share_request_failed"
+
+
+class _Call:
+    def __init__(self) -> None:
+        self.done = threading.Event()
+        self.reply: dict[str, Any] = {}
+
+
+class ShareSyncProvider:
+    """Drive one ``llng-share daemon`` process."""
+
+    def __init__(
+        self,
+        *,
+        binary_path: str,
+        state_dir: str,
+        log_path: str,
+        repo_root: str = ".",
+        listen_port: int = 4433,
+        network: str = "n0",
+        request_timeout_seconds: float = 10.0,
+        command: list[str] | None = None,
+    ) -> None:
+        root = Path(repo_root).expanduser().resolve(strict=False)
+
+        def resolve(value: str) -> Path:
+            path = Path(value).expanduser()
+            return (path if path.is_absolute() else root / path).resolve(strict=False)
+
+        self._binary_path = resolve(binary_path)
+        self._state_dir = resolve(state_dir)
+        self._log_path = resolve(log_path)
+        self._command = command
+        self._listen_port = listen_port
+        self._network = network
+        self._timeout = max(0.1, float(request_timeout_seconds))
+        self._lock = threading.RLock()
+        self._write_lock = threading.Lock()
+        self._calls: dict[int, _Call] = {}
+        self._next_id = 0
+        self._process: subprocess.Popen | None = None
+        self._log: Any = None
+        self._desired_running = False
+        self._network_paused = False
+        self._last_error = ""
+        self._last_start = 0.0
+        self._seeds: list[dict[str, Any]] = []
+        self._status_at = 0.0
+        self._channels: dict[str, dict[str, Any]] = {}
+        self._rate_sample: tuple[float, int, int] | None = None
+        self._metrics = SyncMetrics(download_bps=0, upload_bps=0)
+        self._wanted = self._load_wanted()
+
+    # -- persisted wishes -------------------------------------------------
+
+    def _wanted_path(self) -> Path:
+        return self._state_dir / "subscriptions.json"
+
+    def _load_wanted(self) -> dict[str, dict[str, Any]]:
+        try:
+            data = json.loads(self._wanted_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        return {
+            name: entry
+            for name, entry in data.items()
+            if isinstance(entry, dict) and entry.get("kind") in {"subscribe", "publish"}
+        }
+
+    def _save_wanted(self) -> None:
+        path = self._wanted_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(self._wanted, indent=1), encoding="utf-8")
+        os.replace(temporary, path)
+
+    # -- process ----------------------------------------------------------
+
+    def _alive(self) -> bool:
+        return self._process is not None and self._process.poll() is None
+
+    def _spawn(self) -> None:
+        command = self._command
+        if command is None:
+            if not self._binary_path.is_file():
+                raise ShareError("share_binary_missing")
+            command = [str(self._binary_path), "daemon", str(self._state_dir)]
+        self._state_dir.mkdir(parents=True, exist_ok=True)
+        self._log_path.parent.mkdir(parents=True, exist_ok=True)
+        # A file, not a pipe: an unread pipe would fill and block the program.
+        if self._log is not None:
+            self._log.close()
+        self._log = self._log_path.open("ab")
+        environment = {**os.environ, "NET": self._network, "PORT": str(self._listen_port)}
+        self._last_start = time.monotonic()
+        try:
+            self._process = subprocess.Popen(
+                command,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=self._log,
+                env=environment,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except OSError as exc:
+            logging.getLogger(__name__).warning("share_start_failed error=%s", exc)
+            raise ShareError("share_start_failed") from exc
+        threading.Thread(
+            target=self._read_replies, args=(self._process,), daemon=True
+        ).start()
+        self._status_at = 0.0
+        self._rate_sample = None
+
+    def _read_replies(self, process: subprocess.Popen) -> None:
+        assert process.stdout is not None
+        for line in process.stdout:
+            try:
+                reply = json.loads(line)
+                call = self._calls.pop(reply.get("id"), None)
+            except (ValueError, AttributeError, TypeError):
+                continue
+            if call is not None:
+                call.reply = reply
+                call.done.set()
+        process.stdout.close()
+        # The program is gone: nobody will answer the open calls.
+        if process is self._process:
+            for call_id in list(self._calls):
+                call = self._calls.pop(call_id, None)
+                if call is not None:
+                    call.done.set()
+
+    def _send(self, command: str, **arguments: Any) -> _Call:
+        call = _Call()
+        with self._write_lock:
+            process = self._process
+            if process is None or process.stdin is None or process.poll() is not None:
+                raise ShareError("share_not_running")
+            self._next_id += 1
+            self._calls[self._next_id] = call
+            line = json.dumps({"id": self._next_id, "cmd": command, **arguments})
+            try:
+                process.stdin.write(line.encode("utf-8") + b"\n")
+                process.stdin.flush()
+            except OSError as exc:
+                raise ShareError("share_not_running") from exc
+        return call
+
+    def _call(self, command: str, timeout: float | None = None, **arguments: Any) -> dict:
+        call = self._send(command, **arguments)
+        if not call.done.wait(self._timeout if timeout is None else timeout):
+            raise ShareError("share_request_timeout")
+        if not call.reply:
+            raise ShareError("share_not_running")
+        if not call.reply.get("ok"):
+            detail = str(call.reply.get("error", ""))
+            logging.getLogger(__name__).info(
+                "share_request_failed command=%s error=%s", command, detail
+            )
+            raise ShareError(_error_key(detail))
+        return call.reply
+
+    def _request_for(self, entry: dict[str, Any], name: str) -> tuple[str, dict[str, Any]]:
+        if entry["kind"] == "publish":
+            return "publish", {
+                "name": name,
+                "folder": entry["folder"],
+                "allow": entry.get("allow"),
+            }
+        return "subscribe", {
+            "name": name,
+            "token": entry["token"],
+            "folder": entry["folder"],
+            "seeds": self._seeds,
+        }
+
+    def _replay(self) -> None:
+        """Ask again for everything; the replies are not awaited, hashing may take long."""
+        if self._network_paused:
+            return
+        for name, entry in list(self._wanted.items()):
+            if not entry.get("paused"):
+                command, arguments = self._request_for(entry, name)
+                self._send(command, **arguments)
+
+    def _ensure_process(self) -> None:
+        with self._lock:
+            if not self._desired_running or self._alive():
+                return
+            if time.monotonic() - self._last_start < RESTART_DELAY_SECONDS:
+                return
+            logging.getLogger(__name__).warning("share_process_restarted")
+            try:
+                self._spawn()
+                self._replay()
+            except ShareError as exc:
+                self._last_error = str(exc)
+
+    # -- provider interface -----------------------------------------------
+
+    def start(self) -> SyncStatus:
+        with self._lock:
+            self._desired_running = True
+            if not self._alive():
+                try:
+                    self._spawn()
+                    # Fails if the program cannot open its socket or state.
+                    self._call("node")
+                    self._replay()
+                    self._last_error = ""
+                except ShareError as exc:
+                    self._last_error = str(exc)
+        return self.status()
+
+    def stop(self) -> SyncStatus:
+        with self._lock:
+            self._desired_running = False
+            process, self._process = self._process, None
+            if process is not None:
+                try:
+                    if process.stdin is not None:
+                        process.stdin.close()
+                    process.wait(timeout=5)
+                except (OSError, subprocess.TimeoutExpired):
+                    process.kill()
+                    process.wait(timeout=5)
+            if self._log is not None:
+                self._log.close()
+                self._log = None
+            self._channels = {}
+            self._metrics = SyncMetrics(download_bps=0, upload_bps=0)
+        return self.status()
+
+    def status(self) -> SyncStatus:
+        self._ensure_process()
+        running = self._alive()
+        if running:
+            state = "running"
+        elif self._last_error:
+            state = "failed"
+        else:
+            state = "stopped"
+        return SyncStatus(
+            provider=PROVIDER,
+            running=running,
+            state=state,
+            pid=self._process.pid if running and self._process else None,
+            last_error=self._last_error,
+        )
+
+    def _poll(self) -> dict[str, dict[str, Any]]:
+        with self._lock:
+            now = time.monotonic()
+            if now - self._status_at < STATUS_CACHE_SECONDS:
+                return self._channels
+            self._ensure_process()
+            try:
+                reply = self._call("status")
+            except ShareError:
+                return self._channels
+            self._channels = {item["name"]: item for item in reply.get("channels", [])}
+            self._status_at = now
+            downloaded = sum(int(c.get("downloaded", 0)) for c in self._channels.values())
+            uploaded = sum(int(c.get("uploaded", 0)) for c in self._channels.values())
+            if self._rate_sample is not None:
+                then, old_down, old_up = self._rate_sample
+                elapsed = now - then
+                self._metrics = SyncMetrics(
+                    download_bps=max(0, int((downloaded - old_down) / elapsed)),
+                    upload_bps=max(0, int((uploaded - old_up) / elapsed)),
+                )
+            self._rate_sample = (now, downloaded, uploaded)
+            return self._channels
+
+    def metrics(self) -> SyncMetrics:
+        if not self._alive():
+            return SyncMetrics(download_bps=0, upload_bps=0)
+        self._poll()
+        return self._metrics
+
+    def channel_status(self, folder_path: str) -> dict[str, Any] | None:
+        return self._poll().get(channel_name(folder_path))
+
+    def download_ready(self, folder_path: str) -> bool:
+        """Whether the folder holds a complete revision."""
+        channel = self.channel_status(folder_path)
+        return bool(channel) and channel.get("phase") == "complete"
+
+    def _apply(self, name: str) -> None:
+        """Bring the running program in line with the stored wish for one channel."""
+        if not self._alive():
+            return
+        entry = self._wanted[name]
+        if entry.get("paused") or self._network_paused:
+            try:
+                self._call("pause", name=name)
+            except ShareError as exc:
+                if str(exc) != "share_unknown_channel":
+                    raise
+        else:
+            command, arguments = self._request_for(entry, name)
+            self._call(command, **arguments)
+        self._status_at = 0.0
+
+    def _want(self, folder_path: str, **changes: Any) -> tuple[bool, str]:
+        with self._lock:
+            name = channel_name(folder_path)
+            entry = {**self._wanted.get(name, {}), **changes}
+            if "kind" not in entry:
+                return False, "share_unknown_channel"
+            self._wanted[name] = entry
+            try:
+                self._save_wanted()
+                self._apply(name)
+            except ShareError as exc:
+                return False, str(exc)
+            except OSError as exc:
+                logging.getLogger(__name__).warning("share_state_write_failed: %s", exc)
+                return False, "share_state_unwritable"
+            return True, "ok"
+
+    def ensure_folder_synced(self, folder_path: str, secret: str) -> tuple[bool, str]:
+        token = str(secret or "").strip()
+        if not TOKEN_PATTERN.fullmatch(token):
+            return False, "share_invalid_token"
+        return self._want(
+            folder_path,
+            kind="subscribe",
+            token=token,
+            folder=os.path.abspath(folder_path),
+            paused=False,
+        )
+
+    def publish_folder(self, folder_path: str, allow: list[str] | None = None) -> str:
+        """Offer a folder to others; returns its token. The first call reads every file."""
+        with self._lock:
+            name = channel_name(folder_path)
+            entry = {
+                "kind": "publish",
+                "folder": os.path.abspath(folder_path),
+                "allow": allow,
+                "paused": False,
+            }
+            self._wanted[name] = entry
+            self._save_wanted()
+            call_arguments = self._request_for(entry, name)[1]
+        return str(self._call("publish", timeout=3600.0, **call_arguments)["token"])
+
+    def pause_folder_sync(self, folder_path: str) -> tuple[bool, str]:
+        if channel_name(folder_path) not in self._wanted:
+            return True, "share_channel_not_found"
+        return self._want(folder_path, paused=True)
+
+    def set_folder_shared(self, folder_path: str, shared: bool) -> tuple[bool, str]:
+        return self._want(folder_path, paused=not shared)
+
+    def remove_folder_sync(self, folder_path: str) -> tuple[bool, str]:
+        with self._lock:
+            name = channel_name(folder_path)
+            known = self._wanted.pop(name, None) is not None
+            try:
+                if known:
+                    self._save_wanted()
+                if self._alive():
+                    # Also forgets the stored state of a channel that is not running.
+                    self._call("remove", name=name)
+            except ShareError as exc:
+                return False, str(exc)
+            except OSError as exc:
+                logging.getLogger(__name__).warning("share_state_write_failed: %s", exc)
+                return False, "share_state_unwritable"
+            self._status_at = 0.0
+            return True, "removed" if known else "share_channel_not_found"
+
+    def remove_folder_sync_by_secret(self, secret: str) -> tuple[bool, str]:
+        with self._lock:
+            folders = [
+                entry["folder"]
+                for entry in self._wanted.values()
+                if entry.get("token") == secret
+            ]
+        if not folders:
+            return True, "share_channel_not_found"
+        results = [self.remove_folder_sync(folder) for folder in folders]
+        return next((result for result in results if not result[0]), results[0])
+
+    def run_with_held_folder(
+        self, folder_path: str, callback: Callable[[Path], _Result]
+    ) -> _Result:
+        """Call ``callback`` with a complete folder that no update changes meanwhile."""
+        name = channel_name(folder_path)
+        self._call("hold", name=name)
+        try:
+            return callback(Path(folder_path))
+        finally:
+            try:
+                self._call("release", name=name)
+            except ShareError as exc:
+                logging.getLogger(__name__).warning("share_release_failed: %s", exc)
+
+    def set_seeds(self, seeds: list[dict[str, Any]]) -> None:
+        """Peers to ask besides the publisher, such as a paired LAN server."""
+        with self._lock:
+            if seeds == self._seeds:
+                return
+            self._seeds = list(seeds)
+            try:
+                if self._alive():
+                    self._replay()
+            except ShareError as exc:
+                logging.getLogger(__name__).warning("share_seeds_failed: %s", exc)
+
+    def set_network_paused(self, paused: bool) -> None:
+        with self._lock:
+            self._network_paused = bool(paused)
+            for name in list(self._wanted):
+                try:
+                    self._apply(name)
+                except ShareError as exc:
+                    logging.getLogger(__name__).warning("share_pause_failed: %s", exc)
+
+    def node_id(self) -> str:
+        return str(self._call("node")["node"])
+
+    def folder_sync_status(self, folder_path: str) -> dict[str, int | bool | str]:
+        entry = self._wanted.get(channel_name(folder_path))
+        channel = self.channel_status(folder_path) or {}
+        total = int(channel.get("total_bytes", 0))
+        percent = int(channel.get("done_bytes", 0)) * 100 // total if total else 0
+        if channel.get("phase") != "complete" and not channel.get("publishing"):
+            percent = min(percent, 99)
+        elif not total:
+            percent = 100
+        return {
+            "active": bool(entry) and not entry.get("paused"),
+            "progress_percent": percent,
+        }
+
+    def list_managed_folders(self) -> dict:
+        channels = self._poll()
+        folders = []
+        for name, entry in self._wanted.items():
+            channel = channels.get(name, {})
+            folders.append(
+                {
+                    "path": entry["folder"],
+                    "shared": not entry.get("paused"),
+                    "phase": channel.get("phase", ""),
+                    "total_bytes": channel.get("total_bytes", 0),
+                    "done_bytes": channel.get("done_bytes", 0),
+                    "peers": len(channel.get("peers", [])),
+                }
+            )
+        return {"root_path": "", "folders": folders}
+
+    def debug_logs(self, limit: int = 200) -> list[dict]:
+        try:
+            with self._log_path.open("rb") as handle:
+                handle.seek(max(0, self._log_path.stat().st_size - 65536))
+                lines = handle.read().decode("utf-8", "replace").splitlines()
+        except OSError:
+            return []
+        return [{"ts": "", "level": "INFO", "msg": line} for line in lines[-limit:]]
+
+    def set_peer_device_ids(self, device_ids: list[str]) -> None:
+        _ = device_ids
+
+    def web_ui_url(self) -> str:
+        return ""

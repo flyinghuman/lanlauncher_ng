@@ -446,15 +446,24 @@ impl Subscription {
         if let Some(shared) = self.node.channels.lock().unwrap().get(&self.channel) {
             peers.extend(shared.peers.clone());
         }
-        let mut seen = HashSet::from([self.pool.endpoint.id()]);
         let lan: Vec<EndpointAddr> = self.lan.lock().unwrap().values().cloned().collect();
-        std::iter::once(self.publisher.clone())
+        let all = std::iter::once(self.publisher.clone())
             .chain(self.seeds.iter().cloned())
             .chain(lan)
-            .chain(peers.iter().map(|(id, addrs)| peer_addr(*id, addrs)))
-            .filter(|peer| seen.insert(peer.id))
-            .take(KEPT_PEERS)
-            .collect()
+            .chain(peers.iter().map(|(id, addrs)| peer_addr(*id, addrs)));
+        // The publisher stays first; addresses given for the same peer elsewhere are added.
+        let mut known: Vec<EndpointAddr> = Vec::new();
+        for peer in all {
+            if peer.id == self.pool.endpoint.id() {
+                continue;
+            }
+            match known.iter_mut().find(|k| k.id == peer.id) {
+                Some(kept) => kept.addrs.extend(peer.addrs),
+                None => known.push(peer),
+            }
+        }
+        known.truncate(KEPT_PEERS);
+        known
     }
 
     fn keep_peers(&self) -> Result<()> {
@@ -521,7 +530,7 @@ impl Subscription {
         // A complete channel only needs the publisher; others are asked when it is away.
         let mut newest = Err(anyhow::anyhow!("no_source"));
         if complete {
-            newest = self.newest(vec![self.publisher.clone()]).await;
+            newest = self.newest(self.known_peers().into_iter().take(1).collect()).await;
         }
         if newest.is_err() {
             newest = self.newest(self.known_peers()).await;
@@ -651,6 +660,13 @@ mod tests {
         assert!(leech.status()[0].paused);
         leech.remove("game").await.unwrap();
 
+        // The publisher's address comes only with the seed of the same id.
+        let paired = Seed { id: seed.endpoint.id(), addrs: vec![address] };
+        let again = folder("paired");
+        leech.subscribe("game", &token, again.clone(), vec![], vec![paired]).await.unwrap();
+        wait_complete(&leech, "game").await.unwrap();
+        leech.remove("game").await.unwrap();
+
         // A third computer that only knows a seed: the publisher's address is never given.
         let (other, _) = engine("other-state").await;
         leech.subscribe("game", &token, target.clone(), vec![address], vec![]).await.unwrap();
@@ -666,7 +682,7 @@ mod tests {
         assert!(leech.status().is_empty() && target.join("game.bin").exists());
         leech.shutdown().await.unwrap();
         other.shutdown().await.unwrap();
-        for name in ["seed-state", "leech-state", "other-state", "source", "target", "copy"] {
+        for name in ["seed-state", "leech-state", "other-state", "source", "target", "copy", "paired"] {
             let _ = std::fs::remove_dir_all(folder(name));
         }
     }
