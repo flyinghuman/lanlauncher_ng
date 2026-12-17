@@ -533,6 +533,8 @@ class GameLifecycleTests(unittest.TestCase):
             status = manager.check_status("blobby")
             self.assertTrue(status.ok)
             self.assertTrue(status.details["needs_update"])
+            self.assertTrue(status.details["game_dir_exists"])
+            self.assertFalse(manager.check_status("absent").details["game_dir_exists"])
             db.connection.close()
 
     def test_install_uses_unrar(self) -> None:

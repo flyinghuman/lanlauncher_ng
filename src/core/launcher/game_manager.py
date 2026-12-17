@@ -966,6 +966,7 @@ class GameLifecycleManager:
             message="ok",
             details={
                 "game_dir": str(game_dir),
+                "game_dir_exists": game_dir.is_dir(),
                 "archive_exists": archive.exists(),
                 "local_exists": local_dir.exists(),
                 "game_start_exists": game_start.exists(),

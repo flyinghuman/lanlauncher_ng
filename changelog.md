@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.006
+
+### 2026-12-17
+
+- "Delete Game" stays available as long as the game folder exists, also after a deletion that could not remove every file (LLNG-465).
+
 ## 0.8.005
 
 ### 2026-12-17

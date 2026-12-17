@@ -1988,6 +1988,7 @@
     // Anything on disk can be deleted, also after a failed install or during a download.
     const gameHasData =
       gameInstalled ||
+      Boolean(state.selectedGameStatus?.game_dir_exists) ||
       syncProgress > 0 ||
       (selectedGameProviderType() === "ouisync" && Boolean(state.selectedGameSync?.repository_present));
     el.deleteGameBtn.disabled = !hasSelectedGame || gameInstalling || !(isLocalGame || gameHasData);

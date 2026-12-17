@@ -45,6 +45,7 @@ class FrontendDefaultsTests(unittest.TestCase):
         self.assertIn("function updateCatalogGridSizing()", app_js)
         self.assertIn("function normalizeGridTileSize(value)", app_js)
         self.assertIn("const GRID_TILE_SIZE_PRESETS =", app_js)
+        self.assertIn("Boolean(state.selectedGameStatus?.game_dir_exists)", app_js)
         self.assertIn("el.deleteGameBtn.disabled = !hasSelectedGame || gameInstalling || !(isLocalGame || gameHasData);", app_js)
         self.assertIn("catalogRetryTimer: 0", app_js)
         self.assertIn("catalogLoadAttempts: 0", app_js)
