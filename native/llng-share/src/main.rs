@@ -21,6 +21,8 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use iroh::{Endpoint, SecretKey, endpoint::presets};
+use iroh_mdns_address_lookup::{DiscoveryEvent, MdnsAddressLookup};
+use n0_future::StreamExt;
 
 use crate::engine::Engine;
 
@@ -28,11 +30,9 @@ async fn endpoint(key: SecretKey) -> Result<Endpoint> {
     let net = std::env::var("NET").unwrap_or_else(|_| "n0".into());
     let port: u16 = std::env::var("PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(4433);
     let builder = || {
-        let mdns = iroh_mdns_address_lookup::MdnsAddressLookup::builder();
         match net.as_str() {
-            "lan" => Endpoint::builder(presets::Minimal),
-            "mdns" => Endpoint::builder(presets::Minimal).address_lookup(mdns),
-            _ => Endpoint::builder(presets::N0).address_lookup(mdns),
+            "lan" | "mdns" => Endpoint::builder(presets::Minimal),
+            _ => Endpoint::builder(presets::N0),
         }
         .secret_key(key.clone())
     };
@@ -47,17 +47,44 @@ async fn endpoint(key: SecretKey) -> Result<Endpoint> {
     })
 }
 
+/// Announce this node on the local network and collect the others (not with NET=lan).
+async fn discover_lan(endpoint: &Endpoint, lan: engine::Lan) -> Result<()> {
+    if std::env::var("NET").is_ok_and(|net| net == "lan") {
+        return Ok(());
+    }
+    // An own service name, so that only llng-share nodes show up.
+    let mdns = MdnsAddressLookup::builder().service_name("llng-share").build(endpoint.id())?;
+    endpoint.address_lookup()?.add(mdns.clone());
+    let mut events = mdns.subscribe().await;
+    tokio::spawn(async move {
+        while let Some(event) = events.next().await {
+            match event {
+                DiscoveryEvent::Discovered { endpoint_info, .. } => {
+                    let peer = endpoint_info.into_endpoint_addr();
+                    lan.lock().unwrap().insert(peer.id, peer);
+                }
+                DiscoveryEvent::Expired { endpoint_id } => {
+                    lan.lock().unwrap().remove(&endpoint_id);
+                }
+                _ => {}
+            }
+        }
+    });
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let usage = "usage: llng-share daemon <state> | publish <state> <name>=<folder>... | get <state> <token>[@ip:port] <folder>";
     let state = PathBuf::from(args.get(1).context(usage)?);
     let endpoint = endpoint(engine::key(&state.join("node.key"))?).await?;
-    let engine = Engine::new(endpoint, state);
+    let engine = std::sync::Arc::new(Engine::new(endpoint, state));
+    discover_lan(&engine.endpoint, engine.lan.clone()).await?;
     let started = Instant::now();
 
     match args.first().context(usage)?.as_str() {
-        "daemon" => daemon::run(&engine).await?,
+        "daemon" => daemon::run(engine.clone()).await?,
         "publish" => {
             for pair in &args[2..] {
                 let (name, folder) = pair.split_once('=').context(usage)?;
@@ -72,7 +99,7 @@ async fn main() -> Result<()> {
                 Some((token, addr)) => (token, vec![addr.parse()?]),
                 None => (text.as_str(), Vec::new()),
             };
-            engine.subscribe("get", token, PathBuf::from(args.get(3).context(usage)?), addrs).await?;
+            engine.subscribe("get", token, PathBuf::from(args.get(3).context(usage)?), addrs, Vec::new()).await?;
             let status = engine::wait_complete(&engine, "get").await?;
             println!(
                 "DONE {{\"seconds\": {:.1}, \"downloaded\": {}, \"uploaded\": {}}}",

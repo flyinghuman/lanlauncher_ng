@@ -1,6 +1,6 @@
 [package]
 name = "llng-share"
-version = "0.8.8"
+version = "0.8.9"
 edition = "2024"
 description = "LANLauncherNG file distribution over iroh (LLNG-467)"
 license = "AGPL-3.0-or-later"
@@ -15,6 +15,7 @@ anyhow = "1"
 blake3 = "1"
 iroh = "1"
 iroh-mdns-address-lookup = "0.6"
+n0-future = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "io-util", "io-std"] }

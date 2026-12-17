@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.009
+
+### 2026-12-17
+
+- `llng-share`: commands no longer wait for each other, repeated requests keep a running download, installations can hold a channel, computers on a LAN without internet find each other by the token alone, one connection per peer (LLNG-467).
+
 ## 0.8.008
 
 ### 2026-12-17

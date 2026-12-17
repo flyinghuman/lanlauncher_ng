@@ -9,11 +9,12 @@ use std::{
     io::Read,
     net::SocketAddr,
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use anyhow::{Context, Result, bail, ensure};
 use iroh::{
-    EndpointAddr, EndpointId, PublicKey,
+    Endpoint, EndpointAddr, EndpointId, PublicKey,
     endpoint::{Connection, RecvStream, SendStream},
     protocol::{AcceptError, ProtocolHandler},
 };
@@ -227,4 +228,26 @@ pub async fn request(conn: &Connection, request: &Request) -> Result<(Reply, Vec
     let mut body = vec![0; reply.body as usize];
     recv.read_exact(&mut body).await?;
     Ok((reply, body))
+}
+
+/// One connection per peer, shared by all channels.
+#[derive(Clone)]
+pub struct Pool {
+    pub endpoint: Endpoint,
+    open: Arc<Mutex<HashMap<EndpointId, Connection>>>,
+}
+
+impl Pool {
+    pub fn new(endpoint: Endpoint) -> Self {
+        Self { endpoint, open: Default::default() }
+    }
+
+    pub async fn connect(&self, peer: &EndpointAddr) -> Result<Connection> {
+        if let Some(conn) = self.open.lock().unwrap().get(&peer.id).filter(|c| c.close_reason().is_none()) {
+            return Ok(conn.clone());
+        }
+        let conn = tokio::time::timeout(Duration::from_secs(15), self.endpoint.connect(peer.clone(), ALPN)).await??;
+        self.open.lock().unwrap().insert(peer.id, conn.clone());
+        Ok(conn)
+    }
 }

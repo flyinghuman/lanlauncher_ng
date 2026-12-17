@@ -1497,12 +1497,13 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "llng-share"
-version = "0.8.8"
+version = "0.8.9"
 dependencies = [
  "anyhow",
  "blake3",
  "iroh",
  "iroh-mdns-address-lookup",
+ "n0-future",
  "serde",
  "serde_json",
  "tokio",

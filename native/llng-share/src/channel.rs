@@ -263,7 +263,9 @@ pub struct PieceWriter {
 
 impl PieceWriter {
     pub fn push(&mut self, data: &[u8]) -> Result<()> {
-        ensure!(data.len() as u64 <= self.left, "piece is longer than announced");
+        if data.len() as u64 > self.left {
+            return Err(BadPiece.into());
+        }
         self.left -= data.len() as u64;
         self.hasher.update(data);
         self.file.write_all(data)?;
@@ -367,6 +369,8 @@ mod tests {
         let receiver = receive(&manifest);
         write(&receiver, 1, &read(&first, 1)).unwrap();
         assert!(write(&receiver, 0, b"bad").unwrap_err().is::<BadPiece>());
+        // Longer than the piece (3 bytes) is just as bad.
+        assert!(write(&receiver, 0, b"too long").unwrap_err().is::<BadPiece>());
         // Interrupted and started again: the stored piece is still there.
         let receiver = receive(&manifest);
         assert_eq!(copy(&first, &receiver), receiver.pieces.len() - 1);

@@ -10,12 +10,12 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use iroh::{Endpoint, EndpointAddr, EndpointId, PublicKey, endpoint::Connection};
+use iroh::{EndpointAddr, EndpointId, PublicKey, endpoint::Connection};
 use tokio::{sync::Semaphore, task::JoinSet, time::Instant};
 
 use crate::{
     channel::{BadPiece, Channel},
-    net::{ALPN, BLOCK, Node, Request, open, peer_addr, request},
+    net::{BLOCK, Node, Pool, Request, open, peer_addr, request},
 };
 
 /// Requests in flight to one peer and in total.
@@ -95,7 +95,7 @@ pub struct Progress {
 }
 
 pub struct Swarm {
-    pub endpoint: Endpoint,
+    pub pool: Pool,
     pub node: Node,
     pub channel: PublicKey,
     /// Hash of the manifest being fetched.
@@ -108,7 +108,7 @@ pub struct Swarm {
 impl Swarm {
     /// Returns when every piece is there; fails if nothing arrives any more.
     pub async fn download(self, seeds: Vec<EndpointAddr>) -> Result<()> {
-        let id = self.endpoint.id();
+        let id = self.pool.endpoint.id();
         let seed = u64::from_le_bytes(id.as_bytes()[..8].try_into()?) ^ u64::from(std::process::id());
         let queue = Arc::new(Mutex::new(Queue::new(self.data.missing(), seed)));
         let limit = Arc::new(Semaphore::new(IN_FLIGHT));
@@ -132,7 +132,7 @@ impl Swarm {
                 }
                 busy.insert(peer.id);
                 let one = OnePeer {
-                    swarm: (self.endpoint.clone(), self.channel, self.manifest.clone()),
+                    swarm: (self.pool.clone(), self.channel, self.manifest.clone()),
                     data: self.data.clone(),
                     queue: queue.clone(),
                     limit: limit.clone(),
@@ -145,7 +145,7 @@ impl Swarm {
             if gossip.as_ref().is_none_or(|c| c.close_reason().is_some()) {
                 let live: Vec<_> = self.progress.peers.lock().unwrap().keys().copied().collect();
                 gossip = match live.first().and_then(|id| candidates.get(id)) {
-                    Some(peer) => self.endpoint.connect(peer.clone(), ALPN).await.ok(),
+                    Some(peer) => self.pool.connect(peer).await.ok(),
                     None => None,
                 };
             }
@@ -186,7 +186,7 @@ impl Swarm {
 }
 
 struct OnePeer {
-    swarm: (Endpoint, PublicKey, String),
+    swarm: (Pool, PublicKey, String),
     data: Arc<Channel>,
     queue: Arc<Mutex<Queue>>,
     limit: Arc<Semaphore>,
@@ -195,9 +195,9 @@ struct OnePeer {
 
 impl OnePeer {
     async fn run(self, peer: EndpointAddr) -> Result<()> {
-        let (endpoint, channel, manifest) = self.swarm;
+        let (pool, channel, manifest) = self.swarm;
         let id = peer.id;
-        let conn = endpoint.connect(peer, ALPN).await?;
+        let conn = pool.connect(&peer).await?;
         let has = Arc::new(Mutex::new(Vec::<u8>::new()));
         let mut workers: JoinSet<Result<()>> = JoinSet::new();
         {
@@ -262,6 +262,9 @@ impl OnePeer {
 async fn receive(conn: &Connection, ask: &Request, data: &Arc<Channel>, index: usize, downloaded: &AtomicU64) -> Result<()> {
     let (reply, mut recv) = open(conn, ask).await?;
     let mut writer = data.writer(index)?;
+    if data.pieces.get(index).is_none_or(|piece| piece.len != reply.body) {
+        return Err(BadPiece.into());
+    }
     let mut left = reply.body;
     let mut block = vec![0; BLOCK];
     while left > 0 {

@@ -1,15 +1,18 @@
 //! Control by LLNG: one JSON command per line on stdin, one JSON reply per line on stdout.
 //! The program ends when stdin closes, so it never outlives the launcher.
 
-use std::{collections::HashSet, net::SocketAddr, path::PathBuf};
+use std::{collections::HashSet, net::SocketAddr, path::PathBuf, sync::Arc};
 
 use anyhow::Result;
 use iroh::EndpointId;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::{
+    io::{AsyncBufReadExt, BufReader},
+    task::JoinSet,
+};
 
-use crate::engine::Engine;
+use crate::engine::{Engine, Seed};
 
 #[derive(Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -23,7 +26,11 @@ enum Command {
         folder: PathBuf,
         #[serde(default)]
         addrs: Vec<SocketAddr>,
+        #[serde(default)]
+        seeds: Vec<Seed>,
     },
+    Hold { name: String },
+    Release { name: String },
     Pause { name: String },
     Remove { name: String },
 }
@@ -33,8 +40,13 @@ async fn execute(engine: &Engine, command: Command) -> Result<Value> {
         Command::Node => json!({"node": engine.endpoint.id().to_string()}),
         Command::Status => json!({"channels": engine.status()}),
         Command::Publish { name, folder, allow } => json!({"token": engine.publish(&name, folder, allow).await?}),
-        Command::Subscribe { name, token, folder, addrs } => {
-            engine.subscribe(&name, &token, folder, addrs).await?;
+        Command::Subscribe { name, token, folder, addrs, seeds } => {
+            engine.subscribe(&name, &token, folder, addrs, seeds).await?;
+            json!({})
+        }
+        Command::Hold { name } => json!({"revision": engine.hold(&name).await?}),
+        Command::Release { name } => {
+            engine.release(&name)?;
             json!({})
         }
         Command::Pause { name } => {
@@ -66,10 +78,16 @@ async fn reply(engine: &Engine, line: &str) -> Value {
     }
 }
 
-pub async fn run(engine: &Engine) -> Result<()> {
+/// Every command runs on its own, so that a long one (hashing a new game) holds up neither
+/// `status` nor work on other channels. Replies come in the order they are ready.
+pub async fn run(engine: Arc<Engine>) -> Result<()> {
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    let mut running = JoinSet::new();
     while let Some(line) = lines.next_line().await? {
-        println!("{}", reply(engine, &line).await);
+        let engine = engine.clone();
+        running.spawn(async move { println!("{}", reply(&engine, &line).await) });
+        while running.try_join_next().is_some() {}
     }
+    while running.join_next().await.is_some() {}
     Ok(())
 }
