@@ -3009,3 +3009,24 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .diag-debug { margin: 0.4rem 0 0.8rem; padding: 0.5rem 0.7rem; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.3); }
 .diag-debug[hidden] { display: none; }
 .diag-debug p { margin: 0.3rem 0 0; overflow-wrap: anywhere; }
+
+/* A running install without a percentage: the bar moves to show it is alive (LLNG-463). */
+.list-sync-progress-track.is-indeterminate .list-sync-progress-fill,
+.detail-download-progress-track.is-indeterminate .detail-download-progress-fill {
+    width: 35%;
+    animation: install-indeterminate 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes install-indeterminate {
+    from { margin-left: 0; }
+    to { margin-left: 65%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .list-sync-progress-track.is-indeterminate .list-sync-progress-fill,
+    .detail-download-progress-track.is-indeterminate .detail-download-progress-fill {
+        animation: none;
+        width: 100%;
+        opacity: 0.45;
+    }
+}

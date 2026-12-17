@@ -273,7 +273,8 @@ class DemoBackend:
         if state == "downloading":
             return {"active": True, "progress_percent": 45, "install_state": state, "sync_state": state,
                     "installed": False, "needs_update": False, "down_speed": 6_100_000, "upload_speed": 0, "down_eta": 40}
-        return {"distribution_paused": game_id == "xonotic",
+        return {"install_phase": "extracting" if installing else "", "install_percent": 63 if installing else None,
+                "distribution_paused": game_id == "xonotic",
                 "active": installing, "progress_percent": 63 if installing else (100 if state != "missing" else 0),
                 "install_state": "installed" if state == "update" else state, "sync_state": "syncing" if installing else "idle",
                 "installed": state in {"installed", "update"}, "needs_update": state == "update",

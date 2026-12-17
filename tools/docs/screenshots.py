@@ -69,6 +69,13 @@ SHOTS: dict[str, tuple[str, float]] = {
         "(c.querySelector('button')||c).click();",
         2.5,
     ),
+    # A running installation with its progress bar (LLNG-463).
+    "library-installing": (
+        _TAB.format(tab="home")
+        + "const c=[...document.querySelectorAll('.game-card')].find(n=>n.textContent.includes('OpenTTD'));"
+        "(c.querySelector('button')||c).click();",
+        4.5,
+    ),
     "party-dock": (
         _TAB.format(tab="home")
         + "const t=document.getElementById('party-dock-toggle');"

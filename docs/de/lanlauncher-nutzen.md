@@ -24,7 +24,9 @@ Der Erststart-Assistent fasst die Verteilungswege zusammen. Spiele aus dem OpenS
 
 Im Detailbereich lassen sich die Bibliothek und der Ordner des ausgewählten Spiels öffnen. Die Statusanzeige unterscheidet unter anderem Download, Installation, installiert und verfügbares Update.
 
-Während eines Downloads wird die Spielkachel von links nach rechts farbig, entsprechend dem Fortschritt. Während der Installation läuft eine Animation über die Kachel.
+Während eines Downloads wird die Spielkachel von links nach rechts farbig, entsprechend dem Fortschritt. Während der Installation läuft eine Animation über die Kachel. Ein Fortschrittsbalken auf der Spielseite und in der Liste zeigt, wie weit das Archiv entpackt ist; die Kachel zeigt die Prozentzahl. Davor und danach (Archiv prüfen, Spiel einrichten) bewegt sich der Balken ohne Zahl.
+
+![Spielseite während der Installation](../assets/screenshots/de/library-installing.webp)
 
 ## Verteilung und Sync pausieren
 

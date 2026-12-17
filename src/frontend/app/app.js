@@ -2215,7 +2215,7 @@
     const readyToInstall = isReadyToInstall(state.selectedGameSync?.sync_state);
     const installed = isInstalled(state.selectedGame.install_state);
     const needsUpdate = Boolean(state.selectedGame.needs_update);
-    updateDetailDownloadProgress(downloading || syncing);
+    updateDetailDownloadProgress(downloading || syncing, installing);
     if (el.detailDownloadingBadge) {
       el.detailDownloadingBadge.textContent = t(
         "game.downloading",
@@ -2264,7 +2264,24 @@
     }
   }
 
-  function updateDetailDownloadProgress(showDownloading) {
+  // What a running install shows (LLNG-463): no percentage while preparing or setting up.
+  function installProgressState(sync) {
+    const phase = String(sync?.install_phase || "");
+    const raw = sync?.install_percent;
+    const percent =
+      phase === "extracting" && raw !== null && raw !== undefined
+        ? Math.max(0, Math.min(100, Math.round(Number(raw) || 0)))
+        : null;
+    const label =
+      phase === "extracting"
+        ? t("game.install_progress", "Installation")
+        : phase === "configuring"
+          ? t("game.install_configuring", "Setting up")
+          : t("game.install_preparing", "Preparing installation");
+    return { percent, label };
+  }
+
+  function updateDetailDownloadProgress(showDownloading, installing = false) {
     if (
       !el.detailDownloadProgress ||
       !el.detailDownloadProgressLabel ||
@@ -2281,7 +2298,26 @@
         Math.round(Number(state.selectedGameSync?.progress_percent || 0)),
       ),
     );
-    el.detailDownloadProgress.hidden = !showDownloading;
+    el.detailDownloadProgress.hidden = !(showDownloading || installing);
+    const install = installing ? installProgressState(state.selectedGameSync) : null;
+    el.detailDownloadProgressTrack.classList.toggle(
+      "is-indeterminate",
+      Boolean(install) && install.percent === null,
+    );
+    if (install) {
+      el.detailDownloadProgressLabel.textContent = install.label;
+      el.detailDownloadProgressValue.textContent =
+        install.percent === null ? "" : `${install.percent}%`;
+      el.detailDownloadProgressFill.style.width =
+        install.percent === null ? "" : `${install.percent}%`;
+      el.detailDownloadProgressTrack.setAttribute("aria-label", install.label);
+      if (install.percent === null) {
+        el.detailDownloadProgressTrack.removeAttribute("aria-valuenow");
+      } else {
+        el.detailDownloadProgressTrack.setAttribute("aria-valuenow", String(install.percent));
+      }
+      return;
+    }
     if (!showDownloading) {
       el.detailDownloadProgressValue.textContent = "0%";
       el.detailDownloadProgressFill.style.width = "0%";
@@ -11746,6 +11782,14 @@
       Math.min(100, Number(sync.progress_percent || 0)),
     );
     const installState = effectiveInstallState(item);
+    if (isInstalling(installState)) {
+      const install = installProgressState(sync);
+      return {
+        show: true,
+        label: install.label,
+        progress_percent: install.percent,
+      };
+    }
     const showForState =
       installState === "installed" ||
       installState === "downloading" ||
@@ -11753,6 +11797,7 @@
     const active = Boolean(sync.active);
     return {
       show: showForState && active,
+      label: t("sync.item_progress", "Sync progress"),
       progress_percent: progress,
     };
   }
@@ -12096,6 +12141,8 @@
               result.sync_state || result.install_state || "",
             ).toLowerCase(),
             distribution_paused: Boolean(result.distribution_paused),
+            install_phase: String(result.install_phase || ""),
+            install_percent: result.install_percent ?? null,
           };
         }
       }
@@ -12133,7 +12180,9 @@
         effectiveInstallState(item),
         effectiveSyncState(item),
         Boolean(sync.distribution_paused),
-        grid ? "" : listSyncProgressState(item).show ? sync.progress_percent : -1,
+        grid || !listSyncProgressState(item).show
+          ? ""
+          : `${listSyncProgressState(item).label}:${listSyncProgressState(item).progress_percent}`,
         scheduleGameMark(item.id),
       ].join("|");
     });
@@ -12157,16 +12206,23 @@
       isInstalling(installState) ||
       isReadyToInstall(effectiveSyncState(item));
     const sync = state.listSyncStatus?.[String(item?.id || "")] || {};
-    const progress = color
-      ? 0
-      : Math.max(0, Math.min(100, Math.round(Number(sync.progress_percent || 0))));
+    const installPercent = isInstalling(installState)
+      ? installProgressState(sync).percent
+      : null;
+    const progress =
+      installPercent ??
+      (color ? 0 : Math.max(0, Math.min(100, Math.round(Number(sync.progress_percent || 0)))));
     const partial = progress > 0 && progress < 100;
     image.classList.toggle("grayscale", !color && !partial);
     veil.hidden = !partial;
     veil.style.setProperty("--progress", `${progress}%`);
     const percent = li.querySelector(".download-percent");
     if (percent) {
-      percent.textContent = partial ? ` ${progress}%` : "";
+      percent.textContent = partial && installPercent === null ? ` ${progress}%` : "";
+    }
+    const installText = li.querySelector(".install-percent");
+    if (installText) {
+      installText.textContent = installPercent === null ? "" : ` ${installPercent}%`;
     }
   }
 
@@ -12291,7 +12347,7 @@
       if (installing) {
         const installingBadge = document.createElement("span");
         installingBadge.className = "meta-badge installing-badge-inline";
-        installingBadge.innerHTML = `<span class="inline-spinner" aria-hidden="true"></span>${t("game.installing", "Installing")}`;
+        installingBadge.innerHTML = `<span class="inline-spinner" aria-hidden="true"></span>${t("game.installing", "Installing")}<span class="install-percent"></span>`;
         badges.append(installingBadge);
       } else if (isDownloading(installState)) {
         const downloadingBadge = document.createElement("span");
@@ -12332,12 +12388,19 @@
         if (progressState.show) {
           const progressLabel = document.createElement("span");
           progressLabel.className = "list-sync-progress-label";
-          progressLabel.textContent = `${t("sync.item_progress", "Sync progress")}: ${progressState.progress_percent}%`;
+          progressLabel.textContent =
+            progressState.progress_percent === null
+              ? progressState.label
+              : `${progressState.label}: ${progressState.progress_percent}%`;
           const progressTrack = document.createElement("div");
           progressTrack.className = "list-sync-progress-track";
           const progressFill = document.createElement("div");
           progressFill.className = "list-sync-progress-fill";
-          progressFill.style.width = `${progressState.progress_percent}%`;
+          if (progressState.progress_percent === null) {
+            progressTrack.classList.add("is-indeterminate");
+          } else {
+            progressFill.style.width = `${progressState.progress_percent}%`;
+          }
           progressTrack.append(progressFill);
           syncProgress.append(progressLabel, progressTrack);
         }
@@ -12629,6 +12692,8 @@
         upload_speed: Number(speed.upload_bps || 0),
         down_status: Number(result.down_status || 0),
         install_console_lines: installConsoleLines,
+        install_phase: String(result.install_phase || ""),
+        install_percent: result.install_percent ?? null,
       };
       if (state.selectedGame) {
         state.selectedGame.install_state = state.selectedGameSync.install_state;

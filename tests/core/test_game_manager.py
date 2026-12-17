@@ -465,7 +465,7 @@ class GameLifecycleTests(unittest.TestCase):
             self.assertEqual(list(outside.iterdir()), [])
             db.connection.close()
 
-    def test_archive_checksum_mismatch_stops_before_extracting(self) -> None:
+    def test_archive_checksum_is_not_verified_on_install(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             db = open_database(str(base / "db.sqlite"))
@@ -476,7 +476,10 @@ class GameLifecycleTests(unittest.TestCase):
             game_dir = base / "LAN" / "demo"
             game_dir.mkdir(parents=True)
             archive = game_dir / "demo.tar.gz"
-            archive.write_bytes(b"not the signed archive")
+            with tarfile.open(archive, "w:gz") as output:
+                member = tarfile.TarInfo("game.txt")
+                member.size = 2
+                output.addfile(member, io.BytesIO(b"ok"))
             (game_dir / "metadata.json").write_text(
                 json.dumps(
                     {
@@ -492,9 +495,8 @@ class GameLifecycleTests(unittest.TestCase):
 
             result = manager.install("demo")
 
-            self.assertFalse(result.ok)
-            self.assertEqual(result.message, "archive_checksum_mismatch")
-            self.assertFalse((game_dir / "local").exists())
+            self.assertTrue(result.ok, result.message)
+            self.assertEqual((game_dir / "local" / "game.txt").read_bytes(), b"ok")
             db.connection.close()
 
     def test_status_and_update_detection(self) -> None:

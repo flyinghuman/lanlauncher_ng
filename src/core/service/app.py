@@ -4745,6 +4745,11 @@ class Application:
         status["progress_percent"] = max(0, min(100, percent))
         return status
 
+    def _install_progress_payload(self, game_id: str) -> dict:
+        reader = getattr(self._state.game_manager, "install_progress", None)
+        progress = reader(game_id) if callable(reader) else None
+        return progress if isinstance(progress, dict) else {}
+
     def _game_sync_status_payload(self, game_id: str) -> dict:
         logger = logging.getLogger(__name__)
         if game_id == "ng_provider":
@@ -4797,6 +4802,7 @@ class Application:
                 "installed_version": str(game.get("installed_version", "") or ""),
                 "version": str(game.get("version", "") or ""),
                 "install_console_lines": self._install_console_snapshot(game_id),
+                **self._install_progress_payload(game_id),
                 "active": False,
                 "progress_percent": 0,
                 "down_eta": 0,
@@ -4883,6 +4889,7 @@ class Application:
             "installed_version": str(game.get("installed_version", "") or ""),
             "version": str(game.get("version", "") or ""),
             "install_console_lines": install_console_lines,
+            **self._install_progress_payload(game_id),
             **status,
         }
 

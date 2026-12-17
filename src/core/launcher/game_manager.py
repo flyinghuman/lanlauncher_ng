@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-import hashlib
+import codecs
+import io
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -20,6 +22,9 @@ from src.core.catalog.install_support import InstallSupport
 from src.core.catalog.metadata import GameMetadata, MetadataStore
 from src.core.catalog.repository import CatalogRepository
 from src.core.platform.base import PlatformAdapter
+
+_UNRAR_PERCENT = re.compile(r"\x08\s*(\d{1,3})%")
+_UNRAR_OVERWRITTEN = re.compile(r"\x08+(?:\s*\d{1,3}%)?")
 
 
 @dataclass(frozen=True)
@@ -65,6 +70,7 @@ class GameLifecycleManager:
         # Archive extraction is intentionally serialized to avoid multiple heavy
         # unrar processes saturating disk/CPU on the same machine.
         self._archive_extract_lock = Lock()
+        self._install_progress: dict[str, tuple[str, int | None]] = {}
 
     def set_library_path(self, library_path: str) -> None:
         # Allows runtime settings updates to redirect where games are managed.
@@ -405,21 +411,6 @@ class GameLifecycleManager:
             return "eti"
         return ""
 
-    def _verify_archive_hash(self, game_id: str, archive: Path) -> tuple[bool, str]:
-        metadata = self._metadata(game_id)
-        expected = str(metadata.archive_sha256 or "").lower() if metadata else ""
-        if not expected:
-            return True, ""
-        digest = hashlib.sha256()
-        try:
-            with archive.open("rb") as handle:
-                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                    digest.update(chunk)
-        except OSError as exc:
-            return False, str(exc)
-        actual = digest.hexdigest()
-        return actual == expected, actual
-
     @staticmethod
     def _safe_tar_relative_name(raw_name: str) -> Path | None:
         """Return a safe relative path for a tar name, or None (``Path('.')`` for the root)."""
@@ -454,6 +445,8 @@ class GameLifecycleManager:
         archive: Path,
         target: Path,
         output_callback: Callable[[str], None] | None,
+        progress: Callable[[int], None] | None = None,
+        check_staging: Callable[[Path], str] | None = None,
     ) -> tuple[bool, str]:
         game_root = self._game_dir(target.parent.name).resolve(strict=False)
         try:
@@ -471,9 +464,10 @@ class GameLifecycleManager:
                 staging = Path(temporary)
                 seen: set[Path] = set()
                 regular_files: set[Path] = set()
-                with tarfile.open(archive, mode="r:gz") as tar:
-                    members = tar.getmembers()
-                    for member in members:
+                archive_size = max(1, archive.stat().st_size)
+                with archive.open("rb") as packed, tarfile.open(fileobj=packed, mode="r:gz") as tar:
+                    # One pass: listing the members first would unpack everything twice.
+                    for member in tar:
                         relative = self._safe_tar_member_path(member)
                         if relative is None or relative in seen:
                             return False, "archive_member_invalid"
@@ -508,7 +502,11 @@ class GameLifecycleManager:
                             return False, "archive_member_invalid"
                         staged_path.parent.mkdir(parents=True, exist_ok=True)
                         with source, staged_path.open("xb") as output:
-                            shutil.copyfileobj(source, output, length=1024 * 1024)
+                            while chunk := source.read(1024 * 1024):
+                                output.write(chunk)
+                                if progress is not None:
+                                    # Position in the packed file: known without unpacking twice.
+                                    progress(packed.tell() * 100 // archive_size)
                         # Keep only the executable bit from the archive (launchers such as
                         # AppRun need it); never carry over setuid/setgid or world-write.
                         os.chmod(
@@ -517,6 +515,9 @@ class GameLifecycleManager:
                         )
                         regular_files.add(relative)
 
+                error = check_staging(staging) if check_staging is not None else ""
+                if error:
+                    return False, error
                 target.mkdir(parents=True, exist_ok=True)
                 for source_path in sorted(staging.rglob("*")):
                     if source_path.is_symlink():
@@ -580,9 +581,8 @@ class GameLifecycleManager:
             return str(parser.defaults().get("version"))
         return ""
 
-    def _read_archive_version(
-        self, game_id: str, archive: Path, archive_format: str
-    ) -> str | None:
+    def _archive_version_path(self, game_id: str) -> Path | None:
+        """The version file to check; ``None`` without a check, ``Path(".")`` if none is named."""
         metadata = self._metadata(game_id)
         if (
             metadata is None
@@ -591,24 +591,49 @@ class GameLifecycleManager:
         ):
             return None
         if not metadata.archive_version_file:
-            return ""
-
+            return Path(".")
         version_path = Path(metadata.archive_version_file.replace("\\", "/"))
-        if not self._path_is_safe_relative(version_path):
+        return version_path if self._path_is_safe_relative(version_path) else Path(".")
+
+    def _version_mismatch(
+        self,
+        game_id: str,
+        archive_version: str | None,
+        output_callback: Callable[[str], None] | None,
+    ) -> GameActionResult | None:
+        expected = self._db_version(game_id).strip()
+        if archive_version is None or archive_version == expected:
+            return None
+        self._emit_output(
+            output_callback,
+            f"archive version mismatch: expected {expected}, found {archive_version}",
+        )
+        return GameActionResult(
+            False,
+            "install",
+            game_id,
+            "archive_version_mismatch",
+            {"expected": expected, "actual": archive_version},
+        )
+
+    def _read_staged_version(self, game_id: str, staging: Path) -> str | None:
+        version_path = self._archive_version_path(game_id)
+        if version_path is None:
+            return None
+        staged = staging / version_path
+        if not staged.is_file() or staged.is_symlink():
             return ""
-        if archive_format == "tar.gz":
-            try:
-                with tarfile.open(archive, mode="r:gz") as tar:
-                    member = tar.getmember(version_path.as_posix())
-                    if not member.isfile():
-                        return ""
-                    source = tar.extractfile(member)
-                    if source is None:
-                        return ""
-                    raw = source.read(64 * 1024).decode("utf-8", errors="replace")
-            except (OSError, KeyError, tarfile.TarError, EOFError):
-                return ""
-            return self._parse_version_text(raw).strip()
+        with staged.open("rb") as handle:
+            raw = handle.read(64 * 1024).decode("utf-8", errors="replace")
+        return self._parse_version_text(raw).strip()
+
+    def _read_archive_version(self, game_id: str, archive: Path) -> str | None:
+        """Read the version file of a RAR archive without unpacking it."""
+        version_path = self._archive_version_path(game_id)
+        if version_path is None:
+            return None
+        if version_path == Path("."):
+            return ""
 
         if self._platform.platform_name() == "windows":
             unrar_command = str(self._unrar_path) if self._unrar_path.exists() else ""
@@ -680,6 +705,7 @@ class GameLifecycleManager:
         proc: subprocess.Popen,
         output_callback: Callable[[str], None] | None,
         output_lines: list[str],
+        progress: Callable[[int], None] | None = None,
     ) -> None:
         if proc.stdout is None:
             return
@@ -693,14 +719,32 @@ class GameLifecycleManager:
                 self._emit_output(output_callback, line)
             return
 
+        # read() on the text stream waits for a full block; percentages must arrive at once.
+        raw = getattr(proc.stdout, "buffer", None)
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         buffer = ""
+        recent = ""
+        highest = -1
         while True:
-            chunk = proc.stdout.read(256)
+            if isinstance(raw, io.BufferedIOBase):
+                data = raw.read1(4096)
+                chunk = decoder.decode(data, not data)
+                if data and not chunk:
+                    continue
+            else:
+                chunk = proc.stdout.read(256)
             if not chunk:
                 break
+            if progress is not None:
+                # unrar overwrites the overall percentage with backspaces.
+                recent = (recent + chunk)[-(len(chunk) + 16) :]
+                found = [int(value) for value in _UNRAR_PERCENT.findall(recent)]
+                if found and max(found) > highest:
+                    highest = max(found)
+                    progress(highest)
             for char in chunk:
                 if char in {"\r", "\n"}:
-                    line = buffer.strip()
+                    line = _UNRAR_OVERWRITTEN.sub("", buffer).strip()
                     buffer = ""
                     if not line:
                         continue
@@ -709,7 +753,7 @@ class GameLifecycleManager:
                     continue
                 buffer += char
 
-        tail = buffer.strip()
+        tail = _UNRAR_OVERWRITTEN.sub("", buffer).strip()
         if tail:
             output_lines.append(tail)
             self._emit_output(output_callback, tail)
@@ -932,11 +976,33 @@ class GameLifecycleManager:
             },
         )
 
+    def install_progress(self, game_id: str) -> dict[str, object]:
+        """Phase of a running install and, while unpacking, how far it is (LLNG-463)."""
+        phase, percent = self._install_progress.get(game_id, ("", None))
+        return {"install_phase": phase, "install_percent": percent}
+
+    def _set_install_progress(self, game_id: str, phase: str, percent: int | None = None) -> None:
+        if percent is not None:
+            percent = max(0, min(100, percent))
+        self._install_progress[game_id] = (phase, percent)
+
     def _extract_archive(
         self,
         game_id: str,
         output_callback: Callable[[str], None] | None = None,
         archive_source_root: Path | None = None,
+    ) -> GameActionResult:
+        self._set_install_progress(game_id, "preparing")
+        try:
+            return self._extract_archive_steps(game_id, output_callback, archive_source_root)
+        finally:
+            self._install_progress.pop(game_id, None)
+
+    def _extract_archive_steps(
+        self,
+        game_id: str,
+        output_callback: Callable[[str], None] | None,
+        archive_source_root: Path | None,
     ) -> GameActionResult:
         archive = self._archive_path(game_id, archive_source_root)
         target = self._game_dir(game_id) / "local"
@@ -952,35 +1018,14 @@ class GameLifecycleManager:
             return GameActionResult(
                 False, "install", game_id, "archive_format_unsupported", {}
             )
-        hash_ok, hash_detail = self._verify_archive_hash(game_id, archive)
-        if not hash_ok:
-            metadata = self._metadata(game_id)
-            return GameActionResult(
-                False,
-                "install",
-                game_id,
-                "archive_checksum_mismatch",
-                {
-                    "expected": metadata.archive_sha256 if metadata else "",
-                    "actual": hash_detail,
-                },
+        # A tar.gz can only be read front to back: its version file is checked in the
+        # unpacked staging folder instead of in a pass of its own.
+        if archive_format != "tar.gz":
+            mismatch = self._version_mismatch(
+                game_id, self._read_archive_version(game_id, archive), output_callback
             )
-
-        archive_version = self._read_archive_version(game_id, archive, archive_format)
-        if archive_version is not None:
-            expected_version = self._db_version(game_id).strip()
-            if archive_version != expected_version:
-                self._emit_output(
-                    output_callback,
-                    f"archive version mismatch: expected {expected_version}, found {archive_version}",
-                )
-                return GameActionResult(
-                    False,
-                    "install",
-                    game_id,
-                    "archive_version_mismatch",
-                    {"expected": expected_version, "actual": archive_version},
-                )
+            if mismatch is not None:
+                return mismatch
 
         tasks_result = self._run_install_tasks(game_id, output_callback=output_callback)
         if tasks_result is not None and not tasks_result.ok:
@@ -994,12 +1039,30 @@ class GameLifecycleManager:
                     "another archive extraction is active, waiting for the extraction slot",
                 )
                 self._archive_extract_lock.acquire()
+            mismatches: list[GameActionResult] = []
+
+            def check_staging(staging: Path) -> str:
+                mismatch = self._version_mismatch(
+                    game_id, self._read_staged_version(game_id, staging), output_callback
+                )
+                if mismatch is None:
+                    return ""
+                mismatches.append(mismatch)
+                return mismatch.message
+
             try:
+                self._set_install_progress(game_id, "extracting", 0)
                 extracted, detail = self._extract_tar_gz_safely(
-                    archive, target, output_callback
+                    archive,
+                    target,
+                    output_callback,
+                    lambda percent: self._set_install_progress(game_id, "extracting", percent),
+                    check_staging,
                 )
             finally:
                 self._archive_extract_lock.release()
+            if mismatches:
+                return mismatches[0]
             if not extracted:
                 return GameActionResult(
                     False, "install", game_id, detail, {"archive": str(archive)}
@@ -1055,6 +1118,7 @@ class GameLifecycleManager:
             self._archive_extract_lock.acquire()
         try:
             self._emit_output(output_callback, "archive extraction started")
+            self._set_install_progress(game_id, "extracting", 0)
             popen_kwargs: dict[str, object] = {
                 "stdout": subprocess.PIPE,
                 "stderr": subprocess.STDOUT,
@@ -1079,7 +1143,12 @@ class GameLifecycleManager:
                     cmd,
                     **popen_kwargs,
                 )
-                self._stream_process_output(proc, output_callback, output_lines)
+                self._stream_process_output(
+                    proc,
+                    output_callback,
+                    output_lines,
+                    lambda percent: self._set_install_progress(game_id, "extracting", percent),
+                )
                 return_code = proc.wait()
             except OSError as exc:
                 self._emit_output(output_callback, str(exc))
@@ -1106,6 +1175,7 @@ class GameLifecycleManager:
         game_id: str,
         output_callback: Callable[[str], None] | None = None,
     ) -> GameActionResult:
+        self._set_install_progress(game_id, "configuring")
         local_dir = self._game_dir(game_id) / "local"
         if not local_dir.exists():
             self._emit_output(

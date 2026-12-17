@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.004
+
+### 2026-12-17
+
+- A running installation shows a progress bar with the unpacked share, on the game page, in the list and on the tile (LLNG-463).
+- Installing is much faster to start: a `.tar.gz` is read once instead of several times, and the archive checksum is no longer verified (LLNG-464).
+
 ## 0.8.003
 
 ### 2026-12-17
