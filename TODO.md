@@ -7,6 +7,7 @@
 - [x] LLNG-461 Windows: installing from an Ouisync repository failed with `ouisync_repository_mount_failed` although the mount worked; the real error was not logged.
 - [ ] LLNG-462 Faster Ouisync index and download, no throttling for LAN peers. Built and tested locally; transfer rates in a real LAN still to be checked. Open: receive while saving, cheaper index summary updates.
 - [x] LLNG-463 Show the progress of a running installation where the download progress was shown.
+- [ ] LLNG-467 Replace Ouisync with an own distribution program over iroh (ADR-0007). Done: program `llng-share` (channels, swarm, daemon control) with tests and lab measurements. Open: launcher integration, migration of existing installations, removal of Ouisync and dead code, user interface and documentation, publisher.
 - [x] LLNG-466 The update check read and hashed the whole update package every 15 seconds; reuse the checksum while the file is unchanged.
 - [x] LLNG-465 "Delete Game" failed for Ouisync games: the repository stayed open because the wrong file was looked up and another provider's "not found" hid the failure; the button was disabled for incomplete installations.
 - [x] LLNG-464 Installing from a mounted repository read a tar.gz several times before anything was written; unpack it in one pass and drop the checksum check.

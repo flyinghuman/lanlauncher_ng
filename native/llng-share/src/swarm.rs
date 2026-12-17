@@ -1,0 +1,299 @@
+//! Fetch the pieces of a channel from every peer that has it, in random piece order.
+
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+
+use anyhow::{Context, Result, bail};
+use iroh::{Endpoint, EndpointAddr, EndpointId, PublicKey, endpoint::Connection};
+use tokio::{sync::Semaphore, task::JoinSet, time::Instant};
+
+use crate::{
+    channel::{BadPiece, Channel},
+    net::{ALPN, BLOCK, Node, Request, open, peer_addr, request},
+};
+
+/// Requests in flight to one peer and in total.
+const PER_PEER: usize = 4;
+const IN_FLIGHT: usize = 16;
+/// Without any new piece for this long the caller looks for peers and a newer revision again.
+const STALL: Duration = Duration::from_secs(30);
+
+struct Queue {
+    needed: Vec<usize>,
+    claimed: HashSet<usize>,
+    seed: u64,
+}
+
+impl Queue {
+    fn new(needed: Vec<usize>, seed: u64) -> Self {
+        Self { needed, claimed: HashSet::new(), seed: seed | 1 }
+    }
+
+    fn claim(&mut self, has: &[u8]) -> Option<usize> {
+        if self.needed.is_empty() {
+            return None;
+        }
+        self.seed ^= self.seed << 13;
+        self.seed ^= self.seed >> 7;
+        self.seed ^= self.seed << 17;
+        let start = (self.seed % self.needed.len() as u64) as usize;
+        let found = (0..self.needed.len())
+            .map(|step| self.needed[(start + step) % self.needed.len()])
+            .find(|i| !self.claimed.contains(i) && has.get(*i) == Some(&1))?;
+        self.claimed.insert(found);
+        Some(found)
+    }
+
+    fn done(&mut self, index: usize) {
+        self.needed.retain(|&i| i != index);
+        self.claimed.remove(&index);
+    }
+}
+
+/// When a peer may be dialled again: ever later while it keeps failing, never after bad data.
+#[derive(Default)]
+pub struct Backoff {
+    failed: HashMap<EndpointId, (u32, Option<Instant>)>,
+}
+
+impl Backoff {
+    pub fn allowed(&self, peer: &EndpointId) -> bool {
+        self.failed.get(peer).is_none_or(|(_, at)| at.is_some_and(|at| Instant::now() >= at))
+    }
+
+    pub fn failed(&mut self, peer: EndpointId) {
+        let entry = self.failed.entry(peer).or_insert((0, Some(Instant::now())));
+        if entry.1.is_some() {
+            entry.0 += 1;
+            entry.1 = Some(Instant::now() + Duration::from_secs(1 << entry.0.min(6)));
+        }
+    }
+
+    pub fn ban(&mut self, peer: EndpointId) {
+        self.failed.insert(peer, (u32::MAX, None));
+    }
+
+    pub fn succeeded(&mut self, peer: &EndpointId) {
+        if self.failed.get(peer).is_some_and(|(_, at)| at.is_some()) {
+            self.failed.remove(peer);
+        }
+    }
+}
+
+/// What a running download reports.
+#[derive(Default)]
+pub struct Progress {
+    pub downloaded: AtomicU64,
+    /// Peers in use, and whether each is reached directly rather than through a relay.
+    pub peers: Mutex<HashMap<EndpointId, bool>>,
+}
+
+pub struct Swarm {
+    pub endpoint: Endpoint,
+    pub node: Node,
+    pub channel: PublicKey,
+    /// Hash of the manifest being fetched.
+    pub manifest: String,
+    pub data: Arc<Channel>,
+    pub progress: Arc<Progress>,
+    pub backoff: Arc<Mutex<Backoff>>,
+}
+
+impl Swarm {
+    /// Returns when every piece is there; fails if nothing arrives any more.
+    pub async fn download(self, seeds: Vec<EndpointAddr>) -> Result<()> {
+        let id = self.endpoint.id();
+        let seed = u64::from_le_bytes(id.as_bytes()[..8].try_into()?) ^ u64::from(std::process::id());
+        let queue = Arc::new(Mutex::new(Queue::new(self.data.missing(), seed)));
+        let limit = Arc::new(Semaphore::new(IN_FLIGHT));
+        let mut busy = HashSet::from([id]);
+        let mut tasks: JoinSet<(EndpointId, Result<()>)> = JoinSet::new();
+        let mut candidates: HashMap<EndpointId, EndpointAddr> = HashMap::new();
+        candidates.extend(seeds.iter().map(|s| (s.id, s.clone())));
+        let (mut received, mut last_piece) = (self.data.progress().1, Instant::now());
+        let mut gossip: Option<Connection> = None;
+
+        while !queue.lock().unwrap().needed.is_empty() {
+            // Peers that dialled us.
+            if let Some(shared) = self.node.channels.lock().unwrap().get(&self.channel) {
+                for (id, addrs) in &shared.peers {
+                    candidates.entry(*id).or_insert_with(|| peer_addr(*id, addrs));
+                }
+            }
+            for peer in candidates.values() {
+                if busy.contains(&peer.id) || !self.backoff.lock().unwrap().allowed(&peer.id) {
+                    continue;
+                }
+                busy.insert(peer.id);
+                let one = OnePeer {
+                    swarm: (self.endpoint.clone(), self.channel, self.manifest.clone()),
+                    data: self.data.clone(),
+                    queue: queue.clone(),
+                    limit: limit.clone(),
+                    progress: self.progress.clone(),
+                };
+                let peer = peer.clone();
+                tasks.spawn(async move { (peer.id, one.run(peer).await) });
+            }
+            // Ask one reachable peer whom else it knows.
+            if gossip.as_ref().is_none_or(|c| c.close_reason().is_some()) {
+                let live: Vec<_> = self.progress.peers.lock().unwrap().keys().copied().collect();
+                gossip = match live.first().and_then(|id| candidates.get(id)) {
+                    Some(peer) => self.endpoint.connect(peer.clone(), ALPN).await.ok(),
+                    None => None,
+                };
+            }
+            if let Some(conn) = &gossip {
+                if let Ok((reply, _)) = request(conn, &Request::Peers { channel: self.channel }).await {
+                    for (id, addrs) in reply.peers {
+                        candidates.entry(id).or_insert_with(|| peer_addr(id, &addrs));
+                    }
+                }
+            }
+            tokio::select! {
+                Some(joined) = tasks.join_next() => {
+                    let (id, result) = joined?;
+                    busy.remove(&id);
+                    self.progress.peers.lock().unwrap().remove(&id);
+                    if let Err(err) = result {
+                        eprintln!("peer {}: {err:#}", id.fmt_short());
+                        let mut backoff = self.backoff.lock().unwrap();
+                        if err.is::<BadPiece>() { backoff.ban(id) } else { backoff.failed(id) }
+                    }
+                }
+                _ = tokio::time::sleep(Duration::from_millis(500)) => {}
+            }
+            let here = self.data.progress().1;
+            if here > received {
+                (received, last_piece) = (here, Instant::now());
+                for id in self.progress.peers.lock().unwrap().keys() {
+                    self.backoff.lock().unwrap().succeeded(id);
+                }
+            } else if last_piece.elapsed() > STALL {
+                bail!("no_source");
+            }
+        }
+        self.progress.peers.lock().unwrap().clear();
+        tasks.shutdown().await;
+        Ok(())
+    }
+}
+
+struct OnePeer {
+    swarm: (Endpoint, PublicKey, String),
+    data: Arc<Channel>,
+    queue: Arc<Mutex<Queue>>,
+    limit: Arc<Semaphore>,
+    progress: Arc<Progress>,
+}
+
+impl OnePeer {
+    async fn run(self, peer: EndpointAddr) -> Result<()> {
+        let (endpoint, channel, manifest) = self.swarm;
+        let id = peer.id;
+        let conn = endpoint.connect(peer, ALPN).await?;
+        let has = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let mut workers: JoinSet<Result<()>> = JoinSet::new();
+        {
+            let (conn, has, manifest, progress) = (conn.clone(), has.clone(), manifest.clone(), self.progress.clone());
+            workers.spawn(async move {
+                loop {
+                    let ask = Request::Have { channel, manifest: manifest.clone() };
+                    // A peer that is still looking at its files does not have the revision yet.
+                    if let Ok((_, bits)) = request(&conn, &ask).await {
+                        *has.lock().unwrap() = bits;
+                    }
+                    if let Some(reason) = conn.close_reason() {
+                        return Err(reason).context("connection closed");
+                    }
+                    let direct = conn.paths().iter().any(|path| path.is_selected() && !path.is_relay());
+                    progress.peers.lock().unwrap().insert(id, direct);
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+            });
+        }
+        for _ in 0..PER_PEER {
+            let (conn, has, data, queue, limit) = (conn.clone(), has.clone(), self.data.clone(), self.queue.clone(), self.limit.clone());
+            let (manifest, progress) = (manifest.clone(), self.progress.clone());
+            workers.spawn(async move {
+                loop {
+                    let permit = limit.acquire().await?;
+                    let next = {
+                        let mut queue = queue.lock().unwrap();
+                        if queue.needed.is_empty() {
+                            return Ok(());
+                        }
+                        queue.claim(&has.lock().unwrap())
+                    };
+                    let Some(index) = next else {
+                        drop(permit);
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                        continue;
+                    };
+                    let ask = Request::Piece { channel, manifest: manifest.clone(), index };
+                    // A peer that sends wrong data or fails is dropped; others take the piece.
+                    let result = receive(&conn, &ask, &data, index, &progress.downloaded).await;
+                    let mut queue = queue.lock().unwrap();
+                    match result {
+                        Ok(()) => queue.done(index),
+                        Err(err) => {
+                            queue.claimed.remove(&index);
+                            return Err(err.context(format!("piece {index}")));
+                        }
+                    }
+                }
+            });
+        }
+        // The first worker to end decides: all pieces fetched, or this peer is unusable.
+        match workers.join_next().await {
+            Some(result) => result?,
+            None => Ok(()),
+        }
+    }
+}
+
+/// Stream one piece to disk and check it.
+async fn receive(conn: &Connection, ask: &Request, data: &Arc<Channel>, index: usize, downloaded: &AtomicU64) -> Result<()> {
+    let (reply, mut recv) = open(conn, ask).await?;
+    let mut writer = data.writer(index)?;
+    let mut left = reply.body;
+    let mut block = vec![0; BLOCK];
+    while left > 0 {
+        let size = left.min(BLOCK as u64) as usize;
+        recv.read_exact(&mut block[..size]).await?;
+        left -= size as u64;
+        downloaded.fetch_add(size as u64, Ordering::Relaxed);
+        (writer, block) = tokio::task::spawn_blocking(move || writer.push(&block[..size]).map(|()| (writer, block))).await??;
+    }
+    writer.commit()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn failing_peers_wait_longer_and_bad_data_bans() {
+        let peer = iroh::SecretKey::generate().public();
+        let mut backoff = Backoff::default();
+        assert!(backoff.allowed(&peer));
+        backoff.failed(peer);
+        assert!(!backoff.allowed(&peer));
+        tokio::time::advance(Duration::from_secs(3)).await;
+        assert!(backoff.allowed(&peer));
+        backoff.failed(peer);
+        tokio::time::advance(Duration::from_secs(3)).await;
+        assert!(!backoff.allowed(&peer));
+        backoff.ban(peer);
+        backoff.failed(peer);
+        backoff.succeeded(&peer);
+        tokio::time::advance(Duration::from_secs(3600)).await;
+        assert!(!backoff.allowed(&peer));
+    }
+}

@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.008
+
+### 2026-12-17
+
+- New program `llng-share` that distributes folders over iroh, as the future replacement for Ouisync; not yet used by the launcher (LLNG-467).
+
 ## 0.8.007
 
 ### 2026-12-17

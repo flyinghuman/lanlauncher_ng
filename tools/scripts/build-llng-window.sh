@@ -10,6 +10,9 @@ VERSION_VALUE="$(tr -d '[:space:]' < VERSION)"
 CARGO_VERSION="$(printf '%s' "$VERSION_VALUE" | awk -F. '{printf "%d.%d.%d", $1, $2, $3}')"
 sed -i "0,/^version = \".*\"/s//version = \"$CARGO_VERSION\"/" native/llng-window/Cargo.toml
 sed -i "/^name = \"llng-window\"/{n;s/^version = \".*\"/version = \"$CARGO_VERSION\"/}" native/llng-window/Cargo.lock
+# llng-share (ADR-0007) carries the same version.
+sed -i "0,/^version = \".*\"/s//version = \"$CARGO_VERSION\"/" native/llng-share/Cargo.toml
+sed -i "/^name = \"llng-share\"/{n;s/^version = \".*\"/version = \"$CARGO_VERSION\"/}" native/llng-share/Cargo.lock
 sed -i "1s/^llng-window [^ ]*/llng-window $VERSION_VALUE/" vendor/licenses/llng-window/THIRD-PARTY-NOTICES.txt
 
 TARGET="x86_64-pc-windows-msvc"
