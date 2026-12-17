@@ -3403,6 +3403,9 @@ class Application:
         if action == "status":
             result = manager.check_status(game_id)
         elif action == "install":
+            # Asked for by hand or started anew: an earlier failure no longer blocks the watchdog.
+            if self._state.install_failed_archive_signatures is not None:
+                self._state.install_failed_archive_signatures.pop(game_id, None)
             previous_version = ""
             if repo is not None:
                 game = repo.get_game(game_id, locale="en") or {}

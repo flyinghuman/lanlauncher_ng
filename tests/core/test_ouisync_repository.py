@@ -74,6 +74,15 @@ class _Session:
         Path(self.repository.mount_path).mkdir(parents=True, exist_ok=True)
 
 
+def _links_possible() -> bool:
+    with tempfile.TemporaryDirectory() as temporary:
+        try:
+            (Path(temporary) / "link").symlink_to(temporary, target_is_directory=True)
+        except OSError:
+            return False
+    return True
+
+
 class OuisyncRepositoryTests(unittest.TestCase):
     def test_per_game_path_uses_separate_optional_storage_root(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -116,6 +125,7 @@ class OuisyncRepositoryTests(unittest.TestCase):
             self.assertTrue(session.repository.unmounted)
             self.assertEqual(session.created["token"], "private")
 
+    @unittest.skipUnless(_links_possible(), "needs the right to create links")
     def test_mount_root_that_becomes_a_link_on_mount_is_accepted(self) -> None:
         # Windows: mounting turns the mount root into a junction to a volume.
         with tempfile.TemporaryDirectory() as temporary:
@@ -157,6 +167,7 @@ class OuisyncRepositoryTests(unittest.TestCase):
                 self.assertEqual(result, str(mounts / "demo"))
             self.assertEqual(roots, [str(mounts), str(mounts)])
 
+    @unittest.skipUnless(_links_possible(), "needs the right to create links")
     def test_archive_path_on_a_linked_mount_keeps_the_folder_name(self) -> None:
         from src.core.launcher.game_manager import GameLifecycleManager as GameManager
 

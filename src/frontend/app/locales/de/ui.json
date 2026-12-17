@@ -277,6 +277,7 @@
   "game.links": "Links",
   "game.update_available": "Update verfügbar",
   "game.install_anyway": "Trotzdem installieren",
+  "game.install_again": "Jetzt installieren",
   "game.install_anyway_ok": "Manuelle Extraktion abgeschlossen.",
   "game.install_anyway_failed": "Manuelle Extraktion konnte nicht abgeschlossen werden.",
   "game.install_error_archive_format_unsupported": "Dieses Archivformat wird nicht unterstützt.",

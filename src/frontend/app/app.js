@@ -1893,12 +1893,15 @@
       0,
       Math.min(100, Number(state.selectedGameSync?.progress_percent || 0)),
     );
+    // A complete download that is not installed: by choice in sync-only mode, or because an
+    // earlier install failed. The complete content keeps syncing, so "Install Game" (which
+    // starts a download) stays disabled and this button is the way to try again (LLNG-447).
     const manualInstallNeeded =
       hasSelectedGame &&
-      syncOnlyMode &&
+      !isLocalGame &&
       syncProgress >= 100 &&
-      !gameInstalling &&
-      (!gameInstalled || Boolean(state.selectedGame?.needs_update));
+      !gameBusy &&
+      (!gameInstalled || (syncOnlyMode && Boolean(state.selectedGame?.needs_update)));
     const canStartSync =
       hasSelectedGame && !syncBlocked && !gameSyncActive && !gameBusy;
     const canStopSync =
@@ -1933,6 +1936,10 @@
     el.syncStop.disabled = !canStopSync || isLocalGame;
     el.openGameFolder.disabled = !hasSelectedGame || gameBusy;
     if (el.installAnywayBtn) {
+      el.installAnywayBtn.textContent = syncOnlyMode
+        ? t("game.install_anyway", "Install Anyway")
+        : t("game.install_again", "Install Now");
+      el.syncStart.hidden = isLocalGame || (manualInstallNeeded && !syncOnlyMode);
       el.installAnywayBtn.hidden = !manualInstallNeeded;
       el.installAnywayBtn.disabled = !manualInstallNeeded;
     }

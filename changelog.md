@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.7.996
+
+### 2026-12-17
+
+- A game that is downloaded completely but not installed, for example after a failed install, now offers "Install Now" instead of a greyed-out button (LLNG-447).
+
 ## 0.7.995
 
 ### 2026-12-17
