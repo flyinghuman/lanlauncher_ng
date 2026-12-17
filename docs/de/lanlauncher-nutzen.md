@@ -11,7 +11,7 @@ Diese Anleitung erklärt den normalen Ablauf für Spieler und die schnelle Einri
 
 Die Bibliothek enthält synchronisierte Spieldaten. Wenn der Bibliothekspfad später geändert wird, verschiebt LANLauncherNG vorhandene Dateien nicht automatisch.
 
-Der Erststart-Assistent fasst die Verteilungswege zusammen. Spiele aus dem OpenSourceGameIndex nutzen den mitgelieferten Ouisync-Provider und benötigen keine Kopplung mit einem Owner. Resilio/ETI bleibt ein optionaler Legacy-Provider, wenn die Veranstaltungsleitung ihn bereitstellt und konfiguriert. Benutzerdefinierte Spiele eines LLNG-Rechners werden über den separaten privaten LAN-Servermodus und dessen Freigabecode geteilt.
+Der Erststart-Assistent fasst die Verteilungswege zusammen. Spiele aus dem OpenSourceGameIndex nutzen den mitgelieferten Provider LLNG Share und benötigen keine Kopplung mit einem Owner. Resilio/ETI bleibt ein optionaler Legacy-Provider, wenn die Veranstaltungsleitung ihn bereitstellt und konfiguriert. Benutzerdefinierte Spiele eines LLNG-Rechners werden über den separaten privaten LAN-Servermodus und dessen Freigabecode geteilt.
 
 ## Spiele finden und starten
 
@@ -31,7 +31,7 @@ Während eines Downloads wird die Spielkachel von links nach rechts farbig, ents
 ## Verteilung und Sync pausieren
 
 - **Ein Spiel:** **Verteilung pausieren** im Detailbereich nimmt das Spiel dauerhaft aus der Synchronisierung, auch nach einem Neustart. Es wird dann weder geladen (auch keine Updates) noch an andere verteilt. **Verteilung fortsetzen** oder **Sync starten** hebt die Pause auf. Die Installation eines bereits vollständig geladenen Spiels bleibt möglich.
-- **Beim Spielen:** Die Option **Sync beim Spielen pausieren** (Einstellungen → Bibliothek) stoppt die Sync-Dienste, solange ein Spiel aus der Bibliothek läuft, und gibt so auch deren Arbeitsspeicher frei. Etwa 30 Sekunden nach Spielende startet sie sie wieder. Installationen sind auch während der Pause möglich. Läuft eine Ouisync-Installation oder ist ein Repository eingebunden, bleibt nur der Ouisync-Prozess ohne Datenaustausch aktiv, weil er die eingebundenen Dateien selbst bereitstellt, und wird danach beendet. Resilio-Inhalte liegen bereits als Dateien vor. Ein manuell gestoppter Sync bleibt gestoppt; ein manueller Start während des Spiels bleibt bestehen. Auf einem LAN-Server erhalten andere Rechner in dieser Zeit nichts von ihm.
+- **Beim Spielen:** Die Option **Sync beim Spielen pausieren** (Einstellungen → Bibliothek) stoppt die Sync-Dienste, solange ein Spiel aus der Bibliothek läuft, und gibt so auch deren Arbeitsspeicher frei. Etwa 30 Sekunden nach Spielende startet sie sie wieder. Installationen sind auch während der Pause möglich. Heruntergeladene Inhalte liegen bereits als Dateien auf der Platte. Resilio-Inhalte liegen bereits als Dateien vor. Ein manuell gestoppter Sync bleibt gestoppt; ein manueller Start während des Spiels bleibt bestehen. Auf einem LAN-Server erhalten andere Rechner in dieser Zeit nichts von ihm.
 
 ![Einstellung zum Pausieren des Sync beim Spielen](../assets/screenshots/de/settings-library.webp)
 
@@ -41,16 +41,16 @@ Der Launcher meldet Rechnername, Netzwerkadresse (MAC), Spielername, Systemdaten
 
 ## Einer LAN-Spielebibliothek beitreten
 
-Der LAN-Server muss LANLauncherNG mit verfügbarem Ouisync ausführen, die Spieldateien bereitstellen und aus dem Netzwerk der Clients erreichbar sein. LLNG übernimmt Suche und Kopplung selbst; Ouisync überträgt den Katalog und ausgewählte Spiele-Repositories.
+Der LAN-Host muss LANLauncherNG mit verfügbarem LLNG Share betreiben, seine Bibliothek eingerichtet haben und im selben erreichbaren Netz wie die Clients sein. Suche und Kopplung übernimmt LLNG selbst; LLNG Share überträgt den Katalog und die ausgewählten Spiele.
 
 1. Auf dem Client **Einstellungen → Netzwerk & LAN** öffnen, bei **Launcher-Modus** **Client** wählen und speichern.
 2. **LAN-Server suchen** wählen. Wird der Server nicht automatisch gefunden, seine IPv4-Adresse eingeben und erneut suchen.
 3. Den gewünschten Server auswählen, den vierstelligen Freigabecode aus dessen Einstellungen eingeben und **Mit Server verbinden** wählen.
-4. Warten, bis Ouisync den privaten Katalog geladen hat. Die Spiele erscheinen danach in der Liste. Ein Spiel auswählen und **Sync starten** wählen, um die Dateien aus dem jeweiligen Ouisync-Spiele-Repository zu laden.
+4. Warten, bis der private Katalog geladen ist. Er erscheint in der Spieleliste. Ein Spiel auswählen und **Sync starten**, um seine Dateien zu laden.
 
 Den Code über einen vertrauenswürdigen Weg vom Serverbetreiber erhalten. Er ist drei Tage gültig und kann für mehrere Clients verwendet werden. Im Serverbereich der Einstellungen kann er erneuert werden; dabei wird der vorherige Code sofort ungültig. Für die Anmeldung muss der Server online sein. Der synchronisierte Katalog bleibt anschließend auf dem Client verfügbar, auch wenn der Server offline ist.
 
-Ouisync-Spiele-Repositories sind auf Clients schreibgeschützt. Metadaten, Medien und das Originalarchiv verbleiben in `.ouisync`; LLNG entpackt das Archiv nach `local/`. Lokale Einstellungen und entpackte Dateien werden nicht an den Server zurückgesendet. Ein Client mit vollständigem Repository kann ein Spiel auch nach dem Abschalten des Servers weitergeben, sofern Ouisync den anderen Peer erreicht.
+Downloads gehen nur in eine Richtung. Metadaten, Medien und das Originalarchiv bleiben im Ordner `.iroh` des Spiels; LLNG entpackt das Archiv nach `local/`. Lokale Einstellungen und entpackte Dateien gehen nicht an den Server zurück. Ein Client mit vollständigem Download versorgt auch andere Clients, selbst wenn der Host offline ist.
 
 ## Eine LAN-Spielebibliothek bereitstellen
 
@@ -64,7 +64,7 @@ Als Server eignet sich ein Rechner, auf dem die angebotenen Spieldateien bereits
 4. Unter LAN-Server-Einstellungen auswählen, welche Katalogspiele Clients sehen, LAN-Links bearbeiten und speichern. Deaktivierte Spiele werden auf Clients ausgeblendet, sofern sie dort nicht bereits installiert sind.
 5. Unter **Einstellungen → Netzwerk & LAN** **Freigabecode anzeigen** wählen und den angezeigten Code an die Spieler weitergeben. Mit **Freigabecode erneuern** lässt sich ein neuer Code ausstellen.
 
-LAN-Katalog und Servereinstellungen werden mit Ouisync unter `locallansync/.ouisync` veröffentlicht. Clients erhalten daraus Spielbeschreibungen und Bilder. Spiele-Repositories werden erst auf Anfrage geladen. Für LAN-Einträge muss weder `game.db` bearbeitet noch ein Datenbankupdate verteilt werden.
+LAN-Katalog und Servereinstellungen werden mit LLNG Share aus `locallansync/.iroh` veröffentlicht. Clients erhalten daraus Spielbeschreibungen und Bilder. Spiele werden erst auf Anfrage geladen. Für LAN-Einträge muss weder `game.db` bearbeitet noch ein Datenbankupdate verteilt werden.
 
 Um ein Spiel nicht mehr anzubieten, beim Ordner **Lokal behalten** wählen. Der Eintrag ist dann für Clients nicht mehr verfügbar; bereits installierte Kopien und ihre Dateien bleiben erhalten. Durch erneutes Teilen wird das Spiel wieder angeboten.
 
@@ -76,7 +76,7 @@ Im Katalog **Lokales Spiel hinzufügen** wählen und eine eindeutige ID, einen T
 
 ![Einstellungen Profil & Aussehen mit den Effekt-Optionen](../assets/screenshots/de/settings-look.webp)
 
-Die Seitennavigation gruppiert die Ansichten in **Spielen**, **Party** (nur während einer LAN-Party) und **System**; der Pfeil unten klappt sie auf Symbole zusammen. Das kleine Feld darüber zeigt, wie viele Spieler online sind und spielen, wie viele Gigabyte an Spielen die Party-Geräte vorhalten und teilen können, und den aktuellen Datenverkehr. Sync-Status, Datenverkehr und die Provider-Konsolen stehen unter **Sync & Provider**. Der Graph hinter der oberen Leiste zeigt den jüngsten Netzwerk- und Plattenverkehr; ein Klick auf die Geschwindigkeitsanzeige wechselt zwischen Linien und Balken. Die **Einstellungen** haben links Kategorien und oben ein Suchfeld. Selten genutzte Optionen wie der Ouisync-Repository-Ordner, Proton-Pfade, Resilio-Modi und die Installer für Voraussetzungen sind unter **Mehr** eingeklappt; eine passende Suche klappt sie auf.
+Die Seitennavigation gruppiert die Ansichten in **Spielen**, **Party** (nur während einer LAN-Party) und **System**; der Pfeil unten klappt sie auf Symbole zusammen. Das kleine Feld darüber zeigt, wie viele Spieler online sind und spielen, wie viele Gigabyte an Spielen die Party-Geräte vorhalten und teilen können, und den aktuellen Datenverkehr. Sync-Status, Datenverkehr und die Provider-Konsolen stehen unter **Sync & Provider**. Der Graph hinter der oberen Leiste zeigt den jüngsten Netzwerk- und Plattenverkehr; ein Klick auf die Geschwindigkeitsanzeige wechselt zwischen Linien und Balken. Die **Einstellungen** haben links Kategorien und oben ein Suchfeld. Selten genutzte Optionen wie Proton-Pfade, Resilio-Modi und die Installer für Voraussetzungen sind unter **Mehr** eingeklappt; eine passende Suche klappt sie auf.
 
 **Einstellungen → Profil & Aussehen → Oberfläche & Effekte** steuert die Animationen: Effektqualität (Hoch, Niedrig, Aus), Akzentfarbe, saisonale Effekte (Schnee im Dezember, Silvester-Countdown und Feuerwerk, Halloween, Ostern), Oberflächen-Sounds, das Jukebox-Spektrometer, den Netzwerkgraph, den Mausschweif, die Gamepad-Steuerung, die Boot-Sequenz und **Weniger Bewegung**. Änderungen gelten sofort und werden je Gerät gespeichert. Animationen pausieren von selbst, solange das Launcher-Fenster im Hintergrund ist, etwa während ein Spiel läuft; auf schwacher Hardware **Niedrig** oder **Aus** wählen.
 
@@ -87,10 +87,10 @@ Mit einem Gamepad bewegt Stick oder Steuerkreuz den Fokus zwischen Schaltfläche
 | Anzeige oder Problem | Das lässt sich prüfen |
 | --- | --- |
 | Es werden keine Spiele angezeigt | Bibliothekspfad, Katalogverfügbarkeit und Providerstatus prüfen. Ein neuer LAN-Client muss zuerst gekoppelt werden und `locallansync` empfangen. |
-| Der LAN-Server wird nicht gefunden | Prüfen, ob beide Rechner im selben erreichbaren LAN sind. IPv4-Adresse des Servers direkt eingeben und sicherstellen, dass Ouisync auf dem Server läuft. |
+| Der LAN-Server wird nicht gefunden | Prüfen, ob beide Rechner im selben erreichbaren LAN sind. IPv4-Adresse des Servers direkt eingeben und sicherstellen, dass LLNG Share auf dem Server läuft. |
 | Der Code wird abgelehnt | Den richtigen Server auswählen und den aktuellen vierstelligen Code eingeben. Nach drei Tagen kann der Server einen neuen Code ausstellen. |
 | Ein geteiltes Spiel fehlt | Der Serverbetreiber soll prüfen, ob der Ordner geteilt ist und gültige Metadaten hat. Die Spiel-ID darf nicht bereits im Katalog vorkommen. |
-| Die Synchronisierung startet nicht | Ouisync-Status und freien Speicherplatz prüfen. Beim Server nachfragen, ob das Spiel noch geteilt wird. |
+| Die Synchronisierung startet nicht | Status von LLNG Share und freien Speicherplatz prüfen. Beim Server nachfragen, ob das Spiel noch geteilt wird. |
 | Ein Windows-Spiel startet unter Linux nicht | In den Einstellungen eine passende Wine- oder Proton-Laufzeit einrichten und sie bei Bedarf für das Spiel auswählen. |
 
 Weitere Informationen zu Freigaben und Providern stehen in der [Sync-Provider-Referenz](sync-provider.md). Linux-Laufzeiten beschreibt die [Referenz zum Spieleablauf](game-workflow.md).

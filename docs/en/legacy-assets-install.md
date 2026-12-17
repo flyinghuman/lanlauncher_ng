@@ -1,12 +1,12 @@
 # Legacy Assets and Install Logic
 
-This page applies to the legacy Resilio flow only. Ouisync uses the bundled binary and `ouisync_*` config keys instead.
+This page applies to the legacy Resilio flow only. LLNG Share uses the bundled binary and `share_*` config keys instead.
 
 ## Integrated legacy payloads
 - Legacy game artwork copied to `src/frontend/assets/games` and included in packages.
 - Legacy game catalog DB copied to `data/legacy/game.db` in packaged builds.
 - Resilio Sync is not bundled. Provide your own local installation and point the launcher at it.
-- Ouisync is bundled with LANLauncherNG and does not need a separate local install.
+- LLNG Share is bundled with LANLauncherNG and does not need a separate local install.
 - Default local drop-in paths are gitignored on purpose:
   - `vendor/bin/windows-amd64/btsync.exe`
   - `vendor/bin/linux-x64/rslsync`
@@ -16,8 +16,8 @@ This page applies to the legacy Resilio flow only. Ouisync uses the bundled bina
   - `rslsync` on Linux
   - `llng.btskey` on both platforms
   - `bootstrap.json` for custom provider presets
-    - seed entries may declare `game_provider_type: resilio|ouisync`
-- Games of the legacy provider catalog carry no `game_provider_type`, only a Resilio secret as key; LLNG treats such entries as Resilio games. Entries without a type and without a Resilio secret keep the Ouisync default.
+    - seed entries may declare `game_provider_type: resilio|iroh`
+- Games of the legacy provider catalog carry no `game_provider_type`, only a Resilio secret as key; LLNG treats such entries as Resilio games. Entries without a type and without a Resilio secret keep the LLNG Share default.
 - The result of "Install Game" appears in the console of the game page, with the reason on failure; the log records every start as `game_sync_start game_id=… provider=… ok=… message=…`.
 - Windows note: if Resilio provides a setup executable, rename the downloaded file to `btsync.exe` before placing it next to the LANLauncherNG installer.
 - If you prefer a different location, set `sync_binary_path` and `sync_license_key_path` in `config/core.json` or via `LLNG_SYNC_BINARY_PATH` and `LLNG_SYNC_LICENSE_KEY_PATH`.

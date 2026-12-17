@@ -446,6 +446,13 @@ impl Subscription {
                 Ok(()) => CHECK,
                 Err(_) => WATCH,
             };
+            // iroh reads the system's DNS servers only at its start and after a change of
+            // the interfaces; without this, a start before the network is up never recovers.
+            if result.is_err() {
+                if let Ok(resolver) = self.pool.endpoint.dns_resolver() {
+                    resolver.reset();
+                }
+            }
             {
                 let mut state = self.state.lock().unwrap();
                 state.error = result.err().map(|e| format!("{e:#}"));

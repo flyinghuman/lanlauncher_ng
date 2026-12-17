@@ -1,5 +1,5 @@
 # Linux test client for the LLNG test lab (LLNG-362). BASE selects the distribution;
-# the bundled Ouisync CLI needs glibc 2.39 or newer (Debian 13, Ubuntu 24.04).
+# the bundled programs of older versions under test need glibc 2.39 or newer (Debian 13, Ubuntu 24.04).
 ARG BASE=debian:trixie-slim
 FROM ${BASE}
 

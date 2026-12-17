@@ -5,7 +5,7 @@ The catalog service combines game records from the configured providers with LLN
 ## Catalog ownership
 
 - Official provider entries are imported from provider catalogs and keep their provider identity.
-- LAN entries are imported from the validated `locallansync/.ouisync/index.json` snapshot. They retain their LAN ownership even when the server is unavailable.
+- LAN entries are imported from the validated `locallansync/.iroh/index.json` snapshot. They retain their LAN ownership even when the server is unavailable.
 - Local-only entries are created in the launcher and are not synchronized. Their game folders and metadata are not removed when the catalog record is deleted.
 
 LLNG checks a new game ID against the local catalog, the LAN snapshot, and available official provider databases. IDs are compared without regard to case. If a source cannot be checked, creation is rejected rather than risking a duplicate.
@@ -18,7 +18,7 @@ LLNG checks a new game ID against the local catalog, the LAN snapshot, and avail
 - `GET /catalog/games/sync-status?ids=a,b,c` returns the same result for up to 500 games in `results`, keyed by id.
 - `GET /catalog/genres?locale=en|de` returns available genres.
 - `GET /catalog/games?visibility=hidden` returns hidden entries; the default list excludes them.
-- Hiding a game that comes from the signed Ouisync index is persistent: periodic index refreshes update its metadata but keep the hidden flag.
+- Hiding a game that comes from the signed game index is persistent: periodic index refreshes update its metadata but keep the hidden flag.
 - `POST /catalog/games/{id}/visibility` updates visibility without changing game files.
 - `GET /catalog/rescan?force=true|false` refreshes install-state data.
 

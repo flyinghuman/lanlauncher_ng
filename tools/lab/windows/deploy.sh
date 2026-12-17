@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs an LLNG Windows setup into the lab VM like a player would (LLNG-362): silent
-# Inno Setup run with the desktop icon and Dokan driver tasks, then LLNG starts in the
+# Inno Setup run with the desktop icon task, then LLNG starts in the
 # interactive session of the auto-logged-on account "player".
 set -euo pipefail
 

@@ -4,7 +4,7 @@ $setup = Join-Path $HOME "llng-setup.exe"
 $log = Join-Path $HOME "llng-setup.log"
 $process = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList @(
     "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LANG=german",
-    "/TASKS=desktopicon,dokan", "/LOG=`"$log`"")
+    "/TASKS=desktopicon", "/LOG=`"$log`"")
 Write-Output "setup exit code: $($process.ExitCode)"
 if ($process.ExitCode -ne 0) { Get-Content $log -Tail 30; exit $process.ExitCode }
 # Game folder of the lab player (the VM has only drive C:; the smoke test selects it).

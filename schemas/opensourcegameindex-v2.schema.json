@@ -46,21 +46,10 @@
         "schema_version": { "const": 1 },
         "distribution": {
           "type": "object",
-          "required": ["provider", "read_token"],
+          "required": ["provider", "token"],
           "properties": {
-            "provider": { "const": "ouisync" },
-            "read_token": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 8192,
-              "pattern": "^[^\\s]+$"
-            },
-            "info_hash": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256,
-              "pattern": "^[^\\s]+$"
-            },
+            "provider": { "const": "iroh" },
+            "token": { "type": "string", "pattern": "^llng1:[0-9a-f]{128}$" },
             "editable_files": {
               "type": "array",
               "maxItems": 4096,

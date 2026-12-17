@@ -5,7 +5,7 @@ Der Katalogservice verbindet Spieldatensätze der konfigurierten Provider mit de
 ## Katalogzuständigkeit
 
 - Einträge offizieller Provider werden aus deren Katalogen importiert und behalten ihre Providerzuordnung.
-- LAN-Einträge werden aus dem geprüften Snapshot `locallansync/.ouisync/index.json` importiert. Sie behalten ihre LAN-Zuordnung auch bei ausgeschaltetem Server.
+- LAN-Einträge werden aus dem geprüften Snapshot `locallansync/.iroh/index.json` importiert. Sie behalten ihre LAN-Zuordnung auch bei ausgeschaltetem Server.
 - Rein lokale Einträge werden im Launcher angelegt und nicht synchronisiert. Beim Löschen des Katalogdatensatzes werden Spieleordner und Metadaten nicht entfernt.
 
 Vor dem Anlegen einer Spiel-ID prüft LLNG den lokalen Katalog, den LAN-Snapshot und verfügbare offizielle Provider-Datenbanken. Die Prüfung ignoriert Groß- und Kleinschreibung. Kann eine Quelle nicht geprüft werden, wird der Eintrag abgelehnt, um eine mögliche Dublette zu verhindern.
@@ -18,7 +18,7 @@ Vor dem Anlegen einer Spiel-ID prüft LLNG den lokalen Katalog, den LAN-Snapshot
 - `GET /catalog/games/sync-status?ids=a,b,c` liefert dasselbe Ergebnis für bis zu 500 Spiele in `results`, nach ID.
 - `GET /catalog/genres?locale=en|de` liefert verfügbare Genres.
 - `GET /catalog/games?visibility=hidden` liefert ausgeblendete Einträge; die Standardliste schließt sie aus.
-- Das Ausblenden eines Spiels aus dem signierten Ouisync-Index bleibt dauerhaft erhalten: Regelmäßige Index-Aktualisierungen übernehmen neue Metadaten, behalten aber die Ausblendung bei.
+- Das Ausblenden eines Spiels aus dem signierten Spieleindex bleibt dauerhaft erhalten: Regelmäßige Index-Aktualisierungen übernehmen neue Metadaten, behalten aber die Ausblendung bei.
 - `POST /catalog/games/{id}/visibility` ändert die Sichtbarkeit, ohne Spieldateien anzutasten.
 - `GET /catalog/rescan?force=true|false` aktualisiert den Installationsstatus.
 

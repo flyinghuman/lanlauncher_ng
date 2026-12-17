@@ -1,15 +1,15 @@
 LANLAUNCHERNG FOR LINUX
 -----------------------
 
-This installer archive includes LANLauncherNG, the bundled Ouisync provider, and this guide in Markdown and plain text. The integrated provider bootstrap is included in the application payload; an optional bootstrap sidecar is included only when supplied locally.
+This installer archive includes LANLauncherNG, the bundled LLNG Share provider, and this guide in Markdown and plain text. The integrated provider bootstrap is included in the application payload; an optional bootstrap sidecar is included only when supplied locally.
 
 PROVIDERS INCLUDED WITH LANLAUNCHERNG
 -------------------------------------
 
-- Ouisync is included in the Linux package. The integrated config/bootstrap.json contains the ng_provider game-provider entry routed to Ouisync.
+- LLNG Share is included in the Linux package. The integrated config/bootstrap.json contains the ng_provider game-provider entry routed to LLNG Share.
 - An optional bootstrap.json beside the installer can add legacy entries such as eti_launcher for Resilio Sync.
-- LLNG can manage Ouisync and the optional Resilio provider. The integrated config/bootstrap.json seeds standard entries; an installer-side bootstrap.json, when present, adds entries to those defaults. game_provider_type routes entries to Resilio or Ouisync. Bootstrap files do not turn provider processes on or off.
-- sync_enabled: true enables syncing for that entry. Set game_provider_type to ouisync or resilio to choose where that entry's folder is synchronized.
+- LLNG can manage LLNG Share and the optional Resilio provider. The integrated config/bootstrap.json seeds standard entries; an installer-side bootstrap.json, when present, adds entries to those defaults. game_provider_type routes entries to Resilio or LLNG Share. Bootstrap files do not turn provider processes on or off.
+- sync_enabled: true enables syncing for that entry. Set game_provider_type to iroh or resilio to choose where that entry's folder is synchronized.
 
 The integrated `config/bootstrap.json` is already part of the application payload. To add optional provider entries, place a `bootstrap.json` beside the setup program (or beside `install.sh` in the extracted Linux installer folder). Setup stores it separately as `config/optional-bootstrap.json`, so its entries are added to the integrated defaults rather than replacing them. Without this sidecar, only integrated entries are seeded. Seeded entries are refreshed at each LLNG start; obsolete seeded rows are removed when no longer present in either bootstrap file.
 
@@ -27,7 +27,7 @@ First extract lanlauncherng-installer.tar.gz. Then place these two files in the 
 1. The Resilio Sync Linux x64 executable, renamed exactly to rslsync.
 2. Your Resilio license key file, renamed exactly to llng.btskey.
 
-Run the installer from that folder. It copies them into vendor/bin/linux-x64/rslsync and vendor/licenses/resilio/llng.btskey, then marks the binary executable. Placing the files beside the original .tar.gz without extracting it is not sufficient. If either file is absent, installation still provides bundled Ouisync; Resilio will not be available. The license is not included in the archive.
+Run the installer from that folder. It copies them into vendor/bin/linux-x64/rslsync and vendor/licenses/resilio/llng.btskey, then marks the binary executable. Placing the files beside the original .tar.gz without extracting it is not sufficient. If either file is absent, installation still provides bundled LLNG Share; Resilio will not be available. The license is not included in the archive.
 
 Before installation, the extracted folder should look like this when Resilio is needed:
 
@@ -56,21 +56,21 @@ Resilio's current downloads and license options can vary by release and usage. V
 LANLAUNCHERNG FÜR LINUX
 -----------------------
 
-Dieses Installationsarchiv enthält LANLauncherNG, den mitgelieferten Ouisync-Provider und diese Anleitung als Markdown- und Textdatei. Die integrierte Provider-Bootstrap-Datei liegt im Anwendungs-Payload; eine optionale Bootstrap-Sidecar wird nur bei lokaler Bereitstellung beigelegt.
+Dieses Installationsarchiv enthält LANLauncherNG, den mitgelieferten Provider LLNG Share und diese Anleitung als Markdown- und Textdatei. Die integrierte Provider-Bootstrap-Datei liegt im Anwendungs-Payload; eine optionale Bootstrap-Sidecar wird nur bei lokaler Bereitstellung beigelegt.
 
 MITGELIEFERTE PROVIDER
 ----------------------
 
-- Ouisync ist enthalten. Die integrierte Datei config/bootstrap.json enthält den Spieleprovider-Eintrag ng_provider, der Ouisync verwendet.
+- LLNG Share ist enthalten. Die integrierte Datei config/bootstrap.json enthält den Spieleprovider-Eintrag ng_provider, der LLNG Share verwendet.
 - Eine optionale bootstrap.json neben dem Installer kann Legacy-Einträge wie eti_launcher für Resilio Sync ergänzen.
-- LLNG kann Ouisync und den optionalen Resilio-Provider verwalten. Die integrierte config/bootstrap.json trägt Standard-Einträge ein; eine bootstrap.json neben dem Installer ergänzt diese bei Bedarf. game_provider_type ordnet Einträge Resilio oder Ouisync zu. Bootstrap-Dateien aktivieren oder deaktivieren keine Providerprozesse.
-- Mit sync_enabled: true ist die Synchronisierung des Eintrags aktiviert. game_provider_type muss ouisync oder resilio sein.
+- LLNG kann LLNG Share und den optionalen Resilio-Provider verwalten. Die integrierte config/bootstrap.json trägt Standard-Einträge ein; eine bootstrap.json neben dem Installer ergänzt diese bei Bedarf. game_provider_type ordnet Einträge Resilio oder LLNG Share zu. Bootstrap-Dateien aktivieren oder deaktivieren keine Providerprozesse.
+- Mit sync_enabled: true ist die Synchronisierung des Eintrags aktiviert. game_provider_type muss iroh oder resilio sein.
 
 Die integrierte `config/bootstrap.json` ist bereits im Anwendungs-Payload enthalten. Für zusätzliche optionale Provider-Einträge eine `bootstrap.json` neben dem Setup (oder neben `install.sh` im entpackten Linux-Installerordner) ablegen. Das Setup speichert sie separat als `config/optional-bootstrap.json`; ihre Einträge ergänzen die integrierten Einträge und ersetzen diese nicht. Ohne diese Sidecar-Datei werden nur integrierte Einträge eingetragen. Seed-Einträge werden bei jedem LLNG-Start aktualisiert und veraltete Seed-Zeilen entfernt, wenn sie in keiner der Bootstrap-Dateien mehr vorkommen.
 
 Wichtige Felder in den Objekten des obersten items-Arrays sind game_id, game_key, title_en, title_de, sync_enabled, is_game_provider, game_provider_type und has_game_db. Die vorhandenen Beispiele vollständig als Vorlage beibehalten. game_key kann Zugriff auf einen Sync-Ordner erlauben; eine angepasste Datei mit privaten Schlüsseln oder eingeschränkten Freigabecodes nicht öffentlich verteilen.
 
-bootstrap.json legt weder den LLNG-Launcher-Modus fest noch koppelt sie diesen Rechner mit einem LAN-Server oder genehmigt Ouisync-Geräte. Client oder Server in den LLNG-Einstellungen wählen. Clients über die LAN-Suche und den Freigabecode in der Anwendung mit einem Server verbinden.
+bootstrap.json legt weder den LLNG-Launcher-Modus fest noch koppelt sie diesen Rechner mit einem LAN-Server oder genehmigt Geräte. Client oder Server in den LLNG-Einstellungen wählen. Clients über die LAN-Suche und den Freigabecode in der Anwendung mit einem Server verbinden.
 
 RESILIO SYNC OPTIONAL ERGÄNZEN
 ------------------------------
@@ -82,7 +82,7 @@ Zuerst lanlauncherng-installer.tar.gz entpacken. Dann diese beiden Dateien im en
 1. Die Resilio-Sync-Programmdatei für Linux x64, exakt in rslsync umbenannt.
 2. Die eigene Resilio-Lizenzdatei, exakt in llng.btskey umbenannt.
 
-Den Installer aus diesem Ordner starten. Er kopiert die Dateien nach vendor/bin/linux-x64/rslsync und vendor/licenses/resilio/llng.btskey und setzt anschließend das Ausführungsrecht der Binärdatei. Dateien neben dem ursprünglichen .tar.gz abzulegen, ohne es vorher zu entpacken, reicht nicht aus. Fehlt eine der beiden Dateien, wird LANLauncherNG samt Ouisync trotzdem installiert; Resilio ist dann nicht verfügbar. Die Lizenz ist nicht im Archiv enthalten.
+Den Installer aus diesem Ordner starten. Er kopiert die Dateien nach vendor/bin/linux-x64/rslsync und vendor/licenses/resilio/llng.btskey und setzt anschließend das Ausführungsrecht der Binärdatei. Dateien neben dem ursprünglichen .tar.gz abzulegen, ohne es vorher zu entpacken, reicht nicht aus. Fehlt eine der beiden Dateien, wird LANLauncherNG samt LLNG Share trotzdem installiert; Resilio ist dann nicht verfügbar. Die Lizenz ist nicht im Archiv enthalten.
 
 Der entpackte Ordner sollte bei gewünschter Resilio-Unterstützung so aussehen:
 

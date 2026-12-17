@@ -1,12 +1,12 @@
 # Legacy-Assets und Installationslogik
 
-Diese Seite gilt nur für den Legacy-Resilio-Pfad. Ouisync verwendet das gebündelte Binärprogramm und die `ouisync_*`-Konfigurationsschlüssel.
+Diese Seite gilt nur für den Legacy-Resilio-Pfad. LLNG Share verwendet das gebündelte Binärprogramm und die `share_*`-Konfigurationsschlüssel.
 
 ## Integrierte Legacy-Payloads
 - Legacy-Spielgrafiken wurden nach `src/frontend/assets/games` kopiert und werden paketiert.
 - Legacy-Spielkatalog-DB wird in paketierten Builds nach `data/legacy/game.db` kopiert.
 - Resilio Sync wird nicht mit ausgeliefert. Verwende eine lokale Installation und verknüpfe sie mit dem Launcher.
-- Ouisync wird mit LANLauncherNG gebündelt und benötigt keine separate lokale Installation.
+- LLNG Share wird mit LANLauncherNG gebündelt und benötigt keine separate lokale Installation.
 - Standard-Lokalpfade sind absichtlich in `.gitignore` eingetragen:
   - `vendor/bin/windows-amd64/btsync.exe`
   - `vendor/bin/linux-x64/rslsync`
@@ -16,8 +16,8 @@ Diese Seite gilt nur für den Legacy-Resilio-Pfad. Ouisync verwendet das gebünd
   - `rslsync` unter Linux
   - `llng.btskey` auf beiden Plattformen
   - `bootstrap.json` für eigene Provider-Vorgaben
-    - Seed-Einträge können `game_provider_type: resilio|ouisync` angeben
-- Spiele aus dem Katalog des Legacy-Providers haben keinen `game_provider_type`, sondern nur ein Resilio-Secret als Schlüssel; LLNG behandelt solche Einträge als Resilio-Spiele. Einträge ohne Typ und ohne Resilio-Secret behalten die Ouisync-Vorgabe.
+    - Seed-Einträge können `game_provider_type: resilio|iroh` angeben
+- Spiele aus dem Katalog des Legacy-Providers haben keinen `game_provider_type`, sondern nur ein Resilio-Secret als Schlüssel; LLNG behandelt solche Einträge als Resilio-Spiele. Einträge ohne Typ und ohne Resilio-Secret behalten die LLNG Share-Vorgabe.
 - Das Ergebnis von „Spiel installieren“ erscheint in der Konsole der Spieleseite, bei einem Fehlschlag mit Grund; das Log hält jeden Start als `game_sync_start game_id=… provider=… ok=… message=…` fest.
 - Windows-Hinweis: Wenn Resilio ein Setup-Programm liefert, die Datei vor dem Ablegen neben dem LANLauncherNG-Installer in `btsync.exe` umbenennen.
 - Wenn du andere Pfade nutzen willst, setze `sync_binary_path` und `sync_license_key_path` in `config/core.json` oder über `LLNG_SYNC_BINARY_PATH` und `LLNG_SYNC_LICENSE_KEY_PATH`.

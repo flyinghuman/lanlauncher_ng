@@ -5,6 +5,14 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.017
+
+### 2026-12-17
+
+- LLNG-467: Fix: LLNG Share started before the network was ready now recovers by itself instead of waiting forever.
+- LLNG-467: The game index and game metadata schemas describe LLNG Share tokens.
+- LLNG-467: Documentation, packaging guides and screenshots describe LLNG Share instead of Ouisync.
+
 ## 0.8.016
 
 ### 2026-12-17

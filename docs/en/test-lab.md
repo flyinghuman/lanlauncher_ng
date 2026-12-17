@@ -12,7 +12,7 @@ The test lab runs several LLNG instances on one development machine so the clean
 | `client-windows` (Windows 11 Enterprise Evaluation, German, libvirt VM) | 10.77.0.50 (DHCP) | http://127.0.0.1:18084 via `windows/vm.sh tunnel` |
 | `client-windows10` (Windows 10 22H2, German, libvirt VM, optional) | 10.77.0.51 (DHCP) | http://127.0.0.1:18085 via `LLNG_LAB_WINDOWS=win10 windows/vm.sh tunnel` |
 
-All instances share the Docker bridge `llnglab0` (10.77.0.0/24), so LAN broadcast discovery, pairing, the party channel and Ouisync work like on a real LAN. The bundled Ouisync CLI requires glibc 2.36 or newer, which both images provide. The launcher API only answers loopback clients; inside each container `socat` forwards the published port to `127.0.0.1:18080`, and the host publishes it on `127.0.0.1` only.
+All instances share the Docker bridge `llnglab0` (10.77.0.0/24), so LAN broadcast discovery, pairing, the party channel and LLNG Share work like on a real LAN. The bundled programs require glibc 2.36 or newer, which both images provide. The launcher API only answers loopback clients; inside each container `socat` forwards the published port to `127.0.0.1:18080`, and the host publishes it on `127.0.0.1` only.
 
 The host itself is also attached to the bridge (10.77.0.1). A LAN server running on the host therefore appears in the lab's server search; the smoke test only uses the lab server. To hide the host completely, drop LLNG ports on `llnglab0` in the host firewall.
 
@@ -58,7 +58,7 @@ Requirements on the host: `qemu-desktop`, `edk2-ovmf`, a running `libvirtd` and 
 
 1. `tools/lab/windows/build-base.sh` creates the base image once. A separate container `llng-lab-win-install` (dockur/windows, its own storage under `~/llng-lab/windows/install`) downloads Windows 11 Enterprise Evaluation and installs it unattended. The OEM script `windows/oem/setup-lab.ps1` enables OpenSSH with the key `~/.ssh/llng_lab_ed25519`, permanent auto-logon of `player` (password `llng-lab`), disables BitLocker, sleep and forced update reboots, marks networks private, and powers off. The disk becomes `~/llng-lab/windows/base.qcow2` (read-only). The evaluation expires after 90 days; delete the base image and run the script again.
 2. `tools/lab/windows/vm.sh reset` boots the libvirt domain `llng-lab-win` from a fresh overlay `run.qcow2` on the bridge `llnglab0`; the lab DHCP service (`dhcp`, 10.77.0.2) assigns 10.77.0.50. All changes are discarded at the next `reset`. `vm.sh` grants the QEMU user traverse-only ACLs on the folders up to the images.
-3. `tools/lab/windows/deploy.sh [setup.exe]` copies the Windows setup (default `dist/windows/installer/lanlauncherng-setup-<VERSION>.exe`) into the VM, installs it silently with the desktop icon and Dokan driver tasks, creates `C:\LAN` and starts LLNG through a logon task in the interactive session.
+3. `tools/lab/windows/deploy.sh [setup.exe]` copies the Windows setup (default `dist/windows/installer/lanlauncherng-setup-<VERSION>.exe`) into the VM, installs it silently with the desktop icon task, creates `C:\LAN` and starts LLNG through a logon task in the interactive session.
 4. `tools/lab/windows/vm.sh tunnel` forwards the VM's loopback-only launcher API to `127.0.0.1:18084`.
 
 `tools/lab/lab.sh smoke --windows` runs all four steps and includes the Windows client in every chat check. Rebuild the Windows setup after code changes with `pwsh tools/scripts/build-installer-windows.ps1 -PackageRoot dist/windows/lanlauncherng`.

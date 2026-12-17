@@ -12,7 +12,7 @@ x-llng: &llng
   volumes:
     - ../../dist/linux/installer:/dist:ro
     - ../..:/src:ro
-  # Ouisync mounts games through FUSE.
+  # Older versions under test mount games through FUSE.
   devices:
     - /dev/fuse:/dev/fuse
   cap_add:

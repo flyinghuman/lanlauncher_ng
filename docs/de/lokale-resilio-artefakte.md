@@ -1,6 +1,6 @@
 # Lokale Resilio-Artefakte
 
-Diese Seite beschreibt den Legacy-Resilio-Pfad. Ouisync ist in LANLauncherNG gebündelt und benötigt keine separate lokale Lizenzdatei.
+Diese Seite beschreibt den Legacy-Resilio-Pfad. LLNG Share ist in LANLauncherNG gebündelt und benötigt keine separate lokale Lizenzdatei.
 
 LANLauncherNG liefert keine Resilio-Sync-Binärdateien oder Lizenzdateien mit. Wenn du eine lokale Resilio-Version zusammen mit LANLauncherNG verteilen willst, lege die Dateien vor dem Start des Installers neben das Installationspaket oder das Installskript.
 
@@ -9,7 +9,7 @@ LANLauncherNG liefert keine Resilio-Sync-Binärdateien oder Lizenzdateien mit. W
 - Lege `btsync.exe` neben den LANLauncherNG-Installer.
 - Lege `llng.btskey` neben den Installer, wenn du eine Lizenzdatei hast.
 - Lege `bootstrap.json` neben den Installer, wenn benutzerdefinierte Extra-Provider automatisch mit installiert werden sollen.
-  - Seed-Einträge können `game_provider_type` als `resilio` oder `ouisync` angeben.
+  - Seed-Einträge können `game_provider_type` als `resilio` oder `iroh` angeben.
 - Während der Installation werden diese Dateien an folgende Stellen kopiert:
   - `vendor/bin/windows-amd64/btsync.exe`
   - `vendor/licenses/resilio/llng.btskey`
@@ -29,4 +29,4 @@ LANLauncherNG liefert keine Resilio-Sync-Binärdateien oder Lizenzdateien mit. W
 - Die Dateien sind absichtlich in `.gitignore` eingetragen, damit lokale Admins ihre eigene Resilio-Installation verteilen können, ohne sie ins Repository aufzunehmen.
 - Update-Manifest-Dateien behalten diese lokalen Resilio-Dateien nach Möglichkeit bei, damit ein Directory-Swap-Update ein bereits kopiertes `rslsync` oder `llng.btskey` nicht entfernt.
 - Wenn andere Pfade verwendet werden sollen, `sync_binary_path` und `sync_license_key_path` in `config/core.json` oder über `LLNG_SYNC_BINARY_PATH` und `LLNG_SYNC_LICENSE_KEY_PATH` setzen.
-- Ouisync ist der Standardprovider; Konfiguration siehe Sync-Provider-Referenz.
+- LLNG Share ist der Standardprovider; Konfiguration siehe Sync-Provider-Referenz.

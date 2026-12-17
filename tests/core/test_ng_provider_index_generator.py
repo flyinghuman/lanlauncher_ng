@@ -21,7 +21,7 @@ class PublisherIndexGeneratorTests(unittest.TestCase):
         example_path = SCRIPT_PATH.parent / "metadata-example.json"
         metadata = json.loads(example_path.read_text(encoding="utf-8"))
 
-        self.assertEqual(metadata["game_provider_type"], "ouisync")
+        self.assertEqual(metadata["game_provider_type"], "iroh")
         self.assertEqual(set(metadata["description"]), {"de", "en", "fr"})
         self.assertEqual(metadata["distribution"]["schema_version"], 1)
         self.assertEqual(metadata["llng"]["schema_version"], 1)
@@ -47,7 +47,7 @@ class PublisherIndexGeneratorTests(unittest.TestCase):
             "game_start": {"file": "game_start.sh", "args": ["--fullscreen"]},
             "category": "Strategy",
             "version": "1.0.0" if published else "",
-            "game_provider_type": "ouisync" if published else "",
+            "game_provider_type": "iroh" if published else "",
             "runner": "proton",
             "installer_tasks": [{"name": "protontricks", "args": "vcrun2019"}],
             "distribution": {
@@ -62,9 +62,8 @@ class PublisherIndexGeneratorTests(unittest.TestCase):
             "llng": {
                 "schema_version": 1,
                 "distribution": {
-                    "provider": "ouisync" if published else "",
-                    "read_token": "read-token" if published else "",
-                    "info_hash": "repository-hash" if published else "",
+                    "provider": "iroh" if published else "",
+                    "token": "llng1:" + "ab" * 64 if published else "",
                     "editable_files": ["settings.ini"] if published else [],
                 },
             },
@@ -74,7 +73,7 @@ class PublisherIndexGeneratorTests(unittest.TestCase):
         )
         return game_dir
 
-    def test_generates_ouisync_entry_and_increments_existing_revision(self) -> None:
+    def test_generates_share_entry_and_increments_existing_revision(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self._make_game(root)
@@ -91,7 +90,7 @@ class PublisherIndexGeneratorTests(unittest.TestCase):
 
             self.assertEqual(first["index_revision"], 13)
             self.assertEqual(second["index_revision"], 14)
-            self.assertEqual(entry["llng"]["distribution"]["info_hash"], "repository-hash")
+            self.assertEqual(entry["llng"]["distribution"]["token"], "llng1:" + "ab" * 64)
             self.assertEqual(entry["description"]["fr"], "Jeu exemple")
             self.assertEqual(entry["size_gb"], 0)
             self.assertFalse(entry["master_required"])
