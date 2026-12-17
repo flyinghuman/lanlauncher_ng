@@ -22,7 +22,8 @@ class BuildAndPublishUpdateTests(unittest.TestCase):
     def test_window_program_carries_the_launcher_version(self) -> None:
         version = Path("VERSION").read_text(encoding="utf-8").strip()
         cargo = Path("native/llng-window/Cargo.toml").read_text(encoding="utf-8")
-        self.assertEqual(re.search(r'^version = "([^"]+)"', cargo, re.M).group(1), version)
+        numeric = ".".join(str(int(part)) for part in version.split("."))
+        self.assertEqual(re.search(r'^version = "([^"]+)"', cargo, re.M).group(1), numeric)
         manifest = json.loads(Path("tools/manifest.json").read_text(encoding="utf-8"))
         entry = next(tool for tool in manifest["tools"] if tool["name"] == "llng-window")
         self.assertEqual(entry["version"], version)
@@ -41,6 +42,8 @@ class BuildAndPublishUpdateTests(unittest.TestCase):
 
     def test_bump_patch_version(self) -> None:
         self.assertEqual(MODULE.bump_patch_version("0.7.841"), "0.7.842")
+        self.assertEqual(MODULE.bump_patch_version("0.8.000"), "0.8.001")
+        self.assertEqual(MODULE.bump_patch_version("0.7.999"), "0.8.000")
 
     def test_bump_patch_version_rejects_non_semver(self) -> None:
         with self.assertRaises(ValueError):

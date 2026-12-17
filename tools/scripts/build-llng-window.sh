@@ -6,8 +6,10 @@ set -euo pipefail
 # The window program carries the launcher's version (VERSION), so the file properties and
 # the tool manifest always match the release.
 VERSION_VALUE="$(tr -d '[:space:]' < VERSION)"
-sed -i "0,/^version = \".*\"/s//version = \"$VERSION_VALUE\"/" native/llng-window/Cargo.toml
-sed -i "/^name = \"llng-window\"/{n;s/^version = \".*\"/version = \"$VERSION_VALUE\"/}" native/llng-window/Cargo.lock
+# Cargo rejects leading zeros: VERSION 0.8.007 is 0.8.7 there.
+CARGO_VERSION="$(printf '%s' "$VERSION_VALUE" | awk -F. '{printf "%d.%d.%d", $1, $2, $3}')"
+sed -i "0,/^version = \".*\"/s//version = \"$CARGO_VERSION\"/" native/llng-window/Cargo.toml
+sed -i "/^name = \"llng-window\"/{n;s/^version = \".*\"/version = \"$CARGO_VERSION\"/}" native/llng-window/Cargo.lock
 sed -i "1s/^llng-window [^ ]*/llng-window $VERSION_VALUE/" vendor/licenses/llng-window/THIRD-PARTY-NOTICES.txt
 
 TARGET="x86_64-pc-windows-msvc"
@@ -21,11 +23,11 @@ export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static --remap-path-pref
 (cd native/llng-window && cargo xwin build --release --locked --target "$TARGET")
 cp "native/llng-window/target/$TARGET/release/llng-window.exe" "$DEST"
 
-python3 - "$DEST" <<'PY'
-import hashlib, json, re, sys
+python3 - "$DEST" "$VERSION_VALUE" <<'PY'
+import hashlib, json, sys
 dest = sys.argv[1]
 sha = hashlib.sha256(open(dest, "rb").read()).hexdigest()
-version = re.search(r'^version = "([^"]+)"', open("native/llng-window/Cargo.toml").read(), re.M).group(1)
+version = sys.argv[2]
 manifest = json.load(open("tools/manifest.json"))
 for tool in manifest["tools"]:
     if tool["name"] == "llng-window":

@@ -400,6 +400,7 @@
     syncStop: document.getElementById("sync-stop"),
     distributionPause: document.getElementById("distribution-pause"),
     syncRemoveData: document.getElementById("sync-remove-data"),
+    detailActionStatus: document.getElementById("detail-action-status"),
     openLibrary: document.getElementById("open-library"),
     openGameFolder: document.getElementById("open-game-folder"),
     installAnywayBtn: document.getElementById("install-anyway-btn"),
@@ -1879,7 +1880,17 @@
     updateCatalogGridSizing();
   }
 
+  function showDetailActionStatus(gameId, message) {
+    if (!el.detailActionStatus) return;
+    el.detailActionStatus.dataset.gameId = gameId;
+    el.detailActionStatus.textContent = message;
+    el.detailActionStatus.hidden = !message || gameId !== state.selectedGameId;
+  }
+
   function updateDetailActionStates() {
+    if (el.detailActionStatus && el.detailActionStatus.dataset.gameId !== state.selectedGameId) {
+      el.detailActionStatus.hidden = true;
+    }
     const syncBlocked = !state.settings.library_path_initialized;
     const gameInstalled = isInstalled(state.selectedGame?.install_state);
     const gameInstalling = isInstalling(state.selectedGame?.install_state);
@@ -13161,31 +13172,33 @@
   }
 
   async function onSyncRemoveData() {
-    if (!state.selectedGameId) return;
+    const gameId = state.selectedGameId;
+    if (!gameId) return;
     const confirmed = window.confirm(
       t("sync.remove_downloaded_data_confirm", "Remove this game's downloaded Ouisync data? The installed game will remain."),
     );
     if (!confirmed) return;
+    const failed = t("sync.remove_downloaded_data_failed", "Could not remove downloaded Ouisync data.");
     el.syncRemoveData.disabled = true;
+    el.syncRemoveData.classList.add("is-loading");
+    el.syncRemoveData.setAttribute("aria-busy", "true");
+    showDetailActionStatus(gameId, t("sync.remove_downloaded_data_running", "Removing downloaded data…"));
     try {
-      const payload = await apiGet(
-        `/catalog/games/${encodeURIComponent(state.selectedGameId)}/sync-remove`,
+      const payload = await apiGet(`/catalog/games/${encodeURIComponent(gameId)}/sync-remove`);
+      showDetailActionStatus(
+        gameId,
+        payload?.result?.ok
+          ? t("sync.remove_downloaded_data_done", "Downloaded Ouisync data removed. The installed game was kept.")
+          : t(`status.error_${String(payload?.result?.message || "ouisync_error")}`, failed),
       );
-      if (!payload?.result?.ok) {
-        el.settingsStatus.textContent = t(
-          `status.error_${String(payload?.result?.message || "ouisync_error")}`,
-          "Could not remove downloaded Ouisync data.",
-        );
-      } else {
-        el.settingsStatus.textContent = t(
-          "sync.remove_downloaded_data_done",
-          "Downloaded Ouisync data removed. The installed game was kept.",
-        );
-      }
       await loadSelectedGameSyncStatus();
       await refreshSyncWidgets();
       await loadCatalog();
+    } catch {
+      showDetailActionStatus(gameId, failed);
     } finally {
+      el.syncRemoveData.classList.remove("is-loading");
+      el.syncRemoveData.removeAttribute("aria-busy");
       updateDetailActionStates();
     }
   }

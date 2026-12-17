@@ -406,7 +406,7 @@ class OuisyncLanPublisherTests(unittest.IsolatedAsyncioTestCase):
                 installed_marker = game / "local" / "installed-marker.txt"
                 installed_marker.parent.mkdir(parents=True)
                 installed_marker.write_text("keep", encoding="utf-8")
-                removed, message = provider.delete_game_repository(str(repository_path))
+                removed, message = provider.delete_game_repository(str(repository_path), "demo")
                 self.assertTrue(removed, message)
                 self.assertTrue(installed_marker.is_file())
                 self.assertFalse(Path(f"{repository_path}.ouisyncdb").exists())

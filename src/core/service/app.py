@@ -3774,7 +3774,26 @@ class Application:
                 "message": str(exc),
                 "details": {},
             }
-        ok, message = remove(str(repository_path))
+        # Record "not wanted" first: a download that is still wanted would be started
+        # again right away and recreate the repository (LLNG-453).
+        folder = Path(self._effective_library_path()) / game_id
+        installed = str(game.get("install_state", "") or "").lower() == "installed"
+        installed = installed and self._installed_game_ready(folder)
+        self._state.repository.set_install_state(
+            game_id,
+            "installed" if installed else "missing",
+            str(game.get("installed_version", "") or "") if installed else "",
+        )
+        self._ouisync_download_resume.pop(game_id, None)
+        self._install_failed_archive_signatures.pop(game_id, None)
+        ok, message = remove(str(repository_path), game_id)
+        logging.getLogger(__name__).log(
+            logging.INFO if ok else logging.WARNING,
+            "ouisync_game_data_remove game_id=%s ok=%s message=%s",
+            game_id,
+            ok,
+            message,
+        )
         if not ok:
             return {
                 "ok": False,
@@ -3784,7 +3803,7 @@ class Application:
                 "details": {},
             }
         try:
-            remove_repository_assets(Path(self._effective_library_path()) / game_id)
+            remove_repository_assets(folder)
         except OSError as exc:
             logging.getLogger(__name__).warning(
                 "ouisync_game_asset_cleanup_failed game_id=%s error=%s",
@@ -3803,7 +3822,7 @@ class Application:
             "action": "remove-sync-data",
             "game_id": game_id,
             "message": message,
-            "details": {"installed_game_kept": True},
+            "details": {"installed_game_kept": installed},
         }
 
     def _normalize_linux_runtime_override(self, raw: str) -> str:

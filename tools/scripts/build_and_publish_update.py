@@ -56,7 +56,10 @@ def bump_patch_version(version: str) -> str:
     if match is None:
         raise ValueError(f"VERSION must use MAJOR.MINOR.PATCH format, got: {version!r}")
     major, minor, patch = (int(part) for part in match.groups())
-    return f"{major}.{minor}.{patch + 1}"
+    # The last part has three digits (000 to 999) and then moves on to the next minor.
+    if patch >= 999:
+        minor, patch = minor + 1, -1
+    return f"{major}.{minor}.{patch + 1:03d}"
 
 
 def write_version(path: Path, version: str) -> None:

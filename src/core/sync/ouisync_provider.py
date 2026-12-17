@@ -816,17 +816,22 @@ class OuisyncSyncProvider:
                 timeout=24 * 60 * 60,
             )
 
-    def delete_game_repository(self, repository_path: str) -> tuple[bool, str]:
+    def delete_game_repository(self, repository_path: str, game_id: str = "") -> tuple[bool, str]:
         """Delete only the selected local replica and its Ouisync database files."""
         if self.status().state != "running" or self._session is None:
             return False, "ouisync_session_unavailable"
-        for job in list(self._materializations.values()):
+        # Only this game's job: forget it too, a finished one would keep reporting 100 %.
+        with self._materialization_lock:
+            job = self._materializations.get(game_id)
+        if job is not None:
             job["cancelled"].set()
             thread = job.get("thread")
             if isinstance(thread, threading.Thread) and thread.is_alive():
                 thread.join(timeout=10.0)
                 if thread.is_alive():
                     return False, "ouisync_repository_busy"
+            with self._materialization_lock:
+                self._materializations.pop(game_id, None)
         path = Path(repository_path).expanduser().resolve(strict=False)
         try:
 
@@ -839,7 +844,8 @@ class OuisyncSyncProvider:
                 return True
 
             with self._repository_mount_lock:
-                deleted = self._submit(delete())
+                # A replica of several GiB takes longer than a normal request (LLNG-453).
+                deleted = self._submit(delete(), timeout=180.0)
             if not deleted:
                 for candidate in (path, Path(f"{path}.ouisyncdb")):
                     candidate.unlink(missing_ok=True)

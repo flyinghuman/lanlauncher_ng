@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.000
+
+### 2026-12-17
+
+- "Remove downloaded data" now leaves a game that is not installed in its clean state: the download no longer starts again, "Install Game" is offered instead of "Install Now", and progress and result are shown on the game page (LLNG-453).
+- Version numbers keep three digits in the last part: after 0.7.999 comes 0.8.000 (LLNG-454).
+
 ## 0.7.999
 
 ### 2026-12-17
