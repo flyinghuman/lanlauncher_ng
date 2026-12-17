@@ -1,5 +1,9 @@
 # Rollback-Leitfaden (Deutsch)
 
+## Rollback beim Update wegen einer Mount-Verknüpfung
+
+Bis Version 0.7.998 kann unter Windows ein Update zurückgerollt werden, wenn Ouisync in `data\ouisync\mounts` eine tote Verknüpfung hinterlassen hat. Weil immer der Updater der installierten Version läuft, die Verknüpfung einmal von Hand entfernen (`rmdir data\ouisync\mounts` im Installationsordner, ohne `/s`) und das Update starten, bevor wieder etwas eingebunden wird. Spätere Versionen erledigen das selbst. Die Ursache eines Rollbacks steht im Feld `error` von `data\update\last-run.json`.
+
 ## Wann ein Rollback nötig ist
 - Kritischer Startup-Fehler nach Release
 - Migrationsproblem mit unlesbarem Zustand

@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.7.999
+
+### 2026-12-17
+
+- Updates no longer roll back when Ouisync left a dead mount link in its data folder; the launcher also removes such links itself. A rollback now records its cause, and a failed data copy on Linux rolls back instead of stopping half way (LLNG-452).
+
 ## 0.7.998
 
 ### 2026-12-17

@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import re
+import stat
 import subprocess
 import tempfile
 import threading
@@ -39,6 +40,15 @@ CACHE_SERVER_STATUS_TTL_SECONDS = 300.0
 CACHE_SERVER_FAILURE_TTL_SECONDS = 60.0
 MAX_PEERS_IN_INVENTORY = 200
 _PEER_ADDRESS_RE = re.compile(r"^(quic|tcp)/(\[[0-9A-Fa-f:.]+\]|[0-9.]+):([0-9]{1,5})$")
+
+
+def _is_link(path: Path) -> bool:
+    """A symlink or, on Windows, any reparse point such as a junction."""
+    try:
+        status = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(status.st_mode) or bool(getattr(status, "st_file_attributes", 0) & 0x400)
 
 
 def normalize_peer_address(value: object) -> str:
@@ -243,6 +253,29 @@ class OuisyncSyncProvider:
             and len(payload["auth_key"]) >= 32
         )
 
+    def _remove_dead_mount_links(self) -> None:
+        """Drop links that a vanished mount left below ``mounts`` (LLNG-452).
+
+        Dokan turns the mount folder into a junction; once its volume is gone the dead link
+        breaks copying the data folder, for example during an update.
+        """
+        mounts = self._config_dir / "mounts"
+        try:
+            candidates = [mounts] if _is_link(mounts) else [mounts, *mounts.iterdir()]
+        except OSError:
+            return
+        for path in candidates:
+            if not _is_link(path) or os.path.exists(path):
+                continue
+            try:
+                try:
+                    os.rmdir(path)
+                except OSError:
+                    os.unlink(path)
+                logging.getLogger(__name__).info("ouisync_dead_mount_link_removed")
+            except OSError as exc:
+                logging.getLogger(__name__).warning("ouisync_dead_mount_link_failed error=%s", exc)
+
     def _start_process(self) -> None:
         binary_path = self._resolved_binary_path()
         if not binary_path.is_file():
@@ -322,6 +355,7 @@ class OuisyncSyncProvider:
             try:
                 self._start_event_loop()
                 self._session_api = load_session_api()
+                self._remove_dead_mount_links()
                 self._start_process()
                 deadline = time.monotonic() + self._startup_timeout_seconds
                 last_error = "ouisync_endpoint_not_ready"
@@ -441,6 +475,7 @@ class OuisyncSyncProvider:
                 # On Windows terminate() forcefully ends the supervised child. Do
                 # this even when an install/mount operation still owns the lock.
                 self._terminate_process()
+                self._remove_dead_mount_links()
                 logger.info(
                     "ouisync_stop_phase phase=process elapsed_ms=%d",
                     (time.monotonic() - phase_started) * 1000,

@@ -119,6 +119,8 @@ ensure_journal_dirs() {
   mkdir -p "$BACKUP_ROOT"
 }
 
+SWAP_ERROR=""
+
 write_journal() {
   PHASE="$1"
   STATUS="$2"
@@ -142,6 +144,7 @@ write_journal() {
   "preserve_paths_csv": "$PRESERVE_PATHS_CSV",
   "health_check_type": "$HEALTH_CHECK_TYPE",
   "health_check_path": "$HEALTH_CHECK_PATH",
+  "error": "$SWAP_ERROR",
   "timestamp_utc": "$NOW_UTC"
 }
 EOF
@@ -247,6 +250,24 @@ restore_user_owner_if_known() {
   chmod -R u+rwX "$TARGET_PATH" 2>/dev/null || true
 }
 
+remove_mount_links() {
+  # A stale Ouisync mount or a dead link below data/ouisync/mounts makes copying "data"
+  # fail (LLNG-452). Only mounts and links are removed, never anything behind them.
+  MOUNTS="$1/data/ouisync/mounts"
+  if [ -L "$MOUNTS" ]; then
+    rm -f "$MOUNTS"
+    return 0
+  fi
+  for ENTRY in "$MOUNTS" "$MOUNTS"/*; do
+    if [ -L "$ENTRY" ]; then
+      rm -f "$ENTRY"
+    elif command -v fusermount3 >/dev/null 2>&1; then
+      fusermount3 -uz "$ENTRY" >/dev/null 2>&1 || true
+    fi
+  done
+  return 0
+}
+
 strip_nested_updater_state_from_backup() {
   BACKUP_ROOT_PATH="$1"
   [ -n "$BACKUP_ROOT_PATH" ] || return 0
@@ -263,7 +284,11 @@ copy_preserved_path() {
   [ -e "$FROM_PATH" ] || return 0
   mkdir -p "$(dirname "$TO_PATH")"
   rm -rf "$TO_PATH"
-  cp -a "$FROM_PATH" "$TO_PATH"
+  if ! COPY_OUTPUT="$(cp -a "$FROM_PATH" "$TO_PATH" 2>&1)"; then
+    SWAP_ERROR="$(printf '%s' "$COPY_OUTPUT" | head -n 1 | tr -d '"\\')"
+    echo "[updater] copy failed: $SWAP_ERROR"
+    return 1
+  fi
   if [ "$REL_TRIM" = "data" ]; then
     rm -rf "${TO_PATH}/update"
   fi
@@ -451,6 +476,7 @@ if [ "$INSTALL_MODE" = "directory_swap" ]; then
   fi
   mkdir -p "$(dirname "$RESOLVED_TARGET_PATH")"
   rm -rf "$BACKUP_CURRENT"
+  remove_mount_links "$RESOLVED_TARGET_PATH"
   if [ -e "$RESOLVED_TARGET_PATH" ]; then
     mv "$RESOLVED_TARGET_PATH" "$BACKUP_CURRENT"
     strip_nested_updater_state_from_backup "$BACKUP_CURRENT"
@@ -471,7 +497,12 @@ if [ "$INSTALL_MODE" = "directory_swap" ]; then
       FROM_PATH="${BACKUP_CURRENT}/${REL_TRIM}"
       TO_PATH="${RESOLVED_TARGET_PATH}/${REL_TRIM}"
       if [ -e "$FROM_PATH" ]; then
-        copy_preserved_path "$FROM_PATH" "$TO_PATH" "$REL_TRIM"
+        if ! copy_preserved_path "$FROM_PATH" "$TO_PATH" "$REL_TRIM"; then
+          write_journal "swap" "failed" "preserve_copy_failed"
+          rm -rf "$RESOLVED_TARGET_PATH"
+          mv "$BACKUP_CURRENT" "$RESOLVED_TARGET_PATH" && write_journal "rollback" "ok" "rollback_complete" || write_journal "rollback" "failed" "rollback_failed"
+          exit 10
+        fi
         restore_user_owner_if_known "$TO_PATH"
       fi
       IFS=","

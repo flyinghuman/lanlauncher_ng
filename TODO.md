@@ -1,4 +1,5 @@
-﻿- [x] LLNG-451 Sync & providers: more room for the repository list, repository settings collapsed at the bottom.
+﻿- [ ] LLNG-452 Windows: an update is rolled back because copying `data` stumbles over the dead junction a Dokan mount leaves in `data/ouisync/mounts`. Fixed in both updaters and the provider; open: verify on Windows. Installations up to 0.7.998 with such a link need it removed once by hand before updating.
+- [x] LLNG-451 Sync & providers: more room for the repository list, repository settings collapsed at the bottom.
 - [ ] LLNG-450 Option to stop the sync services while a game runs (frees memory); during an installation or mount Ouisync stays, offline. Built; open: check the game detection, the restart and mounting with sync switched off (Dokan) on Windows.
 - [x] LLNG-449 Pause and resume the distribution of a single game, kept across restarts.
 - [x] LLNG-448 Show download progress and a running installation on the game tiles.

@@ -47,6 +47,7 @@ $activeLockPath = ""
 $finalExitCode = -1
 $finalStatusMessage = ""
 $externalSessionRoot = ""
+$swapError = ""
 
 function Set-RuntimePaths([string]$baseJournalDir) {
     $script:journalDir = $baseJournalDir
@@ -109,6 +110,41 @@ function Remove-StaleUpdaterStateFromBackup([string]$backupCurrentPath) {
     }
 }
 
+function Remove-MountLinks([string]$basePath) {
+    # Dokan turns the Ouisync mount folder into a junction and can leave it behind after the
+    # volume is gone. Copying "data" then fails and the update is rolled back (LLNG-452).
+    # Only the links are removed, never anything behind them.
+    if (-not $basePath) {
+        return
+    }
+    $mounts = Join-Path $basePath "data/ouisync/mounts"
+    try {
+        $attributes = [System.IO.File]::GetAttributes($mounts)
+    } catch {
+        return
+    }
+    $links = @()
+    if ($attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        $links = @($mounts)
+    } elseif ($attributes -band [System.IO.FileAttributes]::Directory) {
+        $links = @([System.IO.Directory]::GetFileSystemEntries($mounts) | Where-Object {
+            [System.IO.File]::GetAttributes($_) -band [System.IO.FileAttributes]::ReparsePoint
+        })
+    }
+    foreach ($link in $links) {
+        try {
+            try {
+                [System.IO.Directory]::Delete($link)
+            } catch {
+                [System.IO.File]::Delete($link)
+            }
+            Write-Output "[updater] removed mount link: $link"
+        } catch {
+            Write-Output "[updater] mount link not removed: $link $($_.Exception.Message)"
+        }
+    }
+}
+
 function Copy-PreservedPath([string]$fromPath, [string]$toPath, [string]$relativePath) {
     if (-not (Test-Path -LiteralPath $fromPath)) {
         return
@@ -168,6 +204,7 @@ function Write-Journal([string]$phase, [string]$status, [string]$detail = "") {
         preserve_paths_csv = $PreservePathsCsv
         health_check_type = $HealthCheckType
         health_check_path = $HealthCheckPath
+        error = $script:swapError
         timestamp_utc = [DateTime]::UtcNow.ToString("o")
     }
     ($entry | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $journalPath -Encoding UTF8
@@ -570,6 +607,7 @@ try {
         if (Test-Path -LiteralPath $backupCurrent) {
             Remove-Item -LiteralPath $backupCurrent -Recurse -Force
         }
+        Remove-MountLinks $resolvedTargetPath
         if (Test-Path -LiteralPath $resolvedTargetPath) {
             Move-Item -LiteralPath $resolvedTargetPath -Destination $backupCurrent -Force
             Remove-StaleUpdaterStateFromBackup -backupCurrentPath $backupCurrent
@@ -620,6 +658,9 @@ try {
                 exit 11
             }
         } catch {
+            # Kept in every later journal entry: without it a rollback names no cause.
+            $swapError = "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
+            Write-Output "[updater] swap failed: $swapError"
             Write-Journal -phase "swap" -status "failed" -detail "directory_swap_failed"
             try {
                 if ($swapped -and (Test-Path -LiteralPath $resolvedTargetPath)) {

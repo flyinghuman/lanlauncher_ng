@@ -1,5 +1,9 @@
 # Rollback Guide (English)
 
+## Update rolled back because of a mount link
+
+Up to version 0.7.998 an update can be rolled back on Windows when Ouisync has left a dead link in `data\ouisync\mounts`. Because the updater of the installed version always runs, remove the link once by hand (`rmdir data\ouisync\mounts` in the installation folder, without `/s`) and start the update before anything is mounted again. Later versions do this themselves. The cause of a rollback is in the `error` field of `data\update\last-run.json`.
+
 ## When to rollback
 - Critical startup failure after release
 - Data migration issue causing unreadable state

@@ -45,6 +45,61 @@ class LinuxUpdaterWrapperTests(unittest.TestCase):
         self.assertNotIn("refresh_default_extra_sync_items_config", script)
         self.assertNotIn("restore_default_extra_sync_items_config", script)
 
+    def _update(self, root: Path, target: Path) -> subprocess.CompletedProcess:
+        payload = root / "payload-content" / "new"
+        payload.mkdir(parents=True)
+        (payload / "new.txt").write_text("new", encoding="utf-8")
+        archive_path = root / "payload.tar"
+        with tarfile.open(archive_path, "w") as archive:
+            archive.add(payload, arcname="new")
+        (root / "manifest.json").write_text("{}", encoding="utf-8")
+        options = {
+            "manifest-path": root / "manifest.json",
+            "current-version": "0.1.7",
+            "target-version": "0.1.8",
+            "session-id": "sess",
+            "payload-path": archive_path,
+            "payload-sha256": hashlib.sha256(archive_path.read_bytes()).hexdigest(),
+            "install-mode": "directory_swap",
+            "install-target-path": target,
+            "preserve-paths-csv": "data",
+            "repo-root": target,
+        }
+        command = ["sh", str(self.script_path)]
+        for name, value in options.items():
+            command += [f"--{name}", str(value)]
+        return subprocess.run(command, check=False, capture_output=True, text=True)
+
+    @unittest.skipUnless(os.name == "posix", "Linux wrapper test requires POSIX shell")
+    def test_dead_mount_link_is_removed_before_data_is_kept(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "app"
+            (target / "data" / "ouisync").mkdir(parents=True)
+            (target / "data" / "persist.txt").write_text("keep", encoding="utf-8")
+            (target / "data" / "ouisync" / "mounts").symlink_to(root / "gone")
+            result = self._update(root, target)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue((target / "data" / "persist.txt").is_file())
+            self.assertFalse(os.path.lexists(target / "data" / "ouisync" / "mounts"))
+
+    @unittest.skipUnless(os.name == "posix" and os.geteuid() != 0, "needs an unreadable file")
+    def test_failed_data_copy_rolls_back_and_names_the_cause(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "app"
+            (target / "data").mkdir(parents=True)
+            (target / "old.txt").write_text("old", encoding="utf-8")
+            locked = target / "data" / "locked.txt"
+            locked.write_text("x", encoding="utf-8")
+            locked.chmod(0)
+            result = self._update(root, target)
+            self.assertEqual(result.returncode, 10, result.stdout + result.stderr)
+            self.assertTrue((target / "old.txt").is_file())
+            self.assertFalse((target / "new.txt").exists())
+            journal = "".join(path.read_text(encoding="utf-8") for path in root.rglob("last-run.json"))
+            self.assertIn("locked.txt", journal)
+
     @unittest.skipUnless(os.name == "posix", "Linux wrapper test requires POSIX shell")
     def test_config_defaults_come_from_payload_without_config_preserve(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
