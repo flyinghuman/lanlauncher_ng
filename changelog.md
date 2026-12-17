@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.7.998
+
+### 2026-12-17
+
+- Sync & providers: the repository list uses two thirds of the width and fits without sideways scrolling; the repository settings moved to the bottom under "More", the copy destination to the repository contents (LLNG-451).
+
 ## 0.7.997
 
 ### 2026-12-17

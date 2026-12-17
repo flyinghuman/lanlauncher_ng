@@ -6,6 +6,10 @@ This reference is for administrators and developers. For setup instructions writ
 
 ![Sync & providers view](../assets/screenshots/en/providers.webp)
 
+The Ouisync console shows the game index and the repository list side by side (one third and two thirds of the width), with peers and repository contents, including the copy destination, below. The rarely needed repository settings (DHT, peer exchange, cache servers, nudge sync, mount) are at the very bottom under **More**.
+
+![Ouisync console with the repository list](../assets/screenshots/en/providers-repositories.webp)
+
 Settings → Provider can add a provider manually or import provider entries from a `bootstrap.json`. The importer reads the top-level `items` array, imports only entries with `is_game_provider: true`, validates their required fields, and rejects duplicate IDs without replacing existing providers. IDs that consist only of dots (`.`, `..`) are rejected because they would resolve to the library root or its parent. The import is atomic: if applying an imported provider to its sync engine fails, LLNG detaches and removes all entries from that import, so the same file can be imported again after the cause is fixed.
 
 The Status overview lists the Resilio and Ouisync process IDs separately under the overall sync service card.

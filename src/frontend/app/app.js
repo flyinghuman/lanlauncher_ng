@@ -2995,8 +2995,8 @@
       const cells = [
         String(repository.label || repository.game_id || repository.info_hash || ""),
         `${Number(repository.connected_peer_count ?? payload?.connected_peer_count ?? 0)}/${Number(repository.peer_count ?? payload?.peer_count ?? 0)}`,
-        `${Number(repository.local_block_count || 0).toLocaleString()} ${t("ui.ouisync_blocks", "blocks")}`,
-        `${Number(repository.repository_block_count || 0).toLocaleString()} ${t("ui.ouisync_blocks", "blocks")}`,
+        Number(repository.local_block_count || 0).toLocaleString(),
+        Number(repository.repository_block_count || 0).toLocaleString(),
         formatSpeed(Number(repository.throughput_rx || 0)),
         formatSpeed(Number(repository.throughput_tx || 0)),
       ];

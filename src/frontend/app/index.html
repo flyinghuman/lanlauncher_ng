@@ -777,30 +777,6 @@
                                 </table>
                             </div>
                         </section>
-                        <section class="ouisync-inventory-card ouisync-settings-card" aria-labelledby="ouisync-settings-title">
-                            <h3 id="ouisync-settings-title">Repository settings</h3>
-                            <p id="ouisync-settings-repository" class="ouisync-settings-repository"></p>
-                            <label class="ouisync-setting-row"><input id="ouisync-setting-dht" type="checkbox" disabled><span id="ouisync-setting-dht-label">DHT</span></label>
-                            <label class="ouisync-setting-row"><input id="ouisync-setting-pex" type="checkbox" disabled><span id="ouisync-setting-pex-label">Peer Exchange</span></label>
-                            <label class="ouisync-setting-row"><input id="ouisync-setting-cache" type="checkbox" disabled><span id="ouisync-setting-cache-label">Use Cache Servers</span></label>
-                            <p id="ouisync-settings-hint" class="ouisync-settings-hint" aria-live="polite"></p>
-                            <div class="ouisync-mount-actions">
-                                <button id="ouisync-nudge-sync" type="button" disabled>Nudge sync</button>
-                            </div>
-                            <p id="ouisync-nudge-status" class="ouisync-settings-hint" aria-live="polite"></p>
-                            <hr>
-                            <h4 id="ouisync-mount-title">Read-only mount</h4>
-                            <p id="ouisync-mount-status" class="ouisync-settings-hint" aria-live="polite"></p>
-                            <div class="ouisync-mount-actions">
-                                <button id="ouisync-mount-start" type="button" disabled>Mount</button>
-                                <button id="ouisync-mount-stop" type="button" disabled>Unmount</button>
-                                <button id="ouisync-mount-force-stop" type="button" disabled>Force unmount</button>
-                            </div>
-                            <hr>
-                            <label class="ouisync-copy-target-label" for="ouisync-copy-target">Copy destination directory</label>
-                            <input id="ouisync-copy-target" type="text" value="." spellcheck="false">
-                            <p id="ouisync-copy-status" class="ouisync-settings-hint" aria-live="polite"></p>
-                        </section>
                         <section id="ouisync-peers-card" class="ouisync-inventory-card ouisync-peers-card" aria-labelledby="ouisync-peers-title" hidden>
                             <h3 id="ouisync-peers-title">Peers</h3>
                             <p id="ouisync-peers-hint" class="ouisync-settings-hint"></p>
@@ -829,7 +805,31 @@
                             </div>
                             <p id="ouisync-directory-path" class="ouisync-directory-path">/</p>
                             <ul id="ouisync-directory-list" class="ouisync-directory-list"></ul>
+                            <label class="ouisync-copy-target-label" for="ouisync-copy-target">Copy destination directory</label>
+                            <input id="ouisync-copy-target" type="text" value="." spellcheck="false">
+                            <p id="ouisync-copy-status" class="ouisync-settings-hint" aria-live="polite"></p>
                         </section>
+                        <details class="ouisync-inventory-card ouisync-settings-card settings-more">
+                            <summary class="settings-more-summary">More</summary>
+                            <h3 id="ouisync-settings-title">Repository settings</h3>
+                            <p id="ouisync-settings-repository" class="ouisync-settings-repository"></p>
+                            <label class="ouisync-setting-row"><input id="ouisync-setting-dht" type="checkbox" disabled><span id="ouisync-setting-dht-label">DHT</span></label>
+                            <label class="ouisync-setting-row"><input id="ouisync-setting-pex" type="checkbox" disabled><span id="ouisync-setting-pex-label">Peer Exchange</span></label>
+                            <label class="ouisync-setting-row"><input id="ouisync-setting-cache" type="checkbox" disabled><span id="ouisync-setting-cache-label">Use Cache Servers</span></label>
+                            <p id="ouisync-settings-hint" class="ouisync-settings-hint" aria-live="polite"></p>
+                            <div class="ouisync-mount-actions">
+                                <button id="ouisync-nudge-sync" type="button" disabled>Nudge sync</button>
+                            </div>
+                            <p id="ouisync-nudge-status" class="ouisync-settings-hint" aria-live="polite"></p>
+                            <hr>
+                            <h4 id="ouisync-mount-title">Read-only mount</h4>
+                            <p id="ouisync-mount-status" class="ouisync-settings-hint" aria-live="polite"></p>
+                            <div class="ouisync-mount-actions">
+                                <button id="ouisync-mount-start" type="button" disabled>Mount</button>
+                                <button id="ouisync-mount-stop" type="button" disabled>Unmount</button>
+                                <button id="ouisync-mount-force-stop" type="button" disabled>Force unmount</button>
+                            </div>
+                        </details>
                     </div>
                 </section>
                 <div id="provider-frame-status" class="provider-frame-status">

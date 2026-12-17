@@ -279,6 +279,25 @@ class DemoBackend:
                 "installed": state in {"installed", "update"}, "needs_update": state == "update",
                 "down_speed": 7_400_000 if installing else 0, "upload_speed": 0, "down_eta": 95 if installing else 0}
 
+    def _ouisync_inventory(self, *_args) -> dict:
+        repositories = []
+        for index, (game_id, _title, _genre, size, *_rest) in enumerate(GAMES[:6]):
+            total = int(size * 4000) + 120
+            done = total * 45 // 100 if _rest[2] == "downloading" else total
+            repositories.append({
+                "info_hash": f"{index + 1:040x}", "label": game_id, "game_id": game_id, "sync_enabled": True,
+                "local_block_count": done, "repository_block_count": total, "peer_count": 6,
+                "connected_peer_count": 3, "throughput_rx": 0 if done == total else 6_100_000,
+                "throughput_tx": 900_000, "settings": {}, "entries": [],
+            })
+        return {
+            "available": True, "repositories": repositories, "peer_count": 6, "connected_peer_count": 3,
+            "network": {"throughput_rx": 6_100_000, "throughput_tx": 5_400_000},
+            "provider": {"running": True, "last_error": ""},
+            "catalog": [{"game_id": game[0], "title": game[1], "info_hash": f"{index + 1:040x}"}
+                        for index, game in enumerate(GAMES[:8])],
+        }
+
     # -- party ---------------------------------------------------------------
     def _act(self, client, action: str, payload: dict | None = None) -> dict:
         result = self.hub.service.perform(client, action, payload or {})
@@ -446,6 +465,7 @@ class DemoBackend:
             app_update_check=s({"available": False}), app_update_rollback=s(),
             app_feature_flags_read=lambda: {"lan_party": True},
             sync_metrics_for_game=lambda _game_id: self._speed(),
+            ouisync_repository_inventory_read=self._ouisync_inventory,
             sync_providers_read=self._providers, sync_provider_action=s(),
             lan_game_inventory_read=lambda *args, **kwargs: {"root_path": "/srv/games", "folders": [], "message": ""},
             party_hub=self.hub,

@@ -1,4 +1,5 @@
-﻿- [ ] LLNG-450 Option to stop the sync services while a game runs (frees memory); during an installation or mount Ouisync stays, offline. Built; open: check the game detection, the restart and mounting with sync switched off (Dokan) on Windows.
+﻿- [x] LLNG-451 Sync & providers: more room for the repository list, repository settings collapsed at the bottom.
+- [ ] LLNG-450 Option to stop the sync services while a game runs (frees memory); during an installation or mount Ouisync stays, offline. Built; open: check the game detection, the restart and mounting with sync switched off (Dokan) on Windows.
 - [x] LLNG-449 Pause and resume the distribution of a single game, kept across restarts.
 - [x] LLNG-448 Show download progress and a running installation on the game tiles.
 - [x] LLNG-447 After a failed install the game cannot be installed again: the start button is disabled while the complete download keeps syncing and the watchdog does not retry.

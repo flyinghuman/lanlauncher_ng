@@ -262,6 +262,13 @@ SHOTS: dict[str, tuple[str, float]] = {
     "party-files": (_TAB.format(tab="files"), 1.5),
     "party-info": (_TAB.format(tab="info"), 1.5),
     "providers": (_TAB.format(tab="providers"), 1.5),
+    "providers-repositories": (
+        _TAB.format(tab="providers")
+        + "document.getElementById('provider-tab-ouisync-btn').click();"
+        "await new Promise(r=>setTimeout(r,1500));"
+        "document.getElementById('ouisync-native-panel').scrollIntoView();",
+        2.0,
+    ),
     "party-diagnostics": (_TAB.format(tab="diag"), 1.5),
     # Client debugging switched on at the server (LLNG-409).
     "party-client-debugging": (
