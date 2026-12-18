@@ -7,6 +7,7 @@
 - [x] LLNG-461 Windows: installing from an Ouisync repository failed with `ouisync_repository_mount_failed` although the mount worked; the real error was not logged.
 - [ ] LLNG-462 Faster Ouisync index and download, no throttling for LAN peers. Built and tested locally; transfer rates in a real LAN still to be checked. Open: receive while saving, cheaper index summary updates.
 - [x] LLNG-463 Show the progress of a running installation where the download progress was shown.
+- [x] LLNG-474 Read the game index as soon as the provider folder is complete.
 - [x] LLNG-473 Make Bulwark smoother on large screens.
 - [x] LLNG-472 Keep the game detail console scrolled to the newest line.
 - [x] LLNG-471 Refresh the progress of busy game tiles more often, staggered and only while the view is open.

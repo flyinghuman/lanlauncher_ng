@@ -313,6 +313,12 @@ class ShareGamesMixin:
         if wanted is None or wanted.get("token") != token:
             self._extra_sync_apply_item(item)
         elif provider.download_ready(str(folder)):
+            # LLNG-474: the catalog follows the index at once; the periodic pass only runs
+            # every five minutes, which left a first start with an empty game list.
+            try:
+                self._refresh_game_index_if_changed()
+            except Exception as exc:  # noqa: BLE001
+                logging.getLogger(__name__).warning("game_index_refresh_failed: %s", exc)
             self._remove_ouisync_leftovers()
 
     def _remove_ouisync_leftovers(self) -> None:

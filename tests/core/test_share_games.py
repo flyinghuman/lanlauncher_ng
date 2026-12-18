@@ -158,6 +158,23 @@ class ShareGameActionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "share_game_id_mismatch"):
             copy_channel_assets(self.folder, self.folder.parent, game_id="demo")
 
+    def test_game_index_is_read_as_soon_as_the_provider_folder_is_complete(self) -> None:
+        item = {"game_id": "ng_provider", "sync_enabled": True, "game_key": TOKEN}
+        self.provider.wanted.return_value = {"token": TOKEN}
+        with (
+            patch.object(self.app, "_provider_root_path", return_value=self.library / "ng_provider"),
+            patch.object(self.app, "_extra_sync_items_read", return_value={"items": [item]}),
+            patch.object(self.app, "_refresh_game_index_if_changed") as refresh,
+            patch.object(self.app, "_remove_ouisync_leftovers") as cleanup,
+        ):
+            self.provider.download_ready.return_value = False
+            self.app._share_watch_ng_provider()
+            refresh.assert_not_called()
+            self.provider.download_ready.return_value = True
+            self.app._share_watch_ng_provider()
+        refresh.assert_called_once()
+        cleanup.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

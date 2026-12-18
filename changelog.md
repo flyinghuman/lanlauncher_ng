@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.021
+
+### 2026-12-18
+
+- LLNG-474: On a first start the game list fills as soon as the provider folder has been downloaded, instead of up to five minutes later.
+
 ## 0.8.020
 
 ### 2026-12-18
