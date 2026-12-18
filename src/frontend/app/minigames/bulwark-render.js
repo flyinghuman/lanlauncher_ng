@@ -105,7 +105,7 @@
     void main() { outColour = vec4(vColour.rgb * vColour.a, 1.0); }`;
 
   function create(canvas, core, G) {
-    const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, preserveDrawingBuffer: true });
+    const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
     if (!gl) return null;
 
     function program(vertex, fragment) {

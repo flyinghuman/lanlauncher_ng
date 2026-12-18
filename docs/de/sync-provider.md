@@ -472,7 +472,7 @@ Angreifer: Fußvolk, schnelle **Läufer** (ab Welle 2), gepanzerte **Brocken** (
 | R | bereit |
 | V | Verfolgerkamera oder ganze Karte |
 
-Die 3D-Ansicht braucht WebGL 2; ohne zeichnet der Launcher eine flache Karte von oben. Bollwerk wird mit Tastatur und Maus gespielt.
+Die 3D-Ansicht braucht WebGL 2; ohne zeichnet der Launcher eine flache Karte von oben. Auf großen Bildschirmen wird höchstens mit etwa 1920×1080 Bildpunkten gezeichnet und hochskaliert, und der animierte Hintergrund des Launchers ruht während einer Runde. Bollwerk wird mit Tastatur und Maus gespielt.
 
 #### Kartenspiele
 

@@ -343,7 +343,16 @@
     }
   }
 
+  // LLNG-473: the drawing surface has at most about as many pixels as a 1080p screen. A
+  // large screen scales the picture up instead of shading two to four times the pixels.
+  const MAX_PIXELS = 1920 * 1080;
+  function renderSize(width, height, devicePixelRatio) {
+    const ratio = Math.min(1.5, devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / Math.max(1, width * height)));
+    return [Math.max(320, Math.round(width * ratio)), Math.max(240, Math.round(height * ratio))];
+  }
+
   const api = {
+    renderSize,
     WIDTH, HEIGHT, AVATAR_SPEED, AVATAR_RADIUS, FOV, INSTANCE_FLOATS, PLAYER_COLOURS, rgb, playerColour, cellKey,
     collides, stepAvatar, camera, groundPoint, parseSnapshot, sample, lerpAngle, boxMesh, coneMesh, sphereMesh,
     emptyParts, placer, BOX_FLIGHT_TICKS, boxPosition, manaBoxModel, shieldModel, wallModel, towerModel, enemyModel, avatarModel, coreModel, sceneryModel,

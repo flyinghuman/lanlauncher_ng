@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.020
+
+### 2026-12-18
+
+- LLNG-473: Bulwark runs smoother on large screens: it draws at most about 1920×1080 pixels and scales them up, no longer keeps a copy of every picture, asks for the fast graphics unit, and the animated background rests during a round.
+
 ## 0.8.019
 
 ### 2026-12-18

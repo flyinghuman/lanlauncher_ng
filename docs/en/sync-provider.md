@@ -472,7 +472,7 @@ Attackers: walkers, fast **runners** (from wave 2), armoured **brutes** (3), **f
 | R | ready |
 | V | follow camera or whole map |
 
-The 3D view needs WebGL 2; without it the launcher draws a flat map from above. Bulwark is played with keyboard and mouse.
+The 3D view needs WebGL 2; without it the launcher draws a flat map from above. On large screens at most about 1920×1080 pixels are drawn and scaled up, and the launcher's animated background rests during a round. Bulwark is played with keyboard and mouse.
 
 #### Card games
 

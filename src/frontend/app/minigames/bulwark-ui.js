@@ -333,8 +333,7 @@
       fitStage();
       const canvas = node("bulwark-canvas");
       const box = canvas.parentElement.getBoundingClientRect();
-      const ratio = Math.min(1.5, window.devicePixelRatio || 1);
-      const width = Math.max(320, Math.round(box.width * ratio)), height = Math.max(240, Math.round(box.height * ratio));
+      const [width, height] = Core.renderSize(box.width, box.height, window.devicePixelRatio);
       if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
     }
 
@@ -508,14 +507,17 @@
 
     function frame(now) {
       scene.frame = 0;
-      if (!ctx.isActive()) { release(); return; }
+      if (!ctx.isActive()) { release(); window.LLNGFx?.setBusy(false); return; }
       resize();
       advance(now);
       if (scene.renderer) drawScene(now);
       else if (scene.ctx2d) draw2d();
       renderHud(now);
       // A still image is enough without a running game.
-      if (shared.round?.status === "running") scene.frame = window.requestAnimationFrame(frame);
+      const running = shared.round?.status === "running";
+      // The animated background rests while a round is drawn.
+      window.LLNGFx?.setBusy(running);
+      if (running) scene.frame = window.requestAnimationFrame(frame);
     }
 
     function ensureLoop() {

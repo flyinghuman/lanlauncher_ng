@@ -35,7 +35,7 @@
     const plan = C.renderPlan({
       prefs: state.prefs,
       systemReducedMotion: Boolean(reducedMotionQuery && reducedMotionQuery.matches),
-      hidden: document.hidden,
+      hidden: document.hidden || state.busy,
       unfocusedMs: state.blurredAt ? Date.now() - state.blurredAt : 0,
     });
     const before = state.plan;
@@ -46,6 +46,13 @@
       state.engine.setPlan(plan);
       updateSpectrum();
     }
+  }
+
+  // A game that needs the machine pauses the background effects (LLNG-473).
+  function setBusy(busy) {
+    if (Boolean(busy) === Boolean(state.busy)) return;
+    state.busy = Boolean(busy);
+    evaluatePlan();
   }
 
   function applyAccent() {
@@ -576,5 +583,5 @@
     window.setInterval(tickCountdown, 1000);
   }
 
-  window.LLNGFx = { init, emit, setPreferences, toast, finishBoot, play, preferences: () => ({ ...state.prefs }) };
+  window.LLNGFx = { init, emit, setBusy, setPreferences, toast, finishBoot, play, preferences: () => ({ ...state.prefs }) };
 })();

@@ -133,5 +133,22 @@ class BulwarkScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed for frontend logic tests")
+    def test_drawing_surface_is_capped_on_large_screens(self) -> None:
+        script = (
+            "const C=require(process.argv[1]);const a=require('assert');"
+            "a.deepEqual(C.renderSize(1000,600,1),[1000,600]);"
+            "const [w,h]=C.renderSize(3400,1300,1.5);"
+            "a.ok(w*h<=1920*1080*1.01);a.ok(Math.abs(w/h-3400/1300)<0.01);"
+        )
+        result = subprocess.run(["node", "-e", script, str((MINIGAMES / "bulwark-core.js").resolve())],
+                                capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_background_effects_rest_during_a_round(self) -> None:
+        ui = (MINIGAMES / "bulwark-ui.js").read_text(encoding="utf-8")
+        self.assertIn("window.LLNGFx?.setBusy(running);", ui)
+
+
 if __name__ == "__main__":
     unittest.main()
