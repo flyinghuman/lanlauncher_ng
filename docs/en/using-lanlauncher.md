@@ -24,7 +24,7 @@ The first-run wizard summarizes the distribution choices. OpenSourceGameIndex ga
 
 You can open the library or the selected game folder from its detail panel. The game list distinguishes downloading, installing, installed, and update-available states.
 
-While a game downloads, its tile turns from grey to color from left to right as far as the download has come. During installation an animation runs over the tile. A progress bar on the game page and in the list shows how far the archive is unpacked, and the tile shows the percentage. Before and after unpacking (checking the archive, setting up the game) the bar moves without a number.
+While a game downloads, its tile turns from grey to color from left to right as far as the download has come. During installation an animation runs over the tile. A progress bar on the game page and in the list shows how far the archive is unpacked, and the tile shows the percentage. Before and after unpacking (checking the archive, setting up the game) the bar moves without a number. The tiles of running downloads and installations are refreshed about every two seconds while the start view is open.
 
 ![Game page while a game is being installed](../assets/screenshots/en/library-installing.webp)
 

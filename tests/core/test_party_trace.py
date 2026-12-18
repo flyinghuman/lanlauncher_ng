@@ -226,9 +226,11 @@ class WindowTests(unittest.TestCase):
         timers = app_js.split("    refreshLanPartyStatus().catch(() => {});\n\n", 1)[1].split("bootstrap().catch", 1)[0]
         for name in ("sync", "catalog", "install", "update", "site", "schedule"):
             self.assertIn(f'window.setInterval(() => pollOnce("{name}", ', timers)
+        # LLNG-471: busy tiles, only while the start view is open.
+        self.assertIn('if (state.activeTab === "home") pollOnce("tile", refreshBusyTile);', timers)
         # LLNG-415: the log only while its view is shown, still guarded.
         self.assertIn('if (logsViewVisible()) pollOnce("logs", loadLogs);', timers)
-        self.assertEqual(timers.count("window.setInterval("), 9, "seven guarded requests and the two debugging timers")
+        self.assertEqual(timers.count("window.setInterval("), 10, "eight guarded requests and the two debugging timers")
         self.assertIn('apiGet("/sync/status", { timeoutMs: POLL_TIMEOUT_MS })', app_js)
 
 

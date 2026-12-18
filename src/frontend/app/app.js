@@ -2349,6 +2349,8 @@
       return;
     }
     el.startGameConsole.textContent = lines.join("\n").trim();
+    // LLNG-472: the newest line stays in view.
+    el.startGameConsole.scrollTop = el.startGameConsole.scrollHeight;
   }
 
   function setWizardConsoleLines(lines = []) {
@@ -11606,6 +11608,38 @@
     el.catalogContextMenu.hidden = false;
   }
 
+  function listStatusFrom(result) {
+    return {
+      active: Boolean(result.active),
+      progress_percent: Math.max(0, Math.min(100, Number(result.progress_percent || 0))),
+      install_state: String(result.install_state || "").toLowerCase(),
+      sync_state: String(result.sync_state || result.install_state || "").toLowerCase(),
+      distribution_paused: Boolean(result.distribution_paused),
+      install_phase: String(result.install_phase || ""),
+      install_percent: result.install_percent ?? null,
+    };
+  }
+
+  // Between those rounds, only tiles with a running operation are asked, one per tick
+  // (tile-poll.js, LLNG-471).
+  const tileAskedAt = new Map();
+
+  async function refreshBusyTile() {
+    const ids = Array.from(el.gameList.querySelectorAll(".game-card[data-game-id]"), (card) => card.dataset.gameId);
+    const now = Date.now();
+    const id = window.LLNGTilePoll.next(ids, state.listSyncStatus || {}, tileAskedAt, now);
+    if (!id) {
+      return;
+    }
+    tileAskedAt.set(id, now);
+    const payload = await apiGet(`/catalog/games/${encodeURIComponent(id)}/sync-status`, { timeoutMs: POLL_TIMEOUT_MS });
+    if (!payload?.result) {
+      return;
+    }
+    state.listSyncStatus = { ...state.listSyncStatus, [id]: listStatusFrom(payload.result) };
+    renderGameList(catalogItemsForRender());
+  }
+
   async function refreshCatalogSyncProgress() {
     if (state.listSyncPollBusy) {
       return;
@@ -11648,20 +11682,7 @@
           if (!result) {
             continue;
           }
-          nextStatus[gameId] = {
-            active: Boolean(result.active),
-            progress_percent: Math.max(
-              0,
-              Math.min(100, Number(result.progress_percent || 0)),
-            ),
-            install_state: String(result.install_state || "").toLowerCase(),
-            sync_state: String(
-              result.sync_state || result.install_state || "",
-            ).toLowerCase(),
-            distribution_paused: Boolean(result.distribution_paused),
-            install_phase: String(result.install_phase || ""),
-            install_percent: result.install_percent ?? null,
-          };
+          nextStatus[gameId] = listStatusFrom(result);
         }
       }
       state.listSyncStatus = nextStatus;
@@ -14295,6 +14316,9 @@
       if (logsViewVisible()) pollOnce("logs", loadLogs);
     }, 3000);
     window.setInterval(() => pollOnce("catalog", refreshCatalogSyncProgress), 4000);
+    window.setInterval(() => {
+      if (state.activeTab === "home") pollOnce("tile", refreshBusyTile);
+    }, window.LLNGTilePoll.TICK_MS);
     window.setInterval(() => pollOnce("install", refreshInstallStateBackground), 30000);
     window.setInterval(() => pollOnce("schedule", scheduleTick), 30000);
     window.setInterval(() => pollOnce("update", refreshUpdateAvailabilityHint), 15000);

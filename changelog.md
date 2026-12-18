@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.019
+
+### 2026-12-18
+
+- LLNG-472: The console in the game details scrolls to the newest line by itself.
+- LLNG-471: The progress on game tiles follows downloads and installations closely: tiles with a running operation are refreshed one at a time about every two seconds while the start view is open.
+
 ## 0.8.018
 
 ### 2026-12-17
