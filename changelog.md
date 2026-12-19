@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.024
+
+### 2026-12-19
+
+- LLNG-477: The installer build scripts no longer copy anything from the local `ng_provider` folder into the installer output. An optional `bootstrap.json` has to be placed beside the setup program by hand.
+- LLNG-478: Documentation, installer guides, and code comments use neutral "legacy provider" wording.
+
 ## 0.8.023
 
 ### 2026-12-19

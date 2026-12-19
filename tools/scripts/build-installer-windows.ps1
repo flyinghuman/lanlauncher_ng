@@ -219,9 +219,4 @@ Remove-Item -LiteralPath (Join-Path $installerOutputDir "bootstrap.json") -Force
 foreach ($readmeName in @("README.md", "README.txt")) {
     Copy-Item -Force (Join-Path $repoRoot "packaging/windows/$readmeName") (Join-Path $installerOutputDir $readmeName)
 }
-$optionalBootstrap = Join-Path $repoRoot "ng_provider/bootstrap.json"
-if (Test-Path $optionalBootstrap) {
-    Copy-Item -Force $optionalBootstrap (Join-Path $installerOutputDir "bootstrap.json")
-}
-
 Write-Host "Windows installer created under dist/windows/installer"

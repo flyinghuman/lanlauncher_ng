@@ -11,7 +11,7 @@ This guide covers the normal player workflow and the quickest way to share a gam
 
 The library is where synchronized game data is stored. Changing the library path later does not move existing files for you.
 
-The first-run wizard summarizes the distribution choices. OpenSourceGameIndex games use the bundled LLNG Share provider and do not require pairing with an owner. Resilio/ETI remains an optional legacy provider when supplied and configured for your event. Custom games shared by an LLNG computer use the separate private LAN Server mode and its pairing code.
+The first-run wizard summarizes the distribution choices. OpenSourceGameIndex games use the bundled LLNG Share provider and do not require pairing with an owner. Resilio remains an optional legacy provider when supplied and configured for your event. Custom games shared by an LLNG computer use the separate private LAN Server mode and its pairing code.
 
 ### The game folder on Windows
 

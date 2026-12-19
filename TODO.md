@@ -7,6 +7,8 @@
 - [x] LLNG-461 Windows: installing from an Ouisync repository failed with `ouisync_repository_mount_failed` although the mount worked; the real error was not logged.
 - [ ] LLNG-462 Faster Ouisync index and download, no throttling for LAN peers. Built and tested locally; transfer rates in a real LAN still to be checked. Open: receive while saving, cheaper index summary updates.
 - [x] LLNG-463 Show the progress of a running installation where the download progress was shown.
+- [x] LLNG-478 Use neutral "legacy provider" wording in docs, guides, comments and test data; names the code needs for legacy content stay.
+- [x] LLNG-477 Installer build scripts copy nothing from the local `ng_provider` folder.
 - [x] LLNG-476 Windows first setup: create the game folder, and offer one elevated step when Windows refuses it.
 - [x] LLNG-475 Kids mode: managers mark devices as a child's and keep a list of allowed games; the device shows only those, also offline; Bulwark and Arcfall show water instead of weapons.
 - [x] LLNG-474 Read the game index as soon as the provider folder is complete.

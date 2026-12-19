@@ -19,18 +19,12 @@ cp -a "packaging/linux/install.sh" "$STAGING_DIR/install.sh"
 cp -a "packaging/linux/uninstall.sh" "$STAGING_DIR/uninstall.sh"
 cp -a "packaging/linux/README.md" "$STAGING_DIR/README.md"
 cp -a "packaging/linux/README.txt" "$STAGING_DIR/README.txt"
-if [[ -f "ng_provider/bootstrap.json" ]]; then
-  cp -a "ng_provider/bootstrap.json" "$STAGING_DIR/bootstrap.json"
-fi
 chmod +x "$STAGING_DIR/install.sh" "$STAGING_DIR/uninstall.sh"
 
 mkdir -p "$INSTALLER_ROOT"
 rm -f "$INSTALLER_ROOT/bootstrap.json"
 cp -a "packaging/linux/README.md" "$INSTALLER_ROOT/README.md"
 cp -a "packaging/linux/README.txt" "$INSTALLER_ROOT/README.txt"
-if [[ -f "ng_provider/bootstrap.json" ]]; then
-  cp -a "ng_provider/bootstrap.json" "$INSTALLER_ROOT/bootstrap.json"
-fi
 tar -C "$INSTALLER_ROOT" -czf "$ARCHIVE_PATH" "lanlauncherng-installer"
 
 echo "Linux installer bundle created: $ARCHIVE_PATH"

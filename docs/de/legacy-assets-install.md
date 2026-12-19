@@ -27,8 +27,8 @@ Diese Seite gilt nur für den Legacy-Resilio-Pfad. LLNG Share verwendet das geb�
 
 ## Installations-/Startskripte
 - Installation erfolgt über Launcher-Logik:
-  - `<spiel_id>.eti` bleibt für Legacy-Resilio-Inhalte erhalten; neue Pakete können `.rar` oder `.tar.gz` verwenden und das Archiv in der spiel-eigenen `metadata.json` angeben.
-  - `.rar` und `.eti` werden mit UnRAR entpackt. Unter Windows wird `unrar.exe` mitgeliefert; unter Linux wird derzeit `unrar` im `PATH` erwartet. `.tar.gz` verwendet die Python-Standardbibliothek.
+  - das Archivformat der Legacy-Resilio-Inhalte bleibt erhalten; neue Pakete können `.rar` oder `.tar.gz` verwenden und das Archiv in der spiel-eigenen `metadata.json` angeben.
+  - `.rar`- und Legacy-Archive werden mit UnRAR entpackt. Unter Windows wird `unrar.exe` mitgeliefert; unter Linux wird derzeit `unrar` im `PATH` erwartet. `.tar.gz` verwendet die Python-Standardbibliothek.
 - Startskripte bleiben als spiel-lokale Legacy-Skripte:
   - `<library>/<game_id>/game_start.cmd`
   - `<library>/<game_id>/server_start.cmd`

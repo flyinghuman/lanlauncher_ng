@@ -178,7 +178,8 @@ class PackagingIconTests(unittest.TestCase):
             readme = Path("packaging/windows") / readme_name
             self.assertTrue(readme.is_file(), f"Missing Windows installer guide: {readme}")
         self.assertIn('"README.md", "README.txt"', script)
-        self.assertIn('Join-Path $repoRoot "ng_provider/bootstrap.json"', script)
+        # Publisher data (keys, passwords) must never reach a distributable.
+        self.assertNotIn("ng_provider", script)
         self.assertIn('Join-Path $installerOutputDir "bootstrap.json"', script)
 
     def test_installer_guides_and_bootstrap_template_ship_with_linux_archive(self) -> None:
@@ -189,8 +190,7 @@ class PackagingIconTests(unittest.TestCase):
             readme = Path("packaging/linux") / readme_name
             self.assertTrue(readme.is_file(), f"Missing Linux installer guide: {readme}")
             self.assertIn(f'"packaging/linux/{readme_name}"', build_script)
-        self.assertIn('if [[ -f "ng_provider/bootstrap.json" ]]', build_script)
-        self.assertIn('"ng_provider/bootstrap.json"', build_script)
+        self.assertNotIn("ng_provider", build_script)
 
     def test_provider_readmes_explain_optional_resilio_sidecars(self) -> None:
         windows = Path("packaging/windows/README.md").read_text(encoding="utf-8")

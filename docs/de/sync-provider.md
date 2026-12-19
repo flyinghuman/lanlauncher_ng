@@ -43,7 +43,7 @@ Der **Launcher-Modus** steuert den privaten LAN-Ablauf:
 
 LLNG Share wird mit LLNG ausgeliefert. Resilio-Binärdateien und Lizenzmaterial stellt man lokal bereit; sie sind nicht im Quell-Repository enthalten.
 
-Die installierte Datei `config/bootstrap.json` trägt den integrierten Eintrag `ng_provider` ein. Installer können zusätzlich eine optionale Installer-Datei `bootstrap.json` enthalten, die separat als `config/optional-bootstrap.json` gespeichert wird; LLNG liest Einträge aus beiden Dateien. Die lokale Publisher-Datei `ng_provider/bootstrap.json` ist von der Versionsverwaltung ausgeschlossen und wird nur dann neben den Installer kopiert, wenn sie vorhanden ist. So lassen sich Legacy-Einträge wie `eti_launcher` für eine bestimmte Distribution bereitstellen, ohne sie standardmäßig auszuliefern. Ein zuvor optional eingetragener Seed, der in keiner Bootstrap-Datei mehr vorkommt, wird beim Start entfernt; manuell hinzugefügte Einträge bleiben erhalten.
+Die installierte Datei `config/bootstrap.json` trägt den integrierten Eintrag `ng_provider` ein. Installer können zusätzlich eine optionale Installer-Datei `bootstrap.json` enthalten, die separat als `config/optional-bootstrap.json` gespeichert wird; LLNG liest Einträge aus beiden Dateien. Die Build-Skripte kopieren nichts aus dem lokalen Ordner `ng_provider/`. Für Legacy-Einträge in einer bestimmten Distribution legst du selbst eine `bootstrap.json` neben das Setup (oder neben `install.sh`). Ein zuvor optional eingetragener Seed, der in keiner Bootstrap-Datei mehr vorkommt, wird beim Start entfernt; manuell hinzugefügte Einträge bleiben erhalten.
 
 ## LAN-Server einrichten
 

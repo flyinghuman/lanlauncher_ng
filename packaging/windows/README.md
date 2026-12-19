@@ -1,11 +1,11 @@
 # LANLauncherNG for Windows
 
-This folder contains the LANLauncherNG setup program and these instructions in Markdown and plain text. The integrated provider bootstrap is included in the application payload; an optional bootstrap sidecar is included only when supplied locally.
+This folder contains the LANLauncherNG setup program and these instructions in Markdown and plain text. The integrated provider bootstrap is included in the application payload; the build never adds an optional bootstrap sidecar, place your own if needed.
 
 ## Providers included with LANLauncherNG
 
 - **LLNG Share is included** in the Windows installation package. The integrated `config/bootstrap.json` contains the `ng_provider` game-provider entry routed to LLNG Share.
-- An optional `bootstrap.json` beside the installer can add legacy entries such as `eti_launcher` for Resilio Sync.
+- An optional `bootstrap.json` beside the installer can add legacy provider entries for Resilio Sync.
 - LLNG can manage LLNG Share and the optional Resilio provider. The integrated `config/bootstrap.json` seeds standard entries; an installer-side `bootstrap.json`, when present, adds entries in addition to those defaults. `game_provider_type` routes each entry to Resilio or LLNG Share. Bootstrap files do not turn provider processes on or off.
 - `sync_enabled: true` enables syncing for that entry. Set `game_provider_type` to `iroh` or `resilio` to choose where that entry's folder is synchronized.
 
@@ -23,7 +23,7 @@ Before running setup, place these two files **in the same folder as the setup `.
 
 1. The Resilio Sync Windows executable, renamed exactly to `btsync.exe`.
 2. Your Resilio license key file, renamed exactly to `llng.btskey`.
-3. Optionally, `bootstrap.json` to seed legacy Resilio entries such as `eti_launcher`.
+3. Optionally, `bootstrap.json` to seed legacy Resilio provider entries.
 
 Setup detects and copies them into `vendor/bin/windows-amd64/btsync.exe` and `vendor/licenses/resilio/llng.btskey`. If either file is absent, setup still installs LANLauncherNG and bundled LLNG Share; Resilio will not be available. The license is not included in the installer.
 
@@ -56,7 +56,7 @@ Dieser Ordner enthält das LANLauncherNG-Setup, eine Vorlage für die Providerko
 ## Mitgelieferte Provider
 
 - **LLNG Share ist enthalten.** Die integrierte Datei `config/bootstrap.json` enthält den Spieleprovider-Eintrag `ng_provider`, der LLNG Share verwendet.
-- Eine optionale `bootstrap.json` neben dem Installer kann Legacy-Einträge wie `eti_launcher` für Resilio Sync ergänzen.
+- Eine optionale `bootstrap.json` neben dem Installer kann Legacy-Provider-Einträge für Resilio Sync ergänzen.
 - LLNG kann LLNG Share und den optionalen Resilio-Provider verwalten. Die integrierte `config/bootstrap.json` trägt Standard-Einträge ein; eine `bootstrap.json` neben dem Installer ergänzt diese bei Bedarf. `game_provider_type` ordnet Einträge Resilio oder LLNG Share zu. Bootstrap-Dateien aktivieren oder deaktivieren keine Providerprozesse.
 - Mit `sync_enabled: true` ist die Synchronisierung des Eintrags aktiviert. `game_provider_type` muss `iroh` oder `resilio` sein.
 

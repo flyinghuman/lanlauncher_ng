@@ -11,7 +11,7 @@ Diese Anleitung erklärt den normalen Ablauf für Spieler und die schnelle Einri
 
 Die Bibliothek enthält synchronisierte Spieldaten. Wenn der Bibliothekspfad später geändert wird, verschiebt LANLauncherNG vorhandene Dateien nicht automatisch.
 
-Der Erststart-Assistent fasst die Verteilungswege zusammen. Spiele aus dem OpenSourceGameIndex nutzen den mitgelieferten Provider LLNG Share und benötigen keine Kopplung mit einem Owner. Resilio/ETI bleibt ein optionaler Legacy-Provider, wenn die Veranstaltungsleitung ihn bereitstellt und konfiguriert. Benutzerdefinierte Spiele eines LLNG-Rechners werden über den separaten privaten LAN-Servermodus und dessen Freigabecode geteilt.
+Der Erststart-Assistent fasst die Verteilungswege zusammen. Spiele aus dem OpenSourceGameIndex nutzen den mitgelieferten Provider LLNG Share und benötigen keine Kopplung mit einem Owner. Resilio bleibt ein optionaler Legacy-Provider, wenn die Veranstaltungsleitung ihn bereitstellt und konfiguriert. Benutzerdefinierte Spiele eines LLNG-Rechners werden über den separaten privaten LAN-Servermodus und dessen Freigabecode geteilt.
 
 ### Der Spieleordner unter Windows
 

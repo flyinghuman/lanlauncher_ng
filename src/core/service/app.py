@@ -3882,7 +3882,7 @@ class Application(ShareGamesMixin):
                 base / "eti_launcher" / folder_name / f"{game_id}.{extension}"
             )
         if folder_name == "image":
-            # Backward-compatibility with legacy ETI launcher asset location on Windows.
+            # Backward-compatibility with legacy launcher asset location on Windows.
             for ext in ("jpg", "jpeg", "png", "webp"):
                 candidates.append(
                     Path(r"C:\Program Files\eti\LAN Launcher\assets")
@@ -8428,7 +8428,7 @@ class Application(ShareGamesMixin):
         return sources
 
     def _resolve_runtime_update_db_sources(self) -> list[tuple[str, Path]]:
-        # ETI source remains the primary default source.
+        # The legacy provider source remains the primary default source.
         sources: list[tuple[str, Path]] = [
             ("eti_launcher", self._resolve_runtime_update_db_path())
         ]

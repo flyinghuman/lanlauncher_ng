@@ -83,14 +83,14 @@ class CatalogImportTests(unittest.TestCase):
                     game_id, game_title, game_key, game_release, game_publisher, game_size,
                     game_readme_en, game_readme_de, game_maxplayers, game_master_req, genre_id, game_version
                 )
-                VALUES ('demo', 'Demo Game', 'DEMO', '2020', 'ETI', 1.0, 'Readme EN', 'Readme DE', '8', 0, 1, ?)
+                VALUES ('demo', 'Demo Game', 'DEMO', '2020', 'Legacy', 1.0, 'Readme EN', 'Readme DE', '8', 0, 1, ?)
                 """,
                 (version,),
             )
             conn.execute(
                 """
                 INSERT INTO tools(tool_id, tool_name, tool_key, tool_maintainer, tool_size, tool_readme_en, tool_readme_de, tool_disabled)
-                VALUES ('sync', 'Sync', 'SYNC', 'ETI', 1.0, 'Sync EN', 'Sync DE', 0)
+                VALUES ('sync', 'Sync', 'SYNC', 'Legacy', 1.0, 'Sync EN', 'Sync DE', 0)
                 """
             )
             conn.commit()

@@ -27,8 +27,8 @@ This page applies to the legacy Resilio flow only. LLNG Share uses the bundled b
 
 ## Install/start scripts
 - Installation is handled by launcher logic:
-  - retain `<game_id>.eti` for legacy Resilio content; new game packages may use `.rar` or `.tar.gz` and declare the archive in the game's `metadata.json`.
-  - `.rar` and `.eti` are extracted with UnRAR. Windows uses the bundled `unrar.exe`; Linux currently expects `unrar` on `PATH`. `.tar.gz` uses the Python standard library.
+  - retain the archive format of legacy Resilio content; new game packages may use `.rar` or `.tar.gz` and declare the archive in the game's `metadata.json`.
+  - `.rar` and legacy archives are extracted with UnRAR. Windows uses the bundled `unrar.exe`; Linux currently expects `unrar` on `PATH`. `.tar.gz` uses the Python standard library.
 - Start scripts remain game-local legacy scripts:
   - `<library>/<game_id>/game_start.cmd`
   - `<library>/<game_id>/server_start.cmd`

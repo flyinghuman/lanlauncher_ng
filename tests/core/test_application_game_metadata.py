@@ -73,7 +73,7 @@ class ApplicationGameMetadataTests(unittest.TestCase):
                         readme_en, readme_de, max_players, master_required, genre_id, version
                     )
                     VALUES (
-                        'demo', 'Demo EN', 'Demo DE', 'DEMO_KEY', '2000', 'ETI', 1.5,
+                        'demo', 'Demo EN', 'Demo DE', 'DEMO_KEY', '2000', 'Legacy', 1.5,
                         'Readme EN', 'Readme DE', '8', 1, 7, '1.0'
                     )
                     """
@@ -117,7 +117,7 @@ class ApplicationGameMetadataTests(unittest.TestCase):
                 self.assertEqual(metadata_payload["description"]["de"], "Readme DE")
                 self.assertEqual(metadata_payload["key"], "DEMO_KEY")
                 self.assertEqual(metadata_payload["release_year"], "2000")
-                self.assertEqual(metadata_payload["publisher"], "ETI")
+                self.assertEqual(metadata_payload["publisher"], "Legacy")
                 self.assertEqual(metadata_payload["size_gb"], 1.5)
                 self.assertEqual(metadata_payload["max_players"], "8")
                 self.assertTrue(metadata_payload["master_required"])
@@ -168,7 +168,7 @@ class ApplicationGameMetadataTests(unittest.TestCase):
                         readme_en, readme_de, max_players, master_required, genre_id, version
                     )
                     VALUES (
-                        'demo', 'Demo EN', 'Demo DE', 'DEMO_KEY', '2001', 'ETI', 2.0,
+                        'demo', 'Demo EN', 'Demo DE', 'DEMO_KEY', '2001', 'Legacy', 2.0,
                         'Readme EN', 'Readme DE', '4', 0, 2, '2.0'
                     )
                     """
@@ -270,7 +270,7 @@ class ApplicationGameMetadataTests(unittest.TestCase):
                         readme_en, readme_de, max_players, master_required, genre_id, version
                     )
                     VALUES (
-                        'demo', 'Demo EN', 'Demo DE', 'DEMO_KEY', '2002', 'ETI', 2.5,
+                        'demo', 'Demo EN', 'Demo DE', 'DEMO_KEY', '2002', 'Legacy', 2.5,
                         'Readme EN', 'Readme DE', '6', 0, 3, '3.0'
                     )
                     """

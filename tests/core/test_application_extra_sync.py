@@ -605,8 +605,8 @@ class ApplicationExtraSyncTests(unittest.TestCase):
                 {
                     "game_id": "eti_launcher",
                     "game_key": "OPTIONAL",
-                    "title_en": "ETI LAN Launcher",
-                    "title_de": "ETI LAN Launcher",
+                    "title_en": "Legacy LAN Launcher",
+                    "title_de": "Legacy LAN Launcher",
                     "game_provider_type": "resilio",
                     "has_game_db": True,
                 },
