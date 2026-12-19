@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.028
+
+### 2026-12-19
+
+- LLNG-489: Fix building the Linux installer from a clean checkout: the scripts and the share program kept no executable rights.
+
 ## 0.8.027
 
 ### 2026-12-19

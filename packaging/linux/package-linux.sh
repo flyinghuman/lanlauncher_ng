@@ -152,8 +152,11 @@ export PYTHONPATH="app"
 .venv-runtime-lin/bin/python -m src.core.main --config config/core.json
 SH
 
+# LLNG-489: set the rights here too, a source tree without them (a copy, an archive) must not ship.
 chmod +x "$OUT/run.sh"
-if [[ -f "$OUT/scripts/wrappers/linux/run-cmd-wrapper.sh" ]]; then
-  chmod +x "$OUT/scripts/wrappers/linux/run-cmd-wrapper.sh"
-fi
+for file in "$OUT"/scripts/wrappers/linux/*.sh "$OUT"/app/tools/scripts/*.sh "$OUT"/vendor/bin/linux-x64/*; do
+  if [[ -f "$file" ]]; then
+    chmod +x "$file"
+  fi
+done
 echo "Linux package created at: $OUT"

@@ -7,6 +7,7 @@
 - [x] LLNG-461 Windows: installing from an Ouisync repository failed with `ouisync_repository_mount_failed` although the mount worked; the real error was not logged.
 - [ ] LLNG-462 Faster Ouisync index and download, no throttling for LAN peers. Built and tested locally; transfer rates in a real LAN still to be checked. Open: receive while saving, cheaper index summary updates.
 - [x] LLNG-463 Show the progress of a running installation where the download progress was shown.
+- [x] LLNG-489 Linux packages built from a clean checkout lacked executable rights (scripts and `llng-share` were tracked without them).
 - [x] LLNG-488 Kids mode: softer game sounds.
 - [x] LLNG-487 Fullscreen for every minigame with all controls visible.
 - [x] LLNG-486 Bulwark: jump over walls and towers with the space bar.
