@@ -54,6 +54,16 @@ class CatalogRepositoryLoadingTests(unittest.TestCase):
             app._server.server_close()  # noqa: SLF001
 
 
+    def test_a_downloaded_index_is_read_by_the_status_poll(self) -> None:
+        provider = _Provider({"progress_percent": 100})
+        with patch.object(Application, "_refresh_game_index_if_changed") as refresh:
+            self.assertFalse(self._status(provider)["catalog_loaded"])
+            refresh.assert_not_called()
+            result = self._status(provider, index=True)
+        refresh.assert_called_once_with()
+        self.assertIn("catalog_loaded", result)
+
+
 class CatalogRepositoryLoadingFrontendTests(unittest.TestCase):
     def test_tile_shows_only_for_an_empty_catalog_with_default_filters(self) -> None:
         source = APP_JS.read_text(encoding="utf-8")
@@ -62,7 +72,9 @@ class CatalogRepositoryLoadingFrontendTests(unittest.TestCase):
         self.assertIn('"/catalog/games/ng_provider/sync-status"', source)
         self.assertIn("`${percent} %`", source)
         # The game index arriving loads the catalog again.
-        self.assertIn("loadCatalog().catch(() => {});", source.split("async function pollCatalogRepositoryLoading", 1)[1])
+        poll = source.split("async function pollCatalogRepositoryLoading", 1)[1]
+        self.assertIn("!result.catalog_loaded", poll)
+        self.assertIn("await loadCatalog().catch(() => {});", poll)
 
 
 if __name__ == "__main__":

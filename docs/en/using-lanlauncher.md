@@ -120,4 +120,4 @@ On Windows the launcher opens in its own window (Start menu and desktop shortcut
 
 **Installing updates.** When an update is available, an orange hint appears in the top bar. Click it (the tooltip says so) to close LANLauncherNG, install the update and start the launcher again. "Stop App" also installs a waiting update, but does not start the launcher afterwards.
 
-**First start.** While the repository with the game list is still downloading, the list shows a placeholder tile "Loading repository" with the share already loaded in percent. The games appear as soon as the list has arrived.
+**First start.** While the repository with the game list is still downloading, the list shows a placeholder tile "Loading repository" with the share already loaded in percent. The list is read as soon as it has arrived, and the tile stays until the games are shown.

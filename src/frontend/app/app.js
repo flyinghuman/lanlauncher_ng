@@ -11545,8 +11545,8 @@
     }
   }
 
-  // Polls the repository behind the game list while the catalog is empty; when the
-  // game index arrives the catalog is loaded again.
+  // Polls the repository behind the game list while the catalog is empty. The tile
+  // stays until the games of the downloaded index have been loaded into the list.
   async function pollCatalogRepositoryLoading() {
     stopCatalogRepositoryLoadingPoll();
     if (state.catalogItems.length) {
@@ -11560,7 +11560,7 @@
         { timeoutMs: POLL_TIMEOUT_MS },
       );
       const result = payload?.result || {};
-      pending = result.ok !== false && !result.index_available;
+      pending = result.ok !== false && !result.catalog_loaded;
       state.catalogRepositoryLoading = {
         pending,
         percent: Math.max(0, Math.min(100, Number(result.progress_percent || 0))),
@@ -11572,13 +11572,19 @@
       return;
     }
     if (!pending && state.catalogRepositoryLoading) {
-      // The index may have arrived since the last catalog load.
-      const arrived = state.catalogRepositoryWasPending;
-      state.catalogRepositoryWasPending = false;
-      renderGameList(catalogItemsForRender());
-      if (arrived) {
-        loadCatalog().catch(() => {});
+      // The index may have arrived since the last catalog load: load once more.
+      const reload = state.catalogRepositoryWasPending !== false;
+      if (state.catalogRepositoryWasPending) {
+        state.catalogRepositoryLoading = { pending: true, percent: 100 };
+        renderGameList(catalogItemsForRender());
       }
+      state.catalogRepositoryWasPending = false;
+      if (reload) {
+        // With no games in the answer this polls again and then drops the tile.
+        await loadCatalog().catch(() => {});
+        return;
+      }
+      renderGameList(catalogItemsForRender());
       return;
     }
     state.catalogRepositoryWasPending = pending;

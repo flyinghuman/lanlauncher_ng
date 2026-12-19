@@ -27,7 +27,7 @@ from contextlib import closing
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from threading import Event, Lock, Thread
+from threading import Event, Lock, RLock, Thread
 from urllib.parse import urlencode, urlparse
 from urllib.request import urlopen
 
@@ -640,6 +640,9 @@ class AppState:
 
 
 class Application(ShareGamesMixin):
+    # The index is read by the watchdogs and, on a first start, by the loading tile's poll.
+    _game_index_lock = RLock()
+
     def __init__(self, config: AppConfig):
         self._config = config
         self._feature_flags: FeatureFlags = load_feature_flags(
@@ -4295,7 +4298,9 @@ class Application(ShareGamesMixin):
         """Loading state of the NG-Provider folder that carries the game index.
 
         The launcher shows it as a placeholder tile while the catalog is still empty
-        (first start): ``progress_percent`` is the share already local.
+        (first start): ``progress_percent`` is the share already local. A downloaded
+        index is read into the catalog right here, and ``catalog_loaded`` tells the
+        tile when the games can be listed.
         """
         folder = self._provider_root_path()
         status: dict = {
@@ -4305,7 +4310,17 @@ class Application(ShareGamesMixin):
             "progress_percent": 0,
             "repository_present": False,
             "index_available": (folder / "update" / "index.json").is_file(),
+            "catalog_loaded": False,
         }
+        imported = False
+        if status["index_available"]:
+            try:
+                self._refresh_game_index_if_changed()
+                store = self._state.game_index_store
+                imported = True
+                status["catalog_loaded"] = store is None or store.managed_game_entries() is not None
+            except Exception as exc:  # noqa: BLE001
+                logging.getLogger(__name__).warning("game_index_refresh_failed: %s", exc)
         provider = self._share_provider()
         if provider is None:
             return status
@@ -4317,6 +4332,9 @@ class Application(ShareGamesMixin):
         status["repository_present"] = channel is not None
         status["active"] = bool(raw.get("active")) and (channel or {}).get("phase") != "complete"
         status["progress_percent"] = max(0, min(100, int(raw.get("progress_percent", 0) or 0)))
+        # A complete download whose index cannot be used will not get better by waiting.
+        if imported and (channel or {}).get("phase") == "complete":
+            status["catalog_loaded"] = True
         return status
 
     def _install_progress_payload(self, game_id: str) -> dict:
@@ -8685,6 +8703,10 @@ class Application(ShareGamesMixin):
                 return
 
     def _refresh_game_index_if_changed(self) -> bool:
+        with self._game_index_lock:
+            return self._apply_game_index()
+
+    def _apply_game_index(self) -> bool:
         store = self._state.game_index_store
         if store is None:
             return False

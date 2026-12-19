@@ -120,4 +120,4 @@ Unter Windows öffnet sich der Launcher in einem eigenen Fenster (Startmenü- un
 
 **Updates installieren.** Ist ein Update verfügbar, erscheint oben ein oranger Hinweis. Ein Klick darauf (der Tooltip sagt es) schließt LANLauncherNG, installiert das Update und startet den Launcher neu. „App stoppen“ installiert ein bereitliegendes Update ebenfalls, startet den Launcher danach aber nicht wieder.
 
-**Erster Start.** Solange das Repository mit der Spieleliste noch lädt, zeigt die Liste eine Platzhalter-Kachel „Repository wird geladen“ mit dem bereits geladenen Anteil in Prozent. Die Spiele erscheinen, sobald die Liste da ist.
+**Erster Start.** Solange das Repository mit der Spieleliste noch lädt, zeigt die Liste eine Platzhalter-Kachel „Repository wird geladen“ mit dem bereits geladenen Anteil in Prozent. Die Liste wird sofort eingelesen, sobald sie da ist; die Kachel bleibt stehen, bis die Spiele angezeigt werden.

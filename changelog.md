@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.025
+
+### 2026-12-19
+
+- LLNG-479: On the first start the tile for the loading repository stays until the games are listed, instead of disappearing at 100 % and leaving an empty list. The game index is read as soon as it has been downloaded.
+
 ## 0.8.024
 
 ### 2026-12-19
