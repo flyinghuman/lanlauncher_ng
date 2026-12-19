@@ -1899,5 +1899,11 @@
   "ui.bulwark_power_max_kids": "Spritzkraft: maximal",
   "ui.bulwark_power_kids": "Spritzkraft {level} → {next} ({price})",
   "ui.bulwark_stats_kids": "{mana} Mana · {kills} nass gespritzt",
-  "ui.bulwark_canvas_kids": "Spielfeld"
+  "ui.bulwark_canvas_kids": "Spielfeld",
+  "ui.library_folder_elevate": "Mit Administratorrechten anlegen",
+  "status.error_library_folder_denied": "Windows erlaubt es nicht, den Spieleordner auf diesem Laufwerk anzulegen oder zu ändern.",
+  "status.error_library_drive_missing": "Dieses Laufwerk ist nicht vorhanden.",
+  "status.error_library_folder_cancelled": "Die Administrator-Bestätigung wurde abgebrochen.",
+  "status.error_library_folder_failed": "Der Spieleordner konnte nicht angelegt werden.",
+  "status.error_path_invalid_or_not_writable": "Der Spieleordner fehlt oder ist nicht beschreibbar."
 }

@@ -1899,5 +1899,11 @@
   "ui.bulwark_power_max_kids": "Splash power: maximum",
   "ui.bulwark_power_kids": "Splash power {level} → {next} ({price})",
   "ui.bulwark_stats_kids": "{mana} mana · {kills} splashed",
-  "ui.bulwark_canvas_kids": "Playing field"
+  "ui.bulwark_canvas_kids": "Playing field",
+  "ui.library_folder_elevate": "Create with administrator rights",
+  "status.error_library_folder_denied": "Windows does not allow you to create or change the game folder on this drive.",
+  "status.error_library_drive_missing": "This drive is not available.",
+  "status.error_library_folder_cancelled": "The administrator confirmation was cancelled.",
+  "status.error_library_folder_failed": "The game folder could not be created.",
+  "status.error_path_invalid_or_not_writable": "The game folder does not exist or cannot be written."
 }

@@ -12755,6 +12755,7 @@
           : state.settings.linux_proton_ge_path,
     };
 
+    showLibraryElevation("", null);
     try {
       const response = await apiPost("/settings", payload);
       reportProgress(
@@ -12797,13 +12798,45 @@
       await loadLogs();
       return true;
     } catch (err) {
-      el.settingsStatus.textContent = `${t("settings.save_failed", "Saving settings failed.")} (${err.message})`;
+      const reason = providerErrorLabel(err.message);
+      el.settingsStatus.textContent = `${t("settings.save_failed", "Saving settings failed.")} (${reason})`;
       reportProgress(
         "wizard.console_failed",
         "Setup failed. Please check your configuration and try again.",
       );
+      if (typeof progressReporter === "function") progressReporter(reason);
+      if (isWindows && err.message === "library_folder_denied") {
+        showLibraryElevation(payload.windows_game_drive_letter, progressReporter ? onWizardSave : onSaveSettings);
+      }
       return false;
     }
+  }
+
+  // Windows refused the library folder: offer the one step that needs administrator rights.
+  let libraryElevation = null;
+
+  function showLibraryElevation(drive, retry) {
+    libraryElevation = retry ? { drive, retry } : null;
+    for (const id of ["wizard-library-elevate", "settings-library-elevate"]) {
+      const button = document.getElementById(id);
+      if (!button) continue;
+      button.hidden = !retry;
+      button.textContent = t("ui.library_folder_elevate", "Create with administrator rights");
+    }
+  }
+
+  async function createLibraryFolderElevated() {
+    if (!libraryElevation) return;
+    const { drive, retry } = libraryElevation;
+    try {
+      await apiPost("/platform/library-folder", { drive });
+    } catch (error) {
+      const reason = providerErrorLabel(error.message);
+      el.settingsStatus.textContent = reason;
+      if (retry === onWizardSave) appendWizardConsoleLine(reason);
+      return;
+    }
+    await retry();
   }
 
   async function onWizardSave() {
@@ -14223,6 +14256,9 @@
       }
     });
     el.wizardSaveBtn.addEventListener("click", onWizardSave);
+    for (const id of ["wizard-library-elevate", "settings-library-elevate"]) {
+      document.getElementById(id)?.addEventListener("click", createLibraryFolderElevated);
+    }
     el.wizardNicknameInput.addEventListener("keydown", onWizardEnterSubmit);
     el.wizardStorageInput.addEventListener("keydown", onWizardEnterSubmit);
     el.wizardStorageSelect.addEventListener("keydown", onWizardEnterSubmit);

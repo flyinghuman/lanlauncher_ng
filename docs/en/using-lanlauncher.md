@@ -13,6 +13,10 @@ The library is where synchronized game data is stored. Changing the library path
 
 The first-run wizard summarizes the distribution choices. OpenSourceGameIndex games use the bundled LLNG Share provider and do not require pairing with an owner. Resilio/ETI remains an optional legacy provider when supplied and configured for your event. Custom games shared by an LLNG computer use the separate private LAN Server mode and its pairing code.
 
+### The game folder on Windows
+
+LANLauncherNG keeps games in the folder `LAN` on the drive you choose and creates it when you save. The launcher runs without administrator rights. If Windows refuses the folder, choose **Create with administrator rights**: after one Windows confirmation the folder exists and all users of the computer may change it.
+
 ## Find and play a game
 
 ![Game library with the selected game's details](../assets/screenshots/en/library.webp)

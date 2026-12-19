@@ -13,6 +13,10 @@ Die Bibliothek enthält synchronisierte Spieldaten. Wenn der Bibliothekspfad sp�
 
 Der Erststart-Assistent fasst die Verteilungswege zusammen. Spiele aus dem OpenSourceGameIndex nutzen den mitgelieferten Provider LLNG Share und benötigen keine Kopplung mit einem Owner. Resilio/ETI bleibt ein optionaler Legacy-Provider, wenn die Veranstaltungsleitung ihn bereitstellt und konfiguriert. Benutzerdefinierte Spiele eines LLNG-Rechners werden über den separaten privaten LAN-Servermodus und dessen Freigabecode geteilt.
 
+### Der Spieleordner unter Windows
+
+LANLauncherNG legt Spiele im Ordner `LAN` auf dem gewählten Laufwerk ab und erstellt ihn beim Speichern. Der Launcher läuft ohne Administratorrechte. Verweigert Windows den Ordner, **Mit Administratorrechten anlegen** wählen: Nach einer Windows-Bestätigung ist er vorhanden und alle Benutzer des Rechners dürfen ihn ändern.
+
 ## Spiele finden und starten
 
 ![Spielebibliothek mit den Details des ausgewählten Spiels](../assets/screenshots/de/library.webp)

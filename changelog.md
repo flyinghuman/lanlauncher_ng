@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.023
+
+### 2026-12-19
+
+- LLNG-476: Fix on Windows: the first setup failed when the folder `LAN` did not exist yet on the chosen drive. The launcher now creates it. If Windows refuses, a button creates it after one administrator confirmation; the launcher itself keeps running without those rights.
+
 ## 0.8.022
 
 ### 2026-12-19

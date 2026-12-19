@@ -48,6 +48,43 @@ class WindowsPlatformAdapter:
             message=message,
         )
 
+    def ensure_library_folder(self, raw_path: str) -> ActionResult:
+        """Create the game library folder as the current user (LLNG-476)."""
+        folder = normalize_user_path(raw_path)
+        try:
+            if folder.anchor and not Path(folder.anchor).exists():
+                return ActionResult(ok=False, message="library_drive_missing")
+            folder.mkdir(parents=True, exist_ok=True)
+        except PermissionError:
+            return ActionResult(ok=False, message="library_folder_denied")
+        except OSError as exc:
+            return ActionResult(ok=False, message="path_invalid_or_not_writable", detail=str(exc))
+        if not self.validate_storage_path(str(folder)).writable:
+            return ActionResult(ok=False, message="library_folder_denied")
+        return ActionResult(ok=True, message="ok")
+
+    def create_library_folder_elevated(self, drive: str) -> ActionResult:
+        """Create ``<drive>:\\LAN`` after one UAC prompt and let users write there."""
+        if len(drive) != 1 or not drive.isascii() or not drive.isalpha():
+            return ActionResult(ok=False, message="library_drive_missing")
+        executable = Path(sys.executable)
+        windowless = executable.with_name("pythonw.exe")
+        if windowless.is_file():
+            executable = windowless
+        try:
+            code = _shell_execute_elevated(
+                str(executable),
+                f"-m src.core.platform.windows.library_folder_helper {drive.upper()}",
+                str(_PROJECT_ROOT),
+            )
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1223:
+                return ActionResult(ok=False, message="library_folder_cancelled")
+            return ActionResult(ok=False, message="library_folder_failed", detail=str(exc))
+        if code != 0:
+            return ActionResult(ok=False, message="library_folder_failed", detail=f"exit={code}")
+        return ActionResult(ok=True, message="library_folder_created")
+
     def open_folder(self, raw_path: str) -> ActionResult:
         normalized = normalize_user_path(raw_path)
         if not normalized.exists():

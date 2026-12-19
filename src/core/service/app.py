@@ -795,6 +795,7 @@ class Application(ShareGamesMixin):
             firewall_repair=self._firewall_repair,
             distribution_pause_set=self._set_distribution_paused,
             ui_preferences_update=self._ui_preferences_update,
+            library_folder_create=self._create_library_folder,
         )
 
     def _is_started(self) -> bool:
@@ -6091,6 +6092,16 @@ class Application(ShareGamesMixin):
         effective_path = self._effective_library_path()
         self._set_game_index_provider_path(effective_path)
         if self._state.platform_adapter is not None:
+            # Windows has a fixed folder per drive that may not exist yet (LLNG-476).
+            ensure = getattr(self._state.platform_adapter, "ensure_library_folder", None)
+            if callable(ensure):
+                ensured = ensure(effective_path)
+                if not ensured.ok:
+                    return {
+                        "ok": False,
+                        "message": ensured.message,
+                        "settings": self._settings_payload(),
+                    }
             validation = self._state.platform_adapter.validate_storage_path(
                 effective_path
             )
@@ -6140,6 +6151,19 @@ class Application(ShareGamesMixin):
         )
 
         return {"ok": True, "message": "saved", "settings": self._settings_payload()}
+
+    def _create_library_folder(self, payload: dict) -> dict:
+        """One elevated step for a library folder this user may not create (LLNG-476)."""
+        create = getattr(self._state.platform_adapter, "create_library_folder_elevated", None)
+        # The elevated helper only handles the default folder name.
+        if not callable(create) or self._config.windows_lan_root != "LAN":
+            return {"ok": False, "message": "not_supported_on_platform"}
+        result = create(str(payload.get("drive") or ""))
+        if not result.ok:
+            logging.getLogger(__name__).warning(
+                "library_folder_create_failed message=%s detail=%s", result.message, result.detail
+            )
+        return {"ok": result.ok, "message": result.message}
 
     def _app_log_level_update(self, payload: dict) -> dict:
         if self._state.settings_store is None or self._state.user_settings is None:

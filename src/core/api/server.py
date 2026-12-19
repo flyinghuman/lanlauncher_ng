@@ -148,6 +148,7 @@ def make_handler(
     firewall_status: Callable[[], dict] | None = None,
     firewall_repair: Callable[[], dict] | None = None,
     ui_preferences_update: Callable[[dict], dict] | None = None,
+    library_folder_create: Callable[[dict], dict] | None = None,
     distribution_pause_set: Callable[[str, bool], dict] | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Create request handler bound to runtime callbacks."""
@@ -1043,6 +1044,7 @@ def make_handler(
                 "/lan/games",
                 "/party/action",
                 "/platform/firewall",
+                "/platform/library-folder",
             }
             is_game_launch_settings_route = route.startswith(
                 "/catalog/games/"
@@ -1186,6 +1188,12 @@ def make_handler(
                 result = set_resilio_network_mode({**body, "provider": "iroh"})
             elif route == "/platform/set-local-network-private":
                 result = set_local_network_private(body)
+            elif route == "/platform/library-folder":
+                result = (
+                    library_folder_create(body)
+                    if library_folder_create is not None
+                    else {"ok": False, "message": "not_supported_on_platform"}
+                )
             elif route == "/platform/firewall":
                 if body.get("action") != "repair":
                     result = {"ok": False, "message": "firewall_action_invalid"}
@@ -1339,6 +1347,7 @@ def create_server(
     firewall_status: Callable[[], dict] | None = None,
     firewall_repair: Callable[[], dict] | None = None,
     ui_preferences_update: Callable[[dict], dict] | None = None,
+    library_folder_create: Callable[[dict], dict] | None = None,
     distribution_pause_set: Callable[[str, bool], dict] | None = None,
 ) -> ThreadingHTTPServer:
     handler = make_handler(
@@ -1412,6 +1421,7 @@ def create_server(
         firewall_status=firewall_status,
         firewall_repair=firewall_repair,
         ui_preferences_update=ui_preferences_update,
+        library_folder_create=library_folder_create,
         distribution_pause_set=distribution_pause_set,
     )
     return _ApiHttpServer((host, port), handler)
