@@ -306,7 +306,9 @@ Clearing 2, 3 or 4 rows at once sends 1, 2 or 4 garbage rows to every opponent. 
 | Switch Fields | the two players exchange fields; the top six rows are cleared |
 | Zebra | every second column disappears |
 
-A short disconnect is forgiven; after 10 seconds the player is out. For a duel, an admin can press **Enter into tournament**: the result goes into the waiting match of the two in a single-player [tournament](#tournaments) whose game is named `Rowstorm`. The status line shows the delay with which opponents see your moves.
+Who arrives while a round runs and presses **Join** watches and plays from the next round on. After the end, **Rematch** (the opener, a party manager, or the server) starts a new round at once with the previous and the waiting players; who left stays out.
+
+A short disconnect is forgiven; after 10 seconds the player is out. For a duel, an admin can press **Enter into tournament**: the result goes into the waiting match of the two in a single-player [tournament](#tournaments) whose game is named `Rowstorm`. When a round ends, the **Ranking** with place, player, score, and lines appears above the fields. The status line shows the delay with which opponents see your moves.
 
 #### Glowtrail
 

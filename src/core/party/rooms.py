@@ -163,7 +163,7 @@ class PartyGameRooms:
             "players": len(people), "humans": len(humans), "max": view.get("max_players") or self._max_players,
             "names": [person.get("name", "") for person in people], "variant": room["variant"],
             "title": view.get("title", ""), "paused": bool(view.get("paused")),
-            "members": [person.get("client_id") or person.get("id") for person in humans],
+            "members": [person.get("client_id") or person.get("id") for person in [*humans, *view.get("waiting", [])]],
         }
 
     def _sweep_locked(self) -> list[dict]:

@@ -2675,6 +2675,9 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .minigame-tab-badge[hidden] { display: none; }
 #minigames-panel[hidden], #tab-minigames-badge[hidden], #minigames-panel [data-minigame-panel][hidden] { display: none; }
 #minigame-rowstorm { --rs-scale: 1; }
+.rowstorm-ranking { max-width: 30rem; margin-bottom: 0.8rem; padding: 0.6rem 0.8rem; border: 1px solid var(--accent); border-radius: 10px; }
+.rowstorm-ranking[hidden] { display: none; }
+.rowstorm-ranking tr.is-self td { color: var(--accent-2); font-weight: 600; }
 .rowstorm-area { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: flex-start; }
 .rowstorm-own-column { display: grid; gap: 0.35rem; width: calc(192px * var(--rs-scale) + 4px); }
 #rowstorm-field, .rowstorm-opponent canvas, .rowstorm-centre canvas { image-rendering: pixelated; }

@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.026
+
+### 2026-12-19
+
+- LLNG-481: Rowstorm has a rematch button that starts a new round at once with the previous and the waiting players. Players who arrive during a round watch it and join the next one.
+- LLNG-480: Rowstorm shows a ranking table with place, player, score, and lines when a round ends.
+
 ## 0.8.025
 
 ### 2026-12-19

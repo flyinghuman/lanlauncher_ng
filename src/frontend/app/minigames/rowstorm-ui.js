@@ -24,11 +24,12 @@
   };
   const KEYS = { arrowleft: "left", arrowright: "right", arrowup: "cw", x: "cw", z: "ccw", y: "ccw", arrowdown: "down", " ": "drop", c: "hold", shift: "hold", d: "discard" };
   const STATIC_TEXT = [
+    ["rowstorm-ranking-title", "ui.rowstorm_ranking", "Ranking"],
     ["rowstorm-rules", "ui.rowstorm_rules", "Complete rows disappear. Special blocks in a cleared row go into your inventory; use them on yourself or on others."],
     ["rowstorm-create", "ui.rowstorm_create", "Open a round"], ["rowstorm-join", "ui.rowstorm_join", "Join"],
     ["rowstorm-leave", "ui.rowstorm_leave", "Leave"], ["rowstorm-start", "ui.rowstorm_start", "Start"],
     ["rowstorm-add-bot", "ui.rowstorm_add_bot", "Add bot"],
-    ["rowstorm-record", "ui.rowstorm_record", "Enter into tournament"], ["rowstorm-scale-label", "ui.rowstorm_scale", "Size"],
+    ["rowstorm-record", "ui.rowstorm_record", "Enter into tournament"], ["rowstorm-rematch", "ui.rowstorm_rematch", "Rematch"], ["rowstorm-scale-label", "ui.rowstorm_scale", "Size"],
     ["rowstorm-ghost-label", "ui.rowstorm_ghost", "Show landing place"], ["rowstorm-hold-label", "ui.rowstorm_hold", "Hold"],
     ["rowstorm-next-label", "ui.rowstorm_next", "Next two pieces"], ["rowstorm-log-label", "ui.rowstorm_log", "Attacks and defences"],
     ["rowstorm-discard", "ui.rowstorm_discard", "Discard"], ["rowstorm-chat-send", "ui.rowstorm_chat_send", "Send"],
@@ -55,6 +56,12 @@
   // The key of a place: 1 to 9, and 0 for the tenth.
   const slotKey = (slot) => (slot === 10 ? "0" : String(slot));
   const slotOfKey = (key) => (/^[0-9]$/.test(key) ? (key === "0" ? 10 : Number(key)) : 0);
+
+  // The players of a finished round, best first; a stopped round has no places.
+  function ranking(round) {
+    if (round?.status !== "finished" || round.stopped) return [];
+    return [...round.players].sort((a, b) => a.place - b.place);
+  }
 
   function create(ctx) {
     // Sounds only for the game in view.
@@ -274,14 +281,34 @@
       list.scrollTop = list.scrollHeight;
     }
 
+    // LLNG-480: the ranking appears when a round ends; practising puts it away.
+    function renderRanking() {
+      const order = run.roundId === "practice" ? [] : ranking(shared.round);
+      node("rowstorm-ranking").hidden = !order.length;
+      const head = element("tr");
+      head.append(...[
+        ["ui.rowstorm_rank_place", "Place"], ["ui.rowstorm_rank_player", "Player"],
+        ["ui.rowstorm_score", "Score"], ["ui.rowstorm_lines", "Lines"],
+      ].map(([key, fallback]) => element("th", ctx.t(key, fallback))));
+      node("rowstorm-ranking-table").replaceChildren(head, ...order.map((player) => {
+        const row = element("tr", undefined, player.client_id === shared.clientId ? "is-self" : "");
+        row.append(...[`${player.place}.`, player.name, player.score, player.lines].map((value) => element("td", String(value))));
+        return row;
+      }));
+    }
+
     function renderStatus() {
       const { round, canManage, clientId } = shared;
       const mine = me();
       const lobby = round?.status === "lobby";
       const practising = run.roundId === "practice";
+      const waiting = round?.waiting || [];
+      const queued = waiting.some((entry) => entry.client_id === clientId);
+      const taking = Boolean(mine) && !mine.left;
       node("rowstorm-create").hidden = Boolean(round && round.status !== "finished");
-      node("rowstorm-join").hidden = !lobby || Boolean(mine);
-      node("rowstorm-leave").hidden = !mine || round.status === "finished";
+      node("rowstorm-join").hidden = !round || taking || queued;
+      node("rowstorm-leave").hidden = !(taking || queued);
+      node("rowstorm-rematch").hidden = !(round?.status === "finished" && (canManage || round.creator_id === clientId));
       node("rowstorm-start").hidden = !lobby || !(canManage || round.creator_id === clientId);
       node("rowstorm-add-bot").hidden = !lobby || !(canManage || round.creator_id === clientId) || round.players.length >= MAX_PLAYERS;
       node("rowstorm-practice").hidden = round?.status === "running" && Boolean(mine?.alive);
@@ -294,10 +321,11 @@
       const flow = Controls.flowText(ctx.t, round, 0);
       if (round?.status === "running" && flow) status += ` · ${flow}`;
       if (round?.status === "finished" && round.stopped) status = flow;
-      else if (round?.status === "finished") {
-        const order = [...round.players].sort((a, b) => a.place - b.place);
-        status = fill("ui.rowstorm_result", "Result: {order}", { order: order.map((p) => `${p.place}. ${p.name} (${p.score})`).join(", ") });
+      else if (round?.status === "finished") status = ctx.t("ui.rowstorm_finished", "Round over.");
+      if (waiting.length) {
+        status += ` · ${fill("ui.rowstorm_next_round", "Playing from the next round: {names}", { names: waiting.map((p) => p.name).join(", ") })}`;
       }
+      if (queued) status += ` · ${ctx.t("ui.rowstorm_watching", "You are watching until then.")}`;
       if (typeof round?.latency_ms === "number") {
         status += ` · ${fill("ui.rowstorm_latency", "delay to opponents about {ms} ms", { ms: round.latency_ms })}`;
       }
@@ -308,13 +336,14 @@
         ? { pause: true, paused: run.localPaused, stop: true, reset: true }
         : {
           pause: running && (Boolean(mine) || steering), paused: Boolean(round?.paused),
-          stop: running && steering, reset: (running || round?.status === "finished") && steering,
+          stop: running && steering, reset: running && steering,
         });
     }
 
     function render() {
       if (!node("rowstorm-field")) return;
       renderStatus();
+      renderRanking();
       renderOwn();
       renderStats();
       renderInventory();
@@ -668,6 +697,7 @@
         },
       });
       bindEvents();
+      node("rowstorm-rematch").addEventListener("click", () => action("reset"));
       for (const name of ["create", "join", "leave", "start", "record"]) {
         node(`rowstorm-${name}`).addEventListener("click", () => action(name));
       }
@@ -725,7 +755,7 @@
     return { applyText, load, bind };
   }
 
-  const api = { create, logEntry, opponentSlots, slotKey, slotOfKey };
+  const api = { create, logEntry, opponentSlots, ranking, slotKey, slotOfKey };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.RowstormUI = api;
 })();

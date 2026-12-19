@@ -20,6 +20,9 @@ assert.deepEqual(U.opponentSlots(players, "spectator").slice(0, 3).map((s) => s.
 assert.deepEqual([U.slotKey(9), U.slotKey(10), U.slotOfKey("0"), U.slotOfKey("7"), U.slotOfKey("x")], ["9", "0", 10, 7, 0]);
 assert.deepEqual(U.logEntry("lines", { count: 2, from: "Bo" }), { key: "ui.rowstorm_log_lines", params: { n: 2, from: "Bo" } });
 assert.deepEqual(U.logEntry("special", { kind: "n", to: "Bo", from: "Bo" }).params, { special: "n", to: "Bo", from: "Bo" });
+const done = { status: "finished", players: [{ name: "Bo", place: 2 }, { name: "Ada", place: 1 }] };
+assert.deepEqual(U.ranking(done).map((p) => p.name), ["Ada", "Bo"]);
+assert.deepEqual([U.ranking({ ...done, stopped: true }), U.ranking({ ...done, status: "running" }), U.ranking(null)], [[], [], []]);
 """
 
 

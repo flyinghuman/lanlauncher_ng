@@ -37,7 +37,7 @@ OFFLINE_GRACE_SECONDS = 10.0
 SWITCH_EXPIRES_SECONDS = 5.0
 LIMITS = {"score": (0, 10_000_000), "lines": (0, 100_000), "level": (1, 10_001), "pieces": (0, 100_000)}
 # Visible to the whole round; "inv" and "hold" go back to their owner only.
-PUBLIC_FIELDS = ("name", "slot", "alive", "place", "field", "piece", "score", "lines", "level", "pieces", "bot")
+PUBLIC_FIELDS = ("name", "slot", "alive", "place", "field", "piece", "score", "lines", "level", "pieces", "bot", "left")
 BOT_NAMES = ("Brick", "Stack", "Tumble", "Girder", "Mason", "Slab", "Ledge", "Cobble", "Plinth")
 BOT_TICK_SECONDS = 0.25
 # Seconds per piece at level 1; every level is a little faster, down to the floor.
@@ -115,6 +115,7 @@ class PartyRowstorm:
                 {"client_id": client_id, **{key: player[key] for key in keys}}
                 for client_id, player in sorted(game["players"].items(), key=lambda item: item[1]["slot"])
             ],
+            "waiting": [{"client_id": key, "name": name} for key, name in game["waiting"].items()],
             "latency_ms": round(statistics.median(samples)) if samples else None,
             "recorded": game["recorded"],
         }
@@ -150,7 +151,7 @@ class PartyRowstorm:
         return {
             "name": name, "slot": slot, "alive": True, "place": 0, "field": "", "piece": "", "inv": "", "hold": "",
             "score": 0, "lines": 0, "level": 1, "pieces": 0, "special_at": float("-inf"), "nonces": deque(maxlen=64),
-            "bot": bot, "sim": BotField() if bot else None, "next_at": 0.0, "pace": random.uniform(0.85, 1.15),
+            "bot": bot, "left": False, "sim": BotField() if bot else None, "next_at": 0.0, "pace": random.uniform(0.85, 1.15),
         }
 
     def _create(self, client: PartyClient, _payload: dict) -> dict:
@@ -163,6 +164,8 @@ class PartyRowstorm:
                 "creator_id": client.client_id,
                 "seed": 0,
                 "players": {client.client_id: self._player(client.nickname, 1)},
+                # LLNG-481: who came during or after a round; they watch until the next one.
+                "waiting": {},
                 "latency": deque(maxlen=200),
                 "switches": {},
                 "recorded": False,
@@ -173,8 +176,13 @@ class PartyRowstorm:
 
     def _join(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
-            game = self._current_locked(payload, "lobby")
-            if client.client_id not in game["players"]:
+            game = self._current_locked(payload, "lobby", "running", "finished")
+            if game["status"] != "lobby":
+                if client.client_id in game["players"]:
+                    game["players"][client.client_id]["left"] = False
+                else:
+                    game["waiting"][client.client_id] = client.nickname
+            elif client.client_id not in game["players"]:
                 taken = {player["slot"] for player in game["players"].values()}
                 free = [slot for slot in range(1, MAX_PLAYERS + 1) if slot not in taken]
                 if not free:
@@ -187,6 +195,14 @@ class PartyRowstorm:
         with self._lock:
             if self._round is None or self._round["id"] != payload.get("round"):
                 return {"ok": False, "message": "party_rowstorm_round_gone"}
+            game = self._round
+            game["waiting"].pop(client.client_id, None)
+            player = game["players"].get(client.client_id)
+            if player is not None and game["status"] != "lobby":
+                player["left"] = True
+                stayed = [key for key in self._humans(game) if not game["players"][key]["left"]]
+                if game["creator_id"] == client.client_id and stayed:
+                    game["creator_id"] = stayed[0]
             self._drop_locked(client.client_id)
         self._changed()
         return {"ok": True, "message": "ok"}
@@ -241,6 +257,10 @@ class PartyRowstorm:
     def _humans(game: dict) -> list[str]:
         return [key for key, player in game["players"].items() if not player["bot"]]
 
+    def _watchers(self, game: dict) -> set[str]:
+        """Everybody who is shown the running round."""
+        return set(self._humans(game)) | set(game["waiting"])
+
     def _ready_bots_locked(self, game: dict) -> None:
         now = self._clock()
         for player in game["players"].values():
@@ -287,7 +307,7 @@ class PartyRowstorm:
         if rows and not sim.over:
             data = {"round": game["id"], "id": secrets.token_hex(6), "count": rows,
                     "from": player["name"], "from_id": client_id}
-            self._service.game_bus.publish("rowstorm.lines", data, audience=set(self._humans(game)))
+            self._service.game_bus.publish("rowstorm.lines", data, audience=self._watchers(game))
             dropped = self._garbage_for_bots_locked(game, client_id, rows) or dropped
         return self._bot_report_locked(game, client_id) or dropped
 
@@ -302,7 +322,7 @@ class PartyRowstorm:
         player["special_at"] = now
         data = {"round": game["id"], "id": secrets.token_hex(6), "kind": code,
                 "from": player["name"], "from_id": client_id, "to": target["name"], "to_id": target_id}
-        self._service.game_bus.publish("rowstorm.special", data, audience=set(self._humans(game)))
+        self._service.game_bus.publish("rowstorm.special", data, audience=self._watchers(game))
         if not target["bot"]:
             return False
         target["sim"].apply(code)
@@ -323,7 +343,7 @@ class PartyRowstorm:
         player.update(field=sim.encode(), score=sim.score, lines=sim.lines, level=sim.level, pieces=sim.pieces)
         data = {"round": game["id"], "client_id": client_id, "field": player["field"], "piece": "",
                 **{key: player[key] for key in LIMITS}}
-        self._service.game_bus.publish("rowstorm.field", data, audience=set(self._humans(game)))
+        self._service.game_bus.publish("rowstorm.field", data, audience=self._watchers(game))
         if sim.over and player["alive"]:
             self._drop_locked(client_id)
             return True
@@ -357,7 +377,7 @@ class PartyRowstorm:
             rtt = payload.get("rtt")
             if type(rtt) is int and 0 <= rtt < 60_000:
                 game["latency"].append(rtt)
-            audience = set(game["players"])
+            audience = self._watchers(game)
             data = {"round": game["id"], "client_id": client.client_id}
             data.update({key: payload[key] for key in ("field", "piece", *LIMITS)})
         if type(payload.get("sent")) is int:
@@ -386,7 +406,7 @@ class PartyRowstorm:
             player["nonces"].append(payload["nonce"])
             data = {"round": game["id"], "id": secrets.token_hex(6), "count": count,
                     "from": player["name"], "from_id": client.client_id}
-            audience = set(game["players"])
+            audience = self._watchers(game)
             dropped = self._garbage_for_bots_locked(game, client.client_id, count)
         self._service.game_bus.publish("rowstorm.lines", data, audience=audience)
         if dropped:
@@ -422,7 +442,7 @@ class PartyRowstorm:
             data = {"round": game["id"], "id": event_id, "kind": kind,
                     "from": player["name"], "from_id": client.client_id,
                     "to": target["name"], "to_id": target_id}
-            audience = set(game["players"])
+            audience = self._watchers(game)
             back = None
             dropped = False
             if target["bot"]:
@@ -502,17 +522,28 @@ class PartyRowstorm:
         return {"ok": True, "message": "ok"}
 
     def _reset(self, client: PartyClient, payload: dict) -> dict:
-        """The same players start again on empty fields with new pieces (a new round id)."""
+        """A new round at once (also the rematch): the players who stayed and those waiting."""
         with self._lock:
             game = self._current_locked(payload, "running", "finished")
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
-            if len(game["players"]) < 2:
+            stayed = {key: player for key, player in game["players"].items() if not player["left"]}
+            joining = list(game["waiting"])
+            # People come before bots when all places are taken.
+            bots = [key for key, player in stayed.items() if player["bot"]]
+            while bots and len(stayed) + len(joining) > MAX_PLAYERS:
+                del stayed[bots.pop()]
+            joining = joining[:MAX_PLAYERS - len(stayed)]
+            if len(stayed) + len(joining) < 2 or not (joining or any(not p["bot"] for p in stayed.values())):
                 return {"ok": False, "message": "party_rowstorm_too_few"}
             for client_id in list(game["players"]):
                 self._cancel_switches_locked(game, client_id)
-                old = game["players"][client_id]
-                game["players"][client_id] = self._player(old["name"], old["slot"], bot=old["bot"])
+            players = {key: self._player(old["name"], old["slot"], bot=old["bot"]) for key, old in stayed.items()}
+            taken = {player["slot"] for player in players.values()}
+            free = [slot for slot in range(1, MAX_PLAYERS + 1) if slot not in taken]
+            for client_id, slot in zip(joining, free):
+                players[client_id] = self._player(game["waiting"].pop(client_id), slot)
+            game["players"] = players
             game.update(id=secrets.token_hex(8), status="running", seed=secrets.randbelow(2**31), recorded=False,
                         switches={}, latency=deque(maxlen=200), **gameflow.fresh())
             game_id, players = game["id"], self._humans(game)

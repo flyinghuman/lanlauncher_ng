@@ -68,6 +68,31 @@ class RowstormTests(unittest.TestCase):
     def lobby_entry(self, client) -> dict:
         return next(item for item in self.service.online_clients() if item["client_id"] == client.client_id)["activity"]
 
+    def test_late_players_watch_and_join_the_rematch(self) -> None:
+        game = self.start(self.c)
+        self.assertTrue(self.act(self.d, "rowstorm.join", round=game)["ok"])
+        view = self.round()
+        self.assertEqual([p["client_id"] for p in view["waiting"]], [self.d.client_id])
+        self.assertEqual(len(view["players"]), 2)
+        self.assertEqual(self.update(self.d, game)["message"], "party_rowstorm_not_playing")
+        self.update(self.b, game)
+        self.assertIn(self.d.client_id, self.events("rowstorm.field")[-1].audience)
+        self.act(self.c, "rowstorm.topout", round=game, score=1)
+        self.assertEqual(self.round()["status"], "finished")
+        self.assertTrue(self.act(self.b, "rowstorm.reset", round=game)["ok"])
+        view = self.round()
+        self.assertEqual((view["status"], view["waiting"]), ("running", []))
+        self.assertEqual({p["client_id"] for p in view["players"]}, {self.b.client_id, self.c.client_id, self.d.client_id})
+        self.assertTrue(all(p["alive"] for p in view["players"]))
+
+    def test_who_left_is_not_in_the_rematch(self) -> None:
+        game = self.start(self.c, self.d)
+        self.act(self.b, "rowstorm.leave", round=game)
+        self.act(self.d, "rowstorm.topout", round=game, score=1)
+        self.assertEqual(self.round()["creator_id"], self.c.client_id)
+        self.assertEqual(self.act(self.c, "rowstorm.reset", round=game)["message"], "ok")
+        self.assertEqual({p["client_id"] for p in self.round()["players"]}, {self.c.client_id, self.d.client_id})
+
     def test_pause_stop_and_reset(self) -> None:
         self.act(self.b, "rowstorm.create")
         lobby = self.round()["id"]

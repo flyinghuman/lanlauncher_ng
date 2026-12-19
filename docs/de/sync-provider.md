@@ -306,7 +306,9 @@ Wer 2, 3 oder 4 Reihen auf einmal abräumt, schickt jedem Gegner 1, 2 oder 4 St�
 | Feldtausch | die beiden Spieler tauschen ihre Felder; die oberen sechs Reihen werden geräumt |
 | Zebra | jede zweite Spalte verschwindet |
 
-Ein kurzer Verbindungsabbruch wird verziehen; nach 10 Sekunden ist der Spieler raus. Bei einem Duell kann ein Admin **Ins Turnier übernehmen** drücken: Das Ergebnis geht in die wartende Begegnung der beiden in einem Einzel-[Turnier](#turniere), dessen Spiel `Rowstorm` heißt. Die Statuszeile zeigt, mit welcher Verzögerung die Gegner deine Züge sehen.
+Wer während einer Runde dazukommt und **Mitspielen** wählt, sieht zu und ist ab der nächsten Runde dabei. Nach dem Ende startet **Revanche** (Eröffner, Party-Manager oder Server) sofort eine neue Runde mit den bisherigen und den wartenden Spielern; wer ausgestiegen ist, bleibt draußen.
+
+Ein kurzer Verbindungsabbruch wird verziehen; nach 10 Sekunden ist der Spieler raus. Bei einem Duell kann ein Admin **Ins Turnier übernehmen** drücken: Das Ergebnis geht in die wartende Begegnung der beiden in einem Einzel-[Turnier](#turniere), dessen Spiel `Rowstorm` heißt. Endet eine Runde, erscheint über den Feldern die **Rangliste** mit Platz, Spieler, Punkten und Reihen. Die Statuszeile zeigt, mit welcher Verzögerung die Gegner deine Züge sehen.
 
 #### Glowtrail
 
