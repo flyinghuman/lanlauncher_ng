@@ -3180,6 +3180,14 @@ class Application(ShareGamesMixin):
     ) -> dict:
         if not is_safe_game_id(game_id):
             return {"ok": False, "action": action, "game_id": game_id, "message": "game_not_found", "details": {}}
+        if self._is_kids_blocked(game_id):
+            return {
+                "ok": False,
+                "action": action,
+                "game_id": game_id,
+                "message": "game_not_allowed_kids",
+                "details": {},
+            }
         if self._is_game_disabled(game_id):
             return {
                 "ok": False,
@@ -5545,7 +5553,13 @@ class Application(ShareGamesMixin):
         normalized = str(game_id or "").strip().lower()
         if not normalized:
             return False
-        return normalized in set(self._disabled_game_ids())
+        return self._is_kids_blocked(normalized) or normalized in set(self._disabled_game_ids())
+
+    def _is_kids_blocked(self, game_id: str) -> bool:
+        # ng_provider is the catalog itself, not a game.
+        normalized = str(game_id or "").strip().lower()
+        party = getattr(self, "_party", None)
+        return party is not None and normalized != "ng_provider" and not party.kids_mode.allows(normalized)
 
     def _launcher_site_read(self) -> dict:
         payload = self._current_launcher_site_snapshot().to_dict()
@@ -5849,6 +5863,8 @@ class Application(ShareGamesMixin):
             folder = Path(channel.pop("path"))
             if folder.name == ".iroh":
                 folder = folder.parent
+            if self._is_kids_blocked(folder.name):
+                continue
             game = repo.get_game(folder.name, locale="en") if repo is not None else None
             channels.append(
                 {

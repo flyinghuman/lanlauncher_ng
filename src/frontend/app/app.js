@@ -150,6 +150,8 @@
     foodEditId: "",
     files: null,
     partyRights: { is_manager: false, password_set: false },
+    kids: { active: false, games: new Set() },
+    kidsAdmin: { children: new Set(), games: new Set(), catalog: [], dirty: false },
     filesSelected: new Set(),
     filesUploads: [],
     filesFilter: { uploader: "", name: "" },
@@ -739,6 +741,8 @@
   };
 
   function t(key, fallback) {
+    // Kids mode (LLNG-475): a text with a "_kids" variant is shown in that wording.
+    if (state.kids?.active && state.dictionary[`${key}_kids`]) return state.dictionary[`${key}_kids`];
     // An explicit "" asks "is there a translation?"; only a missing fallback shows the key.
     return state.dictionary[key] || (fallback ?? key);
   }
@@ -3627,8 +3631,8 @@
       if (!active && state.activeTab === "diag") setActiveTab("home", false);
     }
     if (el.tabDownloadsBtn) {
-      el.tabDownloadsBtn.hidden = !active;
-      if (!active && state.activeTab === "downloads") setActiveTab("home", false);
+      el.tabDownloadsBtn.hidden = !active || Boolean(state.kids?.active);
+      if (el.tabDownloadsBtn.hidden && state.activeTab === "downloads") setActiveTab("home", false);
     }
     if (el.tabJukeboxBtn) {
       el.tabJukeboxBtn.hidden = !active;
@@ -3656,8 +3660,8 @@
       if (!active && state.activeTab === "info") setActiveTab("home", false);
     }
     if (el.tabFilesBtn) {
-      el.tabFilesBtn.hidden = !active;
-      if (!active && state.activeTab === "files") setActiveTab("home", false);
+      el.tabFilesBtn.hidden = !active || Boolean(state.kids?.active);
+      if (el.tabFilesBtn.hidden && state.activeTab === "files") setActiveTab("home", false);
     }
     if (!active) {
       if (el.partyAnnouncementPopup) el.partyAnnouncementPopup.hidden = true;
@@ -3730,7 +3734,7 @@
           .replace("{time}", formatPartyTime(activity.since));
         item.append(playing);
         // Minigames are joined in their own lobby, not by starting a game.
-        if (member.client_id !== selfId && !activity.minigame) {
+        if (member.client_id !== selfId && !activity.minigame && kidsAllows(activity.game_id)) {
           const join = document.createElement("button");
           join.type = "button";
           join.textContent = t("ui.party_join", "Play too");
@@ -5128,6 +5132,107 @@
           : t("ui.party_admin_unset", "The server has not set an admin password.");
   }
 
+  // ---- kids mode (LLNG-475) ----
+  function kidsAllows(gameId) {
+    return !state.kids?.active || state.kids.games.has(String(gameId || "").trim().toLowerCase());
+  }
+
+  // What this device may show; decided by the server and kept in a file for offline use.
+  async function loadKidsMode() {
+    let mode;
+    try {
+      mode = (await apiGet("/kids-mode"))?.kids_mode;
+    } catch (_error) {
+      return false;
+    }
+    if (!mode) return false;
+    const games = new Set((mode.games || []).map(String));
+    const changed = Boolean(mode.active) !== state.kids.active || games.size !== state.kids.games.size
+      || [...games].some((id) => !state.kids.games.has(id));
+    state.kids = { active: Boolean(mode.active), games };
+    document.body.classList.toggle("kids-mode", state.kids.active);
+    const badge = document.getElementById("kids-mode-badge");
+    if (badge) badge.hidden = !state.kids.active;
+    return changed;
+  }
+
+  async function refreshKidsMode() {
+    if (!(await loadKidsMode())) return;
+    applyMinigamesText();
+    renderPartyDock();
+    renderPartyLobby();
+    await loadCatalog();
+    if (state.activeTab === "minigames") await loadMinigames();
+  }
+
+  async function loadKidsAdmin() {
+    if (!isPartyActive() || !isPartyAdmin()) return;
+    try {
+      const result = await partyAction("kids.state");
+      state.kidsAdmin.children = new Set(result.children || []);
+      // Keep unsaved ticks while others change something.
+      if (!state.kidsAdmin.dirty) state.kidsAdmin.games = new Set(result.games || []);
+      const params = new URLSearchParams({ locale: state.locale, page_size: "0", sort: "title", order: "asc" });
+      const catalog = await apiGet(`/catalog/games?${params}`);
+      state.kidsAdmin.catalog = (catalog?.items || []).map((item) => [String(item.id || ""), String(item.title || item.id || "")]);
+    } catch (_error) {
+      return;
+    }
+    renderKidsGames();
+    renderPartyDevices();
+  }
+
+  function renderKidsGames() {
+    const list = document.getElementById("kids-games-list");
+    if (!list) return;
+    list.replaceChildren();
+    const filter = String(document.getElementById("kids-games-search").value || "").trim().toLowerCase();
+    for (const [id, title] of state.kidsAdmin.catalog) {
+      if (filter && !title.toLowerCase().includes(filter)) continue;
+      const item = document.createElement("li");
+      const label = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = state.kidsAdmin.games.has(id.toLowerCase());
+      box.addEventListener("change", () => {
+        state.kidsAdmin.games[box.checked ? "add" : "delete"](id.toLowerCase());
+        state.kidsAdmin.dirty = true;
+      });
+      const name = document.createElement("span");
+      name.textContent = title;
+      label.append(box, name);
+      item.append(label);
+      list.append(item);
+    }
+  }
+
+  async function saveKidsGames() {
+    const status = document.getElementById("kids-games-status");
+    try {
+      const result = await partyAction("kids.set_games", { games: [...state.kidsAdmin.games] });
+      state.kidsAdmin.games = new Set(result.games || []);
+      state.kidsAdmin.dirty = false;
+      status.textContent = t("ui.kids_games_saved", "Kids list saved.");
+    } catch (error) {
+      status.textContent = partyErrorText(error);
+    }
+  }
+
+  async function setPartyDeviceChild(device, child) {
+    if (child && !window.confirm(
+      t("ui.kids_confirm", "Set {name} as a child? That device then shows only the games of the kids list.").replace("{name}", device.nickname),
+    )) return;
+    const status = document.getElementById("party-devices-status");
+    try {
+      const result = await partyAction("kids.set_child", { client_id: device.client_id, child });
+      state.kidsAdmin.children = new Set(result.children || []);
+      status.textContent = "";
+    } catch (error) {
+      status.textContent = partyErrorText(error);
+    }
+    await loadPartyDevices();
+  }
+
   async function refreshPartyRights() {
     if (!isPartyActive()) return;
     try {
@@ -5161,6 +5266,7 @@
       }
     }
     renderPartyDevices();
+    await loadKidsAdmin();
   }
 
   function renderPartyDevices() {
@@ -5185,6 +5291,19 @@
         badge.className = "party-badge";
         badge.textContent = t("ui.party_badge_admin", "Admin");
         item.append(badge);
+      }
+      const child = state.kidsAdmin.children.has(device.client_id);
+      if (child) {
+        const badge = document.createElement("span");
+        badge.className = "party-badge";
+        badge.textContent = t("ui.kids_badge", "Child");
+        item.append(badge);
+      }
+      if (device.client_id !== selfId && (isPartyServer() || !device.manager)) {
+        item.append(makePartyButton(
+          child ? t("ui.kids_set_adult", "Set as adult") : t("ui.kids_set_child", "Set as child"),
+          () => setPartyDeviceChild(device, !child),
+        ));
       }
       // Admin logins cannot block each other or themselves; the server can block anyone.
       if (device.client_id !== selfId && (isPartyServer() || !device.manager)) {
@@ -5274,6 +5393,12 @@
         if (state.activeTab === "settings") loadPartyDevices().catch(() => {});
       });
     }
+    onPartyEvent("kids.changed", () => { if (state.activeTab === "settings") loadKidsAdmin().catch(() => {}); });
+    // Published by the own core once the server's answer is stored.
+    onPartyEvent("kids.local_changed", () => refreshKidsMode().catch(() => {}));
+    onPartyEvent("party.resync", () => refreshKidsMode().catch(() => {}));
+    document.getElementById("kids-games-save")?.addEventListener("click", saveKidsGames);
+    document.getElementById("kids-games-search")?.addEventListener("input", renderKidsGames);
     document.getElementById("party-limits-save")?.addEventListener("click", savePartyLimits);
     document.getElementById("party-admin-submit")?.addEventListener("click", loginPartyAdmin);
     document.getElementById("party-admin-password")?.addEventListener("keydown", (event) => {
@@ -6240,6 +6365,8 @@
     };
     return {
       t, partyErrorText,
+      // Kids mode (LLNG-475): games draw water instead of weapons.
+      kids: () => state.kids.active,
       partyAction: async (type, payload = {}) => {
         const result = await partyAction(type, { ...payload, room: room.id });
         if (typeof result.room === "string" && !type.endsWith(".rooms")) setRoom(result.room);
@@ -7476,6 +7603,11 @@
     ["party-limits-max-label", "ui.files_max_file", "Largest single file (GB)"],
     ["party-limits-save", "ui.files_settings_save", "Save file sharing settings"],
     ["party-devices-title", "ui.party_devices_title", "Devices"],
+    ["kids-games-title", "ui.kids_games_title", "Kids list"],
+    ["kids-games-hint", "ui.kids_games_hint", "Devices set as a child only see these games. New games stay hidden until ticked here."],
+    ["kids-games-search-label", "ui.downloads_search", "Search"],
+    ["kids-games-save", "ui.kids_games_save", "Save kids list"],
+    ["kids-mode-badge", "ui.kids_mode", "Kids mode"],
   ];
   let filesElementsBound = false;
   let filesReloadTimer = 0;
@@ -14283,6 +14415,8 @@
     fxEmit("boot", { text: t("ui.hud_boot_backend", "Core service reachable") });
     await loadVersion();
     await loadSettings();
+    // The texts were set before this was known.
+    if (await loadKidsMode()) applyMinigamesText();
     // Render the locally available catalog first; remote/site enrichment can
     // catch up in the background without delaying first paint.
     loadLauncherSite().catch(() => {});

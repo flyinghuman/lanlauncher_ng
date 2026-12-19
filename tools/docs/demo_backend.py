@@ -421,6 +421,9 @@ class DemoBackend:
         self._act(players["Quill"], "cards.create", {"game": "skat"})
         # Lumen's race runs on Lumen's own computer (ADR-0005), registered the normal way.
         self._host_on_player(players["Lumen"], "skidfire")
+        # A child's device and the list of games for children (LLNG-475).
+        self.hub.service.perform(host, "kids.set_games", {"games": ["supertuxkart", "hedgewars", "mindustry", "openttd"]})
+        self.hub.service.perform(host, "kids.set_child", {"client_id": players["Quill"].client_id, "child": True})
         # A game vote with a few ballots.
         vote = self._act(players["Lumen"], "vote.start", {"options": [{"game_id": g, "title": t} for g, t in (
             ("xonotic", "Xonotic"), ("supertuxkart", "SuperTuxKart"), ("0ad", "0 A.D."))], "duration_seconds": 300})

@@ -196,11 +196,33 @@
     for (const [dx, dy] of neighbours) part("box", dx * 0.36, 0.34, dy * 0.36, dx ? 0.3 : 0.5, 0.68, dy ? 0.3 : 0.5, STONE);
   }
 
-  function towerModel(out, x, y, kind, level, colour, aim, recoil) {
+  const WATER = [0.3, 0.7, 1];
+
+  // Kids mode (LLNG-475): a water tower and a water balloon thrower instead of gun and cannon.
+  function waterTower(out, x, y, kind, level, aim, recoil) {
+    const head = placer(out, x + 0.5, y + 0.5, aim);
+    const size = 1 + 0.14 * (level - 1);
+    if (kind === "gun") {
+      for (const [dx, dy] of [[-0.18, -0.18], [-0.18, 0.18], [0.18, -0.18], [0.18, 0.18]]) head("box", dx, 0.78, dy, 0.07, 0.34, 0.07, WOOD);
+      head("cylinder", 0, 1.12, 0, 0.56 * size, 0.38 * size, 0.56 * size, WATER, 0.25);
+      head("cone", 0, 1.12 + 0.3 * size, 0, 0.62 * size, 0.22, 0.62 * size, [0.9, 0.3, 0.3]);
+      head("box", 0.42 - recoil * 0.1, 1.05, 0, 0.4, 0.1, 0.1, METAL);
+    } else {
+      head("cylinder", 0, 0.74, 0, 0.46 * size, 0.24, 0.46 * size, WOOD);
+      head("box", 0.12 - recoil * 0.18, 0.92, 0, 0.6, 0.1, 0.16, METAL);
+      head("sphere", 0.42 - recoil * 0.3, 1.08, 0, 0.34 * size, 0.38 * size, 0.34 * size, WATER, 0.35);
+    }
+  }
+
+  function towerModel(out, x, y, kind, level, colour, aim, recoil, kids = false) {
     const base = placer(out, x + 0.5, y + 0.5, 0);
     base("box", 0, 0.2, 0, 0.9, 0.4, 0.9, STONE);
     base("cylinder", 0, 0.5, 0, 0.66, 0.24, 0.66, DARK);
     for (let i = 0; i < level; i += 1) base("sphere", -0.34 + i * 0.17, 0.46, 0.4, 0.12, 0.12, 0.12, colour, 1);
+    if (kids && kind !== "frost") {
+      waterTower(out, x, y, kind, level, aim, recoil);
+      return;
+    }
     const head = placer(out, x + 0.5, y + 0.5, aim);
     const size = 1 + 0.14 * (level - 1);
     if (kind === "gun") {
@@ -256,7 +278,7 @@
     }
   }
 
-  function avatarModel(out, x, y, yaw, slot, weapon, time, moving) {
+  function avatarModel(out, x, y, yaw, slot, weapon, time, moving, kids = false) {
     const colour = rgb(playerColour(slot));
     const part = placer(out, x, y, yaw);
     const stride = moving ? Math.sin(time * 12) : 0;
@@ -266,7 +288,12 @@
     part("sphere", 0.02, 0.92, 0, 0.3, 0.3, 0.3, [0.85, 0.68, 0.55]);
     part("sphere", -0.01, 0.98, 0, 0.34, 0.24, 0.34, colour);
     part("box", 0.13, 0.93, 0, 0.07, 0.07, 0.22, [0.7, 0.95, 1], 0.9);
-    if (weapon === "launcher") {
+    if (kids) {
+      // A bright water pistol with its tank; bigger ones for the other two.
+      const wide = weapon === "launcher" ? 0.2 : weapon === "scatter" ? 0.15 : 0.1;
+      part("box", 0.28, 0.55, 0.22, 0.42, wide, wide, [1, 0.75, 0.15]);
+      part("sphere", 0.16, 0.66, 0.22, 0.2, 0.2, 0.2, WATER, 0.4);
+    } else if (weapon === "launcher") {
       part("cylinder", 0.08, 0.76, 0.24, 0.2, 0.2, 0.2, DARK);
       part("box", 0.22, 0.76, 0.24, 0.6, 0.18, 0.18, METAL);
     } else if (weapon === "scatter") {

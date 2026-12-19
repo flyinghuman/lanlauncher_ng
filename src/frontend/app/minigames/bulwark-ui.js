@@ -34,6 +34,7 @@
   ];
   const CAMERA_TEXT = { follow: ["ui.bulwark_camera_follow", "Follow camera"], map: ["ui.bulwark_camera_map", "Whole map"] };
   const TOWER_COLOURS = { gun: [1, 0.8, 0.3], cannon: [1, 0.45, 0.2], frost: [0.45, 0.85, 1] };
+  const WATER_COLOUR = [0.3, 0.7, 1];
   const KEY_AXES = { a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0], w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1] };
 
   // ---- pure helpers (tested in Node) ----
@@ -75,6 +76,7 @@
     const G = NODE ? null : window.GlowtrailGL;
     const node = (id) => document.getElementById(id);
     const t = (key, fallback) => ctx.t(key, fallback);
+    const kids = () => Boolean(ctx.kids?.());
     let shared = { round: null, clientId: "", canManage: false, rules: null };
     const board = { structures: new Map(), routes: [], blocked: new Set() };
     let snapshots = [];
@@ -202,7 +204,7 @@
           const key = Core.cellKey(x, y);
           scene.towerAim.set(key, Math.atan2(ey / 10 - y - 0.5, ex / 10 - x - 0.5));
           scene.recoil.set(key, born);
-          const colour = TOWER_COLOURS[["wall", "gun", "cannon", "frost"][kind]] || TOWER_COLOURS.gun;
+          const colour = kids() ? WATER_COLOUR : TOWER_COLOURS[["wall", "gun", "cannon", "frost"][kind]] || TOWER_COLOURS.gun;
           scene.effects.push({ type: "beam", from: [x + 0.5, 0.86, y + 0.5], to: [ex / 10, 0.6, ey / 10], colour, born, life: kind === 2 ? 150 : 80 });
         } else if (type === "f") {
           const [x, y, reach] = args;
@@ -210,7 +212,7 @@
         } else if (type === "b") {
           const [x, y, radius] = args;
           scene.effects.push({ type: "flash", x: x / 10, y: y / 10, radius: radius / 10, born, life: 260 });
-          burst(x / 10, 0.3, y / 10, [1, 0.55, 0.15], 26, 3.2);
+          burst(x / 10, 0.3, y / 10, kids() ? WATER_COLOUR : [1, 0.55, 0.15], 26, 3.2);
           sound("explode");
         } else if (type === "d") {
           const [x, y, kind] = args;
@@ -363,7 +365,7 @@
           Core.wallModel(solid, item.x, item.y, near);
         } else {
           const recoil = Math.max(0, 1 - (now - (scene.recoil.get(key) || 0)) / 180);
-          Core.towerModel(solid, item.x, item.y, item.kind, item.level, TOWER_COLOURS[item.kind], scene.towerAim.get(key) ?? Math.PI, recoil);
+          Core.towerModel(solid, item.x, item.y, item.kind, item.level, TOWER_COLOURS[item.kind], scene.towerAim.get(key) ?? Math.PI, recoil, kids());
         }
       }
       const round = shared.round;
@@ -405,7 +407,7 @@
         const before = scene.heading.get(`p${player.slot}`);
         const walking = own ? moving : Boolean(before) && Math.hypot(before[0] - pose.x, before[1] - pose.y) > 0.01;
         scene.heading.set(`p${player.slot}`, [pose.x, pose.y]);
-        Core.avatarModel(solid, pose.x, pose.y, pose.aim, player.slot, player.weapon, time, walking);
+        Core.avatarModel(solid, pose.x, pose.y, pose.aim, player.slot, player.weapon, time, walking, kids());
         if (own) focus = [pose.x, pose.y];
       }
 
@@ -427,7 +429,7 @@
             if (!pose) continue;
             from = [pose.x + Math.cos(pose.aim) * 0.5, 0.6, pose.y + Math.sin(pose.aim) * 0.5];
             to = [effect.to[0], 0.55, effect.to[1]];
-            colour = Core.rgb(Core.playerColour(effect.slot));
+            colour = kids() ? WATER_COLOUR : Core.rgb(Core.playerColour(effect.slot));
           }
           const dx = to[0] - from[0], dz = to[2] - from[2];
           const part = Core.placer(glow, (from[0] + to[0]) / 2, (from[2] + to[2]) / 2, Math.atan2(dz, dx));
@@ -440,8 +442,9 @@
           }
         } else {
           const size = effect.radius * (1.6 - fade);
-          Core.placer(glow, effect.x, effect.y, 0)("sphere", 0, 0.3, 0, size, size, size, [1, 0.5, 0.12], fade * 0.8);
-          if (lights.length < 8) lights.push({ x: effect.x, y: 1.2, z: effect.y, reach: 6, colour: [2 * fade, fade, 0.3 * fade] });
+          Core.placer(glow, effect.x, effect.y, 0)("sphere", 0, 0.3, 0, size, size, size, kids() ? WATER_COLOUR : [1, 0.5, 0.12], fade * 0.8);
+          const light = kids() ? [0.4 * fade, fade, 2 * fade] : [2 * fade, fade, 0.3 * fade];
+          if (lights.length < 8) lights.push({ x: effect.x, y: 1.2, z: effect.y, reach: 6, colour: light });
         }
       }
       scene.sparks = scene.sparks.filter((spark) => now - spark.born < 900);

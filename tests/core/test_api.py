@@ -1247,6 +1247,27 @@ class ApiServerTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 404)
         ctx.exception.close()
 
+    def test_kids_mode_hides_games_even_when_installed_and_closes_bypasses(self) -> None:
+        CatalogRepository(self.conn).set_install_state("demo", "installed", "1.0")
+        self.party_hub.kids_mode.apply("server", True, [])
+        _status, payload = self._get_json("/catalog/games?locale=en&page_size=0")
+        self.assertEqual((payload["total"], payload["items"]), (0, []))
+        _status, payload = self._get_json("/kids-mode")
+        self.assertEqual(payload["kids_mode"], {"active": True, "games": []})
+        for path in ("/catalog/games/local-settings", "/settings/extra-sync-items"):
+            with self.assertRaises(HTTPError) as ctx:
+                self._post_json(path, {})
+            self.assertEqual(ctx.exception.code, 400)
+            ctx.exception.close()
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(f"http://127.0.0.1:{self.port}/party/shared/0123456789abcdef")  # noqa: S310 local server
+        self.assertEqual(ctx.exception.code, 403)
+        ctx.exception.close()
+
+        self.party_hub.kids_mode.apply("server", True, ["DEMO"])
+        _status, payload = self._get_json("/catalog/games?locale=en&page_size=0")
+        self.assertEqual([item["id"] for item in payload["items"]], ["demo"])
+
     def test_lan_disabled_game_list_exempts_locally_installed_games(self) -> None:
         self.lan_disabled_ids = ["demo"]
         status, payload = self._get_json("/catalog/games?locale=en&page_size=0")

@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.022
+
+### 2026-12-19
+
+- LLNG-475: Kids mode. The server or an admin login can set a device as a child's and keeps one list of games for children. That device then shows, installs and starts only these games, has no admin login, shared files, "who has what" view, own games or provider settings, and keeps this without a connection to the server. Bulwark and Arcfall show water towers and water balloons there instead of weapons.
+
 ## 0.8.021
 
 ### 2026-12-18

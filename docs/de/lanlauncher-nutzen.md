@@ -68,6 +68,19 @@ LAN-Katalog und Servereinstellungen werden mit LLNG Share aus `locallansync/.iro
 
 Um ein Spiel nicht mehr anzubieten, beim Ordner **Lokal behalten** wählen. Der Eintrag ist dann für Clients nicht mehr verfügbar; bereits installierte Kopien und ihre Dateien bleiben erhalten. Durch erneutes Teilen wird das Spiel wieder angeboten.
 
+## Kindermodus
+
+![Geräte und Kinderliste in den Einstellungen der LAN-Party-Administration](../assets/screenshots/de/settings-kids.webp)
+
+Jedes Gerät gilt als das eines Erwachsenen, bis es als Kind festgelegt wird. Dazu auf dem Server **Einstellungen → Netzwerk & LAN → Mehr** öffnen, oder auf einem Client nach der Anmeldung mit dem Admin-Kennwort der LAN-Party.
+
+1. Unter **Kinderliste** die Spiele anhaken, die Kinder sehen dürfen, und **Kinderliste speichern** wählen. Es gibt eine Liste für alle Kinder. Ein neues Spiel bleibt für sie verborgen, bis es angehakt ist.
+2. Unter **Geräte** beim gewünschten Gerät **Als Kind festlegen** wählen. **Als Erwachsenen festlegen** hebt das wieder auf. Der Server und das eigene Gerät können nicht als Kind festgelegt werden, und bei einem Gerät mit Admin-Anmeldung darf das nur der Server.
+
+Das Kinder-Gerät listet, installiert und startet dann nur die Spiele der Kinderliste, auch bei installierten. Es kann sich nicht als Admin anmelden, keine eigenen Spiele anlegen oder bearbeiten, keine Provider ändern, keine geteilten Dateien herunterladen und „Wer hat was“ nicht öffnen. Titel anderer Spiele können weiterhin im Chat, in Abstimmungen, im Zeitplan oder als laufendes Spiel anderer auftauchen. Bollwerk und Arcfall zeigen Wassertürme, Wasserpistolen und Wasserballons statt Waffen; die Regeln sind gleich, Kinder und Erwachsene spielen also zusammen.
+
+Das Gerät merkt sich das in der Datei `.is-kids-mode` in seinem LAN-Datenordner, sodass es auch ohne Verbindung zum Server gilt. Nur der Server, der den Modus gesetzt hat, kann ihn ändern oder beenden. Ohne diesen Server beendet man den Kindermodus, indem man die Datei löscht. Das hält Kinder von Spielen fern, ist aber kein Schutz gegen jemanden, der Dateien löschen oder eine zweite Kopie des Launchers starten kann.
+
 ## Ein bereits installiertes Spiel eintragen
 
 Im Katalog **Lokales Spiel hinzufügen** wählen und eine eindeutige ID, einen Titel sowie bei Bedarf Startdatei und Titelbild eintragen. Ein lokaler Eintrag wird nur auf diesem Rechner gespeichert und veröffentlicht oder synchronisiert das Spiel nicht. Für die Verteilung an LAN-Clients einen vom Server geteilten Spieleordner mit Metadaten verwenden.

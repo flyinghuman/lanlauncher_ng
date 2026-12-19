@@ -27,6 +27,8 @@ class ListQuery:
     page_size: int = 25
     excluded_ids: tuple[str, ...] = ()
     disabled_ids: tuple[str, ...] = ()
+    # Kids mode (LLNG-475): when set, only these ids are listed, installed or not.
+    allowed_ids: tuple[str, ...] | None = None
     visibility: str = "visible"
 
 
@@ -371,6 +373,14 @@ class CatalogRepository:
                     f"(LOWER(g.id) NOT IN ({placeholders}) OR COALESCE(i.state, 'missing') = 'installed')"
                 )
                 params.extend(disabled)
+
+        if query.allowed_ids is not None:
+            allowed = [str(game_id or "").strip().lower() for game_id in query.allowed_ids]
+            if allowed:
+                filters.append(f"LOWER(g.id) IN ({','.join('?' for _ in allowed)})")
+                params.extend(allowed)
+            else:
+                filters.append("1=0")
 
         # Keep hidden entries out of the normal catalog while allowing the UI to
         # request the dedicated hidden category explicitly.

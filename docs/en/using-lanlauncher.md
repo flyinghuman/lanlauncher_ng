@@ -68,6 +68,19 @@ The server's LAN catalog and server settings are published through LLNG Share fr
 
 To stop offering a game, choose **Keep local** for its folder. Clients stop seeing it as available; installed copies and their files are preserved. Re-sharing the folder makes it available again.
 
+## Kids mode
+
+![Devices and the kids list in the LAN party admin settings](../assets/screenshots/en/settings-kids.webp)
+
+Every device counts as an adult's until it is set as a child's. Open **Settings → Network & LAN → More** on the server, or on a client after logging in with the LAN party admin password.
+
+1. Under **Kids list**, tick the games children may see and choose **Save kids list**. There is one list for all children. A new game stays hidden from them until you tick it.
+2. Under **Devices**, choose **Set as child** for the device. **Set as adult** undoes it. The server and your own device cannot be set as a child, and only the server can do this to a device with an admin login.
+
+The child's device then lists, installs and starts only the games of the kids list, also installed ones. It cannot log in as admin, add or edit own games, change providers, download shared files or open "Who has what". Titles of other games can still appear in chat, votes, the schedule or as what somebody is playing. Bulwark and Arcfall show water towers, water pistols and water balloons instead of weapons; the rules are the same, so children and adults play together.
+
+The device remembers this in the file `.is-kids-mode` in its LAN data folder, so it also applies without a connection to the server. Only the server that set it can change or end it. Without that server, delete the file to end kids mode. This keeps honest children away from games; it is not protection against somebody who can delete files or start a second copy of the launcher.
+
 ## Add a game that is already installed
 
 Choose **Add local game** in the catalog and enter a unique ID, title, and optional start file and artwork. A local entry is stored only on this computer; it does not publish or sync the game to other users. To make a game available to LAN clients, use a server-shared game folder and its metadata editor instead.

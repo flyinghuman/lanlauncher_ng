@@ -44,6 +44,8 @@ class PartyAdmin:
         # No default password: these rights delete other people's data.
         self._password: dict | None = None
         self._admins: set[str] = set()
+        # Set by kids mode (LLNG-475): a child's device gets no rights.
+        self.is_child: Callable[[str], bool] = lambda _client_id: False
         self._load()
         for name, handler, admin_only in (
             ("admin.state", self._get_state, False),
@@ -93,7 +95,10 @@ class PartyAdmin:
 
     def has_rights(self, client_id: str) -> bool:
         with self._lock:
-            return client_id in self._admins
+            return client_id in self._admins and not self.is_child(client_id)
+
+    def forget(self, client_id: str) -> None:
+        self._forget(client_id)
 
     def _announce(self, client_id: str = "") -> None:
         # Everyone re-reads their own state; an empty id means all rights changed.
@@ -114,6 +119,8 @@ class PartyAdmin:
     def _login(self, client: PartyClient, payload: dict) -> dict:
         password = payload.get("password")
         now = self._clock()
+        if self.is_child(client.client_id):
+            return {"ok": False, "message": "party_admin_child"}
         with self._lock:
             if self._password is None:
                 return {"ok": False, "message": "party_admin_password_unset"}

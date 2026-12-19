@@ -151,6 +151,8 @@
 
   function create(ctx) {
     const t = ctx.t;
+    // Kids mode (LLNG-475): water balloons instead of charges, water tubs instead of turrets.
+    const kids = () => Boolean(ctx.kids?.());
     const sound = (name) => { if (ctx.isActive()) playSound(name); };
     const node = (id) => document.getElementById(id);
     let shared = { round: null, clientId: "", canManage: false };
@@ -372,7 +374,16 @@
         g.stroke();
         g.fillStyle = colour;
         g.beginPath();
-        g.arc(sx(x), sy(y), 14 * scale, Math.PI, 0);
+        if (kids()) {
+          // A tub of water with a balloon resting on it.
+          g.rect(sx(x - 14), sy(y + 11), 28 * scale, 11 * scale);
+          g.fill();
+          g.fillStyle = "#5ac8ff";
+          g.beginPath();
+          g.arc(sx(x), sy(y + 14), 7 * scale, 0, Math.PI * 2);
+        } else {
+          g.arc(sx(x), sy(y), 14 * scale, Math.PI, 0);
+        }
         g.fill();
         g.restore();
         const shield = view.shields[player.slot] ?? player.shield ?? 0;
@@ -435,9 +446,9 @@
         const share = (now - effect.at) / 700;
         g.save();
         g.globalAlpha = 1 - share;
-        g.shadowColor = effect.colour || "#ffb020";
+        g.shadowColor = effect.colour || (kids() ? "#2f9bff" : "#ffb020");
         g.shadowBlur = 30 * scale;
-        g.strokeStyle = effect.colour || "#ffdd77";
+        g.strokeStyle = effect.colour || (kids() ? "#8fd8ff" : "#ffdd77");
         if (effect.text) {
           g.font = `700 ${Math.max(11, Math.round(15 * scale))}px sans-serif`;
           g.textAlign = "center";
@@ -455,7 +466,7 @@
 
     function drawCharge(g, scale, sx, sy, path, position, size) {
       const start = Math.max(0, position.index - 12);
-      g.strokeStyle = "rgba(255, 240, 160, 0.5)";
+      g.strokeStyle = kids() ? "rgba(120, 200, 255, 0.5)" : "rgba(255, 240, 160, 0.5)";
       g.lineWidth = Math.max(1, 2 * scale);
       g.beginPath();
       for (let index = start; index <= position.index; index += 1) {
@@ -465,9 +476,9 @@
       g.lineTo(sx(position.x), sy(position.y));
       g.stroke();
       g.save();
-      g.shadowColor = "#fff0a0";
+      g.shadowColor = kids() ? "#2f9bff" : "#fff0a0";
       g.shadowBlur = 16 * scale;
-      g.fillStyle = "#fffbe0";
+      g.fillStyle = kids() ? "#7fd0ff" : "#fffbe0";
       g.beginPath();
       g.arc(sx(position.x), sy(position.y), Math.max(2.5, size * scale), 0, Math.PI * 2);
       g.fill();

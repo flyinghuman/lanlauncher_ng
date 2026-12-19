@@ -287,6 +287,14 @@ SHOTS: dict[str, tuple[str, float]] = {
     "settings-look": (_SETTINGS.format(category="profile"), 1.2),
     "settings-library": (_SETTINGS.format(category="library"), 1.2),
     "settings-network": (_SETTINGS.format(category="network"), 1.2),
+    # Devices and the kids list in the LAN party admin box (LLNG-475).
+    "settings-kids": (
+        _SETTINGS.format(category="network")
+        + "document.querySelector('[data-settings-more=\"party-admin\"]').open=true;"
+        "await new Promise(r=>setTimeout(r,800));"
+        "document.getElementById('party-devices-title').scrollIntoView();",
+        1.2,
+    ),
     # Bulwark stays last: the host cannot leave a cooperative game before the picture,
     # so it would show up in every later shot.
     # The lobby with the host's mana setting. The Bulwark shots share the host's

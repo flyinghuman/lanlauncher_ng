@@ -83,6 +83,19 @@ for (const kind of ["gun", "cannon", "frost"]) Core.towerModel(parts, 2, 2, kind
 for (let kind = 0; kind < 5; kind += 1) Core.enemyModel(parts, 3, 3, kind, 1, 2, true);
 for (const weapon of ["carbine", "scatter", "launcher"]) Core.avatarModel(parts, 4, 4, 0, 2, weapon, 1, true);
 Core.coreModel(parts, 0.5, 1);
+// Kids mode draws every tower and weapon differently from the normal ones.
+for (const kind of ["gun", "cannon"]) {
+  const normal = Core.emptyParts(), water = Core.emptyParts();
+  Core.towerModel(normal, 2, 2, kind, 1, [1, 1, 1], 0, 0);
+  Core.towerModel(water, 2, 2, kind, 1, [1, 1, 1], 0, 0, true);
+  assert.notDeepStrictEqual(water, normal, kind);
+}
+for (const weapon of ["carbine", "launcher"]) {
+  const normal = Core.emptyParts(), water = Core.emptyParts();
+  Core.avatarModel(normal, 4, 4, 0, 2, weapon, 1, false);
+  Core.avatarModel(water, 4, 4, 0, 2, weapon, 1, false, true);
+  assert.notDeepStrictEqual(water, normal, weapon);
+}
 const dome = Core.emptyParts();
 Core.shieldModel(dome, 2.8, 3, 0, 1);
 assert.strictEqual(dome.sphere.length, 0, "a broken shield is not drawn");

@@ -14,6 +14,8 @@ from typing import Callable
 
 from src.core.party.activity import PartyActivity, valid_join_address
 from src.core.party.admin import PartyAdmin
+from src.core.party.kids import PartyKids
+from src.core.party.kids_mode import KidsMode
 from src.core.party.cards import PartyCards
 from src.core.party.chat import PartyChat
 from src.core.party.diagnostics import PartyDiagnostics
@@ -126,6 +128,11 @@ class PartyHub:
             game_bus=PartyEventBus(GAME_BUS_CAPACITY),
         )
         self.admin_rights = PartyAdmin(self.service, self._state_dir)
+        self.kids = PartyKids(self.service, self._state_dir)
+        self.admin_rights.is_child = self.kids.is_child
+        self.kids.add_child_listener(self.admin_rights.forget)
+        # What the server we are a client of decided for this device; holds offline too.
+        self.kids_mode = KidsMode(self._state_dir)
         self.chat = PartyChat(self.service, self._state_dir / "party-chat.json")
         self.activity = PartyActivity(self.service)
         self.vote = PartyVote(self.service)
@@ -190,9 +197,28 @@ class PartyHub:
 
     def _server_connected(self) -> None:
         self._forget_reported_activity()
+        self.sync_kids_mode()
         self.hosting.server_reconnected()
         # An older server does not know the question; then debugging stays off.
         self.tracer.set_enabled(self.role == "client" and self.relay.post_action("debug.state").get("enabled") is True)
+
+    # -- kids mode (LLNG-475) ----------------------------------------------
+    def sync_kids_mode(self) -> None:
+        """Ask the server about this device and keep the answer."""
+        access = self.read_access()
+        if self.role != "client" or access is None:
+            return
+        result = self.relay.post_action("kids.state")
+        # An older server does not know the question, and the pairing may have changed meanwhile.
+        if not result.get("ok") or self.read_access() != access:
+            return
+        try:
+            changed = self.kids_mode.apply(access.server_id, result.get("is_child") is True, result.get("games"))
+        except OSError as exc:
+            logging.getLogger(__name__).warning("kids_mode_save_failed error=%s", exc)
+            return
+        if changed:
+            self.local_bus.publish("kids.local_changed", {})
 
     # -- client debugging (LLNG-409) -------------------------------------------
     def _trace_send(self, name: str, payload: dict) -> dict:
@@ -593,6 +619,9 @@ class PartyHub:
         while not bus.closed and not self.stop_event.is_set():
             for event in bus.wait(seq, 1.0):
                 seq = event.seq
+                if role == "client" and self.role == role and event.type in {"kids.changed", "party.resync"}:
+                    self.sync_kids_mode()
+                    continue
                 if role == "client" and self.role == role and event.type.startswith("debug."):
                     if event.type == "debug.state":
                         self.tracer.set_enabled(event.data.get("enabled") is True)

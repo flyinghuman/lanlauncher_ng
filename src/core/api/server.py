@@ -378,6 +378,11 @@ def make_handler(
             result = party_hub.upload(kind, data, {key: values[0] for key, values in params.items()})
             self._send_json({"result": result}, status=HTTPStatus.OK if result.get("ok") else HTTPStatus.BAD_REQUEST)
 
+        def _kids_allowed(self) -> frozenset[str] | None:
+            """Kids mode (LLNG-475): the only games to show, or None without restriction."""
+            kids = getattr(party_hub, "kids_mode", None)
+            return kids.allowed() if kids is not None else None
+
         def _party_shared_upload(self, params: dict) -> None:
             # The custom header forces a CORS preflight, which this server never
             # answers, so other web pages cannot push files through the launcher.
@@ -501,7 +506,17 @@ def make_handler(
                 self._party_schedule_ics()
                 return
 
+            if route == "/kids-mode":
+                allowed = self._kids_allowed()
+                self._send_json({"kids_mode": {"active": allowed is not None, "games": sorted(allowed or [])}})
+                return
             if route.startswith("/party/shared/"):
+                # Shared files can be programs; a child's device does not fetch them.
+                if self._kids_allowed() is not None:
+                    self._send_json(
+                        {"error": "forbidden", "message": "kids_mode_restricted"}, status=HTTPStatus.FORBIDDEN
+                    )
+                    return
                 self._party_shared_download(route[len("/party/shared/") :])
                 return
 
@@ -783,6 +798,7 @@ def make_handler(
                             else ()
                         ),
                         visibility=visibility if visibility == "hidden" else "visible",
+                        allowed_ids=None if (allowed := self._kids_allowed()) is None else tuple(allowed),
                     )
                 )
                 self._send_json(payload)
@@ -1076,6 +1092,16 @@ def make_handler(
                 return
 
             body = payload if isinstance(payload, dict) else {}
+            # Own entries, launch scripts and providers could bring any program past the list.
+            if (
+                is_local_game_settings_route
+                or is_game_metadata_save_route
+                or route.startswith("/settings/extra-sync-items")
+            ) and self._kids_allowed() is not None:
+                self._send_json(
+                    {"result": {"ok": False, "message": "kids_mode_restricted"}}, status=HTTPStatus.BAD_REQUEST
+                )
+                return
             if is_game_launch_settings_route:
                 game_id = route.replace("/catalog/games/", "", 1).replace(
                     "/launch-settings", "", 1

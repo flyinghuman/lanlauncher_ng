@@ -625,6 +625,30 @@ class PartyHubTests(unittest.TestCase):
         self.assertIs(bus, self.hub.local_bus)
         self.assertEqual(client_id, ADMIN_ID)
 
+    def test_kids_mode_follows_the_server_and_holds_without_it(self) -> None:
+        server_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(server_dir.cleanup)
+        server = PartyHub(
+            Path(server_dir.name), device_id=lambda: CLIENT_B, nickname=lambda: "Server", host="127.0.0.1", port=0
+        )
+        self.addCleanup(server.close)
+        server.refresh("server")
+        capability = server.issue_capability(ADMIN_ID)
+        server.action({"type": "kids.set_games", "payload": {"games": ["0ad"]}})
+
+        self.hub.refresh("client")
+        self.hub.save_access(CLIENT_B, "127.0.0.1", capability)
+        self.assertTrue(_wait_for(lambda: self.hub.status().get("state") == "connected"))
+        self.assertIsNone(self.hub.kids_mode.allowed())
+        server.action({"type": "kids.set_child", "payload": {"client_id": ADMIN_ID, "child": True}})
+        self.assertTrue(_wait_for(lambda: self.hub.kids_mode.allowed() == frozenset({"0ad"})))
+        server.action({"type": "kids.set_games", "payload": {"games": ["0ad", "openttd"]}})
+        self.assertTrue(_wait_for(lambda: self.hub.kids_mode.allows("openttd")))
+
+        server.close()
+        self.hub.refresh("off")
+        self.assertEqual(self.hub.kids_mode.status(), {"active": True, "games": ["0ad", "openttd"]})
+
 
 if __name__ == "__main__":
     unittest.main()
