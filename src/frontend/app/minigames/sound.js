@@ -33,6 +33,27 @@
     lap: [[0, 0.09, 784, 784, "square", 0.07], [0.1, 0.16, 1175, 1175, "square", 0.07]],
     shield: [[0, 0.25, 300, 900, "sine", 0.12]],
   };
+  // Kids mode (LLNG-488): soft tones for what sounds like weapons, crashes or defeat.
+  const KIDS_CUES = {
+    attack: [[0, 0.1, 523, 523, "sine", 0.1], [0.1, 0.16, 659, 659, "sine", 0.1]],
+    hit: [[0, 0.09, 700, 950, "sine", 0.12]],
+    crash: [[0, 0.16, 520, 260, "sine", 0.12], [0.14, 0.16, 330, 520, "sine", 0.1]],
+    explode: [[0, 0.14, 420, 900, "sine", 0.12], [0.08, 0.2, 800, 500, "triangle", 0.08]],
+    laser: [[0, 0.12, 900, 620, "sine", 0.09]],
+    launch: [[0, 0.22, 330, 660, "sine", 0.1]],
+    lose: [[0, 0.16, 523, 523, "sine", 0.1], [0.16, 0.24, 440, 440, "sine", 0.1]],
+    boost: [[0, 0.25, 400, 800, "sine", 0.09]],
+    skid: [[0, 0.2, 600, 520, "sine", 0.07]],
+    drop: [[0, 0.1, 420, 260, "sine", 0.12]],
+  };
+  const kids = () => typeof document !== "undefined" && Boolean(document.body?.classList.contains("kids-mode"));
+  function cueFor(name, child = kids()) {
+    const cue = CUES[name];
+    if (!cue || !child) return cue;
+    if (KIDS_CUES[name]) return KIDS_CUES[name];
+    return cue.map(([start, length, from, to, wave, volume]) => [start, length, from, to, wave === "triangle" ? wave : "sine", volume]);
+  }
+
   const listeners = new Set();
   let audio = null;
   const lastPlayed = {};
@@ -71,7 +92,7 @@
 
   // The same cue within 40 ms plays once (several events for one moment).
   function play(name) {
-    const cue = CUES[name];
+    const cue = cueFor(name);
     if (!cue || !enabled()) return false;
     const ac = context();
     if (!ac) return false;
@@ -96,7 +117,7 @@
     return true;
   }
 
-  const api = { CUES, STORAGE_KEY, enabled, setEnabled, toggle, onChange, play };
+  const api = { CUES, KIDS_CUES, cueFor, STORAGE_KEY, enabled, setEnabled, toggle, onChange, play };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.MinigameSound = api;
 })();

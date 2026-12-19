@@ -99,6 +99,8 @@
   // Room kept below the stage: the panel's own edge, and the jukebox spectrum when it shows.
   // Time the chase camera takes to follow a new heading (about 63 % of the swing).
   const CAMERA_SWING_SECONDS = 0.45;
+  const RESIZE_EVERY_MS = 250;
+  const SETTLE_MS = 1500;
   const STAGE_BOTTOM_PX = 44;
   const SPECTRUM_STRIP_PX = 44;
   const STAGE_MIN_PX = 320;
@@ -135,7 +137,7 @@
     const scene = {
       gl: null, ctx2d: null, frame: 0, camera: "chase", follow: 0, yaw: 0, lastFrame: 0, particles: [],
       programs: null, staticBuffer: null, staticVertices: 0, staticCapacity: 0, borderBuffer: null, borderVertices: 0,
-      dynamicBuffer: null, bikeBuffers: new Map(), floorBuffer: null, message: "", resumeEnd: 0, shownCount: "",
+      dynamicBuffer: null, sizedAt: 0, finishedAt: 0, ratio: 1, accent: [0.13, 0.9, 1], bikeBuffers: new Map(), floorBuffer: null, message: "", resumeEnd: 0, shownCount: "",
     };
     let controls = null;
     const t = (key, fallback) => ctx.t(key, fallback);
@@ -156,8 +158,16 @@
       }
       gl.linkProgram(program);
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || "link");
-      const location = (name) => gl.getUniformLocation(program, name);
-      return { program, location, attribute: (name) => gl.getAttribLocation(program, name) };
+      // Asked once: these lookups wait for the graphics process, far too slow for every frame.
+      const cached = (read) => {
+        const known = new Map();
+        return (name) => (known.has(name) ? known : known.set(name, read(program, name))).get(name);
+      };
+      return {
+        program,
+        location: cached((p, name) => gl.getUniformLocation(p, name)),
+        attribute: cached((p, name) => gl.getAttribLocation(p, name)),
+      };
     }
 
     function setupCanvas() {
@@ -165,7 +175,7 @@
       const canvas = node("glowtrail-canvas");
       let gl = null;
       try {
-        gl = canvas.getContext("webgl", { antialias: true, alpha: false, preserveDrawingBuffer: true });
+        gl = canvas.getContext("webgl", { antialias: true, alpha: false, powerPreference: "high-performance" });
       } catch (_err) { gl = null; }
       if (!gl) {
         scene.ctx2d = canvas.getContext("2d");
@@ -279,7 +289,7 @@
       gl.uniformMatrix4fv(floor.location("uViewProj"), false, viewProj);
       gl.uniform1f(floor.location("uSize"), view.size);
       gl.uniform1f(floor.location("uFog"), fog);
-      gl.uniform3fv(floor.location("uAccent"), G.rgb(getComputedStyle(document.documentElement).getPropertyValue("--hud-accent").trim() || "#22e5ff"));
+      gl.uniform3fv(floor.location("uAccent"), scene.accent);
       gl.bindBuffer(gl.ARRAY_BUFFER, scene.floorBuffer);
       const floorPos = floor.attribute("aPos");
       gl.enableVertexAttribArray(floorPos);
@@ -342,7 +352,7 @@
       }
       if (points.length) {
         gl.uniform1f(colour.location("uRound"), 1);
-        gl.uniform1f(colour.location("uPoint"), 70 * (window.devicePixelRatio || 1));
+        gl.uniform1f(colour.location("uPoint"), 70 * scene.ratio);
         gl.bindBuffer(gl.ARRAY_BUFFER, scene.dynamicBuffer);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STREAM_DRAW);
         bindColour(colour);
@@ -393,6 +403,7 @@
     // LLNG-406: the stage takes the height the window has left below it; with a
     // fixed limit it was a flat strip in a large window.
     function fitStage() {
+      if (document.body.classList.contains("minigame-fullscreen")) return; // fullscreen.js sizes it
       const stage = node("glowtrail-stage");
       const top = stage.getBoundingClientRect().top + window.scrollY;
       const spectrum = document.body.classList.contains("fx-spectrum-on") ? SPECTRUM_STRIP_PX : 0;
@@ -404,8 +415,9 @@
       const canvas = node("glowtrail-canvas");
       fitStage();
       const box = canvas.parentElement.getBoundingClientRect();
-      const ratio = Math.min(2, window.devicePixelRatio || 1);
-      const width = Math.max(320, Math.round(box.width * ratio)), height = Math.max(240, Math.round(box.height * ratio));
+      const [width, height] = Controls.renderSize(box.width, box.height, window.devicePixelRatio);
+      scene.ratio = width / Math.max(1, box.width);
+      scene.accent = G.rgb(getComputedStyle(document.documentElement).getPropertyValue("--hud-accent").trim() || "#22e5ff");
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
@@ -414,11 +426,25 @@
 
     function frame(now) {
       scene.frame = 0;
-      if (!ctx.isActive() || !shared.round || shared.round.status === "lobby") return;
-      resize();
+      if (!ctx.isActive() || !shared.round || shared.round.status === "lobby") {
+        window.LLNGFx?.setBusy(false);
+        return;
+      }
+      const finished = shared.round.status === "finished";
+      // The animated background rests while a round is drawn (LLNG-482).
+      window.LLNGFx?.setBusy(!finished);
+      // Measuring forces a layout, so not on every frame.
+      if (now - scene.sizedAt > RESIZE_EVERY_MS) {
+        resize();
+        scene.sizedAt = now;
+      }
       if (scene.gl) drawGl(now);
       else if (scene.ctx2d) draw2d();
       renderOverlay();
+      if (!finished) scene.finishedAt = 0;
+      else if (!scene.finishedAt) scene.finishedAt = now;
+      // A finished heat becomes a still picture once the explosions and the camera are done.
+      if (finished && !scene.particles.length && now - scene.finishedAt > SETTLE_MS) return;
       scene.frame = window.requestAnimationFrame(frame);
     }
 
@@ -633,8 +659,9 @@
       node("glowtrail-camera").addEventListener("click", () => {
         scene.camera = CAMERAS[(CAMERAS.indexOf(scene.camera) + 1) % CAMERAS.length];
         render();
+        ensureLoop();
       });
-      node("glowtrail-follow").addEventListener("click", () => { scene.follow += 1; });
+      node("glowtrail-follow").addEventListener("click", () => { scene.follow += 1; ensureLoop(); });
       for (const button of document.querySelectorAll("[data-gt-move]")) {
         button.addEventListener("pointerdown", (event) => {
           event.preventDefault();
@@ -651,11 +678,11 @@
         if (turn) steer("turn", { turn });
         else if (key === " " || key === "arrowup" || key === "w") steer("boost");
         else if (key === "v") node("glowtrail-camera").click();
-        else if (key === "f") scene.follow += 1;
+        else if (key === "f") node("glowtrail-follow").click();
         else return;
         event.preventDefault();
       });
-      window.addEventListener("resize", () => ensureLoop());
+      window.addEventListener("resize", () => { scene.sizedAt = 0; ensureLoop(); });
     }
 
     return { applyText, load: () => load().then(ensureLoop), bind };

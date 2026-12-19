@@ -1387,6 +1387,7 @@
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="arcfall">Arcfall</button>
                 <button id="minigame-tab-bulwark" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="bulwark">Bulwark</button>
                 <button id="minigame-tab-cards" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="cards">Card games</button>
+                <button id="minigames-fullscreen" type="button" aria-pressed="false">Fullscreen</button>
             </div>
             <div id="minigame-rowstorm" data-minigame-panel="rowstorm">
                 <div id="rowstorm-rooms" class="minigame-rooms"></div>
@@ -1617,6 +1618,8 @@
                     <button id="bulwark-rematch" type="button" hidden>Play again</button>
                     <button id="bulwark-ready" type="button" hidden>Ready (R)</button>
                     <button id="bulwark-camera" type="button">Follow camera</button>
+                    <button id="bulwark-zoom-out" type="button">−</button>
+                    <button id="bulwark-zoom-in" type="button">+</button>
                     <span id="bulwark-settings" class="bulwark-settings" hidden>
                         <label><span id="bulwark-income-label">Mana per wave</span> <select id="bulwark-income"></select></label>
                     </span>
@@ -2472,6 +2475,7 @@
         <script src="/app/minigames/bulwark-ui.js"></script>
         <script src="/app/minigames/cards-ui.js"></script>
         <script src="/app/minigames/skat-ui.js"></script>
+        <script src="/app/minigames/fullscreen.js"></script>
         <script src="/app/fx/fx-core.js"></script>
         <script src="/app/fx/fx-engine.js"></script>
         <script src="/app/fx/fx-ui.js"></script>

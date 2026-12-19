@@ -183,5 +183,21 @@ class MinigameStageTests(unittest.TestCase):
         self.assertIn("trackName(shared.round, preview.track)", skidfire)
 
 
+class MinigamePerformanceTests(unittest.TestCase):
+    def test_large_screens_are_capped_and_the_background_rests(self) -> None:
+        folder = Path("src/frontend/app/minigames")
+        for game in ("glowtrail", "pulseball", "skidfire"):
+            source = (folder / f"{game}-ui.js").read_text(encoding="utf-8")
+            self.assertIn("Controls.renderSize(", source, game)
+            self.assertIn("window.LLNGFx?.setBusy(false);", source, game)
+
+    def test_glowtrail_does_not_query_the_page_or_the_gpu_on_every_frame(self) -> None:
+        source = Path("src/frontend/app/minigames/glowtrail-ui.js").read_text(encoding="utf-8")
+        draw = source.split("function drawGl(now)", 1)[1].split("function spawnExplosion", 1)[0]
+        self.assertNotIn("getComputedStyle", draw)
+        self.assertNotIn("preserveDrawingBuffer", source)
+        self.assertIn("const cached = (read) =>", source)
+
+
 if __name__ == "__main__":
     unittest.main()

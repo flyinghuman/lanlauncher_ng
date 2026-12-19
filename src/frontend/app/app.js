@@ -6476,6 +6476,7 @@
 
   function applyMinigamesText() {
     applyStaticTextList([["tab-minigames-label", "ui.minigames_tab", "Minigames"], ["minigame-tab-bulwark", "ui.bulwark_tab", "Bulwark"]]);
+    window.MinigameFullscreen?.applyText(t);
     for (const game of Object.values(minigameList())) game.applyText();
     renderMinigameBadges();
   }
@@ -6498,6 +6499,7 @@
 
   function bindMinigamesEvents() {
     for (const game of Object.values(minigameList())) game.bind();
+    window.MinigameFullscreen?.bind(t);
     for (const button of document.querySelectorAll("[data-minigame]")) {
       button.addEventListener("click", () => selectMinigame(button.dataset.minigame));
     }

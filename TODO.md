@@ -7,6 +7,13 @@
 - [x] LLNG-461 Windows: installing from an Ouisync repository failed with `ouisync_repository_mount_failed` although the mount worked; the real error was not logged.
 - [ ] LLNG-462 Faster Ouisync index and download, no throttling for LAN peers. Built and tested locally; transfer rates in a real LAN still to be checked. Open: receive while saving, cheaper index summary updates.
 - [x] LLNG-463 Show the progress of a running installation where the download progress was shown.
+- [x] LLNG-488 Kids mode: softer game sounds.
+- [x] LLNG-487 Fullscreen for every minigame with all controls visible.
+- [x] LLNG-486 Bulwark: jump over walls and towers with the space bar.
+- [x] LLNG-485 Bulwark: zoom further out and in.
+- [x] LLNG-484 Bulwark: the others see the cell someone is about to build on.
+- [x] LLNG-483 Arcfall: a shot could stay invisible and the picture stood still until the impact; show where a charge above the field is.
+- [x] LLNG-482 Minigame performance: draw at most at about 1080p and scale up, rest the background effects, and cut per-frame work in Glowtrail.
 - [x] LLNG-481 Rowstorm: rematch with the previous and waiting players; late joiners watch until the next round.
 - [x] LLNG-480 Rowstorm shows the ranking when a round ends.
 - [x] LLNG-479 First start: the repository tile stays until the games are listed, and the index is read as soon as it is downloaded.

@@ -236,7 +236,7 @@ Die Musik kommt aus dem Server-Rechner: Dort **Hier abspielen** drücken. Das La
 
 ![Minispiel Rowstorm vor einer Runde](../assets/screenshots/de/party-minigames.webp)
 
-Im Tab **Minispiele** liegen die eingebauten Mehrspielerspiele. Solange jemand spielt, zeigt die Teilnehmerliste das an („spielt Rowstorm seit …“), außer der Spieler hat das Teilen seiner Spiele abgeschaltet. Jedes Spiel zeigt seine Spielfläche, sobald du es öffnest: vor einer Runde die leere Arena, das Feld oder den Gebirgskamm, in der Lobby das, was der Host eingestellt hat.
+Im Tab **Minispiele** liegen die eingebauten Mehrspielerspiele. Solange jemand spielt, zeigt die Teilnehmerliste das an („spielt Rowstorm seit …“), außer der Spieler hat das Teilen seiner Spiele abgeschaltet. Jedes Spiel zeigt seine Spielfläche, sobald du es öffnest: vor einer Runde die leere Arena, das Feld oder den Gebirgskamm, in der Lobby das, was der Host eingestellt hat. Auf großen Bildschirmen zeichnen die Spiele höchstens etwa in 1080p und skalieren das Bild hoch; während einer Runde ruht der animierte Hintergrund.
 
 ![Glowtrail ohne Runde geöffnet: die leere Arena](../assets/screenshots/de/party-glowtrail-idle.webp)
 
@@ -266,7 +266,11 @@ Jedes Spiel hat über dem Spielfeld dieselbe Steuerleiste:
 - **Pause** / **Weiter** (Taste **P**) hält das Spiel für alle an. Jeder Mitspieler der Runde darf pausieren; die Statuszeile zeigt, wer es war. Nach dem Fortsetzen wartet das Spiel noch 1,5 Sekunden, damit niemand überrascht wird. Countdowns und die Aufschlagzeit laufen dort weiter, wo sie standen. Aus einer pausierten Rowstorm-Runde fällt niemand heraus: Wessen Verbindung in der Pause abreißt, bekommt die üblichen zehn Sekunden erst, wenn die Runde wieder läuft.
 - **Stopp** beendet das laufende Spiel für alle. Ein gestopptes Spiel hat keinen Sieger, zählt keinen Sieg und kann nicht ins Turnier eingetragen werden; an den Kartentischen wird das Spiel nicht gewertet, das nächste kann direkt folgen.
 - **Zurücksetzen** beginnt das Spiel mit denselben Spielern von vorn: neuer Durchgang oder neues Match, leere Felder oder ein neues erstes Spiel, und Siegzähler oder Punkteliste beginnen bei null.
+- **Vollbild** (neben den Reitern) lässt das Minispiel mit allen Bedienelementen das Fenster füllen; **Vollbild verlassen** oder **Esc** bringt den Launcher zurück.
+- Im Kindermodus klingen die Geräusche sanfter.
 - **Ton an** / **Ton aus** (Taste **M**) schaltet die Spielgeräusche aller Minispiele in diesem Fenster. Die Einstellung bleibt gespeichert. Die Geräusche sind kurze erzeugte Töne und erklingen nur für das Spiel, das gerade zu sehen ist.
+
+![Bollwerk im Vollbild](../assets/screenshots/de/party-minigame-fullscreen.webp)
 
 Stopp und Zurücksetzen fragen vorher nach. Stoppen und zurücksetzen darf nur, wer die Runde eröffnet hat, ein Party-Manager oder der Server. Beim Üben in Rowstorm wirken Pause, Stopp und Zurücksetzen nur im eigenen Fenster und fragen nicht nach.
 
@@ -386,7 +390,7 @@ Auf Touchscreens erscheinen auf der Strecke Knöpfe für Lenkung, Gas, Bremse un
 
 ![Arcfall-Duell mit Bots, ein Geschoss im Flug](../assets/screenshots/de/party-arcfall.webp)
 
-Rundenbasierte Artillerie für zwei bis sechs Geschütze; freie Plätze füllen Bots. Jede Runde hat einen neuen, zufällig erzeugten Gebirgskamm, auf dem die Geschütze verteilt stehen, in zufälliger Reihenfolge. Wer dran ist, stellt **Winkel** (0° rechts, 90° senkrecht, 180° links) und **Kraft** ein und feuert. Das Geschoss fliegt eine echte Wurfparabel: Die Schwerkraft zieht es nach unten, und der **Wind** dieses Zuges drückt es zur Seite (oben mit Stärke und Pfeil angezeigt; er wechselt jeden Zug). Boden und Geschütze halten es auf.
+Rundenbasierte Artillerie für zwei bis sechs Geschütze; freie Plätze füllen Bots. Jede Runde hat einen neuen, zufällig erzeugten Gebirgskamm, auf dem die Geschütze verteilt stehen, in zufälliger Reihenfolge. Wer dran ist, stellt **Winkel** (0° rechts, 90° senkrecht, 180° links) und **Kraft** ein und feuert. Das Geschoss fliegt eine echte Wurfparabel: Die Schwerkraft zieht es nach unten, und der **Wind** dieses Zuges drückt es zur Seite (oben mit Stärke und Pfeil angezeigt; er wechselt jeden Zug). Boden und Geschütze halten es auf. Fliegt es oberhalb des Bildes, zeigt ein Pfeil am oberen Rand, wo es ist.
 
 Die Explosion reißt einen runden Krater in den Kamm und beschädigt jedes Geschütz in ihrem Radius, je näher, desto mehr; ein Volltreffer gibt Zusatzschaden. Ein Geschütz, dem der Boden weggesprengt wird, fällt, und ein tiefer Sturz schadet ebenfalls. Bei 0 HP ist ein Geschütz draußen. Wer am Ende noch steht, gewinnt die Runde; fallen die letzten beiden durch denselben Schuss, gewinnt niemand. Jeder Zug dauert höchstens 30 Sekunden, sonst verfällt er. Die gepunktete Linie zeigt deinen letzten eigenen Schuss, damit du nachkorrigieren kannst. Dezente Schlieren am Himmel ziehen mit dem Wind: Je stärker er weht, desto mehr und desto schneller.
 
@@ -460,12 +464,16 @@ Die **Schadensstufe** (bis 5) stärkt alle eigenen Waffen. Schüsse fliegen übe
 
 Angreifer: Fußvolk, schnelle **Läufer** (ab Welle 2), gepanzerte **Brocken** (3), **Flieger**, die Mauern ignorieren (4), und alle fünf Wellen ein **Boss**. Sie werden jede Welle zäher, in den Wellen 3, 6 und 9 öffnen sich weitere Tore, und größere Teams bekommen mehr Gegner.
 
+Sucht jemand den Platz für Mauer, Turm, Ausbau oder Verkauf aus, sehen die anderen dieses Feld in der Farbe des Spielers markiert.
+
 ![Bollwerk mit der Verfolgerkamera](../assets/screenshots/de/party-bulwark-follow.webp)
 
 | Taste | Aktion |
 | --- | --- |
 | WASD oder Pfeile | laufen |
-| Maus, Taste oder Leertaste halten | zielen und feuern |
+| Maus, Taste halten | zielen und feuern |
+| Leertaste | über Mauern und Türme springen |
+| Mausrad, + / − (auch als Knöpfe) | heran- und herauszoomen |
 | 1–4, dann klicken | Mauer oder Turm bauen |
 | 5 / 6, dann klicken | ausbauen / verkaufen |
 | 7 | nächste Schildstufe |

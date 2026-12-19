@@ -121,7 +121,7 @@
     const live = {
       base: null, baseAt: 0, phase: "", score: [0, 0], touches: [-1, 0], serve: 0,
       own: null, ownAt: 0, history: [], sent: null, rtt: 30, trail: [], flash: 0, flashTeam: 0,
-      ballOffset: { x: 0, y: 0 }, shown: null, lastToucher: -1,
+      ballOffset: { x: 0, y: 0 }, shown: null, blobs: new Map(), lastToucher: -1,
     };
     const scene = { wobble: new Map(), ctx2d: null, frame: 0, message: "", countdownEnd: 0, resumeEnd: 0, shownCount: "" };
     let controls = null;
@@ -232,19 +232,44 @@
     // ---- drawing ----
     function setupCanvas() {
       if (scene.ctx2d) return;
-      scene.ctx2d = node("pulseball-canvas").getContext("2d");
+      scene.ctx2d = node("pulseball-canvas").getContext("2d", { alpha: false });
     }
 
     function resize() {
       const canvas = node("pulseball-canvas");
       const box = canvas.parentElement.getBoundingClientRect();
-      const ratio = Math.min(2, window.devicePixelRatio || 1);
-      const width = Math.max(320, Math.round(box.width * ratio));
+      const [width] = Controls.renderSize(box.width, box.width * VIEW_HEIGHT / C.WIDTH, window.devicePixelRatio);
       const height = Math.round(width * VIEW_HEIGHT / C.WIDTH);
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
       }
+    }
+
+    const pixels = () => scene.ctx2d.canvas.width / C.WIDTH;
+
+    function paintDome(g, colour, glow, own) {
+      const r = C.BLOB_R;
+      g.shadowColor = colour;
+      g.shadowBlur = glow;
+      const gradient = g.createLinearGradient(0, -r, 0, r);
+      gradient.addColorStop(0, colour);
+      gradient.addColorStop(1, "rgba(5,10,20,0.9)");
+      g.fillStyle = gradient;
+      g.beginPath();
+      g.moveTo(-r, r);
+      g.lineTo(-r, 0);
+      g.arc(0, 0, r, Math.PI, 0);
+      g.lineTo(r, r);
+      g.closePath();
+      g.fill();
+      g.shadowBlur = 0;
+      g.strokeStyle = own ? "#ffffff" : colour;
+      g.lineWidth = own ? 2.5 : 1.5;
+      g.stroke();
+      // A glowing visor band gives the dome a front.
+      g.fillStyle = "rgba(233,251,255,0.85)";
+      g.fillRect(-r * 0.62, -r * 0.32, r * 1.24, r * 0.16);
     }
 
     function drawDome(g, x, y, colour, glow, own, shape = { stretch: 0, lean: 0 }) {
@@ -256,34 +281,13 @@
       g.translate(x, bottom);
       g.transform(1 - shape.stretch * 0.7, 0, shape.lean, 1 + shape.stretch, 0, 0);
       g.translate(-x, -bottom);
-      g.shadowColor = colour;
-      g.shadowBlur = glow;
-      const gradient = g.createLinearGradient(0, centre - r, 0, bottom);
-      gradient.addColorStop(0, colour);
-      gradient.addColorStop(1, "rgba(5,10,20,0.9)");
-      g.fillStyle = gradient;
-      g.beginPath();
-      g.moveTo(x - r, bottom);
-      g.lineTo(x - r, centre);
-      g.arc(x, centre, r, Math.PI, 0);
-      g.lineTo(x + r, bottom);
-      g.closePath();
-      g.fill();
-      g.shadowBlur = 0;
-      g.strokeStyle = own ? "#ffffff" : colour;
-      g.lineWidth = own ? 2.5 : 1.5;
-      g.stroke();
-      // A glowing visor band gives the dome a front.
-      g.fillStyle = "rgba(233,251,255,0.85)";
-      g.fillRect(x - r * 0.62, centre - r * 0.32, r * 1.24, r * 0.16);
+      const size = (C.BLOB_R * 2 + 80);
+      const image = Controls.sprite(`dome:${colour}:${glow}:${own}`, size, size, pixels(), (c) => paintDome(c, colour, glow, own));
+      g.drawImage(image, x - size / 2, centre - size / 2, size, size);
       g.restore();
     }
 
-    function draw(now) {
-      const g = scene.ctx2d;
-      const canvas = g.canvas;
-      const scale = canvas.width / C.WIDTH;
-      g.setTransform(scale, 0, 0, scale, 0, 0);
+    function paintCourt(g) {
       const sky = g.createLinearGradient(0, 0, 0, VIEW_HEIGHT);
       sky.addColorStop(0, "#02040a");
       sky.addColorStop(1, "#071425");
@@ -311,6 +315,21 @@
       g.lineTo(C.NET_X + C.NET_HALF, FLOOR);
       g.fill();
       g.restore();
+    }
+
+    function draw(now) {
+      const g = scene.ctx2d;
+      const canvas = g.canvas;
+      const scale = canvas.width / C.WIDTH;
+      g.setTransform(scale, 0, 0, scale, 0, 0);
+      const court = Controls.sprite("court", C.WIDTH, VIEW_HEIGHT, scale, (c) => {
+        c.translate(-C.WIDTH / 2, -VIEW_HEIGHT / 2);
+        paintCourt(c);
+      });
+      // Copied pixel for pixel: stretching the whole picture every frame costs time.
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(court, 0, 0);
+      g.setTransform(scale, 0, 0, scale, 0, 0);
 
       const round = shared.round;
       if (!live.base || !round) return;
@@ -329,7 +348,11 @@
         const server = live.base.blobs[String(player.slot)];
         if (!server) continue;
         const own = mine && player.slot === mine.slot && live.own;
-        const blob = own ? live.own : P.extrapolateBlob(server, player.team, live.phase === "point" ? 0 : elapsed);
+        const still = frozen() || live.phase === "point" || round.status !== "running";
+        const rest = still ? 0 : Math.min(C.SUBSTEP, Math.max(0, (now - live.ownAt) / 1000));
+        const blob = own ? { ...live.own, x: live.own.x + live.own.vx * rest, y: live.own.y + live.own.vy * rest }
+          : P.extrapolateBlob(server, player.team, live.phase === "point" ? 0 : elapsed);
+        [blob.x, blob.y] = Controls.follow(live.blobs, player.slot, blob.x, blob.y, still ? 0 : blob.vx, still ? 0 : blob.vy, now);
         g.fillStyle = "rgba(0,0,0,0.45)";
         g.beginPath();
         g.ellipse(blob.x, FLOOR + 4, C.BLOB_R * Math.max(0.4, 1 - (blob.y - C.BLOB_R) / 400), 5, 0, 0, Math.PI * 2);
@@ -357,17 +380,19 @@
         g.fill();
       });
       g.globalAlpha = 1;
-      g.save();
-      g.shadowColor = tint;
-      g.shadowBlur = 22;
-      const orb = g.createRadialGradient(ball.x - 5, FLOOR - ball.y - 5, 2, ball.x, FLOOR - ball.y, C.BALL_R);
-      orb.addColorStop(0, "#ffffff");
-      orb.addColorStop(1, tint);
-      g.fillStyle = orb;
-      g.beginPath();
-      g.arc(ball.x, FLOOR - ball.y, C.BALL_R, 0, Math.PI * 2);
-      g.fill();
-      g.restore();
+      const size = C.BALL_R * 2 + 60;
+      const orbImage = Controls.sprite(`ball:${tint}`, size, size, scale, (c) => {
+        c.shadowColor = tint;
+        c.shadowBlur = 22;
+        const orb = c.createRadialGradient(-5, -5, 2, 0, 0, C.BALL_R);
+        orb.addColorStop(0, "#ffffff");
+        orb.addColorStop(1, tint);
+        c.fillStyle = orb;
+        c.beginPath();
+        c.arc(0, 0, C.BALL_R, 0, Math.PI * 2);
+        c.fill();
+      });
+      g.drawImage(orbImage, ball.x - size / 2, FLOOR - ball.y - size / 2, size, size);
       if (FLOOR - ball.y < -C.BALL_R) {
         g.fillStyle = tint;
         g.beginPath();
@@ -380,12 +405,16 @@
       g.font = "800 46px system-ui, sans-serif";
       for (const team of [0, 1]) {
         const flashing = now - live.flash < 700 && live.flashTeam === team;
-        g.save();
-        g.shadowColor = TEAM_COLOURS[team];
-        g.shadowBlur = flashing ? 30 : 12;
-        g.fillStyle = flashing ? "#ffffff" : TEAM_COLOURS[team];
-        g.fillText(String(live.score[team]).padStart(2, "0"), C.NET_X + (team ? 70 : -70), 56);
-        g.restore();
+        const points = String(live.score[team]).padStart(2, "0");
+        const digits = Controls.sprite(`score:${team}:${points}:${flashing}`, 140, 100, scale, (c) => {
+          c.textAlign = "center";
+          c.font = "800 46px system-ui, sans-serif";
+          c.shadowColor = TEAM_COLOURS[team];
+          c.shadowBlur = flashing ? 30 : 12;
+          c.fillStyle = flashing ? "#ffffff" : TEAM_COLOURS[team];
+          c.fillText(points, 0, 15);
+        });
+        g.drawImage(digits, C.NET_X + (team ? 70 : -70) - 70, 41 - 50, 140, 100);
         const used = live.touches[0] === team ? live.touches[1] : 0;
         for (let pip = 0; pip < C.MAX_TOUCHES; pip += 1) {
           g.fillStyle = pip < used ? TEAM_COLOURS[team] : "rgba(233,251,255,0.18)";
@@ -423,13 +452,19 @@
 
     function frame(now) {
       scene.frame = 0;
-      if (!ctx.isActive() || !shared.round || shared.round.status === "lobby") return;
+      if (!ctx.isActive() || !shared.round || shared.round.status === "lobby") {
+        window.LLNGFx?.setBusy(false);
+        return;
+      }
+      // The animated background rests while a round is drawn (LLNG-482).
+      window.LLNGFx?.setBusy(shared.round.status !== "finished");
+      // Asked for first: an error while drawing must not freeze the picture for good.
+      scene.frame = window.requestAnimationFrame(frame);
       resize();
       stepOwn(now);
       draw(now);
       renderOverlay();
       if (live.sent === null && playing()) sendInput(true);
-      scene.frame = window.requestAnimationFrame(frame);
     }
 
     function ensureLoop() {

@@ -154,7 +154,7 @@ class BulwarkScriptTests(unittest.TestCase):
             "const [w,h]=C.renderSize(3400,1300,1.5);"
             "a.ok(w*h<=1920*1080*1.01);a.ok(Math.abs(w/h-3400/1300)<0.01);"
         )
-        result = subprocess.run(["node", "-e", script, str((MINIGAMES / "bulwark-core.js").resolve())],
+        result = subprocess.run(["node", "-e", script, str((MINIGAMES / "controls.js").resolve())],
                                 capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 

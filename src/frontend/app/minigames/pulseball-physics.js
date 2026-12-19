@@ -92,6 +92,15 @@
   }
 
   // Advance a copy of the ball by `seconds` in server substeps (walls and net only).
+  // The part of a step that is left over: without it things move in jerks of one step.
+  function between(state, seconds, steps, floor) {
+    const rest = Math.max(-C.SUBSTEP, Math.min(C.SUBSTEP, seconds - steps * C.SUBSTEP));
+    if (seconds <= 0 || steps >= 60) return state;
+    state.x += state.vx * rest;
+    state.y = Math.max(floor, state.y + state.vy * rest);
+    return state;
+  }
+
   function extrapolateBall(ball, seconds) {
     const next = { ...ball };
     const steps = Math.min(60, Math.max(0, Math.round(seconds / C.SUBSTEP)));
@@ -99,10 +108,10 @@
       stepBall(next, C.SUBSTEP);
       if (next.y <= C.BALL_R) {
         next.y = C.BALL_R;
-        break;
+        return next;
       }
     }
-    return next;
+    return between(next, seconds, steps, C.BALL_R);
   }
 
   // Another player's dome: keep its direction, let a jump play out.
@@ -110,7 +119,7 @@
     const next = { ...blob };
     const steps = Math.min(60, Math.max(0, Math.round(seconds / C.SUBSTEP)));
     for (let index = 0; index < steps; index += 1) stepBlob(next, next.vx < 0, next.vx > 0, false, team, C.SUBSTEP);
-    return next;
+    return between(next, seconds, steps, C.BLOB_R);
   }
 
   const api = { C, blobRange, stepBlob, stepBall, collide, extrapolateBall, extrapolateBlob };

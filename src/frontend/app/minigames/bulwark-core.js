@@ -8,6 +8,10 @@
   const HEIGHT = 24;
   const AVATAR_SPEED = 4.5;
   const AVATAR_RADIUS = 0.3;
+  const JUMP_TICKS = 12;
+  const JUMP_SECONDS = JUMP_TICKS / 20;
+  const ZOOM_MIN = 0.45;
+  const ZOOM_MAX = 2.5;
   const FOV = 0.8;
   const BOX_FLIGHT_TICKS = 24;
   const PLAYER_COLOURS = ["#2fd0ff", "#ff4fd8", "#ffc13b", "#7dff5a", "#a47bff", "#ff5d6c", "#c8f4ff", "#ff8a2a"];
@@ -19,6 +23,7 @@
 
   const playerColour = (slot) => PLAYER_COLOURS[(Math.max(1, slot) - 1) % PLAYER_COLOURS.length];
   const cellKey = (x, y) => y * WIDTH + x;
+  const CORE_BLOCKED = new Set([[15, 11], [16, 11], [15, 12], [16, 12]].map(([x, y]) => cellKey(x, y)));
 
   // ---- movement (mirrors bulwark_rules.py; keep the order of operations) ----
   function collides(x, y, blocked) {
@@ -35,6 +40,14 @@
   function stepAvatar(x, y, mx, my, dt, blocked) {
     const length = Math.sqrt(mx * mx + my * my);
     if (length > 1) { mx /= length; my /= length; }
+    // Whoever landed on a wall can walk off it: what is under the feet does not block.
+    if (collides(x, y, blocked)) {
+      const r = AVATAR_RADIUS;
+      blocked = new Set(blocked);
+      for (let cy = Math.floor(y - r); cy <= Math.floor(y + r); cy += 1) {
+        for (let cx = Math.floor(x - r); cx <= Math.floor(x + r); cx += 1) blocked.delete(cellKey(cx, cy));
+      }
+    }
     const nx = x + mx * AVATAR_SPEED * dt;
     if (!collides(nx, y, blocked)) x = nx;
     const ny = y + my * AVATAR_SPEED * dt;
@@ -42,15 +55,20 @@
     return [x, y];
   }
 
+  // How high a jumper is, `left` seconds before landing.
+  const jumpHeight = (left) => (left > 0 ? 1.3 * Math.sin(Math.PI * Math.min(1, left / JUMP_SECONDS)) : 0);
+  const clampZoom = (zoom) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
+
   // ---- camera and mouse ----
   // The camera never turns, so "up" on the keyboard is always north on the map.
-  function camera(mode, focus, aspect) {
+  // zoom above 1 looks from further out.
+  function camera(mode, focus, aspect, zoom = 1) {
     if (mode === "map" || !focus) {
       // Far enough to see the whole map, also in a narrow window.
-      const distance = Math.max(HEIGHT * 1.35, (WIDTH * 1.34) / (2 * Math.tan(FOV / 2) * aspect));
+      const distance = zoom * Math.max(HEIGHT * 1.35, (WIDTH * 1.34) / (2 * Math.tan(FOV / 2) * aspect));
       return { eye: [WIDTH / 2, distance * 0.86, HEIGHT / 2 + distance * 0.5], target: [WIDTH / 2, 0, HEIGHT / 2 + 0.8], fov: FOV };
     }
-    return { eye: [focus[0], 12.5, focus[1] + 8.5], target: [focus[0], 0, focus[1] - 0.6], fov: FOV };
+    return { eye: [focus[0], 12.5 * zoom, focus[1] - 0.6 + 9.1 * zoom], target: [focus[0], 0, focus[1] - 0.6], fov: FOV };
   }
 
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -77,7 +95,7 @@
     const enemies = new Map();
     for (const [id, kind, x, y, hp, slow] of data.e || []) enemies.set(id, { kind, x: x / 20, y: y / 20, hp: hp / 100, slow: Boolean(slow) });
     const players = new Map();
-    for (const [slot, x, y, aim, seq] of data.p || []) players.set(slot, { x: x / 100, y: y / 100, aim: aim / 100, seq });
+    for (const [slot, x, y, aim, seq, air] of data.p || []) players.set(slot, { x: x / 100, y: y / 100, aim: aim / 100, seq, air: (air || 0) / 20 });
     const boxes = (data.m || []).map(([id, x, y, fromX, fromY, age]) => ({ id, x: x / 20, y: y / 20, from: [fromX / 20, fromY / 20], age }));
     return { time, tick: data.tick, enemies, players, boxes };
   }
@@ -278,9 +296,10 @@
     }
   }
 
-  function avatarModel(out, x, y, yaw, slot, weapon, time, moving, kids = false) {
+  function avatarModel(out, x, y, yaw, slot, weapon, time, moving, kids = false, lift = 0) {
     const colour = rgb(playerColour(slot));
-    const part = placer(out, x, y, yaw);
+    const ground = placer(out, x, y, yaw);
+    const part = (shape, f, u, ...rest) => ground(shape, f, u + lift, ...rest);
     const stride = moving ? Math.sin(time * 12) : 0;
     for (const side of [-1, 1]) part("box", stride * side * 0.13, 0.17, side * 0.11, 0.15, 0.34, 0.13, DARK);
     part("box", 0, 0.55, 0, 0.26, 0.42, 0.38, colour);
@@ -306,7 +325,7 @@
     // A ring of light marks the team colour on the ground.
     for (let i = 0; i < 12; i += 1) {
       const a = (i / 12) * Math.PI * 2 + time;
-      part("box", Math.cos(a) * 0.48, 0.02, Math.sin(a) * 0.48, 0.1, 0.02, 0.1, colour, 1);
+      ground("box", Math.cos(a) * 0.48, 0.02, Math.sin(a) * 0.48, 0.1, 0.02, 0.1, colour, 1);
     }
   }
 
@@ -370,17 +389,8 @@
     }
   }
 
-  // LLNG-473: the drawing surface has at most about as many pixels as a 1080p screen. A
-  // large screen scales the picture up instead of shading two to four times the pixels.
-  const MAX_PIXELS = 1920 * 1080;
-  function renderSize(width, height, devicePixelRatio) {
-    const ratio = Math.min(1.5, devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / Math.max(1, width * height)));
-    return [Math.max(320, Math.round(width * ratio)), Math.max(240, Math.round(height * ratio))];
-  }
-
   const api = {
-    renderSize,
-    WIDTH, HEIGHT, AVATAR_SPEED, AVATAR_RADIUS, FOV, INSTANCE_FLOATS, PLAYER_COLOURS, rgb, playerColour, cellKey,
+    WIDTH, HEIGHT, AVATAR_SPEED, AVATAR_RADIUS, JUMP_TICKS, JUMP_SECONDS, CORE_BLOCKED, jumpHeight, clampZoom, FOV, INSTANCE_FLOATS, PLAYER_COLOURS, rgb, playerColour, cellKey,
     collides, stepAvatar, camera, groundPoint, parseSnapshot, sample, lerpAngle, boxMesh, coneMesh, sphereMesh,
     emptyParts, placer, BOX_FLIGHT_TICKS, boxPosition, manaBoxModel, shieldModel, wallModel, towerModel, enemyModel, avatarModel, coreModel, sceneryModel,
   };

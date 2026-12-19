@@ -12,6 +12,10 @@
   const DELAY_MS = 130;
   const SEND_GAP_MS = 75;
   const KEEPALIVE_MS = 400;
+  // A plan is sent when it changes and repeated while it stays; others drop a silent one.
+  const PLAN_GAP_MS = 100;
+  const PLAN_REPEAT_MS = 1500;
+  const PLAN_KEEP_MS = 4000;
   const STAGE_MIN_PX = 340;
   const STAGE_BOTTOM_PX = 44;
 
@@ -21,7 +25,7 @@
     ["bulwark-leave", "ui.bulwark_leave", "Leave"], ["bulwark-start", "ui.bulwark_start", "Start"],
     ["bulwark-rematch", "ui.bulwark_rematch", "Play again"], ["bulwark-ready", "ui.bulwark_ready", "Ready (R)"],
     ["bulwark-players-label", "ui.bulwark_players", "Defenders"],
-    ["bulwark-keys", "ui.bulwark_keys", "WASD or arrows move, mouse aims, hold the button or space to fire. 1–4 build, 5 upgrades, 6 sells, 7 strengthens the shield, Esc back to the weapon, Q switches the weapon, R ready, V camera."],
+    ["bulwark-keys", "ui.bulwark_keys", "WASD or arrows move, space jumps over walls and towers, the mouse aims, hold its button to fire. Wheel or + and - zoom. 1–4 build, 5 upgrades, 6 sells, 7 strengthens the shield, Esc back to the weapon, Q switches the weapon, R ready, V camera."],
   ];
   const TOOLS = [
     ["wall", "ui.bulwark_tool_wall", "Wall"], ["gun", "ui.bulwark_tool_gun", "Gun tower"],
@@ -45,6 +49,15 @@
       if (axis) { x += axis[0]; y += axis[1]; }
     }
     return [Math.sign(x), Math.sign(y)];
+  }
+
+  function planMessage(plan, sent, now) {
+    const key = plan ? `${plan.tool},${plan.x},${plan.y}` : "";
+    if (key === sent.key && (!plan || now - sent.at < PLAN_REPEAT_MS)) return null;
+    if (now - sent.at < PLAN_GAP_MS) return null;
+    sent.key = key;
+    sent.at = now;
+    return plan || { tool: "" };
   }
 
   function statusLine(t, round, selfId) {
@@ -80,12 +93,13 @@
     let shared = { round: null, clientId: "", canManage: false, rules: null };
     const board = { structures: new Map(), routes: [], blocked: new Set() };
     let snapshots = [];
-    const self = { x: 0, y: 0, aim: 0, history: [], lag: 100, known: false };
-    const input = { held: new Set(), mouse: null, firing: false, space: false, seq: 0, sent: "", sentAt: 0, sentTimes: new Map() };
+    const self = { x: 0, y: 0, aim: 0, history: [], lag: 100, known: false, jumpUntil: 0 };
+    const input = { held: new Set(), mouse: null, firing: false, jump: 0, seq: 0, sent: "", sentAt: 0, sentTimes: new Map() };
     const scene = {
       renderer: null, ctx2d: null, setup: false, frame: 0, last: 0, camera: "follow", tool: "", hover: null, cam: null,
       effects: [], sparks: [], recoil: new Map(), towerAim: new Map(), heading: new Map(), scenery: null,
       message: "", buildEnd: 0, resumeEnd: 0, leakUntil: 0,
+      zoom: 1, plans: new Map(), planSent: { key: "", at: -1e9 },
     };
     let controls = null;
 
@@ -252,8 +266,8 @@
     function sendInput(now) {
       if (!playing() || frozen()) return;
       const [x, y] = moveFrom(input.held);
-      const fire = input.space || (input.firing && !(scene.tool && building()));
-      const report = `${x},${y},${fire},${fire ? Math.round(self.aim * 20) : ""}`;
+      const fire = input.firing && !(scene.tool && building());
+      const report = `${x},${y},${fire},${fire ? Math.round(self.aim * 20) : ""},${input.jump}`;
       const moving = x || y || fire;
       const changed = report !== input.sent;
       if (now - input.sentAt < SEND_GAP_MS || (!changed && !(moving && now - input.sentAt > KEEPALIVE_MS))) return;
@@ -264,14 +278,47 @@
       if (input.sentTimes.size > 40) input.sentTimes.delete(input.sentTimes.keys().next().value);
       const dist = input.mouse ? Math.hypot(input.mouse[0] - self.x, input.mouse[1] - self.y) : 5;
       ctx.partyAction("bulwark.input", {
-        round: shared.round.id, seq: input.seq, x, y, aim: self.aim, dist: Math.min(40, dist), fire,
+        round: shared.round.id, seq: input.seq, x, y, aim: self.aim, dist: Math.min(40, dist), fire, jump: input.jump,
       }).catch(() => {});
     }
 
     function release() {
       input.held.clear();
       input.firing = false;
-      input.space = false;
+    }
+
+    function jump() {
+      const now = performance.now();
+      if (!playing() || frozen() || now < self.jumpUntil) return;
+      self.jumpUntil = now + Core.JUMP_SECONDS * 1000;
+      input.jump = Math.max(input.jump + 1, Date.now());
+      input.sentAt = 0; // leave at once
+      sendInput(now);
+    }
+
+    function sendPlan(now) {
+      if (!playing() || frozen()) return;
+      const cell = scene.tool && building() && scene.hover;
+      const message = planMessage(cell ? { tool: scene.tool, x: cell[0], y: cell[1] } : null, scene.planSent, now);
+      if (message) ctx.partyAction("bulwark.plan", { round: shared.round.id, ...message }).catch(() => {});
+    }
+
+    function onPlan(data) {
+      if (!shared.round || data.round !== shared.round.id || data.slot === me()?.slot) return;
+      if (data.tool) scene.plans.set(data.slot, { ...data, at: performance.now() });
+      else scene.plans.delete(data.slot);
+      ensureLoop();
+    }
+
+    // What the others are about to build.
+    function otherPlans(now) {
+      for (const [slot, plan] of scene.plans) if (now - plan.at > PLAN_KEEP_MS || shared.round?.phase !== "build") scene.plans.delete(slot);
+      return [...scene.plans.values()];
+    }
+
+    function zoom(factor) {
+      scene.zoom = Core.clampZoom(scene.zoom * factor);
+      ensureLoop();
     }
 
     function chooseTool(tool) {
@@ -325,6 +372,7 @@
     }
 
     function fitStage() {
+      if (document.body.classList.contains("minigame-fullscreen")) return; // fullscreen.js sizes it
       const stage = node("bulwark-stage");
       const top = stage.getBoundingClientRect().top + window.scrollY;
       const height = `${Math.max(STAGE_MIN_PX, Math.floor(window.innerHeight - top - STAGE_BOTTOM_PX))}px`;
@@ -335,7 +383,7 @@
       fitStage();
       const canvas = node("bulwark-canvas");
       const box = canvas.parentElement.getBoundingClientRect();
-      const [width, height] = Core.renderSize(box.width, box.height, window.devicePixelRatio);
+      const [width, height] = Controls.renderSize(box.width, box.height, window.devicePixelRatio);
       if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
     }
 
@@ -344,7 +392,7 @@
       scene.last = now;
       if (!playing() || frozen() || !self.known) return dt;
       const [mx, my] = moveFrom(input.held);
-      if (mx || my) [self.x, self.y] = Core.stepAvatar(self.x, self.y, mx, my, dt, board.blocked);
+      if (mx || my) [self.x, self.y] = Core.stepAvatar(self.x, self.y, mx, my, dt, now < self.jumpUntil ? Core.CORE_BLOCKED : board.blocked);
       if (input.mouse) self.aim = Math.atan2(input.mouse[1] - self.y, input.mouse[0] - self.x);
       else if (mx || my) self.aim = Math.atan2(my, mx);
       self.history.push({ time: now, x: self.x, y: self.y });
@@ -407,7 +455,10 @@
         const before = scene.heading.get(`p${player.slot}`);
         const walking = own ? moving : Boolean(before) && Math.hypot(before[0] - pose.x, before[1] - pose.y) > 0.01;
         scene.heading.set(`p${player.slot}`, [pose.x, pose.y]);
-        Core.avatarModel(solid, pose.x, pose.y, pose.aim, player.slot, player.weapon, time, walking, kids());
+        const left = pose === self ? (self.jumpUntil - now) / 1000 : pose.air || 0;
+        const standing = Core.collides(pose.x, pose.y, board.blocked) ? 0.9 : 0;
+        const lift = left > 0 ? Math.max(Core.jumpHeight(left), standing) : standing;
+        Core.avatarModel(solid, pose.x, pose.y, pose.aim, player.slot, player.weapon, time, walking, kids(), lift);
         if (own) focus = [pose.x, pose.y];
       }
 
@@ -454,6 +505,13 @@
         Core.placer(glow, spark.x + spark.vx * age, spark.z + spark.vz * age, age * 9)("box", 0, y, 0, 0.09, 0.09, 0.09, spark.colour, 1 - age / 0.9);
       }
 
+      for (const plan of otherPlans(now)) {
+        const colour = plan.tool === "sell" ? [1, 0.3, 0.2] : Core.rgb(Core.playerColour(plan.slot));
+        const mark = Core.placer(glow, plan.x + 0.5, plan.y + 0.5, 0);
+        mark("box", 0, 0.07, 0, 0.94, 0.08, 0.94, colour, 0.3);
+        for (const [dx, dz] of [[-0.42, -0.42], [-0.42, 0.42], [0.42, -0.42], [0.42, 0.42]]) mark("box", dx, 0.45, dz, 0.09, 0.75, 0.09, colour, 0.75);
+      }
+
       // What the chosen tool would do on the cell under the mouse.
       if (scene.tool && building() && scene.hover) {
         const [x, y] = scene.hover;
@@ -468,7 +526,7 @@
         }
       }
 
-      scene.cam = Core.camera(focus ? scene.camera : "map", focus, canvas.width / canvas.height);
+      scene.cam = Core.camera(focus ? scene.camera : "map", focus, canvas.width / canvas.height, scene.zoom);
       scene.renderer.draw({
         cam: scene.cam, solid, glow, lights, time, wave: round ? Math.max(1, next) : 1,
         grid: !round || round.phase === "build" || round.status === "lobby",
@@ -505,6 +563,10 @@
         const pose = own ? self : latest?.players.get(player.slot);
         if (pose) rect(pose.x, pose.y, 0.7, Core.playerColour(player.slot));
       }
+      for (const plan of otherPlans(performance.now())) {
+        context.strokeStyle = Core.playerColour(plan.slot);
+        context.strokeRect(left + plan.x * cell, top + plan.y * cell, cell, cell);
+      }
       if (scene.tool && scene.hover) rect(scene.hover[0] + 0.5, scene.hover[1] + 0.5, 1, "rgba(80,255,160,0.35)");
     }
 
@@ -513,6 +575,7 @@
       if (!ctx.isActive()) { release(); window.LLNGFx?.setBusy(false); return; }
       resize();
       advance(now);
+      sendPlan(now);
       if (scene.renderer) drawScene(now);
       else if (scene.ctx2d) draw2d();
       renderHud(now);
@@ -674,18 +737,18 @@
       const key = event.key.toLowerCase();
       if (!down) {
         input.held.delete(key);
-        if (key === " ") input.space = false;
         return;
       }
       if (!ctx.isActive() || !playing() || event.ctrlKey || event.altKey || event.metaKey) return;
       if (event.target.closest?.("input, textarea, select")) return;
       const tool = TOOLS[Number(key) - 1];
       if (KEY_AXES[key]) input.held.add(key);
-      else if (key === " ") input.space = true;
+      else if (key === " ") { if (!event.repeat) jump(); }
+      else if (key === "+" || key === "-") zoom(key === "+" ? 1 / 1.2 : 1.2);
       else if (event.repeat) return;
       else if (tool) { if (building() || tool[0] === "upgrade") chooseTool(tool[0]); }
       else if (key === "7") action("shield");
-      else if (key === "escape") { scene.tool = ""; render(); }
+      else if (key === "escape" && scene.tool) { scene.tool = ""; render(); }
       else if (key === "r") { if (building()) action("ready"); }
       else if (key === "v") node("bulwark-camera").click();
       else if (key === "q") {
@@ -702,6 +765,14 @@
       });
       ctx.onPartyEvent("bulwark.round", () => load().catch(() => {}));
       ctx.onPartyEvent("bulwark.board", onBoard);
+      ctx.onPartyEvent("bulwark.plan", onPlan);
+      node("bulwark-zoom-in").addEventListener("click", () => zoom(1 / 1.25));
+      node("bulwark-zoom-out").addEventListener("click", () => zoom(1.25));
+      node("bulwark-canvas").addEventListener("wheel", (event) => {
+        event.preventDefault();
+        zoom(Math.exp(Math.max(-200, Math.min(200, event.deltaY)) * 0.0015));
+        pointer(event);
+      }, { passive: false });
       ctx.onPartyEvent("bulwark.tick", onTick);
       for (const type of ["party.resync", "games.resync"]) ctx.onPartyEvent(type, () => load().catch(() => {}));
       for (const name of ["create", "join", "leave", "start", "rematch", "ready"]) {
@@ -738,7 +809,7 @@
     return { applyText, load: () => load().then(ensureLoop), bind };
   }
 
-  const api = { create, moveFrom, statusLine, incomeText };
+  const api = { create, moveFrom, planMessage, statusLine, incomeText };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.BulwarkUI = api;
 })();

@@ -5,6 +5,19 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.027
+
+### 2026-12-19
+
+- LLNG-484: Bulwark shows where the other defenders are about to build.
+- LLNG-485: Bulwark can be zoomed with the mouse wheel, the + and - keys or two buttons.
+- LLNG-486: In Bulwark the space bar jumps over walls and towers; shooting uses the mouse button.
+- LLNG-487: Every minigame has a fullscreen view that keeps its controls visible.
+- LLNG-488: In kids mode the game sounds are softer.
+- LLNG-483: Fix in Arcfall: sometimes a shot was not shown and the picture stood still until the impact. An arrow at the top edge now shows where a charge is while it flies above the field.
+- LLNG-482: Pulseball and Skidfire need much less drawing time per frame and move evenly instead of jerking.
+- LLNG-482: Glowtrail, Pulseball, and Skidfire draw at most at about 1080p on large screens and scale the picture up, and the animated background rests while a round runs. Glowtrail also does much less work per frame and stops redrawing a finished heat.
+
 ## 0.8.026
 
 ### 2026-12-19

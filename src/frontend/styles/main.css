@@ -2902,3 +2902,12 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 body.kids-mode .game-card-add-local,
 body.kids-mode #edit-local-game-btn,
 body.kids-mode .extra-sync { display: none !important; }
+
+/* LLNG-487: a minigame fills the window. */
+body.minigame-fullscreen { overflow: hidden; }
+body.minigame-fullscreen #minigames-panel { position: fixed; inset: 0; z-index: 950; max-width: none; margin: 0; padding: 0.5rem 0.9rem; overflow: auto; background: var(--bg, #070b14); }
+body.minigame-fullscreen #minigames-panel .minigame-rooms,
+body.minigame-fullscreen #minigames-panel [id$="-rules"] { display: none; }
+body.minigame-fullscreen #minigames-panel .party-toolbar { gap: 0.5rem; margin-block: 0.25rem; }
+body.minigame-fullscreen #minigames-panel .settings-hint { margin-block: 0.2rem; }
+#minigames-fullscreen { margin-left: auto; }

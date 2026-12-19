@@ -236,7 +236,7 @@ The music comes out of the server machine: press **Play on this device** there. 
 
 ![Rowstorm minigame before a round](../assets/screenshots/en/party-minigames.webp)
 
-The **Minigames** tab holds the built-in multiplayer games. While someone plays, the party lobby shows it ("plays Rowstorm since …"), unless that player has switched off sharing what they play. Each game shows its playing field as soon as you open it: the empty arena, court or ridge before a round, and in the lobby what the host has set up.
+The **Minigames** tab holds the built-in multiplayer games. While someone plays, the party lobby shows it ("plays Rowstorm since …"), unless that player has switched off sharing what they play. Each game shows its playing field as soon as you open it: the empty arena, court or ridge before a round, and in the lobby what the host has set up. On large screens the games draw at about 1080p at most and scale the picture up; the animated background rests during a round.
 
 ![Glowtrail opened without a round: the empty arena](../assets/screenshots/en/party-glowtrail-idle.webp)
 
@@ -266,7 +266,11 @@ Every game has the same control bar above the playing field:
 - **Pause** / **Resume** (key **P**) holds the game for everyone. Every player in the round can pause; the status line says who did. After resuming, the game waits 1.5 seconds before it carries on, so nobody is caught off guard. Countdowns and the serve hold continue where they stopped. Nobody drops out of a paused Rowstorm round: a player whose connection breaks during the pause gets the usual ten seconds only once the round runs again.
 - **Stop** ends the running game for everyone. A stopped game has no winner, adds no win and cannot be entered into a tournament; at the card tables the deal scores nothing and the next deal can follow.
 - **Reset** starts the game again from the beginning with the same players: a new heat or match, fresh fields or a fresh first deal, and the win count or score sheet starts at zero.
+- **Fullscreen** (beside the tabs) lets the minigame fill the window with all its controls; **Leave fullscreen** or **Esc** brings the launcher back.
+- In kids mode the sounds are softer.
 - **Sound on** / **Sound off** (key **M**) switches the game sounds for all minigames in this window. The setting is remembered. Sounds are short synthesized tones and play only for the game that is in view.
+
+![Bulwark filling the window](../assets/screenshots/en/party-minigame-fullscreen.webp)
 
 Stop and reset ask before they act. Only whoever opened the round, a party manager or the server can stop or reset. When practising Rowstorm alone, pause, stop and reset only affect your own window and do not ask.
 
@@ -386,7 +390,7 @@ On touch screens buttons for steering, gas, brake and both item directions appea
 
 ![Arcfall duel with bots, a charge in flight](../assets/screenshots/en/party-arcfall.webp)
 
-Turn-based artillery for two to six turrets; free places are filled with bots. Each round has a new, randomly generated ridge, and the turrets stand spread over it in random turn order. Whoever's turn it is sets the **angle** (0° right, 90° straight up, 180° left) and the **power** and fires. The charge flies a real ballistic curve: gravity pulls it down, and the **wind** of this turn pushes it sideways (shown with its strength and an arrow at the top; it changes every turn). Ground and turrets stop it.
+Turn-based artillery for two to six turrets; free places are filled with bots. Each round has a new, randomly generated ridge, and the turrets stand spread over it in random turn order. Whoever's turn it is sets the **angle** (0° right, 90° straight up, 180° left) and the **power** and fires. The charge flies a real ballistic curve: gravity pulls it down, and the **wind** of this turn pushes it sideways (shown with its strength and an arrow at the top; it changes every turn). Ground and turrets stop it. While it flies above the picture, an arrow at the top edge shows where it is.
 
 The blast tears a round crater into the ridge and hurts every turret in its radius, the more the closer; a direct hit adds bonus damage. A turret whose ground is blown away falls, and a deep fall hurts too. A turret at 0 HP is out. Whoever still stands at the end wins the round; if the last two go down with the same shot, nobody wins. Each turn lasts at most 30 seconds, otherwise it is lost. The dotted line shows your own last shot, so you can correct your aim. Faint streaks in the sky drift with the wind: the stronger it blows, the more of them and the faster.
 
@@ -460,12 +464,16 @@ Towers can be upgraded twice, also during a wave.
 
 Attackers: walkers, fast **runners** (from wave 2), armoured **brutes** (3), **flyers** that ignore walls (4) and a **boss** every fifth wave. They get tougher every wave, more gates open in waves 3, 6 and 9, and bigger teams face more of them.
 
+While someone picks the place for a wall, tower, upgrade or sale, the others see that cell marked in the player's colour.
+
 ![Bulwark seen by the follow camera](../assets/screenshots/en/party-bulwark-follow.webp)
 
 | Key | Action |
 | --- | --- |
 | WASD or arrows | move |
-| Mouse, button or space held | aim and fire |
+| Mouse, button held | aim and fire |
+| Space | jump over walls and towers |
+| Wheel, + / − (also as buttons) | zoom in and out |
 | 1–4, then click | build a wall or tower |
 | 5 / 6, then click | upgrade / sell |
 | 7 | next shield level |

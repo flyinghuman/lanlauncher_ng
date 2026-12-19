@@ -74,6 +74,7 @@ class PartyBulwark:
             ("bulwark.start", self._start),
             ("bulwark.rematch", self._rematch),
             ("bulwark.input", self._input),
+            ("bulwark.plan", self._plan),
             ("bulwark.build", self._build),
             ("bulwark.upgrade", self._upgrade),
             ("bulwark.sell", self._sell),
@@ -200,7 +201,7 @@ class PartyBulwark:
         return {
             "name": name, "slot": slot, "mana": mana, "weapon": "carbine", "owned": {"carbine"}, "power": 1,
             "ready": False, "kills": 0, "x": 0.0, "y": 0.0, "aim": 0.0, "dist": 5.0, "mx": 0.0, "my": 0.0,
-            "fire": False, "cooldown": 0, "input_tick": 0, "input_seq": 0,
+            "fire": False, "cooldown": 0, "input_tick": 0, "input_seq": 0, "jump_id": 0, "jump_until": 0,
         }
 
     def _free_slot_locked(self, game: dict) -> int:
@@ -316,7 +317,9 @@ class PartyBulwark:
         aim = _number(payload.get("aim"), -math.tau, math.tau)
         dist = _number(payload.get("dist"), 0, 40)
         fire = payload.get("fire")
-        if not isinstance(fire, bool):
+        # The window numbers its jumps; a new number starts one.
+        jump = payload.get("jump", 0)
+        if not isinstance(fire, bool) or type(jump) is not int:
             return {"ok": False, "message": "party_action_invalid"}
         with self._lock:
             game = self._current_locked(payload, "running")
@@ -326,6 +329,22 @@ class PartyBulwark:
             self._offline_ids.discard(client.client_id)
             if gameflow.newer_input(player, payload):
                 player.update(mx=mx, my=my, aim=aim, dist=dist, fire=fire, input_tick=game["tick"])
+                if jump > player["jump_id"]:
+                    player["jump_id"] = jump
+                    if game["tick"] >= player["jump_until"]:
+                        player["jump_until"] = game["tick"] + R.JUMP_TICKS
+        return {"ok": True, "message": "ok"}
+
+    def _plan(self, client: PartyClient, payload: dict) -> dict:
+        """What a defender is about to build: shown to the others, kept nowhere."""
+        tool = payload.get("tool")
+        if tool not in ("", "upgrade", "sell") and tool not in tuple(R.STRUCTURES):
+            raise ValueError("party_action_invalid")
+        cell = list(self._cell(payload)) if tool else [0, 0]
+        with self._lock:
+            game, player = self._member_locked(client, payload)
+            data = {"round": game["id"], "slot": player["slot"], "tool": tool, "x": cell[0], "y": cell[1]}
+        self._service.game_bus.publish("bulwark.plan", data)
         return {"ok": True, "message": "ok"}
 
     # -- building -------------------------------------------------------------
@@ -603,7 +622,7 @@ class PartyBulwark:
             ],
             "p": [
                 [player["slot"], round(player["x"] * 100), round(player["y"] * 100), round(player["aim"] * 100),
-                 player["input_seq"]]
+                 player["input_seq"], max(0, player["jump_until"] - game["tick"])]
                 for player in game["players"].values()
             ],
             # Where a box lies, where it came from and how long ago (for the flight).
@@ -621,8 +640,10 @@ class PartyBulwark:
             if game["tick"] - player["input_tick"] > INPUT_TIMEOUT_TICKS:
                 player.update(mx=0.0, my=0.0, fire=False)
             if player["mx"] or player["my"]:
+                # In the air only the core is in the way.
+                walls = set(R.CORE_CELLS) if game["tick"] < player["jump_until"] else blocked
                 player["x"], player["y"] = R.step_avatar(
-                    player["x"], player["y"], player["mx"], player["my"], TICK_SECONDS, blocked)
+                    player["x"], player["y"], player["mx"], player["my"], TICK_SECONDS, walls)
 
     def _hit_locked(self, game: dict, key: int, damage: float, effects: list, shooter: dict | None = None) -> None:
         enemy = game["enemies"].get(key)

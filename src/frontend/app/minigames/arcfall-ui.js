@@ -65,7 +65,8 @@
   // Where the charge is after ms of flight (between the samples), and whether it landed.
   function pathAt(shot, ms) {
     const path = shot.path;
-    const position = ms / shot.sample_ms;
+    // Never before the launch: a frame's time stamp can be a little older than the shot.
+    const position = Math.max(0, ms) / shot.sample_ms;
     if (position >= path.length - 1) return { x: path[path.length - 1][0], y: path[path.length - 1][1], done: true, index: path.length - 1 };
     const index = Math.floor(position);
     const share = position - index;
@@ -217,7 +218,7 @@
 
     function shotMs(now) {
       if (!view.shot) return 0;
-      return view.flightPaused ? view.heldMs : view.heldMs + (now - view.shotAt);
+      return view.flightPaused ? view.heldMs : view.heldMs + Math.max(0, now - view.shotAt);
     }
 
     // One landing (the charge itself or one of its parts): crater, flash, sound, once.
@@ -427,6 +428,10 @@
         const ms = shotMs(now);
         const state = shotAt(shot, ms);
         collect(shot, ms);
+        // A steep shot leaves the top of the picture: an arrow at the edge shows where it is.
+        for (const flying of [state.main, ...state.parts]) {
+          if (flying && !flying.done && flying.y > worldH) drawAbove(g, scale, sx(flying.x));
+        }
         const size = { nova: 7, splitter: 4.5, drill: 5.5 }[shot.weapon] || 5;
         if (state.main) drawCharge(g, scale, sx, sy, shot.path, state.main, size);
         else if (!shot.splitShown) {
@@ -462,6 +467,15 @@
         g.restore();
       }
       if (["running", "finished"].includes(round.status)) drawHud(g, now, scale);
+    }
+
+    function drawAbove(g, scale, x) {
+      g.fillStyle = kids() ? "#8fd8ff" : "#fff0a0";
+      g.beginPath();
+      g.moveTo(x, 4 * scale);
+      g.lineTo(x - 11 * scale, 24 * scale);
+      g.lineTo(x + 11 * scale, 24 * scale);
+      g.fill();
     }
 
     function drawCharge(g, scale, sx, sy, path, position, size) {
@@ -697,10 +711,11 @@
     function frame(now) {
       scene.frame = 0;
       if (!ctx.isActive() || !shared.round || shared.round.status === "lobby") return;
+      // Asked for first: an error while drawing must not freeze the picture for good.
+      scene.frame = window.requestAnimationFrame(frame);
       resize();
       draw(now);
       renderOverlay();
-      scene.frame = window.requestAnimationFrame(frame);
     }
 
     function ensureLoop() {

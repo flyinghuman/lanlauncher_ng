@@ -123,7 +123,54 @@
     return { update, applyText: render, state };
   }
 
-  const api = { create, flowText, overlayText, flowCue, fill, TEXT };
+  // LLNG-473: the drawing surface has at most about as many pixels as a 1080p screen. A
+  // large screen scales the picture up instead of shading two to four times the pixels.
+  const MAX_PIXELS = 1920 * 1080;
+  function renderSize(width, height, devicePixelRatio) {
+    const ratio = Math.min(1.5, devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / Math.max(1, width * height)));
+    return [Math.max(320, Math.round(width * ratio)), Math.max(240, Math.round(height * ratio))];
+  }
+
+  // LLNG-483: drawings with a blurred glow are expensive; each is made once and then
+  // only copied. paint draws around (0, 0); scale is the pixels per unit on screen.
+  const sprites = new Map();
+  function sprite(key, width, height, scale, paint) {
+    const id = `${key}@${scale.toFixed(3)}`;
+    let canvas = sprites.get(id);
+    if (!canvas) {
+      if (sprites.size >= 200) sprites.clear();
+      canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(width * scale);
+      canvas.height = Math.ceil(height * scale);
+      const g = canvas.getContext("2d");
+      g.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
+      paint(g);
+      sprites.set(id, canvas);
+    }
+    return canvas;
+  }
+
+  // Where to draw a moving thing: it keeps its pace (vx, vy per second) and a correction
+  // from the server fades in instead of making it jump. A large one is taken at once.
+  const EASE_MS = 80;
+  const SNAP = 90;
+  function follow(shown, key, x, y, vx, vy, now) {
+    const last = shown.get(key);
+    let px = x, py = y;
+    if (last) {
+      const seconds = Math.min(0.1, Math.max(0, (now - last.at) / 1000));
+      const ex = last.x + vx * seconds - x, ey = last.y + vy * seconds - y;
+      if (Math.hypot(ex, ey) < SNAP) {
+        const keep = Math.exp((-seconds * 1000) / EASE_MS);
+        px = x + ex * keep;
+        py = y + ey * keep;
+      }
+    }
+    shown.set(key, { x: px, y: py, at: now });
+    return [px, py];
+  }
+
+  const api = { create, flowText, overlayText, flowCue, fill, renderSize, sprite, follow, TEXT };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.MinigameControls = api;
 })();

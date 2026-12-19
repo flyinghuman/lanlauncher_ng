@@ -113,7 +113,7 @@
     const held = new Set();
     const live = {
       base: null, baseAt: 0, own: null, ownAt: 0, history: [], sent: null, rtt: 30,
-      effects: [], trails: new Map(), camera: null,
+      effects: [], trails: new Map(), camera: null, shown: new Map(),
     };
     const scene = { ctx2d: null, frame: 0, message: "", countdownEnd: 0, resumeEnd: 0, shownCount: "", camera: "" };
 
@@ -226,8 +226,7 @@
     function resize() {
       const canvas = node("skidfire-canvas");
       const box = canvas.parentElement.getBoundingClientRect();
-      const ratio = Math.min(2, window.devicePixelRatio || 1);
-      const width = Math.max(320, Math.round(box.width * ratio));
+      const [width] = Controls.renderSize(box.width, box.width * 0.6, window.devicePixelRatio);
       const height = Math.round(width * 0.6);
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
@@ -247,6 +246,15 @@
         const car = own ? { ...server, ...live.own } : {
           ...server, x: server.x + Math.cos(server.angle) * server.speed * elapsed, y: server.y + Math.sin(server.angle) * server.speed * elapsed,
         };
+        const still = frozen() || shared.round.status !== "running" || Boolean(server.place);
+        const vx = still ? 0 : Math.cos(car.angle) * car.speed, vy = still ? 0 : Math.sin(car.angle) * car.speed;
+        if (own) {
+          // The own car moves in fixed ticks: add the time since the last one, or it stutters.
+          const rest = Math.min(C.TICK, Math.max(0, (now - live.ownAt) / 1000));
+          car.x += vx * rest;
+          car.y += vy * rest;
+        }
+        [car.x, car.y] = Controls.follow(live.shown, player.slot, car.x, car.y, vx, vy, now);
         result.push({ player, car, own: Boolean(own), mine: Boolean(mine) && player.slot === mine.slot });
       }
       return result;
@@ -258,7 +266,29 @@
       g.closePath();
     }
 
-    function drawTrack(g, now) {
+    const WORLD_MARGIN = 40;
+    function worldLayer(scale) {
+      const detail = scale; // the size on screen: copying it must not resample
+      const cache = scene.world;
+      if (cache && cache.geometry === geometry && cache.detail === detail) return cache.canvas;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil((C.WORLD_W + 2 * WORLD_MARGIN) * detail);
+      canvas.height = Math.ceil((C.WORLD_H + 2 * WORLD_MARGIN) * detail);
+      const g = canvas.getContext("2d");
+      g.setTransform(detail, 0, 0, detail, WORLD_MARGIN * detail, WORLD_MARGIN * detail);
+      g.strokeStyle = "rgba(34,229,255,0.06)";
+      g.lineWidth = 1 / detail;
+      for (let x = 0; x <= C.WORLD_W; x += 100) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, C.WORLD_H); g.stroke(); }
+      for (let y = 0; y <= C.WORLD_H; y += 100) { g.beginPath(); g.moveTo(0, y); g.lineTo(C.WORLD_W, y); g.stroke(); }
+      g.strokeStyle = "rgba(255,61,242,0.4)";
+      g.lineWidth = 4;
+      g.strokeRect(0, 0, C.WORLD_W, C.WORLD_H);
+      paintTrack(g);
+      scene.world = { geometry, detail, canvas };
+      return canvas;
+    }
+
+    function paintTrack(g) {
       const width = geometry.width;
       g.lineJoin = "round";
       g.lineCap = "round";
@@ -295,7 +325,10 @@
         }
       }
       g.restore();
-      // Item boxes, turning slowly.
+    }
+
+    // Item boxes, turning slowly.
+    function drawBoxes(g, now) {
       // In the preview (no race data yet) every box is shown.
       const ready = live.base ? live.base.boxes || "" : null;
       geometry.boxes.forEach(([x, y], index) => {
@@ -303,10 +336,12 @@
         g.save();
         g.translate(x, y);
         g.rotate(now / 600 + index);
-        g.shadowColor = "#ffb020";
-        g.shadowBlur = 16;
-        g.fillStyle = "rgba(255,176,32,0.85)";
-        g.fillRect(-12, -12, 24, 24);
+        g.drawImage(Controls.sprite("box", 64, 64, scene.scale, (c) => {
+          c.shadowColor = "#ffb020";
+          c.shadowBlur = 16;
+          c.fillStyle = "rgba(255,176,32,0.85)";
+          c.fillRect(-12, -12, 24, 24);
+        }), -32, -32, 64, 64);
         g.rotate(-(now / 600 + index));
         g.fillStyle = "#0a0d14";
         g.font = "800 16px system-ui, sans-serif";
@@ -328,14 +363,15 @@
           g.ellipse(x, y, 34, 26, 0.6, 0, Math.PI * 2);
           g.fill();
         } else {
-          g.save();
-          g.shadowColor = "#ff3d5a";
-          g.shadowBlur = armed && Math.floor(now / 250) % 2 ? 18 : 4;
-          g.fillStyle = armed ? "#ff3d5a" : "#7a2a35";
-          g.beginPath();
-          g.arc(x, y, 9, 0, Math.PI * 2);
-          g.fill();
-          g.restore();
+          const glow = armed && Math.floor(now / 250) % 2 ? 18 : 4;
+          g.drawImage(Controls.sprite(`mine:${armed}:${glow}`, 56, 56, scene.scale, (c) => {
+            c.shadowColor = "#ff3d5a";
+            c.shadowBlur = glow;
+            c.fillStyle = armed ? "#ff3d5a" : "#7a2a35";
+            c.beginPath();
+            c.arc(0, 0, 9, 0, Math.PI * 2);
+            c.fill();
+          }), x - 28, y - 28, 56, 56);
         }
       }
       const elapsed = frozen() ? 0 : Math.min(0.1, (now - live.baseAt) / 1000);
@@ -356,16 +392,38 @@
         g.save();
         g.translate(x, y);
         g.rotate(angle);
-        g.shadowColor = "#ffa03c";
-        g.shadowBlur = 14;
-        g.fillStyle = "#ffe3b0";
-        g.beginPath();
-        g.moveTo(12, 0); g.lineTo(-8, -6); g.lineTo(-8, 6);
-        g.closePath();
-        g.fill();
+        g.drawImage(Controls.sprite("missile", 64, 48, scene.scale, (c) => {
+          c.shadowColor = "#ffa03c";
+          c.shadowBlur = 14;
+          c.fillStyle = "#ffe3b0";
+          c.beginPath();
+          c.moveTo(12, 0); c.lineTo(-8, -6); c.lineTo(-8, 6);
+          c.closePath();
+          c.fill();
+        }), -32, -24, 64, 48);
         g.restore();
       }
       for (const id of live.trails.keys()) if (!seen.has(id)) live.trails.delete(id);
+    }
+
+    function paintCar(g, colour, own) {
+      g.shadowColor = colour;
+      g.shadowBlur = own ? 22 : 12;
+      g.fillStyle = colour;
+      g.beginPath();
+      g.roundRect(-18, -10, 36, 20, 6);
+      g.fill();
+      g.shadowBlur = 0;
+      g.fillStyle = "rgba(5,10,20,0.85)";
+      g.fillRect(-2, -8, 10, 16);
+      g.fillStyle = "#fff8d0";
+      g.fillRect(15, -8, 3, 4);
+      g.fillRect(15, 4, 3, 4);
+      if (own) {
+        g.strokeStyle = "#ffffff";
+        g.lineWidth = 2;
+        g.strokeRect(-18, -10, 36, 20);
+      }
     }
 
     function drawCar(g, entry, now) {
@@ -385,23 +443,7 @@
         g.moveTo(-18, -5); g.lineTo(-18 - flame, 0); g.lineTo(-18, 5);
         g.fill();
       }
-      g.shadowColor = colour;
-      g.shadowBlur = own ? 22 : 12;
-      g.fillStyle = colour;
-      g.beginPath();
-      g.roundRect(-18, -10, 36, 20, 6);
-      g.fill();
-      g.shadowBlur = 0;
-      g.fillStyle = "rgba(5,10,20,0.85)";
-      g.fillRect(-2, -8, 10, 16);
-      g.fillStyle = "#fff8d0";
-      g.fillRect(15, -8, 3, 4);
-      g.fillRect(15, 4, 3, 4);
-      if (own) {
-        g.strokeStyle = "#ffffff";
-        g.lineWidth = 2;
-        g.strokeRect(-18, -10, 36, 20);
-      }
+      g.drawImage(Controls.sprite(`car:${colour}:${own}`, 88, 72, scene.scale, (c) => paintCar(c, colour, own)), -44, -36, 88, 72);
       g.restore();
       if (car.shield > 0) {
         g.save();
@@ -484,12 +526,16 @@
       g.font = "800 26px system-ui, sans-serif";
       g.textAlign = "left";
       g.textBaseline = "top";
-      g.fillStyle = "#e9fbff";
-      g.shadowColor = "#22e5ff";
-      g.shadowBlur = 10;
-      g.fillText(fill(t("ui.skidfire_hud_lap", "Lap {lap}/{laps}"), { lap: Math.max(1, car.lap), laps: shared.round.laps }), 16, 14);
-      g.fillText(fill(t("ui.skidfire_hud_position", "Pos {place}/{cars}"), { place: order.indexOf(mine.slot) + 1, cars: order.length }), 16, 46);
-      g.shadowBlur = 0;
+      const line = (text, y) => g.drawImage(Controls.sprite(`hud:${text}`, 360, 56, 1, (c) => {
+        c.font = "800 26px system-ui, sans-serif";
+        c.textBaseline = "top";
+        c.fillStyle = "#e9fbff";
+        c.shadowColor = "#22e5ff";
+        c.shadowBlur = 10;
+        c.fillText(text, -164, -14);
+      }), 16 - 16, y - 14);
+      line(fill(t("ui.skidfire_hud_lap", "Lap {lap}/{laps}"), { lap: Math.max(1, car.lap), laps: shared.round.laps }), 14);
+      line(fill(t("ui.skidfire_hud_position", "Pos {place}/{cars}"), { place: order.indexOf(mine.slot) + 1, cars: order.length }), 46);
       const item = car.item;
       const boxX = width / 2 - 60;
       g.fillStyle = "rgba(3,6,13,0.75)";
@@ -529,15 +575,13 @@
         cy = C.WORLD_H / 2;
       }
       live.camera = { x: cx, y: cy };
-      g.setTransform(scale, 0, 0, scale, canvas.width / 2 - cx * scale, canvas.height / 2 - cy * scale);
-      g.strokeStyle = "rgba(34,229,255,0.06)";
-      g.lineWidth = 1 / scale;
-      for (let x = 0; x <= C.WORLD_W; x += 100) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, C.WORLD_H); g.stroke(); }
-      for (let y = 0; y <= C.WORLD_H; y += 100) { g.beginPath(); g.moveTo(0, y); g.lineTo(C.WORLD_W, y); g.stroke(); }
-      g.strokeStyle = "rgba(255,61,242,0.4)";
-      g.lineWidth = 4;
-      g.strokeRect(0, 0, C.WORLD_W, C.WORLD_H);
-      drawTrack(g, now);
+      // The camera sits on whole pixels, so the ground layer is a plain copy of the visible part.
+      const left = Math.round(canvas.width / 2 - cx * scale), top = Math.round(canvas.height / 2 - cy * scale);
+      g.drawImage(worldLayer(scale), Math.round(WORLD_MARGIN * scale) - left, Math.round(WORLD_MARGIN * scale) - top,
+        canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+      g.setTransform(scale, 0, 0, scale, left, top);
+      scene.scale = scale;
+      drawBoxes(g, now);
       drawHazards(g, now);
       for (const entry of cars) drawCar(g, entry, now);
       drawEffects(g, now);
@@ -573,13 +617,19 @@
 
     function frame(now) {
       scene.frame = 0;
-      if (!ctx.isActive() || !shared.round || shared.round.status === "lobby") return;
+      if (!ctx.isActive() || !shared.round || shared.round.status === "lobby") {
+        window.LLNGFx?.setBusy(false);
+        return;
+      }
+      // The animated background rests while a round is drawn (LLNG-482).
+      window.LLNGFx?.setBusy(shared.round.status !== "finished");
+      // Asked for first: an error while drawing must not freeze the picture for good.
+      scene.frame = window.requestAnimationFrame(frame);
       resize();
       stepOwn(now);
       draw(now);
       renderOverlay();
       if (live.sent === null && playing()) sendInput(true);
-      scene.frame = window.requestAnimationFrame(frame);
     }
 
     function ensureLoop() {
@@ -591,7 +641,7 @@
     // Without a race, and in the lobby, the chosen track is there as a still image:
     // everyone sees the layout the host picks before the start.
     function idleFrame() {
-      scene.ctx2d = scene.ctx2d || node("skidfire-canvas").getContext("2d");
+      scene.ctx2d = scene.ctx2d || node("skidfire-canvas").getContext("2d", { alpha: false });
       resize();
       draw(performance.now());
       const name = trackName(shared.round, preview.track);
@@ -726,7 +776,7 @@
       if (round?.status === "countdown") scene.countdownEnd = performance.now() + (round.countdown_ms || 0);
       scene.resumeEnd = performance.now() + (round?.resume_ms || 0);
       if (round?.snapshot) {
-        scene.ctx2d = scene.ctx2d || node("skidfire-canvas").getContext("2d");
+        scene.ctx2d = scene.ctx2d || node("skidfire-canvas").getContext("2d", { alpha: false });
         applySnapshot(round.snapshot, { reset: true });
       } else {
         live.base = null;
@@ -757,7 +807,7 @@
         round.status = "running";
         render();
       }
-      scene.ctx2d = scene.ctx2d || node("skidfire-canvas").getContext("2d");
+      scene.ctx2d = scene.ctx2d || node("skidfire-canvas").getContext("2d", { alpha: false });
       const before = JSON.stringify(data.order);
       const changedOrder = JSON.stringify(live.base?.order) !== before;
       applySnapshot(data);

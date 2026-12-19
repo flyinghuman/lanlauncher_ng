@@ -320,6 +320,16 @@ SHOTS: dict[str, tuple[str, float]] = {
         9.0,
     ),
     # The same defence seen by the follow camera next to the own figure.
+    # A minigame filling the window, with all its controls (LLNG-487).
+    "party-minigame-fullscreen": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="bulwark") + _ACT +
+        "await act('bulwark.create');"
+        "const id=(await act('bulwark.state')).round.id;"
+        "await act('bulwark.start',{round:id});"
+        "await new Promise(r=>setTimeout(r,800));"
+        "document.getElementById('minigames-fullscreen').click();",
+        2.5,
+    ),
     "party-bulwark-follow": (
         _TAB.format(tab="minigames") + _MINIGAME.format(game="bulwark") + _ACT +
         # Start over in the game of the shot before and switch back from the map view.
@@ -504,6 +514,8 @@ def _render_locale(browser: str, locale: str, names: list[str]) -> list[Path]:
         for name in names:
             script, settle = SHOTS[name]
             tools.evaluate(f"(()=>{{{_CLOSE_DOCK}}})()" if name != "party-dock" else "0")
+            # The shots share one page: leave the fullscreen an earlier one opened.
+            tools.evaluate("document.body.classList.contains('minigame-fullscreen')&&document.getElementById('minigames-fullscreen').click()")
             tools.evaluate(f"(async()=>{{{script}}})()")
             time.sleep(settle)
             shot = tools.call("Page.captureScreenshot", format="webp", quality=82)

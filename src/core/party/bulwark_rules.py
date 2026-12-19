@@ -25,6 +25,8 @@ MAX_ALIVE = 150
 
 AVATAR_SPEED = 4.5
 AVATAR_RADIUS = 0.3
+# A jump carries an avatar over walls and towers for this many ticks (LLNG-486).
+JUMP_TICKS = 12
 
 # cost, damage, ticks between shots, range, splash radius, hits flyers
 STRUCTURES = {
@@ -186,6 +188,13 @@ def collides(x: float, y: float, blocked) -> bool:
     return False
 
 
+def overlapped(x: float, y: float) -> set:
+    """The cells an avatar centred at (x, y) reaches into."""
+    r = AVATAR_RADIUS
+    return {(cx, cy) for cx in range(math.floor(x - r), math.floor(x + r) + 1)
+            for cy in range(math.floor(y - r), math.floor(y + r) + 1)}
+
+
 def step_avatar(x: float, y: float, mx: float, my: float, dt: float, blocked) -> tuple[float, float]:
     """Move an avatar; each axis on its own so it slides along walls.
 
@@ -195,6 +204,9 @@ def step_avatar(x: float, y: float, mx: float, my: float, dt: float, blocked) ->
     length = math.sqrt(mx * mx + my * my)
     if length > 1:
         mx, my = mx / length, my / length
+    # Whoever landed on a wall can walk off it: what is under the feet does not block.
+    if collides(x, y, blocked):
+        blocked = set(blocked) - overlapped(x, y)
     nx = x + mx * AVATAR_SPEED * dt
     if not collides(nx, y, blocked):
         x = nx
