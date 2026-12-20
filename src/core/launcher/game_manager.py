@@ -15,7 +15,6 @@ from configparser import ConfigParser
 from configparser import Error as ConfigParserError
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from threading import Lock
 from typing import Any, Callable
 
 from src.core.catalog.install_support import InstallSupport

@@ -1,6 +1,6 @@
 [package]
 name = "llng-share"
-version = "0.8.29"
+version = "0.8.30"
 edition = "2024"
 description = "LANLauncherNG file distribution over iroh (LLNG-467)"
 license = "AGPL-3.0-or-later"

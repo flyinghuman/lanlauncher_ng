@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.030
+
+### 2026-12-20
+
+- LLNG-497: Remove an unused import that the repository checks reported.
+
 ## 0.8.029
 
 ### 2026-12-20
