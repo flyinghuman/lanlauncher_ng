@@ -388,6 +388,51 @@ body[data-theme="light"] .hud-sidebar {
     color: var(--muted);
 }
 
+/* Fill level of the drive with the game folder (LLNG-495). */
+.hud-disk {
+    display: grid;
+    gap: 0.35rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--hud-line);
+    border-radius: 8px;
+    background: rgba(var(--hud-accent-rgb), 0.04);
+    font-size: 0.74rem;
+    color: var(--muted);
+}
+
+.hud-disk[hidden] {
+    display: none;
+}
+
+.hud-disk-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.4rem;
+    white-space: nowrap;
+}
+
+.hud-disk-head b {
+    font-family: var(--hud-mono);
+    font-weight: 600;
+    color: var(--text);
+}
+
+.hud-disk-track {
+    height: 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.hud-disk-fill {
+    height: 100%;
+    background: var(--hud-accent);
+}
+
+.hud-disk.is-full .hud-disk-fill {
+    background: #ff6b5e;
+}
+
 .hud-stats-row {
     display: flex;
     justify-content: space-between;
@@ -448,6 +493,7 @@ body.hud-sidebar-collapsed .hud-sidebar-toggle svg {
 body.hud-sidebar-collapsed .brand-text,
 body.hud-sidebar-collapsed .app-tab-label,
 body.hud-sidebar-collapsed .hud-stats,
+body.hud-sidebar-collapsed .hud-disk,
 body.hud-sidebar-collapsed #hud-countdown-label {
     display: none;
 }
@@ -1517,6 +1563,7 @@ body.fx-reduced .game-card {
 
     .brand-text,
     .app-tab-label,
+    .hud-disk,
     .hud-stats {
         display: none;
     }

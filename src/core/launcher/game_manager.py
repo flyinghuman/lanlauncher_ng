@@ -22,6 +22,7 @@ from src.core.catalog.install_support import InstallSupport
 from src.core.catalog.metadata import GameMetadata, MetadataStore
 from src.core.catalog.repository import CatalogRepository
 from src.core.platform.base import PlatformAdapter
+from src.core.service.install_queue import InstallSlot
 
 _UNRAR_PERCENT = re.compile(r"\x08\s*(\d{1,3})%")
 _UNRAR_OVERWRITTEN = re.compile(r"\x08+(?:\s*\d{1,3}%)?")
@@ -69,8 +70,12 @@ class GameLifecycleManager:
         self._local_metadata_stores: dict[str, MetadataStore] = {}
         # Archive extraction is intentionally serialized to avoid multiple heavy
         # unrar processes saturating disk/CPU on the same machine.
-        self._archive_extract_lock = Lock()
+        self._archive_extract_lock = InstallSlot()
         self._install_progress: dict[str, tuple[str, int | None]] = {}
+
+    def waiting_installs(self) -> list[str]:
+        """Games whose installation waits for the extraction slot, next one first."""
+        return self._archive_extract_lock.waiting()
 
     def set_library_path(self, library_path: str) -> None:
         # Allows runtime settings updates to redirect where games are managed.
@@ -1039,7 +1044,7 @@ class GameLifecycleManager:
                     output_callback,
                     "another archive extraction is active, waiting for the extraction slot",
                 )
-                self._archive_extract_lock.acquire()
+                self._archive_extract_lock.acquire(game_id)
             mismatches: list[GameActionResult] = []
 
             def check_staging(staging: Path) -> str:
@@ -1116,7 +1121,7 @@ class GameLifecycleManager:
                 output_callback,
                 "another archive extraction is active, waiting for the extraction slot",
             )
-            self._archive_extract_lock.acquire()
+            self._archive_extract_lock.acquire(game_id)
         try:
             self._emit_output(output_callback, "archive extraction started")
             self._set_install_progress(game_id, "extracting", 0)

@@ -23,12 +23,19 @@ LANLauncherNG keeps games in the folder `LAN` on the drive you choose and create
 
 1. Use the search, category, and status filters above the game list. Select a game to see its description, version, links, and current state.
 2. For a game that is not on disk, choose **Start Sync**. LAN games download when requested; the launcher then installs them automatically when synchronization finishes. With **Sync archives only** enabled, use **Install Anyway** after the archive is ready. If a game is downloaded completely but not installed (for example after a failed installation), **Install Now** installs it again.
+   To only download a game, choose **Start sync only**: it is not installed automatically, and **Install Now** does that later. **Install Game** lifts the choice, also while the download runs. The choice is per game and kept across restarts.
 3. When installation is complete, choose **Start Game**. Use **Start Server** when the game provides a separate server launch action.
 4. If a game offers an update, synchronize it before launching the updated version.
 
 You can open the library or the selected game folder from its detail panel. The game list distinguishes downloading, installing, installed, and update-available states.
 
 While a game downloads, its tile turns from grey to color from left to right as far as the download has come. During installation an animation runs over the tile. A progress bar on the game page and in the list shows how far the archive is unpacked, and the tile shows the percentage. Before and after unpacking (checking the archive, setting up the game) the bar moves without a number. The tiles of running downloads and installations are refreshed about every two seconds while the start view is open.
+
+The top of the cover says **Installing** with a percentage while a game is being installed. Completely downloaded games that are not installed yet show **Waiting for installation**. Only one game is unpacked at a time; the number is the place in the queue (#1 is next). Without a number the game is not installed by itself, for example after **Start sync only** or after a failure.
+
+The bottom of the sidebar shows how full the drive with the `LAN` folder is. If a game probably does not fit any more, the launcher asks before downloading or installing; you can continue anyway. The estimate uses the game's size entry, once for the part still to be downloaded and once for the installation. Automatic installations do not ask again.
+
+Two arrows in a circle mark games whose sync is active: they are downloading or being passed on to others. In the state filter, **Installing** shows running and waiting installations; **Syncing** and **Not syncing** separate by sync (paused and local games count as not syncing).
 
 ![Game page while a game is being installed](../assets/screenshots/en/library-installing.webp)
 

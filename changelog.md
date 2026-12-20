@@ -5,6 +5,18 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.029
+
+### 2026-12-20
+
+- LLNG-490: Fix the disk read and write rates on Windows, which always showed 0: the drive of the game library is measured now.
+- LLNG-491: A game that is being installed says so on its cover in grid and list view, and the state filter can show installations.
+- LLNG-492: "Start sync only" downloads a single game without installing it.
+- LLNG-493: Downloaded games that are not installed yet show "Waiting for installation" with their place in the queue; installations run in the order they became ready.
+- LLNG-495: The sidebar shows how full the drive with the game folder is.
+- LLNG-496: A warning appears before downloading or installing a game that probably does not fit on the drive; you can continue anyway.
+- LLNG-494: New filters for games that are or are not syncing, and a sync mark on the tiles of games whose sync is active.
+
 ## 0.8.028
 
 ### 2026-12-19

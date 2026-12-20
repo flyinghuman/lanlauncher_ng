@@ -56,7 +56,7 @@ GAMES = [
     ("warzone2100", "Warzone 2100", 1, 1.4, "10", "2024", "installed",
      "Post-apocalyptic strategy with unit design and base building.",
      "Postapokalyptische Strategie mit Einheitendesign und Basisbau."),
-    ("redeclipse", "Red Eclipse", 3, 1.3, "16", "2023", "missing",
+    ("redeclipse", "Red Eclipse", 3, 1.3, "16", "2023", "synced",
      "Parkour-heavy arena shooter with a built-in level editor.",
      "Arena-Shooter mit Parkour-Bewegung und eingebautem Level-Editor."),
     ("hedgewars", "Hedgewars", 5, 0.2, "8", "2023", "installed",
@@ -71,7 +71,7 @@ GAMES = [
     ("unvanquished", "Unvanquished", 3, 1.6, "24", "2024", "missing",
      "Team shooter where humans fight alien builders.",
      "Team-Shooter: Menschen gegen außerirdische Baumeister."),
-    ("mindustry", "Mindustry", 1, 0.2, "8", "2024", "installed",
+    ("mindustry", "Mindustry", 1, 0.2, "8", "2024", "queued",
      "Factory building and tower defence with co-op and PvP.",
      "Fabrikbau und Tower Defense mit Koop und PvP."),
 ]
@@ -265,17 +265,24 @@ class DemoBackend:
         wave = (self._speed_tick % 24) / 24
         shape = 0.55 + 0.45 * abs(1 - 2 * wave)
         return {"download_bps": int(14_000_000 * shape), "upload_bps": int(4_500_000 * (1.2 - shape)),
+                "library_total_bytes": 1000 * 1024**3, "library_free_bytes": 318 * 1024**3,
                 "disk_read_bps": 900_000, "disk_write_bps": int(9_000_000 * shape), "sync_pid": 4242}
 
     def _game_sync_status(self, game_id: str) -> dict:
         state = next((g[6] for g in GAMES if g[0] == game_id), "missing")
         installing = state == "installing"
+        if state in {"queued", "synced"}:
+            # Complete downloads: next in line, and one that was only downloaded.
+            return {"active": True, "progress_percent": 100, "install_state": "missing",
+                    "sync_state": "ready_to_install", "installed": False, "needs_update": False,
+                    "install_waiting": True, "install_queue_position": 1 if state == "queued" else None,
+                    "download_only": state == "synced", "down_speed": 0, "upload_speed": 0, "down_eta": 0}
         if state == "downloading":
             return {"active": True, "progress_percent": 45, "install_state": state, "sync_state": state,
                     "installed": False, "needs_update": False, "down_speed": 6_100_000, "upload_speed": 0, "down_eta": 40}
         return {"install_phase": "extracting" if installing else "", "install_percent": 63 if installing else None,
                 "distribution_paused": game_id == "xonotic",
-                "active": installing, "progress_percent": 63 if installing else (100 if state != "missing" else 0),
+                "active": state != "missing" and game_id not in {"xonotic", "hedgewars"}, "progress_percent": 63 if installing else (100 if state != "missing" else 0),
                 "install_state": "installed" if state == "update" else state, "sync_state": "syncing" if installing else "idle",
                 "installed": state in {"installed", "update"}, "needs_update": state == "update",
                 "down_speed": 7_400_000 if installing else 0, "upload_speed": 0, "down_eta": 95 if installing else 0}
@@ -466,7 +473,7 @@ class DemoBackend:
             set_resilio_network_mode=s(), set_local_network_private=s(), storage_validate=s({"ok": True}),
             open_folder=s(), install_script_info=s({}), game_action=s(),
             game_launch_settings_read=s({}), game_launch_settings_update=s(),
-            game_sync_status=self._game_sync_status, game_sync_start=s(), game_sync_stop=s(),
+            game_sync_status=self._game_sync_status, game_sync_start=s(), game_download_start=s(), game_sync_stop=s(),
             game_video_path=lambda _game_id: "", game_image_path=lambda game_id: str(covers / f"{game_id}.svg"),
             settings_read=lambda: self.settings, launcher_site_read=s({}),
             disabled_game_ids_read=lambda: [], is_game_disabled=lambda _game_id: False,

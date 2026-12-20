@@ -106,6 +106,7 @@ def make_handler(
     game_launch_settings_update: Callable[[str, dict], dict],
     game_sync_status: Callable[[str], dict],
     game_sync_start: Callable[[str], dict],
+    game_download_start: Callable[[str], dict],
     game_sync_stop: Callable[[str], dict],
     game_video_path: Callable[[str], str],
     game_image_path: Callable[[str], str],
@@ -935,6 +936,16 @@ def make_handler(
                         return
                     self._send_json({"result": game_sync_start(base_id)})
                     return
+                if game_id.endswith("/download-start"):
+                    base_id = game_id.removesuffix("/download-start")
+                    if is_game_disabled(base_id):
+                        self._send_json(
+                            {"error": "not_found", "message": "Game not found"},
+                            status=HTTPStatus.NOT_FOUND,
+                        )
+                        return
+                    self._send_json({"result": game_download_start(base_id)})
+                    return
                 if game_id.endswith("/sync-stop"):
                     base_id = game_id.replace("/sync-stop", "")
                     if is_game_disabled(base_id):
@@ -1305,6 +1316,7 @@ def create_server(
     game_launch_settings_update: Callable[[str, dict], dict],
     game_sync_status: Callable[[str], dict],
     game_sync_start: Callable[[str], dict],
+    game_download_start: Callable[[str], dict],
     game_sync_stop: Callable[[str], dict],
     game_video_path: Callable[[str], str],
     game_image_path: Callable[[str], str],
@@ -1379,6 +1391,7 @@ def create_server(
         game_launch_settings_update,
         game_sync_status,
         game_sync_start,
+        game_download_start,
         game_sync_stop,
         game_video_path,
         game_image_path,

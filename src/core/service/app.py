@@ -40,6 +40,7 @@ from src.core.catalog.lan_publish import publish_shared_games, read_game_folder_
 from src.core.catalog.lan_snapshot import read_snapshot
 from src.core.catalog.lan_shares import InvalidLanShares, LanShareStore
 from src.core.service.ouisync_cleanup import OuisyncCleanup
+from src.core.service.install_queue import InstallQueue
 from src.core.service.share_games import SHARE_INSTALL_INTERRUPTED, ShareGamesMixin
 from src.core.sync.play_pause import PlayPause
 from src.core.sync.share_provider import TOKEN_PATTERN
@@ -58,6 +59,7 @@ from src.core.db.store import Database, open_database
 from src.core.launcher.game_manager import GameActionResult, GameLifecycleManager
 from src.core.platform.base import PlatformAdapter
 from src.core.platform.factory import create_platform_adapter
+from src.core.platform.windows.disk_io import read_disk_bytes
 from src.core.platform.browser import close_browser_app_mode
 from src.core.service.feature_flags import FeatureFlags, load_feature_flags
 from src.core.service.launcher_site import (
@@ -374,6 +376,10 @@ def collect_local_disk_io_sample(
 ) -> LocalDiskIoSample | None:
     platform_name = os.name.lower()
     if platform_name == "nt":
+        # The whole drive, as on Linux: the work happens in other processes than this one.
+        counters = read_disk_bytes(str(library_path)) if library_path is not None else None
+        if counters is not None:
+            return LocalDiskIoSample(time.monotonic(), *counters)
         return _read_windows_process_io_sample()
     if platform_name == "posix":
         # Prefer the library-backed block device so the metric reflects actual
@@ -388,6 +394,22 @@ def collect_local_disk_io_sample(
                 return sample
         return _read_posix_process_io_sample()
     return None
+
+
+def library_disk_usage(library_path: str | Path) -> dict[str, int]:
+    """Size and free space of the drive the game folder is on, or will be on."""
+    if not str(library_path or ""):
+        return {}
+    folder = Path(library_path)
+    for candidate in (folder, *folder.parents):
+        if str(candidate) == ".":
+            break
+        try:
+            usage = shutil.disk_usage(candidate)
+        except OSError:
+            continue
+        return {"library_total_bytes": int(usage.total), "library_free_bytes": int(usage.free)}
+    return {}
 
 
 def calculate_local_disk_metrics(
@@ -685,6 +707,9 @@ class Application(ShareGamesMixin):
         self._lan_shares = LanShareStore(self._lan_state_dir / "shared-games.json")
         # Games the user took out of distribution (LLNG-449); same plain list of game ids.
         self._distribution_pauses = LanShareStore(self._lan_state_dir / "distribution-paused.json")
+        # Games to download but not install (LLNG-492), and who waits for installation (LLNG-493).
+        self._download_only = LanShareStore(self._lan_state_dir / "download-only.json")
+        self._install_queue = InstallQueue()
         self._distribution_enforce_next = 0.0
         # (file identity, digest) of the last hashed update payload (LLNG-466).
         self._payload_digest: tuple[tuple, str] | None = None
@@ -755,6 +780,7 @@ class Application(ShareGamesMixin):
             self._game_launch_settings_update,
             self._game_sync_status,
             self._game_sync_start,
+            self._game_download_start,
             self._game_sync_stop,
             self._game_video_path,
             self._game_image_path,
@@ -1539,6 +1565,23 @@ class Application(ShareGamesMixin):
             logging.getLogger(__name__).debug("party_activity_scan_failed error=%s", exc)
             return None
 
+    def _download_only_games(self) -> set[str]:
+        try:
+            return {game_id.casefold() for game_id in self._download_only.read()}
+        except InvalidLanShares:
+            logging.getLogger(__name__).warning("download_only_list_invalid")
+            return set()
+
+    def _set_download_only(self, game_id: str, only: bool) -> bool:
+        if not only and game_id.casefold() not in self._download_only_games():
+            return True
+        try:
+            self._download_only.set_shared(game_id, only)
+        except (OSError, InvalidLanShares):
+            logging.getLogger(__name__).warning("download_only_save_failed game_id=%s", game_id)
+            return False
+        return True
+
     def _paused_games(self) -> set[str]:
         try:
             return {game_id.casefold() for game_id in self._distribution_pauses.read()}
@@ -1568,7 +1611,7 @@ class Application(ShareGamesMixin):
         if paused or (provider_type == "iroh" and installed):
             self._share_set_distributed(game_id, not paused)
         else:
-            self._game_sync_start(game_id)
+            self._game_sync_start(game_id, download_only=None)
         logging.getLogger(__name__).info("distribution_pause game_id=%s paused=%s", game_id, paused)
         return {
             "ok": True,
@@ -2019,6 +2062,7 @@ class Application(ShareGamesMixin):
             "upload_bps": upload_bps,
             "provider_game_id": game_id or "",
             **disk_metrics,
+            **library_disk_usage(self._effective_library_path()),
         }
 
     def _sync_start(self) -> dict:
@@ -3171,6 +3215,9 @@ class Application(ShareGamesMixin):
         if action not in {"install", "update"}:
             return self._run_game_action(game_id, action, game_lang, join_address)
         key = str(game_id or "").lower()
+        # Asked to install: no longer "download only", and no longer waiting for the watchdog.
+        self._set_download_only(game_id, False)
+        self._install_queue.note(game_id, False)
         with self._install_gate:
             self._installing_games[key] += 1
         try:
@@ -3202,6 +3249,9 @@ class Application(ShareGamesMixin):
             }
         if action == "delete":
             result = self._delete_game_action(game_id)
+            if result["ok"]:
+                self._set_download_only(game_id, False)
+                self._install_queue.note(game_id, False)
             logging.getLogger(__name__).log(
                 logging.INFO if result["ok"] else logging.WARNING,
                 "delete_game game_id=%s ok=%s message=%s error=%s",
@@ -4417,7 +4467,7 @@ class Application(ShareGamesMixin):
         sync_only_mode = bool(
             self._state.user_settings is not None
             and self._state.user_settings.sync_only_mode
-        )
+        ) or game_id.casefold() in self._download_only_games()
         if active and install_state != "installing":
             if progress_percent < 100:
                 # Installed games keep installed precedence so they remain startable while
@@ -4456,6 +4506,7 @@ class Application(ShareGamesMixin):
             "version": str(game.get("version", "") or ""),
             "install_console_lines": install_console_lines,
             **self._install_progress_payload(game_id),
+            **self._install_wait_fields(game_id, game, install_state, progress_percent, active),
             **status,
         }
 
@@ -4478,8 +4529,16 @@ class Application(ShareGamesMixin):
     def _game_sync_status(self, game_id: str) -> dict:
         return self._game_sync_status_payload(game_id)
 
-    def _game_sync_start(self, game_id: str) -> dict:
+    def _game_download_start(self, game_id: str) -> dict:
+        return self._game_sync_start(game_id, download_only=True)
+
+    def _game_sync_start(self, game_id: str, download_only: bool | None = False) -> dict:
+        """download_only: False installs when complete, True only downloads, None keeps the choice."""
         self._end_play_pause_for_user()
+        # Stored before the start: complete data would otherwise be installed right away.
+        newly_marked = bool(download_only) and game_id.casefold() not in self._download_only_games()
+        if download_only is not None and not self._set_download_only(game_id, download_only) and download_only:
+            return {"ok": False, "message": "download_only_save_failed", "active": False, "progress_percent": 0}
         if game_id.casefold() in self._paused_games():
             # Starting by hand takes the game back into distribution.
             try:
@@ -4489,6 +4548,9 @@ class Application(ShareGamesMixin):
             self._share_set_distributed(game_id, True)
         result = self._game_sync_start_result(game_id)
         ok = bool(result.get("ok"))
+        if not ok and newly_marked:
+            # Nothing started: a later start must not silently skip the installation.
+            self._set_download_only(game_id, False)
         logging.getLogger(__name__).log(
             logging.INFO if ok else logging.WARNING,
             "game_sync_start game_id=%s provider=%s ok=%s message=%s",
@@ -4634,6 +4696,8 @@ class Application(ShareGamesMixin):
                 "active": False,
                 "progress_percent": 0,
             }
+        self._set_download_only(game_id, False)
+        self._install_queue.note(game_id, False)
         if provider_type == "iroh":
             return self._share_stop(game_id, installed=was_installed, version=previous_version)
         if provider_type and hasattr(
@@ -8177,7 +8241,13 @@ class Application(ShareGamesMixin):
         base = Path(self._effective_library_path())
         logger = logging.getLogger(__name__)
 
-        for target in repo.list_sync_targets():
+        # The longest waiting game first, so the numbers in the window hold.
+        targets = sorted(
+            repo.list_sync_targets(),
+            key=lambda target: self._install_queue.order(str(target.get("id", "") or "")),
+        )
+        download_only = self._download_only_games()
+        for target in targets:
             game_id = str(target.get("id", "") or "").strip()
             if not game_id:
                 continue
@@ -8252,7 +8322,7 @@ class Application(ShareGamesMixin):
                     f"downloading archive: {progress_percent}%",
                 )
                 continue
-            if (
+            if game_id.casefold() in download_only or (
                 self._state.user_settings is not None
                 and self._state.user_settings.sync_only_mode
             ):

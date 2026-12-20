@@ -23,12 +23,19 @@ LANLauncherNG legt Spiele im Ordner `LAN` auf dem gewählten Laufwerk ab und ers
 
 1. Über Suche, Kategorie und Statusfilter oberhalb der Liste die Spiele eingrenzen. Ein Spiel auswählen, um Beschreibung, Version, Links und aktuellen Status zu sehen.
 2. Für ein noch nicht vorhandenes Spiel **Sync starten** wählen. LAN-Spiele werden auf Anfrage heruntergeladen und nach Abschluss der Synchronisierung automatisch installiert. Bei aktivierter Option **Nur Archive synchronisieren** nach dem Download **Trotzdem installieren** wählen. Ist ein Spiel vollständig geladen, aber nicht installiert (zum Beispiel nach einer fehlgeschlagenen Installation), installiert **Jetzt installieren** es erneut.
+   Soll ein Spiel nur geladen werden, **Nur Sync starten** wählen: Es wird nicht automatisch installiert, **Jetzt installieren** holt das später nach. **Spiel installieren** hebt diese Wahl auf, auch während des Downloads. Die Wahl gilt je Spiel und bleibt über Neustarts erhalten.
 3. Nach der Installation **Spiel starten** wählen. **Server starten** verwenden, wenn das Spiel eine eigene Server-Startaktion anbietet.
 4. Bei einem verfügbaren Update zuerst synchronisieren und dann die aktualisierte Version starten.
 
 Im Detailbereich lassen sich die Bibliothek und der Ordner des ausgewählten Spiels öffnen. Die Statusanzeige unterscheidet unter anderem Download, Installation, installiert und verfügbares Update.
 
 Während eines Downloads wird die Spielkachel von links nach rechts farbig, entsprechend dem Fortschritt. Während der Installation läuft eine Animation über die Kachel. Ein Fortschrittsbalken auf der Spielseite und in der Liste zeigt, wie weit das Archiv entpackt ist; die Kachel zeigt die Prozentzahl. Davor und danach (Archiv prüfen, Spiel einrichten) bewegt sich der Balken ohne Zahl. Kacheln mit laufendem Download oder laufender Installation werden etwa alle zwei Sekunden aktualisiert, solange die Start-Ansicht geöffnet ist.
+
+Oben auf dem Cover steht **Installiere** mit Prozentzahl, solange ein Spiel installiert wird. Vollständig geladene, noch nicht installierte Spiele zeigen **Warte auf Installation**. Es wird immer nur ein Spiel entpackt; die Nummer nennt den Platz in der Warteschlange (#1 ist als Nächstes dran). Ohne Nummer wird das Spiel nicht von selbst installiert, zum Beispiel nach **Nur Sync starten** oder nach einem Fehler.
+
+Links unten zeigt die Seitenleiste, wie voll das Laufwerk mit dem Ordner `LAN` ist. Passt ein Spiel voraussichtlich nicht mehr darauf, fragt der Launcher vor dem Laden oder Installieren nach; man kann trotzdem fortfahren. Die Schätzung rechnet mit der Größenangabe des Spiels, jeweils für den noch fehlenden Download und für die Installation. Automatische Installationen fragen nicht erneut.
+
+Zwei Pfeile im Kreis markieren Spiele, deren Sync aktiv ist: sie werden geladen oder an andere weitergegeben. Im Statusfilter zeigt **Installation** die laufenden und wartenden Installationen; **Wird synchronisiert** und **Wird nicht synchronisiert** trennen nach dem Sync (pausierte und lokale Spiele zählen als nicht synchronisiert).
 
 ![Spielseite während der Installation](../assets/screenshots/de/library-installing.webp)
 

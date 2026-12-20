@@ -108,6 +108,55 @@ class ShareGamesMixin:
         status["active"] = False
         return {**status, "ok": True, "message": "stopped"}
 
+    def _install_pending(self, game_id: str, game: dict, progress: int, active: bool) -> bool:
+        """Whether a complete download is not installed yet. Asks, changes nothing."""
+        folder = Path(self._effective_library_path()) / game_id
+        installed = str(game.get("install_state", "") or "").lower() == "installed"
+        installed = installed and self._installed_game_ready(folder)
+        if installed and not game.get("needs_update"):
+            return False
+        if str(game.get("game_provider_type", "") or "").strip().lower() == "iroh":
+            provider = self._share_provider()
+            if provider is None or not provider.download_ready(str(self._share_folder(game_id))):
+                return False
+            return not installed or self._share_archive_signature(game_id) != self._share_installed_revision(game_id)
+        archive_path = getattr(self._state.game_manager, "archive_path", None)
+        archive = Path(archive_path(game_id)) if callable(archive_path) else folder / f"{game_id}.eti"
+        return active and progress >= 100 and archive.is_file()
+
+    def _will_install(self, game_id: str, game: dict) -> bool:
+        """Whether the watchdog installs a pending download by itself."""
+        key = game_id.casefold()
+        settings = self._state.user_settings
+        if (settings is not None and settings.sync_only_mode) or key in self._paused_games():
+            return False
+        if key in self._download_only_games() or self._is_game_disabled(game_id):
+            return False
+        failed = (self._state.install_failed_archive_signatures or {}).get(game_id)
+        if failed is not None:
+            return False
+        if str(game.get("game_provider_type", "") or "").strip().lower() != "iroh":
+            return True
+        state = str(game.get("install_state", "") or "missing").lower()
+        return state in {"downloading", "installing"} or (state == "installed" and bool(game.get("needs_update")))
+
+    def _install_wait_fields(self, game_id: str, game: dict, install_state: str, progress: int, active: bool) -> dict:
+        """For the window: does the game wait for its installation, and in which place."""
+        manager = self._state.game_manager
+        waiting_installs = getattr(manager, "waiting_installs", None)
+        in_line = waiting_installs() if callable(waiting_installs) else []
+        if install_state == "installing":
+            self._install_queue.note(game_id, False)
+            waiting = game_id.casefold() in {item.casefold() for item in in_line}
+        else:
+            waiting = self._install_pending(game_id, game, progress, active)
+            self._install_queue.note(game_id, waiting and self._will_install(game_id, game))
+        return {
+            "install_waiting": waiting,
+            "install_queue_position": self._install_queue.position(game_id, in_line) if waiting else None,
+            "download_only": game_id.casefold() in self._download_only_games(),
+        }
+
     def _share_download_ready(self, game_id: str, game: dict) -> bool:
         """Whether a wanted download is complete; a forgotten one is asked for again."""
         state = str(game.get("install_state", "") or "missing").lower()

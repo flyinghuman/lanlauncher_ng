@@ -365,6 +365,7 @@
     detailReadme: document.getElementById("detail-readme"),
     syncStart: document.getElementById("sync-start"),
     syncStop: document.getElementById("sync-stop"),
+    syncOnly: document.getElementById("sync-only"),
     distributionPause: document.getElementById("distribution-pause"),
     syncRemoveData: document.getElementById("sync-remove-data"),
     detailActionStatus: document.getElementById("detail-action-status"),
@@ -1921,7 +1922,11 @@
       el.syncRemoveData.hidden = isLocalGame || !isShareGame || !state.selectedGameSync?.repository_present;
       el.syncRemoveData.disabled = !isShareGame || gameBusy;
     }
-    el.syncStart.disabled = !canStartSync || isLocalGame;
+    // A "download only" game can be switched to installing while it downloads.
+    const downloadOnly = Boolean(state.selectedGameSync?.download_only);
+    const canSwitchToInstall =
+      downloadOnly && hasSelectedGame && !syncBlocked && !gameInstalling;
+    el.syncStart.disabled = !(canStartSync || canSwitchToInstall) || isLocalGame;
     el.syncStop.disabled = !canStopSync || isLocalGame;
     if (el.distributionPause) {
       const paused = Boolean(state.selectedGameSync?.distribution_paused);
@@ -1942,6 +1947,11 @@
       el.syncStart.hidden = isLocalGame || (manualInstallNeeded && !syncOnlyMode);
       el.installAnywayBtn.hidden = !manualInstallNeeded;
       el.installAnywayBtn.disabled = !manualInstallNeeded;
+    }
+    if (el.syncOnly) {
+      el.syncOnly.hidden =
+        !hasSelectedGame || isLocalGame || gameInstalled || syncOnlyMode || downloadOnly || manualInstallNeeded;
+      el.syncOnly.disabled = !canStartSync;
     }
     if (el.editLocalGameBtn) {
       el.editLocalGameBtn.hidden = !isLocalGame;
@@ -2108,6 +2118,12 @@
     );
     if (selectedGameProviderType() === "local") {
       badges.push(t("game.local_detail_badge", "Local entry"));
+    }
+
+    if (state.selectedGameSync.install_waiting) {
+      badges.push(installWaitingLabel(state.selectedGameSync));
+    } else if (isInstalling(state.selectedGameSync.install_state)) {
+      badges.push(t("game.installing", "Installing"));
     }
 
     el.detailMeta.innerHTML = "";
@@ -10047,6 +10063,7 @@
     setTextById("hud-stat-online-label", "ui.hud_stat_online", "online");
     setTextById("hud-stat-playing-label", "ui.hud_stat_playing", "playing");
     setTextById("hud-stat-shared-label", "ui.hud_stat_shared", "shared in the party");
+    setTextById("hud-disk-label", "ui.drive_label", "LAN drive");
     setTextById("lan-pair-server-title", "settings.lan_pair_server_title", "Approval code for new devices");
     for (const summary of document.querySelectorAll(".settings-more-summary")) summary.textContent = t("settings.more", "More");
     setTextById("provider-console-title", "ui.provider_console_title", "Provider console");
@@ -10375,8 +10392,11 @@
       "ui.filter_updates",
       "Updates Available",
     );
-    if (el.installedSelect.options.length >= 6) {
-      el.installedSelect.options[5].text = t("ui.filter_hidden", "Hidden");
+    if (el.installedSelect.options.length >= 9) {
+      el.installedSelect.options[5].text = t("ui.filter_installing", "Installing");
+      el.installedSelect.options[6].text = t("ui.filter_syncing", "Syncing");
+      el.installedSelect.options[7].text = t("ui.filter_not_syncing", "Not syncing");
+      el.installedSelect.options[8].text = t("ui.filter_hidden", "Hidden");
     }
     renderGenreOptions();
 
@@ -10417,6 +10437,9 @@
     );
     el.syncStart.textContent = t("sync.start", "Start Sync");
     el.syncStop.textContent = t("sync.stop", "Stop Sync");
+    if (el.syncOnly) {
+      el.syncOnly.textContent = t("sync.download_only", "Start sync only");
+    }
     el.openLibrary.textContent = t("ui.open_library", "Open Library Folder");
     el.openGameFolder.textContent = t(
       "ui.open_game_folder",
@@ -11371,7 +11394,7 @@
     params.set("page_size", String(state.pageSize));
     if (state.installed === "hidden") {
       params.set("visibility", "hidden");
-    } else if (state.installed !== "all" && state.installed !== "downloading") {
+    } else if (!["all", "downloading", "installing", "syncing", "not_syncing"].includes(state.installed)) {
       params.set("installed", state.installed);
     }
     if (state.genreId !== "all") {
@@ -11405,6 +11428,39 @@
     ).toLowerCase();
   }
 
+  // Waiting for its installation (complete download, or in line for the extraction),
+  // being installed, or neither.
+  function installationStage(item) {
+    if (state.listSyncStatus?.[String(item?.id || "")]?.install_waiting) {
+      return "waiting";
+    }
+    return isInstalling(effectiveInstallState(item)) ? "installing" : "";
+  }
+
+  // The game's folder is being synced: downloading, or handing its files on to others.
+  function syncActive(item) {
+    const status = state.listSyncStatus?.[String(item?.id || "")];
+    return Boolean(status?.active) && !status.distribution_paused;
+  }
+
+  function createSyncMark() {
+    const mark = document.createElement("span");
+    mark.className = "tile-sync-mark";
+    mark.title = t("game.sync_active", "Sync active");
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", mark.title);
+    mark.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.3L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15"/><path d="M20 20v-5h-5"/></svg>';
+    return mark;
+  }
+
+  function installWaitingLabel(status) {
+    const position = Number(status?.install_queue_position || 0);
+    return position > 0
+      ? t("game.install_waiting_queued", "Waiting for installation (#{position})")
+        .replace("{position}", position)
+      : t("game.install_waiting", "Waiting for installation");
+  }
+
   function itemMatchesInstalledFilter(item) {
     if (state.installed === "hidden") {
       return true;
@@ -11413,6 +11469,15 @@
       return true;
     }
     const installState = effectiveInstallState(item);
+    if (state.installed === "syncing") {
+      return syncActive(item);
+    }
+    if (state.installed === "not_syncing") {
+      return !syncActive(item);
+    }
+    if (state.installed === "installing") {
+      return installationStage(item) !== "";
+    }
     if (state.installed === "downloading") {
       return installState === "downloading";
     }
@@ -11436,6 +11501,9 @@
       Math.min(100, Number(sync.progress_percent || 0)),
     );
     const installState = effectiveInstallState(item);
+    if (installationStage(item) === "waiting") {
+      return { show: false, label: "", progress_percent: progress };
+    }
     if (isInstalling(installState)) {
       const install = installProgressState(sync);
       return {
@@ -11757,6 +11825,9 @@
       distribution_paused: Boolean(result.distribution_paused),
       install_phase: String(result.install_phase || ""),
       install_percent: result.install_percent ?? null,
+      install_waiting: Boolean(result.install_waiting),
+      install_queue_position: result.install_queue_position ?? null,
+      download_only: Boolean(result.download_only),
     };
   }
 
@@ -11859,6 +11930,8 @@
         effectiveInstallState(item),
         effectiveSyncState(item),
         Boolean(sync.distribution_paused),
+        syncActive(item),
+        sync.install_waiting ? `wait:${sync.install_queue_position || 0}` : "",
         grid || !listSyncProgressState(item).show
           ? ""
           : `${listSyncProgressState(item).label}:${listSyncProgressState(item).progress_percent}`,
@@ -11880,12 +11953,14 @@
       return;
     }
     const installState = effectiveInstallState(item);
+    const waiting = installationStage(item) === "waiting";
     const color =
+      waiting ||
       isInstalled(installState) ||
       isInstalling(installState) ||
       isReadyToInstall(effectiveSyncState(item));
     const sync = state.listSyncStatus?.[String(item?.id || "")] || {};
-    const installPercent = isInstalling(installState)
+    const installPercent = !waiting && isInstalling(installState)
       ? installProgressState(sync).percent
       : null;
     const progress =
@@ -11899,8 +11974,7 @@
     if (percent) {
       percent.textContent = partial && installPercent === null ? ` ${progress}%` : "";
     }
-    const installText = li.querySelector(".install-percent");
-    if (installText) {
+    for (const installText of li.querySelectorAll(".install-percent")) {
       installText.textContent = installPercent === null ? "" : ` ${installPercent}%`;
     }
   }
@@ -11950,7 +12024,11 @@
       const installed = isInstalled(installState);
       const readyToInstall = isReadyToInstall(syncState);
       const visuallyInstalled = installed || readyToInstall;
-      const installing = isInstalling(installState);
+      const stage = installationStage(item);
+      const installing = stage === "installing";
+      const waitingLabel = stage === "waiting"
+        ? installWaitingLabel(state.listSyncStatus?.[String(item?.id || "")])
+        : "";
       li.classList.toggle("installed", visuallyInstalled);
       li.classList.toggle("not-installed", !visuallyInstalled);
       li.classList.toggle("is-installing", installing);
@@ -11982,8 +12060,16 @@
         state.viewMode === "grid"
           ? "download-overlay download-overlay-grid"
           : "download-overlay download-overlay-list";
-      spinnerOverlay.hidden = !downloading;
-      spinnerOverlay.innerHTML = `<span class="inline-spinner" aria-hidden="true"></span><span>${t("game.downloading", "Downloading")}<span class="download-percent"></span></span>`;
+      spinnerOverlay.hidden = !downloading && !stage;
+      spinnerOverlay.classList.toggle("is-install", stage !== "");
+      spinnerOverlay.classList.toggle("is-waiting", stage === "waiting");
+      if (stage === "waiting") {
+        spinnerOverlay.textContent = waitingLabel;
+      } else if (stage === "installing") {
+        spinnerOverlay.innerHTML = `<span class="inline-spinner" aria-hidden="true"></span><span>${t("game.installing", "Installing")}<span class="install-percent"></span></span>`;
+      } else {
+        spinnerOverlay.innerHTML = `<span class="inline-spinner" aria-hidden="true"></span><span>${t("game.downloading", "Downloading")}<span class="download-percent"></span></span>`;
+      }
       const veil = document.createElement("div");
       veil.className = "tile-veil";
       veil.hidden = true;
@@ -12023,7 +12109,9 @@
         pausedBadge.textContent = t("game.distribution_paused", "Distribution paused");
         badges.append(pausedBadge);
       }
-      if (installing) {
+      if (stage === "waiting") {
+        // Said on the cover; it replaces "fully synced" and "update available".
+      } else if (installing) {
         const installingBadge = document.createElement("span");
         installingBadge.className = "meta-badge installing-badge-inline";
         installingBadge.innerHTML = `<span class="inline-spinner" aria-hidden="true"></span>${t("game.installing", "Installing")}<span class="install-percent"></span>`;
@@ -12053,10 +12141,17 @@
         overlay.className = "game-card-overlay";
         overlay.append(title, badges);
         btn.append(image, veil, spinnerOverlay, overlay);
+        if (syncActive(item)) {
+          btn.append(createSyncMark());
+        }
       } else {
         const thumbWrap = document.createElement("div");
         thumbWrap.className = "game-thumb-wrap";
         thumbWrap.append(image, veil, spinnerOverlay);
+        if (syncActive(item)) {
+          // Next to the title: the small thumbnail already carries the overlay.
+          title.prepend(createSyncMark());
+        }
         const meta = document.createElement("span");
         meta.className = "game-meta";
         meta.textContent = item.genre || "-";
@@ -12593,6 +12688,7 @@
       const trafficSample = normalizeTrafficSample(speedPayload?.speed || {});
       updateTopTrafficSample(trafficSample);
       el.syncSpeed.textContent = trafficSummaryText(trafficSample);
+      if (speedPayload) renderLibraryDrive(speedPayload.speed);
       if (providerItems) state.settings.provider_interfaces = providerItems;
       renderTopProviderBadges();
       renderStatusPanel();
@@ -12605,6 +12701,47 @@
     }
     updateDetailActionStates();
     updateWelcomeWizardState();
+  }
+
+  function formatDriveSize(bytes) {
+    const gib = Number(bytes || 0) / window.LLNGDiskSpace.GIB;
+    return `${gib >= 100 ? Math.round(gib) : gib.toFixed(1)} GB`;
+  }
+
+  function renderLibraryDrive(speed) {
+    state.libraryDrive = window.LLNGDiskSpace.fill(speed);
+    const box = document.getElementById("hud-disk");
+    if (!box) return;
+    box.hidden = !state.libraryDrive;
+    if (!state.libraryDrive) return;
+    const { total, free, percent } = state.libraryDrive;
+    document.getElementById("hud-disk-free").textContent =
+      t("ui.drive_free", "{free} free").replace("{free}", formatDriveSize(free));
+    box.title = t("ui.drive_usage", "{used} of {total} used ({percent}%)")
+      .replace("{used}", formatDriveSize(total - free))
+      .replace("{total}", formatDriveSize(total))
+      .replace("{percent}", percent);
+    document.getElementById("hud-disk-track").setAttribute("aria-valuenow", String(percent));
+    document.getElementById("hud-disk-fill").style.width = `${percent}%`;
+    box.classList.toggle("is-full", percent >= 90);
+  }
+
+  // The estimate may be wrong, so the player decides (LLNG-496).
+  function confirmDriveSpace({ download, extract }) {
+    const needed = window.LLNGDiskSpace.needed(
+      state.selectedGame?.size_gb,
+      state.selectedGameSync?.progress_percent,
+      { download, extract },
+    );
+    if (!window.LLNGDiskSpace.shortfall(state.libraryDrive, needed)) return true;
+    return window.confirm(
+      t(
+        "game.drive_space_warning",
+        "There is probably not enough space on the drive: about {needed} are needed, {free} are free. Continue anyway?",
+      )
+        .replace("{needed}", formatDriveSize(needed))
+        .replace("{free}", formatDriveSize(state.libraryDrive.free)),
+    );
   }
 
   function applySyncStatusPayload(statusPayload) {
@@ -12886,18 +13023,26 @@
     onWizardSave();
   }
 
-  async function onSyncStart() {
+  async function onSyncStart(_event, verb = "sync-start") {
     if (!state.selectedGameId) {
       return;
     }
+    const extract =
+      verb === "sync-start" &&
+      !state.settings.sync_only_mode &&
+      !isInstalled(state.selectedGame?.install_state);
+    if (!confirmDriveSpace({ download: true, extract })) {
+      return;
+    }
     const payload = await apiGet(
-      `/catalog/games/${encodeURIComponent(state.selectedGameId)}/sync-start`,
+      `/catalog/games/${encodeURIComponent(state.selectedGameId)}/${verb}`,
     );
     let message;
     if (!payload?.result?.ok) {
       const reason = String(payload?.result?.message || "");
       const detailKey = {
         lan_game_unavailable: "sync.lan_game_unavailable",
+        download_only_save_failed: "sync.download_only_save_failed",
       }[reason];
       message = detailKey
         ? t(detailKey, "Could not start item sync.")
@@ -13007,6 +13152,9 @@
       Boolean(state.selectedGame?.needs_update)
         ? "update"
         : "install";
+    if (!confirmDriveSpace({ download: false, extract: true })) {
+      return;
+    }
     el.installAnywayBtn.disabled = true;
     el.installAnywayBtn.classList.add("is-loading");
     el.installAnywayBtn.setAttribute("aria-busy", "true");
@@ -14121,6 +14269,9 @@
     el.rescanBtn.addEventListener("click", onRescan);
     el.installCheckBtn.addEventListener("click", onInstallCheck);
     el.syncStart.addEventListener("click", onSyncStart);
+    if (el.syncOnly) {
+      el.syncOnly.addEventListener("click", (event) => onSyncStart(event, "download-start"));
+    }
     el.syncStop.addEventListener("click", onSyncStop);
     el.distributionPause?.addEventListener("click", onDistributionPause);
     el.syncRemoveData?.addEventListener("click", onSyncRemoveData);

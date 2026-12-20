@@ -331,6 +331,15 @@
                 <span id="hud-countdown-label">New Year in</span>
                 <strong id="hud-countdown-value">00:00:00</strong>
             </div>
+            <div id="hud-disk" class="hud-disk" hidden>
+                <div class="hud-disk-head">
+                    <span id="hud-disk-label">LAN drive</span>
+                    <b id="hud-disk-free"></b>
+                </div>
+                <div id="hud-disk-track" class="hud-disk-track" role="progressbar" aria-labelledby="hud-disk-label" aria-valuemin="0" aria-valuemax="100">
+                    <div id="hud-disk-fill" class="hud-disk-fill"></div>
+                </div>
+            </div>
             <div id="hud-stats" class="hud-stats" aria-live="off">
                 <div id="hud-stats-party" class="hud-stats-row" hidden>
                     <span class="hud-stat"><b id="hud-stat-online">0</b> <span id="hud-stat-online-label">online</span></span>
@@ -391,6 +400,9 @@
                         <option value="missing">Missing</option>
                         <option value="downloading">Downloading</option>
                         <option value="updates">Updates Available</option>
+                        <option value="installing">Installing</option>
+                        <option value="syncing">Syncing</option>
+                        <option value="not_syncing">Not syncing</option>
                         <option value="hidden">Hidden</option>
                     </select>
                     <select id="genre-select" aria-label="Filter by genre">
@@ -564,6 +576,9 @@
                     <div class="detail-actions">
                         <button id="sync-start" type="button">
                             Start Sync
+                        </button>
+                        <button id="sync-only" type="button" hidden>
+                            Start sync only
                         </button>
                         <button id="sync-stop" type="button">Stop Sync</button>
                         <button id="distribution-pause" type="button" hidden>
@@ -2481,6 +2496,7 @@
         <script src="/app/fx/fx-ui.js"></script>
         <script src="/app/traffic-motion.js"></script>
         <script src="/app/tile-poll.js"></script>
+        <script src="/app/disk-space.js"></script>
         <script src="/app/party-debug.js"></script>
         <div id="schedule-print" class="schedule-print" aria-hidden="true"></div>
         <script src="/app/party-socket.js"></script>

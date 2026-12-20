@@ -34,7 +34,9 @@ The service can import provider `game.db` data. An optional `discarded(game_id, 
 
 The local control API exposes health and version information, settings, catalog, provider status, logs, and lifecycle actions. It binds to loopback and is not a remote administration interface. LAN discovery and pairing use a separate bounded IPv4 UDP flow.
 
-`GET /sync/speed` returns provider throughput and best-effort local disk activity. A `game_id` query selects the provider for that game; without it, throughput is aggregated. On Linux, disk activity is sampled from the block device behind the library where possible, with process I/O counters as fallback.
+`GET /sync/speed` returns provider throughput and best-effort local disk activity. A `game_id` query selects the provider for that game; without it, throughput is aggregated. Disk activity is sampled from the block device behind the library on Linux and from the drive of the library on Windows (no administrator rights needed), with process I/O counters as fallback. `library_total_bytes` and `library_free_bytes` describe the drive of the game folder.
+
+`GET /catalog/games/{id}/sync-start` syncs a game and installs it when complete; `GET /catalog/games/{id}/download-start` only downloads it. The game status answers carry `download_only`, `install_waiting` and `install_queue_position` (1 is next; `null` for games that are not installed automatically).
 
 ## Update and recovery contract
 

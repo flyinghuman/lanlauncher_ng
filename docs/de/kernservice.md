@@ -34,7 +34,9 @@ Der Service kann Providerdaten aus `game.db` importieren. Eine optionale Tabelle
 
 Die lokale Steuerungs-API bietet Status- und Versionsinformationen, Einstellungen, Katalog, Providerstatus, Logs und Aktionen für den Spieleablauf. Sie ist an Loopback gebunden und keine Fernverwaltungs-API. LAN-Suche und Kopplung verwenden einen separaten, begrenzten IPv4-UDP-Ablauf.
 
-`GET /sync/speed` liefert Providerdurchsatz und bestmöglich ermittelte lokale Festplattenaktivität. Mit `game_id` wird der Provider des Spiels gewählt; ohne Parameter werden die Werte summiert. Unter Linux wird möglichst das Blockgerät der Bibliothek gemessen, andernfalls dienen Prozess-I/O-Zähler als Fallback.
+`GET /sync/speed` liefert Providerdurchsatz und bestmöglich ermittelte lokale Festplattenaktivität. Mit `game_id` wird der Provider des Spiels gewählt; ohne Parameter werden die Werte summiert. Unter Linux wird möglichst das Blockgerät der Bibliothek gemessen, unter Windows das Laufwerk der Bibliothek (ohne Administratorrechte); andernfalls dienen Prozess-I/O-Zähler als Fallback. `library_total_bytes` und `library_free_bytes` beschreiben das Laufwerk des Spieleordners.
+
+`GET /catalog/games/{id}/sync-start` synchronisiert ein Spiel und installiert es, sobald es vollständig ist; `GET /catalog/games/{id}/download-start` lädt es nur herunter. Die Statusantworten eines Spiels enthalten `download_only`, `install_waiting` und `install_queue_position` (1 ist als Nächstes dran; `null` bei Spielen, die nicht von selbst installiert werden).
 
 ## Update und Wiederherstellung
 

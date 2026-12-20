@@ -9,7 +9,8 @@
   function isBusy(status) {
     if (!status) return false;
     const state = `${status.install_state || ""} ${status.sync_state || ""}`;
-    if (/\b(installing|downloading)\b/.test(state)) return true;
+    // A place in the installation queue moves too.
+    if (/\b(installing|downloading)\b/.test(state) || status.install_queue_position) return true;
     const progress = Number(status.progress_percent || 0);
     return Boolean(status.active) && progress > 0 && progress < 100;
   }

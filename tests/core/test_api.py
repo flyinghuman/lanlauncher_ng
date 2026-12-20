@@ -247,6 +247,13 @@ class ApiServerTests(unittest.TestCase):
                 "active": True,
                 "progress_percent": 10,
             },
+            game_download_start=lambda _game_id: {
+                "ok": True,
+                "message": "started",
+                "active": True,
+                "progress_percent": 10,
+                "download_only": True,
+            },
             game_sync_stop=lambda _game_id: {
                 "ok": True,
                 "message": "stopped",
@@ -1183,6 +1190,11 @@ class ApiServerTests(unittest.TestCase):
         status, payload = self._get_json("/catalog/games/demo/sync-start")
         self.assertEqual(status, 200)
         self.assertTrue(payload["result"]["active"])
+
+    def test_game_download_start_endpoint(self) -> None:
+        status, payload = self._get_json("/catalog/games/demo/download-start")
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["result"]["download_only"])
 
     def test_sync_provider_action_endpoint(self) -> None:
         status, payload = self._get_json("/sync/providers/iroh/restart")

@@ -7,6 +7,13 @@
 - [x] LLNG-461 Windows: installing from an Ouisync repository failed with `ouisync_repository_mount_failed` although the mount worked; the real error was not logged.
 - [ ] LLNG-462 Faster Ouisync index and download, no throttling for LAN peers. Built and tested locally; transfer rates in a real LAN still to be checked. Open: receive while saving, cheaper index summary updates.
 - [x] LLNG-463 Show the progress of a running installation where the download progress was shown.
+- [x] LLNG-496 Warn before downloading or installing a game that probably does not fit on the drive; the warning can be overridden.
+- [x] LLNG-495 Sidebar shows the fill level of the drive with the game folder.
+- [x] LLNG-494 Filters "syncing" / "not syncing" and a sync mark on tiles whose sync is active.
+- [x] LLNG-493 "Waiting for installation" with the place in the queue for downloaded games; installations wait in order.
+- [x] LLNG-492 "Start sync only" per game: download without installing.
+- [x] LLNG-491 "Installing" badge on the cover in grid and list view, and a filter for it.
+- [x] LLNG-490 Windows: disk read and write rates always showed 0.
 - [x] LLNG-489 Linux packages built from a clean checkout lacked executable rights (scripts and `llng-share` were tracked without them).
 - [x] LLNG-488 Kids mode: softer game sounds.
 - [x] LLNG-487 Fullscreen for every minigame with all controls visible.
