@@ -21,6 +21,21 @@ CORE_REPAIR = 3
 # Gates in the order they open, with the wave from which each sends attackers.
 GATES = (((0, 11), 1), ((31, 12), 3), ((16, 0), 6), ((15, 23), 9))
 MAX_WAVE = 20
+
+
+def protected_zone(gate: tuple[int, int]) -> tuple[int, int, int, int]:
+    """(x0, y0, x1, y1) of the building-free square around a portal, inclusive; kept on the map."""
+    x0 = max(0, min(gate[0] - 1, WIDTH - PROTECTED_SIZE))
+    y0 = max(0, min(gate[1] - 1, HEIGHT - PROTECTED_SIZE))
+    return x0, y0, x0 + PROTECTED_SIZE - 1, y0 + PROTECTED_SIZE - 1
+
+
+def protected_cells() -> frozenset[tuple[int, int]]:
+    cells = set()
+    for gate, _first in GATES:
+        x0, y0, x1, y1 = protected_zone(gate)
+        cells.update((x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1))
+    return frozenset(cells)
 MAX_ALIVE = 150
 
 AVATAR_SPEED = 4.5
@@ -36,6 +51,13 @@ STRUCTURES = {
     "frost": {"cost": 90, "damage": 3, "cooldown": 16, "range": 3.2, "splash": 0.0, "air": True},
 }
 MAX_STRUCTURE_LEVEL = 3
+# Walls have three levels as well (LLNG-526): from level 2 on they hurt ground attackers that walk along them
+# (damage per hit by level, a hit every THORN_TICKS, for attackers closer than THORN_REACH to the wall's centre).
+WALL_THORNS = (0, 6, 16)
+THORN_TICKS = 10
+THORN_REACH = 1.05
+# Every portal keeps a square of PROTECTED_SIZE cells free of buildings (LLNG-526).
+PROTECTED_SIZE = 4
 FROST_SLOW_TICKS = 30
 SELL_SHARE = 0.7
 

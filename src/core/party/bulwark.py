@@ -117,6 +117,7 @@ class PartyBulwark:
         return {
             "width": R.WIDTH, "height": R.HEIGHT, "core": [list(cell) for cell in R.CORE_CELLS],
             "gates": [[cell[0], cell[1], first] for cell, first in R.GATES],
+            "zones": [list(R.protected_zone(cell)) for cell, _first in R.GATES],
         }
 
     def _view_locked(self) -> dict | None:
@@ -373,6 +374,8 @@ class PartyBulwark:
             old = game["structures"].get(cell)
             # A tower may replace a wall; the wall's price counts towards it.
             upgrade_wall = old is not None and old["kind"] == "wall" and kind != "wall"
+            if cell in R.protected_cells():
+                return {"ok": False, "message": "party_bulwark_protected"}
             if (old is not None and not upgrade_wall) or cell in R.CORE_CELLS or cell in [gate for gate, _ in R.GATES]:
                 return {"ok": False, "message": "party_bulwark_occupied"}
             price = R.STRUCTURES[kind]["cost"] - (R.STRUCTURES["wall"]["cost"] if upgrade_wall else 0)
@@ -403,7 +406,7 @@ class PartyBulwark:
         with self._lock:
             game, player = self._member_locked(client, payload)
             item = game["structures"].get(cell)
-            if item is None or item["kind"] == "wall" or item["level"] >= R.MAX_STRUCTURE_LEVEL:
+            if item is None or item["level"] >= R.MAX_STRUCTURE_LEVEL:
                 return {"ok": False, "message": "party_bulwark_no_upgrade"}
             price = R.STRUCTURES[item["kind"]]["cost"] * item["level"]
             if player["mana"] < price:
@@ -823,9 +826,25 @@ class PartyBulwark:
                 enemy["x"] += (tx - enemy["x"]) / distance * step
                 enemy["y"] += (ty - enemy["y"]) / distance * step
 
+    def _thorns_locked(self, game: dict, x: int, y: int, item: dict, effects: list) -> None:
+        """Walls of level 2 and 3 hurt the ground attackers that pass them."""
+        damage = R.WALL_THORNS[item["level"] - 1]
+        if not damage:
+            return
+        if item["cooldown"]:
+            item["cooldown"] -= 1
+            return
+        victims = [key for key, enemy in game["enemies"].items()
+                   if not R.ENEMIES[enemy["kind"]]["flies"] and math.hypot(enemy["x"] - x - 0.5, enemy["y"] - y - 0.5) <= R.THORN_REACH]
+        if victims:
+            item["cooldown"] = R.THORN_TICKS - 1
+            for key in victims:
+                self._hit_locked(game, key, damage, effects)
+
     def _fire_towers_locked(self, game: dict, effects: list) -> None:
         for (x, y), item in game["structures"].items():
             if item["kind"] == "wall":
+                self._thorns_locked(game, x, y, item, effects)
                 continue
             if item["cooldown"]:
                 item["cooldown"] -= 1

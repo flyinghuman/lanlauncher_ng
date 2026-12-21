@@ -1940,6 +1940,7 @@
   "status.error_party_bulwark_paused": "The game is paused.",
   "status.error_party_bulwark_wave_running": "You can only build between waves.",
   "status.error_party_bulwark_occupied": "That spot is taken.",
+  "status.error_party_bulwark_protected": "Nothing can be built next to a portal.",
   "status.error_party_bulwark_no_mana": "Not enough mana.",
   "status.error_party_bulwark_blocks_path": "That would close the way to the core.",
   "status.error_party_bulwark_no_upgrade": "Nothing to upgrade here.",

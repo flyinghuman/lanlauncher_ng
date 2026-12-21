@@ -206,8 +206,14 @@
 
   const STONE = [0.5, 0.48, 0.45], DARK = [0.16, 0.17, 0.2], METAL = [0.55, 0.58, 0.64], WOOD = [0.42, 0.29, 0.17];
 
-  function wallModel(out, x, y, neighbours) {
+  function wallModel(out, x, y, neighbours, level = 1) {
     const part = placer(out, x + 0.5, y + 0.5, 0);
+    // Spikes on top from level 2 (they hurt attackers walking along the wall), taller and more at level 3.
+    if (level >= 2) {
+      const height = level >= 3 ? 0.5 : 0.3;
+      for (const [dx, dy] of [[-0.28, -0.28], [-0.28, 0.28], [0.28, -0.28], [0.28, 0.28]]) part("cone", dx, 0.93 + height / 2, dy, 0.14, height, 0.14, level >= 3 ? [1, 0.45, 0.25] : [0.8, 0.8, 0.85], level >= 3 ? 0.4 : 0);
+      if (level >= 3) part("cone", 0, 0.93 + 0.4, 0, 0.18, 0.8, 0.18, [1, 0.45, 0.25], 0.5);
+    }
     part("box", 0, 0.4, 0, 0.72, 0.8, 0.72, STONE);
     part("box", 0, 0.86, 0, 0.82, 0.14, 0.82, [0.6, 0.58, 0.54]);
     // Arms towards neighbouring walls close the gap.

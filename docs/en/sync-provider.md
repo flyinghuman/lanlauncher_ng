@@ -452,7 +452,7 @@ A **shield** surrounds the core. Attackers stop at its surface and strike it unt
 | Cannon | 110 | slow shells with a blast, ground only |
 | Frost tower | 90 | slows everybody around it, also flyers |
 
-Towers can be upgraded twice, also during a wave.
+Every building has three levels: towers can be upgraded twice, also during a wave, and every level multiplies the damage of their shots by 1.6 (and widens the reach). Walls are upgraded for their price per level too: from level 2 they get spikes and hurt ground attackers that walk along them (6 and 16 damage twice a second). Around every portal a square of 4 × 4 cells stays free: nothing can be built there (it is tinted red on the map).
 
 | Weapon | Mana | Effect |
 |---|---|---|

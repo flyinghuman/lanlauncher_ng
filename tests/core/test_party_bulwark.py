@@ -115,6 +115,56 @@ class BulwarkTests(unittest.TestCase):
         self.assertTrue(self.act(self.b, "sell", round=round_id, x=5, y=5)["ok"])
         self.assertEqual(self.player(self.b)["mana"], SOLO)
 
+    def test_nothing_can_be_built_in_the_four_by_four_square_at_a_portal(self) -> None:
+        round_id = self.started()
+        self.player(self.b)["mana"] = 10_000
+        self.player(self.b).update(x=10.5, y=3.5)
+        for gate, _first in R.GATES:
+            x0, y0, x1, y1 = R.protected_zone(gate)
+            self.assertEqual((x1 - x0 + 1, y1 - y0 + 1), (4, 4))
+            self.assertTrue(x0 <= gate[0] <= x1 and y0 <= gate[1] <= y1, "the portal is inside its square")
+            for x, y in ((x0, y0), (x1, y1), (x0, y1), (x1, y0)):
+                self.assertEqual(self.act(self.b, "build", round=round_id, x=x, y=y, kind="wall")["message"],
+                                 "party_bulwark_protected", (gate, x, y))
+        self.assertEqual(len(R.protected_cells()), 16 * len(R.GATES))
+        # Just outside the square building works; the square is part of the map the client draws.
+        x0, y0, x1, y1 = R.protected_zone(R.GATES[0][0])
+        self.assertTrue(self.act(self.b, "build", round=round_id, x=x1 + 1, y=y0, kind="wall")["ok"])
+        self.assertEqual(self.act(self.b, "state")["map"]["zones"][0], [x0, y0, x1, y1])
+
+    def test_walls_have_three_levels_and_the_upper_two_hurt_passing_attackers(self) -> None:
+        round_id = self.started()
+        self.player(self.b)["mana"] = 1000
+        self.act(self.b, "build", round=round_id, x=8, y=8, kind="wall")
+        before = self.player(self.b)["mana"]
+        self.assertTrue(self.act(self.b, "upgrade", round=round_id, x=8, y=8)["ok"])
+        self.assertEqual(before - self.player(self.b)["mana"], R.STRUCTURES["wall"]["cost"])
+        self.assertTrue(self.act(self.b, "upgrade", round=round_id, x=8, y=8)["ok"])
+        self.assertEqual(self.act(self.b, "upgrade", round=round_id, x=8, y=8)["message"], "party_bulwark_no_upgrade")
+        game = self.game._round
+        wall = game["structures"][(8, 8)]
+        self.assertEqual(wall["level"], 3)
+        # An attacker next to the wall is hurt, one far away and a flyer are not; the armour still counts.
+        game["enemies"] = {
+            1: {"kind": "walker", "x": 8.5, "y": 9.2, "hp": 100.0, "armour": 0},
+            2: {"kind": "walker", "x": 14.5, "y": 9.2, "hp": 100.0, "armour": 0},
+            3: {"kind": "flyer", "x": 8.5, "y": 9.2, "hp": 100.0, "armour": 0},
+            4: {"kind": "brute", "x": 7.6, "y": 8.5, "hp": 100.0, "armour": 3},
+        }
+        effects: list = []
+        with self.game._lock:
+            self.game._thorns_locked(game, 8, 8, wall, effects)
+        hp = {key: enemy["hp"] for key, enemy in game["enemies"].items()}
+        self.assertEqual(hp, {1: 100.0 - R.WALL_THORNS[2], 2: 100.0, 3: 100.0, 4: 100.0 - (R.WALL_THORNS[2] - 3)})
+        # Then the wall rests for a moment; level 1 never hurts.
+        with self.game._lock:
+            self.game._thorns_locked(game, 8, 8, wall, effects)
+        self.assertEqual(game["enemies"][1]["hp"], 100.0 - R.WALL_THORNS[2])
+        wall.update(level=1, cooldown=0)
+        with self.game._lock:
+            self.game._thorns_locked(game, 8, 8, wall, effects)
+        self.assertEqual(game["enemies"][1]["hp"], 100.0 - R.WALL_THORNS[2])
+
     def test_a_tower_may_replace_a_wall(self) -> None:
         round_id = self.started()
         self.act(self.b, "build", round=round_id, x=5, y=5, kind="wall")

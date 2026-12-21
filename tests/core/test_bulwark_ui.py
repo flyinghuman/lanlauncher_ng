@@ -31,6 +31,10 @@ assert.strictEqual(Core.AVATAR_SPEED, input.speed);
 assert.strictEqual(Core.AVATAR_RADIUS, input.radius);
 assert.deepStrictEqual([Core.WIDTH, Core.HEIGHT], [input.width, input.height]);
 
+// Walls get spikes from level 2 (LLNG-526): more parts, more again at level 3.
+const wallParts = (level) => { const out = Core.emptyParts(); Core.wallModel(out, 4, 4, [], level); return Object.values(out).reduce((sum, list) => sum + list.length, 0); };
+assert.ok(wallParts(2) > wallParts(1) && wallParts(3) > wallParts(2));
+
 // The mouse ray meets the ground where the camera draws that point.
 for (const mode of ["follow", "map"]) {
   for (const aspect of [0.9, 1.9]) {

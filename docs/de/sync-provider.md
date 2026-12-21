@@ -452,7 +452,7 @@ Ein **Schutzschild** umgibt den Kern. Die Angreifer bleiben an seiner Oberfläch
 | Kanone | 110 | langsame Granaten mit Explosion, nur am Boden |
 | Frostturm | 90 | verlangsamt alle in der Nähe, auch Flieger |
 
-Türme lassen sich zweimal ausbauen, auch während einer Welle.
+Jedes Gebäude hat drei Stufen: Türme lassen sich zweimal ausbauen, auch während einer Welle, und jede Stufe vervielfacht den Schaden ihrer Schüsse mit 1,6 (und vergrößert die Reichweite). Mauern werden ebenfalls je Stufe für ihren Preis ausgebaut: ab Stufe 2 tragen sie Stacheln und verletzen Bodengegner, die an ihnen entlanglaufen (6 und 16 Schaden zweimal pro Sekunde). Um jedes Portal bleibt ein Feld von 4 × 4 Zellen frei: Dort kann nichts gebaut werden (es ist auf der Karte rot getönt).
 
 | Waffe | Mana | Wirkung |
 |---|---|---|

@@ -1940,6 +1940,7 @@
   "status.error_party_bulwark_paused": "Das Spiel ist angehalten.",
   "status.error_party_bulwark_wave_running": "Bauen geht nur zwischen den Wellen.",
   "status.error_party_bulwark_occupied": "Dieser Platz ist belegt.",
+  "status.error_party_bulwark_protected": "Direkt am Portal darf nichts gebaut werden.",
   "status.error_party_bulwark_no_mana": "Nicht genug Mana.",
   "status.error_party_bulwark_blocks_path": "Das würde den Weg zum Kern versperren.",
   "status.error_party_bulwark_no_upgrade": "Hier gibt es nichts auszubauen.",

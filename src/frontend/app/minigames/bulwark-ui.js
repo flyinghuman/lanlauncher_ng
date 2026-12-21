@@ -327,12 +327,18 @@
       ensureLoop();
     }
 
+    // True inside the building-free square of a portal.
+    function inZone(x, y) {
+      return (shared.map?.zones || []).some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+    }
+
     function useTool() {
       const cell = scene.hover;
       if (!cell || !scene.tool) return;
       const [x, y] = cell;
       if (scene.tool === "upgrade") action("upgrade", { x, y });
       else if (scene.tool === "sell") action("sell", { x, y });
+      else if (inZone(x, y)) { sound("hit"); return; }
       else action("build", { x, y, kind: scene.tool });
       sound("drop");
     }
@@ -410,7 +416,7 @@
         const key = Core.cellKey(item.x, item.y);
         if (item.kind === "wall") {
           const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => board.structures.has(Core.cellKey(item.x + dx, item.y + dy)));
-          Core.wallModel(solid, item.x, item.y, near);
+          Core.wallModel(solid, item.x, item.y, near, item.level);
         } else {
           const recoil = Math.max(0, 1 - (now - (scene.recoil.get(key) || 0)) / 180);
           Core.towerModel(solid, item.x, item.y, item.kind, item.level, TOWER_COLOURS[item.kind], scene.towerAim.get(key) ?? Math.PI, recoil, kids());
@@ -421,6 +427,10 @@
       if (round && round.status !== "lobby") Core.shieldModel(glow, shared.rules.shield_radius, round.shield_level, round.shield / round.shield_max, time);
       const leaking = now < scene.leakUntil;
       lights.push({ x: 16, y: 2.4, z: 12, reach: 9, colour: leaking ? [2.4, 0.3, 0.3] : [0.35, 0.95, 1.2] });
+      // The free zone around each portal: nothing can be built there (LLNG-526).
+      for (const [x0, y0, x1, y1] of shared.map?.zones || []) {
+        Core.placer(glow, (x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2, 0)("box", 0, 0.04, 0, x1 - x0 + 1, 0.05, y1 - y0 + 1, [1, 0.35, 0.15], 0.16);
+      }
       // Gates glow from the wave they open in.
       const next = round ? round.wave + (round.phase === "build" ? 1 : 0) : 1;
       for (const [x, y, first] of shared.map?.gates || []) {
@@ -517,7 +527,8 @@
         const [x, y] = scene.hover;
         const item = board.structures.get(Core.cellKey(x, y));
         const stats = shared.rules?.structures[item && scene.tool === "upgrade" ? item.kind : scene.tool];
-        const colour = scene.tool === "sell" ? [1, 0.3, 0.2] : [0.3, 1, 0.6];
+        const blocked = scene.tool !== "sell" && scene.tool !== "upgrade" && inZone(x, y);
+        const colour = scene.tool === "sell" || blocked ? [1, 0.3, 0.2] : [0.3, 1, 0.6];
         Core.placer(glow, x + 0.5, y + 0.5, 0)("box", 0, 0.06, 0, 0.94, 0.08, 0.94, colour, 0.35);
         const range = stats?.range ? stats.range + 0.5 * (item && scene.tool === "upgrade" ? item.level : 0) : 0;
         for (let i = 0; range && i < 48; i += 1) {
@@ -544,6 +555,10 @@
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.strokeStyle = "#47603f";
       context.strokeRect(left, top, cell * Core.WIDTH, cell * Core.HEIGHT);
+      for (const [x0, y0, x1, y1] of shared.map?.zones || []) {
+        context.fillStyle = "rgba(255,90,40,0.18)";
+        context.fillRect(left + x0 * cell, top + y0 * cell, (x1 - x0 + 1) * cell, (y1 - y0 + 1) * cell);
+      }
       for (const route of board.routes) for (const [x, y] of route) rect(x + 0.5, y + 0.5, 0.3, "#6b4a2a");
       for (const item of board.structures.values()) rect(item.x + 0.5, item.y + 0.5, 0.9, { wall: "#8a857c", gun: "#ffcc4d", cannon: "#ff7a33", frost: "#73d9ff" }[item.kind]);
       rect(16, 12, 2, "#59e8ff");

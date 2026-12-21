@@ -5,6 +5,11 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.038
+
+### 2026-12-21
+
+- LLNG-526: Bulwark: walls have three levels as well (spikes that hurt passing attackers from level 2); a 4 × 4 zone around every portal stays free of buildings and is tinted on the map.
 ## 0.8.037
 
 ### 2026-12-21

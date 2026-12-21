@@ -17,6 +17,7 @@
 - [ ] LLNG-515 Seating plan: the admin can seat other players and change the plan.
 - [ ] LLNG-517 Arcfall: cooperative mode against bots (players play together against computer opponents).
 - [x] LLNG-520 Jukebox streaming mode: the server names the device that plays; any client (or an admin on its behalf) can be the player, a headless server has none.
+- [x] LLNG-526 Bulwark: all buildings have three levels (walls too: spikes with contact damage from level 2; towers already gained 1.6x damage per level); a 4x4 building-free zone around every portal, drawn on the map and refused by the server (`party_bulwark_protected`).
 - [x] LLNG-525 Skidfire checkpoints: seven gates plus the start line; a lap counts only when all gates are passed in order; ranking by gates passed and distance to the next gate; the client draws the gates and highlights the next one.
 - [x] LLNG-524 Open minigames list: the whole row opens the game, not only the button.
 - [x] LLNG-522 Game controller in the action minigames (Rowstorm, Glowtrail, Pulseball, Skidfire, Arcfall, Bulwark, Swarm Watch): `minigames/gamepad.js` turns stick, d-pad and buttons into the keys of the game and the right stick/trigger into the aiming cursor and fire while a round runs; Select hands the controller back to the menu. Untested with a real controller; installed games (Wine/Proton) and a keyboard fallback for them are still open (LLNG-523).
