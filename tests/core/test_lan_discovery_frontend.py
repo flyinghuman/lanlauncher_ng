@@ -21,6 +21,7 @@ let role = "client", calls = [], response;
 const currentLanMode = () => role;
 const t = (key) => key;
 const document = {createElement: () => ({textContent: ""})};
+const window = {setTimeout: () => 0}; // the status refresh retries while the role is off
 const el = {
   lanModeSelect: {get value() { return role; }},
   lanDiscoverySection: {hidden: false},

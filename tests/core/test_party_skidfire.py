@@ -220,7 +220,7 @@ class SkidfireTests(unittest.TestCase):
         ticks = [event.data for event in self.bus.wait(0, 0) if event.type == "skidfire.tick"]
         self.assertGreaterEqual(len(ticks), 29)
         self.assertEqual(len(ticks[-1]["cars"]), 2)
-        self.assertEqual(len(ticks[-1]["cars"]["1"]), 10)
+        self.assertEqual(len(ticks[-1]["cars"]["1"]), 11)
         # A report that was overtaken on the way (older number) does not bring the key back.
         self.act(self.b, "skidfire.input", round=race_id, throttle=False, brake=False, left=False, right=False, seq=8)
         self.act(self.b, "skidfire.input", round=race_id, throttle=True, brake=False, left=True, right=False, seq=7)
@@ -240,16 +240,18 @@ class SkidfireTests(unittest.TestCase):
         self.place_car(self.b, 1, speed=300.0, reverse=True)
         self.tick(race_id, heat, 8)
         self.assertEqual(b["lap"], 0)
-        # Cutting from the line straight back over it without the far half does not count.
+        # Cutting from the line straight back over it without the gates does not count.
         self.place_car(self.b, count - 1, speed=300.0)
         self.tick(race_id, heat, 8)
         self.assertEqual(b["lap"], 1)
         self.place_car(self.b, count - 1, speed=300.0)
         self.tick(race_id, heat, 8)
-        self.assertEqual(b["lap"], 1, "a lap needs the far half of the track")
+        self.assertEqual(b["lap"], 1, "a lap needs all gates")
         for lap in (2, 3):
-            self.place_car(self.b, count // 2, speed=300.0)
-            self.tick(race_id, heat, 2)
+            for number in range(1, S.GATES):
+                self.place_car(self.b, S.gate_index(count, number), speed=300.0)
+                self.tick(race_id, heat, 1)
+            self.assertEqual(b["cp"], S.GATES - 1)
             self.place_car(self.b, count - 1, speed=300.0)
             self.tick(race_id, heat, 8)
             self.assertEqual(b["lap"], lap)
@@ -257,7 +259,7 @@ class SkidfireTests(unittest.TestCase):
         self.assertEqual(b["place"], 1)
         self.assertEqual(self.race()["status"], "running", "the other human is still out")
         c = self.player(self.c)
-        c["lap"], c["half"] = 2, True
+        c["lap"], c["cp"] = 2, S.GATES - 1
         self.place_car(self.c, count - 1, speed=300.0)
         self.assertFalse(self.tick(race_id, heat, 8), "the loop ends with the race")
         view = self.race()
@@ -410,6 +412,7 @@ class SkidfireTests(unittest.TestCase):
         self.place_car(self.b, 30, speed=0.0)
         self.place_car(self.c, 45, speed=0.0)
         c["lap"] = b["lap"] = 1
+        c["cp"] = b["cp"] = 1  # both passed the first gate; c is closer to the second
         b["item"] = "missile"
         self.act(self.b, "skidfire.use", round=race_id, dir="front")
         self.assertEqual(self.game._race["missiles"][0]["target"], self.c.client_id)
@@ -468,3 +471,50 @@ class SkidfireTests(unittest.TestCase):
         view = self.race()
         self.assertEqual((view["status"], view["heat"], [p["wins"] for p in view["players"]]), ("countdown", heat + 1, [0, 0]))
         self.assertEqual(len(self.loops), 2)
+
+    # Checkpoints (LLNG-525): no lap without driving through every gate, in order.
+    def test_skipping_a_gate_does_not_count_and_the_order_matters(self) -> None:
+        race_id = self.open_race(self.c)
+        self.act(self.b, "skidfire.configure", round=race_id, track="loop", laps=3)
+        heat = self.start(race_id)
+        count = len(self.points())
+        b = self.player(self.b)
+        self.place_car(self.b, count - 1, speed=300.0)
+        self.tick(race_id, heat, 8)
+        self.assertEqual((b["lap"], b["cp"]), (1, 0))
+        # A shortcut: gates 1, 2 and 3 are driven, then the car jumps to the line without gates 4 to 7.
+        for number in (1, 2, 3):
+            self.place_car(self.b, S.gate_index(count, number), speed=300.0)
+            self.tick(race_id, heat, 1)
+        self.assertEqual(b["cp"], 3)
+        self.place_car(self.b, count - 1, speed=300.0)
+        self.tick(race_id, heat, 8)
+        self.assertEqual(b["lap"], 1, "the lap does not count with gates missing")
+        # A gate out of order is ignored: gate 7 while gate 4 is next.
+        b["cp"] = 3
+        self.place_car(self.b, S.gate_index(count, 7), speed=300.0)
+        self.tick(race_id, heat, 1)
+        self.assertEqual(b["cp"], 3)
+        self.place_car(self.b, S.gate_index(count, 4), speed=300.0)
+        self.tick(race_id, heat, 1)
+        self.assertEqual(b["cp"], 4)
+
+    def test_the_ranking_follows_the_gates_not_the_shortcut(self) -> None:
+        race_id = self.open_race(self.c)
+        self.start(race_id)
+        count = len(self.points())
+        b, c = self.player(self.b), self.player(self.c)
+        b["lap"], b["cp"] = 1, 2
+        c["lap"], c["cp"] = 1, 1
+        # c stands far ahead on the track (it cut across) but has passed fewer gates.
+        self.place_car(self.b, S.gate_index(count, 2) + 1, speed=0.0)
+        self.place_car(self.c, S.gate_index(count, 6), speed=0.0)
+        with self.game._lock:
+            order = self.game._ranking_locked(self.game._race)
+        self.assertEqual(order[0], self.b.client_id)
+
+    def test_the_view_names_the_gates_for_the_client(self) -> None:
+        self.open_race(self.c)
+        gates = self.race()["geometry"]["gates"]
+        self.assertEqual(len(gates), S.GATES - 1)
+        self.assertTrue(all(len(gate) == 3 for gate in gates))

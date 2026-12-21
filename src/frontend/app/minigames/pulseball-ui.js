@@ -632,6 +632,7 @@
     const GAME_KEYS = new Set(["arrowleft", "arrowright", "arrowup", "a", "d", "w", " "]);
 
     function bind() {
+      ctx.registerPlaying?.(playing); // the controller drives the game only while a round runs (LLNG-522)
       controls = Controls.create({
         prefix: "pulseball", t, isActive: ctx.isActive,
         onPause: (paused) => action("pause", { paused }), onStop: () => action("stop"), onReset: () => action("reset"),

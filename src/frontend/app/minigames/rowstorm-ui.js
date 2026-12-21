@@ -673,6 +673,7 @@
     }
 
     function bind() {
+      ctx.registerPlaying?.(playing); // the controller drives the game only while a round runs (LLNG-522)
       controls = Controls.create({
         prefix: "rowstorm", t: ctx.t, isActive: ctx.isActive,
         confirm: () => run.roundId !== "practice",

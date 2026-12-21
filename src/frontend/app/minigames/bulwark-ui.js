@@ -759,6 +759,7 @@
     }
 
     function bind() {
+      ctx.registerPlaying?.(playing); // the controller drives the game only while a round runs (LLNG-522)
       controls = Controls.create({
         prefix: "bulwark", t, isActive: ctx.isActive,
         onPause: (paused) => { release(); action("pause", { paused }); }, onStop: () => action("stop"), onReset: () => action("reset"),

@@ -104,12 +104,14 @@
           const show = document.createElement("button");
           show.type = "button";
           show.textContent = t(...TEXT.show);
-          show.addEventListener("click", () => {
+          item.append(show);
+          // The whole row opens the game, not only the button (the click of the button bubbles up to the row).
+          item.classList.add("is-clickable");
+          item.addEventListener("click", () => {
             ctx.setRoom(room.room);
             render();
             onSelect?.(room);
           });
-          item.append(show);
         }
         list.append(item);
       }

@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.037
+
+### 2026-12-21
+
+- LLNG-525: Skidfire has checkpoints: a lap only counts when the car drove through all gates in order, so the track cannot be cut short; the gates are drawn across the track and the next one glows.
+- LLNG-524: In the list of open minigames the whole row opens the game, not only the button at its end.
+- LLNG-522: The game controller plays the action minigames (movement, action buttons, pause, aiming cursor and fire in Bulwark and Swarm Watch) while a round runs; the menu navigation steps aside and Select hands the controller back.
 ## 0.8.036
 
 ### 2026-12-21

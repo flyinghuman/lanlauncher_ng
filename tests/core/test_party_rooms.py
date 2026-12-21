@@ -180,3 +180,15 @@ class RoomCloseTests(GameRoomTests):
         self.assertEqual(self.listing("skidfire"), [])
         with self.assertRaises(RuntimeError):
             engine._service.game_bus.publish("skidfire.round", {})
+
+
+class RoomRowClickTests(unittest.TestCase):
+    def test_the_whole_row_of_an_open_game_opens_it(self) -> None:
+        from pathlib import Path
+
+        app = Path(__file__).resolve().parents[2] / "src" / "frontend"
+        source = (app / "app" / "minigames" / "rooms.js").read_text(encoding="utf-8")
+        # One handler on the row; the button has none of its own, otherwise a click would open the game twice.
+        self.assertIn('item.addEventListener("click"', source)
+        self.assertNotIn('show.addEventListener("click"', source)
+        self.assertIn(".minigame-room.is-clickable", (app / "styles" / "main.css").read_text(encoding="utf-8"))

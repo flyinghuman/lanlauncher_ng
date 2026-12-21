@@ -106,6 +106,8 @@ The side navigation groups the views into **Play**, **Party** (only during a LAN
 
 With a gamepad, the stick or d-pad moves between buttons, A activates, B goes back, LB/RB switch tabs and Start opens the LAN party dock.
 
+In the action minigames (Rowstorm, Glowtrail, Pulseball, Skidfire, Arcfall, Bulwark, Swarm Watch) the gamepad plays the game while a round runs: stick or d-pad steer or move, A is the main action (jump, dash, fire, boost), Start pauses. In Bulwark and Swarm Watch the right stick moves the aiming cursor and RT or RB fires; in Arcfall LT holds the fine/coarse modifier and X, Y, B, LB, RB choose weapons 1 to 5. While a round runs the menu navigation is quiet; **Select** gives the gamepad back to the menu (to leave fullscreen or open the party dock) and takes it again. The setting **Gamepad control** switches both off.
+
 ## Common problems
 
 | What you see | What to check |

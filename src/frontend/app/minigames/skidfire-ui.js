@@ -49,8 +49,8 @@
   }
 
   function carFrom(values) {
-    const [x, y, angle, speed, spin, boost, shield, lap, item, place] = values;
-    return { x, y, angle, speed, spin, boost, shield, lap, item, place };
+    const [x, y, angle, speed, spin, boost, shield, lap, item, place, cp] = values;
+    return { x, y, angle, speed, spin, boost, shield, lap, item, place, cp: cp || 0 };
   }
 
   function ordinal(t, place) {
@@ -194,6 +194,7 @@
         else if (kind === "hit") sound(effect[2] === "oil" ? "skid" : "explode");
         else if (kind === "shielded") sound("shield");
         else if (kind === "lap") sound("lap");
+        else if (kind === "gate") sound("pickup");
         else if (kind === "finish") sound(effect[2] === 1 ? "win" : "point");
       }
     }
@@ -325,6 +326,31 @@
         }
       }
       g.restore();
+    }
+
+    // Checkpoints (LLNG-525): a line across the track at each gate; the next one of the own car glows, the passed ones fade.
+    function drawGates(g, now) {
+      const gates = geometry.gates || [];
+      if (!gates.length) return;
+      const mine = me();
+      const car = mine && live.base?.cars[String(mine.slot)];
+      const passed = car ? car.cp : -1; // gates 1..cp are passed; the line is next when cp is the last gate
+      const half = geometry.width / 2;
+      gates.forEach(([x, y, angle], index) => {
+        const number = index + 1;
+        const next = car && number === passed + 1;
+        g.save();
+        g.translate(x, y);
+        g.rotate(angle + Math.PI / 2);
+        g.lineCap = "round";
+        g.lineWidth = next ? 10 : 5;
+        g.strokeStyle = next ? `rgba(255,214,64,${0.65 + 0.3 * Math.sin(now / 160)})` : number <= passed ? "rgba(120,255,170,0.18)" : "rgba(233,251,255,0.3)";
+        g.beginPath();
+        g.moveTo(0, -half);
+        g.lineTo(0, half);
+        g.stroke();
+        g.restore();
+      });
     }
 
     // Item boxes, turning slowly.
@@ -581,6 +607,7 @@
         canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
       g.setTransform(scale, 0, 0, scale, left, top);
       scene.scale = scale;
+      drawGates(g, now);
       drawBoxes(g, now);
       drawHazards(g, now);
       for (const entry of cars) drawCar(g, entry, now);
@@ -835,6 +862,7 @@
     const DRIVE_KEYS = new Set(["arrowleft", "arrowright", "arrowup", "arrowdown", "a", "d", "w", "s"]);
 
     function bind() {
+      ctx.registerPlaying?.(playing); // the controller drives the game only while a round runs (LLNG-522)
       controls = Controls.create({
         prefix: "skidfire", t, isActive: ctx.isActive,
         onPause: (paused) => action("pause", { paused }), onStop: () => action("stop"), onReset: () => action("reset"),

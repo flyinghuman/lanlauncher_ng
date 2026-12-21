@@ -2860,6 +2860,8 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .minigame-room { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.2rem 0.4rem; border-left: 3px solid transparent; font-size: 0.9rem; }
 .minigame-room.current { border-left-color: var(--hud-accent, #22e5ff); background: rgba(var(--hud-accent-rgb, 34, 229, 255), 0.08); }
 .minigame-room-label { flex: 1; }
+.minigame-room.is-clickable { cursor: pointer; }
+.minigame-room.is-clickable:hover { background: rgba(var(--hud-accent-rgb, 34, 229, 255), 0.12); }
 .minigame-room-tag { font-size: 0.78rem; opacity: 0.8; text-transform: uppercase; letter-spacing: 0.06em; }
 .minigame-room-remote { text-transform: none; letter-spacing: 0; color: var(--accent, #22e5ff); }
 .minigame-room button { min-height: 1.6rem; padding: 0 0.6rem; }

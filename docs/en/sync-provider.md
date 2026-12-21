@@ -352,7 +352,7 @@ On touch screens buttons for left, jump and right appear under the court. The se
 
 ![Skidfire race with bots, camera on the leader](../assets/screenshots/en/party-skidfire.webp)
 
-Top-down combat racing for two to eight cars; free seats are filled with bots. Whoever opened the race picks one of 23 tracks and the number of laps: fast ones such as Speedway Oval or Orbit Ring, winding ones such as Serpent Pass or Wave Coast, and tight ones full of hairpins such as Canyon Switchback, Hairpin Heights or Fortress Walls. After a three-second countdown everyone races from the grid; whoever finishes the laps first wins. Driving off the asphalt slows the car down a lot, and a lap only counts if the car went round the far half of the track.
+Top-down combat racing for two to eight cars; free seats are filled with bots. Whoever opened the race picks one of 23 tracks and the number of laps: fast ones such as Speedway Oval or Orbit Ring, winding ones such as Serpent Pass or Wave Coast, and tight ones full of hairpins such as Canyon Switchback, Hairpin Heights or Fortress Walls. After a three-second countdown everyone races from the grid; whoever finishes the laps first wins. Driving off the asphalt slows the car down a lot, and a lap only counts if the car drove through all seven checkpoints (lines across the track; the next one of your car glows) in order, so no part of the track can be skipped.
 
 ![Skidfire lobby with the chosen track](../assets/screenshots/en/party-skidfire-lobby.webp)
 

@@ -6474,6 +6474,12 @@
   // Each entry brings its own window code; add further games here and in index.html.
   let minigames = null;
 
+  // The game controller plays the minigames (LLNG-522); the menu navigation stays quiet while a round runs.
+  const gamepadBridge = window.MinigameGamepad
+    ? window.MinigameGamepad.create({ isEnabled: () => Boolean(window.LLNGFxCore?.preferences(state.settings?.ui_preferences).gamepad) })
+    : null;
+  window.LLNGGamepadBridge = gamepadBridge;
+
   const minigameBadges = {};
 
   // Each minigame shows one game (room) of its list at a time (LLNG-392): every
@@ -6504,6 +6510,8 @@
       onRoomChanged: (listener) => room.roomListeners.push(listener),
       onRoomsChanged: (listener) => onPartyEvent("games.rooms", (data) => { if (data?.game === name) listener(); }),
       isActive: () => state.activeTab === "minigames" && state.minigame === name,
+      // The game tells when a round runs: only then the game controller plays it (LLNG-522).
+      registerPlaying: (playing) => gamepadBridge?.register(name, () => state.activeTab === "minigames" && state.minigame === name, playing),
       // A game's own lobby count; the tab shows it only while no game list was read yet.
       setBadge: (text) => {
         minigameBadges[name] = text;

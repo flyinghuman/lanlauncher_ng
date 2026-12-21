@@ -298,6 +298,12 @@
     if (!pads.length) return;
     const pad = pads[0];
     const pressed = pad.buttons.map((button) => button.pressed);
+    // A running minigame owns the controller (LLNG-522); Select hands it back to the menu.
+    if (window.LLNGGamepadBridge?.claims()) {
+      state.gamepadPressed = pressed;
+      state.gamepadLoop = window.requestAnimationFrame(pollGamepads);
+      return;
+    }
     const now = performance.now();
     const direction = C.gamepadDirection(pad.axes, pressed);
     if (direction && now > state.gamepadRepeat) {

@@ -645,6 +645,7 @@
     }
 
     function bind() {
+      ctx.registerPlaying?.(riding); // the controller drives the game only while a round runs (LLNG-522)
       controls = Controls.create({
         prefix: "glowtrail", t, isActive: ctx.isActive,
         onPause: (paused) => action("pause", { paused }), onStop: () => action("stop"), onReset: () => action("reset"),

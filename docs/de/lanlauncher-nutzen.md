@@ -106,6 +106,8 @@ Die Seitennavigation gruppiert die Ansichten in **Spielen**, **Party** (nur wäh
 
 Mit einem Gamepad bewegt Stick oder Steuerkreuz den Fokus zwischen Schaltflächen, A löst aus, B geht zurück, LB/RB wechseln den Tab und Start öffnet das LAN-Party-Dock.
 
+In den Action-Minispielen (Rowstorm, Glowtrail, Pulseball, Skidfire, Arcfall, Bulwark, Swarm Watch) spielt das Gamepad das Spiel, solange eine Runde läuft: Stick oder Steuerkreuz lenken oder bewegen, A ist die Hauptaktion (Springen, Dash, Feuern, Boost), Start pausiert. In Bulwark und Swarm Watch bewegt der rechte Stick den Zielcursor, RT oder RB feuert; in Arcfall hält LT den Feinmodus, und X, Y, B, LB, RB wählen die Waffen 1 bis 5. Während einer Runde ist die Menüsteuerung still; **Select** gibt das Gamepad an das Menü zurück (um den Vollbild zu verlassen oder das Party-Dock zu öffnen) und nimmt es wieder. Die Einstellung **Gamepad-Steuerung** schaltet beides ab.
+
 ## Häufige Probleme
 
 | Anzeige oder Problem | Das lässt sich prüfen |

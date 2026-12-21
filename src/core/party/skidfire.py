@@ -34,6 +34,10 @@ LAP_CHOICES = (1, 2, 3, 5)
 FINISH_GRACE_TICKS = 25 * 60  # after the first car is home
 WORLD_W, WORLD_H = 2400, 1600
 TRACK_WIDTH = 150.0
+# Checkpoints (LLNG-525): a lap counts only when the gates are driven through in order, so no corner or part of the
+# track can be skipped. GATES - 1 gates spread over the track plus the start line; a gate is a circle on the centre line.
+GATES = 8
+GATE_RADIUS = TRACK_WIDTH * 0.8
 TRACK_SPACING = 30.0
 NEAREST_WINDOW = 10  # track points searched around the last one (the layouts keep other parts farther away)
 
@@ -191,6 +195,11 @@ def nearest(points, x: float, y: float, hint: int = -1) -> tuple[int, float]:
         if distance_sq < best_sq:
             best, best_sq = index, distance_sq
     return best, math.sqrt(best_sq)
+
+
+def gate_index(count: int, number: int) -> int:
+    """Track point of gate ``number`` (1 .. GATES - 1); ``GATES`` is the start line (point 0)."""
+    return (number * count // GATES) % count
 
 
 def tangent(points, index: int) -> float:
@@ -369,7 +378,7 @@ class PartySkidfire:
             cars[str(player["slot"])] = [
                 round(car["x"], 1), round(car["y"], 1), round(car["angle"], 3), round(car["speed"], 1),
                 round(max(0.0, car["spin"]), 2), round(max(0.0, car["boost"]), 2), round(max(0.0, car["shield"]), 2),
-                min(player["lap"], game["laps"]), player["item"], player["place"],
+                min(player["lap"], game["laps"]), player["item"], player["place"], player["cp"],
             ]
         return {
             "round": game["id"], "heat": game["heat"], "tick": game["tick"], "cars": cars,
@@ -409,10 +418,17 @@ class PartySkidfire:
             view["geometry"] = self._geometry(game["track"])
         return view
 
+    def _gates(self, track: str) -> list[list[float]]:
+        """The gates (x, y, direction of the track) of gate 1 .. GATES - 1; the client draws them across the track."""
+        points = self._tracks[track]
+        return [[points[index][0], points[index][1], round(tangent(points, index), 3)]
+                for index in (gate_index(len(points), number) for number in range(1, GATES))]
+
     def _geometry(self, track: str) -> dict:
         return {
             "points": [list(point) for point in self._tracks[track]], "width": TRACK_WIDTH,
             "world": [WORLD_W, WORLD_H], "boxes": [list(box) for box in self._boxes(track)],
+            "gates": self._gates(track),
         }
 
     def _changed(self) -> None:
@@ -450,7 +466,7 @@ class PartySkidfire:
         car["power"] = BOT_POWER if bot else 1.0
         return {
             "name": name, "slot": slot, "bot": bot, "auto": False, "wins": 0, "place": 0, "car": car,
-            "throttle": False, "brake": False, "steer": 0, "seg": 0, "lap": 0, "half": True, "finish_tick": 0,
+            "throttle": False, "brake": False, "steer": 0, "seg": 0, "lap": 0, "cp": GATES - 1, "finish_tick": 0,
             "item": "", "oil_cool": 0, "lane": 0.0, "stuck": 0, "reverse": 0, "item_wait": 0,
         }
 
@@ -577,7 +593,7 @@ class PartySkidfire:
             car = player["car"]
             car.update(x=x + math.cos(angle + math.pi / 2) * side, y=y + math.sin(angle + math.pi / 2) * side, angle=angle,
                        speed=0.0, spin=0.0, boost=0.0, shield=0.0, sx=0.0, sy=0.0)
-            player.update(auto=False, place=0, seg=index, lap=0, half=True, finish_tick=0, item="", oil_cool=0,
+            player.update(auto=False, place=0, seg=index, lap=0, cp=GATES - 1, finish_tick=0, item="", oil_cool=0,
                           throttle=False, brake=False, steer=0, lane=self._rng.uniform(-35.0, 35.0), stuck=0, reverse=0,
                           item_wait=0)
 
@@ -695,7 +711,10 @@ class PartySkidfire:
             client_id, player = item
             if player["finish_tick"]:
                 return (0, player["finish_tick"], 0.0)
-            return (1, 0, -(player["lap"] * count + (player["seg"] if player["lap"] or player["seg"] < count // 2 else player["seg"] - count)))
+            # Gates passed first, then the distance to the next gate (or the line).
+            target = self._tracks[game["track"]][gate_index(count, player["cp"] + 1)]
+            car = player["car"]
+            return (1, -(player["lap"] * GATES + player["cp"]), math.dist(target, (car["x"], car["y"])))
 
         return [client_id for client_id, _player in sorted(game["players"].items(), key=key)]
 
@@ -722,17 +741,22 @@ class PartySkidfire:
                 player["oil_cool"] -= 1
             seg, _distance = nearest(points, car["x"], car["y"], seg)
             previous = player["seg"]
+            # The next gate in order; the others do not count, however close the car gets.
+            if player["cp"] < GATES - 1:
+                gate = points[gate_index(count, player["cp"] + 1)]
+                if math.dist(gate, (car["x"], car["y"])) < GATE_RADIUS:
+                    player["cp"] += 1
+                    if not player["bot"] and not player["finish_tick"]:
+                        game["fx"].append(["gate", player["slot"], player["cp"]])
             if previous > count * 0.8 and seg < count * 0.2:
-                if player["half"]:
+                if player["cp"] == GATES - 1:
                     player["lap"] += 1
-                    player["half"] = False
+                    player["cp"] = 0
                     if 1 < player["lap"] <= game["laps"] and not player["finish_tick"]:
                         game["fx"].append(["lap", player["slot"], min(player["lap"], game["laps"])])
             elif previous < count * 0.2 and seg > count * 0.8:
                 player["lap"] -= 1  # backwards over the line
-                player["half"] = True
-            if count * 0.4 < seg < count * 0.6:
-                player["half"] = True
+                player["cp"] = GATES - 1
             player["seg"] = seg
             if player["lap"] > game["laps"] and not player["finish_tick"]:
                 player["finish_tick"] = game["tick"] + 1

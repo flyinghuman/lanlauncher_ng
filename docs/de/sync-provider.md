@@ -352,7 +352,7 @@ Auf Touchscreens erscheinen unter dem Spielfeld Tasten für links, springen und 
 
 ![Skidfire-Rennen mit Bots, Kamera auf dem Führenden](../assets/screenshots/de/party-skidfire.webp)
 
-Rennspiel mit Waffen in der Draufsicht für zwei bis acht Autos; freie Plätze füllen Bots. Wer das Rennen eröffnet, wählt eine von 23 Strecken und die Rundenzahl: schnelle wie Speedway Oval oder Orbit Ring, kurvige wie Serpent Pass oder Wave Coast und enge voller Spitzkehren wie Canyon Switchback, Hairpin Heights oder Fortress Walls. Nach drei Sekunden Countdown starten alle aus der Startaufstellung; wer zuerst alle Runden schafft, gewinnt. Neben dem Asphalt wird das Auto stark gebremst, und eine Runde zählt nur, wenn das Auto auch die hintere Hälfte der Strecke gefahren ist.
+Rennspiel mit Waffen in der Draufsicht für zwei bis acht Autos; freie Plätze füllen Bots. Wer das Rennen eröffnet, wählt eine von 23 Strecken und die Rundenzahl: schnelle wie Speedway Oval oder Orbit Ring, kurvige wie Serpent Pass oder Wave Coast und enge voller Spitzkehren wie Canyon Switchback, Hairpin Heights oder Fortress Walls. Nach drei Sekunden Countdown starten alle aus der Startaufstellung; wer zuerst alle Runden schafft, gewinnt. Neben dem Asphalt wird das Auto stark gebremst, und eine Runde zählt nur, wenn das Auto der Reihe nach durch alle sieben Checkpoints gefahren ist (Linien quer über die Strecke; der nächste leuchtet), sodass sich kein Streckenteil abkürzen lässt.
 
 ![Skidfire-Lobby mit der gewählten Strecke](../assets/screenshots/de/party-skidfire-lobby.webp)
 

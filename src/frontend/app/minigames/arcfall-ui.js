@@ -975,6 +975,7 @@
     }
 
     function bind() {
+      ctx.registerPlaying?.(() => shared.round?.status === "running"); // the controller drives the game only while a round runs (LLNG-522)
       controls = Controls.create({
         prefix: "arcfall", t, isActive: ctx.isActive,
         onPause: (paused) => action("pause", { paused }), onStop: () => action("stop"), onReset: () => action("reset"),

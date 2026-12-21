@@ -80,8 +80,9 @@ assert.strictEqual(U.reconcile(own, { x: 120, y: 100, angle: 0, speed: 200, spin
 assert.strictEqual(own.x, 107);
 assert.strictEqual(U.reconcile(own, { x: 110, y: 100, angle: 1, speed: 50, spin: 0.5 }, { x: 107, y: 100, angle: 0, speed: 200 }), true);
 assert.deepStrictEqual([own.x, own.angle, own.speed], [110, 1, 50]);
-assert.deepStrictEqual(U.carFrom([1, 2, 0.5, 300, 0, 0, 0, 2, "oil", 0]),
-  { x: 1, y: 2, angle: 0.5, speed: 300, spin: 0, boost: 0, shield: 0, lap: 2, item: "oil", place: 0 });
+assert.deepStrictEqual(U.carFrom([1, 2, 0.5, 300, 0, 0, 0, 2, "oil", 0, 3]),
+  { x: 1, y: 2, angle: 0.5, speed: 300, spin: 0, boost: 0, shield: 0, lap: 2, item: "oil", place: 0, cp: 3 });
+assert.strictEqual(U.carFrom([1, 2, 0.5, 300, 0, 0, 0, 2, "oil", 0]).cp, 0);
 
 // Status lines.
 const t = (_key, fallback) => fallback;
