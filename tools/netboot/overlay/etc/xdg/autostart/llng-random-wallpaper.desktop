@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Random wallpaper
+Exec=/usr/local/lib/llng-netboot/random-wallpaper.sh
+X-KDE-autostart-after=panel

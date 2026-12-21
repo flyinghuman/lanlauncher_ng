@@ -1,0 +1,6 @@
+# Dark by default; players can change it.
+[General]
+ColorScheme=BreezeDark
+
+[KDE]
+LookAndFeelPackage=org.kde.breezedark.desktop

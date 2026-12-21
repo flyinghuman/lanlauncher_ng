@@ -24,8 +24,8 @@
       "name": "llng-window",
       "platform": "windows-amd64",
       "path": "vendor/bin/windows-amd64/llng-window.exe",
-      "version": "0.8.032",
-      "sha256": "b3215c87a5dd29e57e4ef6420c87f1caeca376d06cf0f67433fb68799b926f86",
+      "version": "0.8.033",
+      "sha256": "6e959a640a2d8c28e5b3746bdd45a2aa9174345448a0e668082dfdf32d76a7e4",
       "license_file": "vendor/licenses/llng-window/THIRD-PARTY-NOTICES.txt",
       "required": false,
       "notes": "Native LANLauncherNG window (Rust + WebView2, tray, ADR-0006); built from native/llng-window with tools/scripts/build-llng-window.sh. Optional: without it or without the WebView2 runtime the launcher falls back to a browser app window"
@@ -34,8 +34,8 @@
       "name": "llng-share",
       "platform": "windows-amd64",
       "path": "vendor/bin/windows-amd64/llng-share.exe",
-      "version": "0.8.032",
-      "sha256": "5f34a73e43c447b5b195960ca4fb763f1fa34146f2179146a536775a51f87d6f",
+      "version": "0.8.033",
+      "sha256": "4673da74c3e7510b30d5a2541d838c9f1132b3f2e747e8fa8f0ba262665a690b",
       "license_file": "vendor/licenses/llng-share/THIRD-PARTY-NOTICES.txt",
       "required": true,
       "notes": "Distribution of games and updates over iroh (Rust, ADR-0007); built from native/llng-share with tools/scripts/build-llng-share.sh. Linux needs glibc 2.36 or newer"
@@ -44,11 +44,41 @@
       "name": "llng-share",
       "platform": "linux-x64",
       "path": "vendor/bin/linux-x64/llng-share",
-      "version": "0.8.032",
-      "sha256": "4514f33d73936d260bf35222816674ac717fb5811da9153bb9b62883ad4b2a76",
+      "version": "0.8.033",
+      "sha256": "3703c203969ef7891b2738271dfa59ef1de528ff810f1a8807582ec2e021a91a",
       "license_file": "vendor/licenses/llng-share/THIRD-PARTY-NOTICES.txt",
       "required": true,
       "notes": "Distribution of games and updates over iroh (Rust, ADR-0007); built from native/llng-share with tools/scripts/build-llng-share.sh. Linux needs glibc 2.36 or newer"
+    },
+    {
+      "name": "dnsmasq",
+      "platform": "linux-x64",
+      "path": "vendor/bin/linux-x64/dnsmasq",
+      "version": "2.91",
+      "sha256": "491ffa0d158ac9d75797881208a33c6feb64ce06b99ee882ed469a25504af6ae",
+      "license_file": "vendor/licenses/dnsmasq/COPYING",
+      "required": false,
+      "notes": "DHCP, proxyDHCP, TFTP and DNS of the netboot service (ADR-0008); static build by tools/scripts/build-netboot-deps.sh. Needed only to serve network boots"
+    },
+    {
+      "name": "ipxe-bios",
+      "platform": "linux-x64",
+      "path": "vendor/bin/linux-x64/netboot/undionly.kpxe",
+      "version": "v2.0.0",
+      "sha256": "da70b3e3a260179392d68b2e8474acf68a7b9eb69d651a4e7bdf8444fcdf7338",
+      "license_file": "vendor/licenses/ipxe/COPYING",
+      "required": false,
+      "notes": "iPXE loader for BIOS clients with an embedded script (ADR-0008)"
+    },
+    {
+      "name": "ipxe-uefi",
+      "platform": "linux-x64",
+      "path": "vendor/bin/linux-x64/netboot/ipxe.efi",
+      "version": "v2.0.0",
+      "sha256": "e39dcc0ba4cf4a03d47306f5667d19c1efcfe0f31bf93f2249c3b1fd132b2616",
+      "license_file": "vendor/licenses/ipxe/COPYING",
+      "required": false,
+      "notes": "iPXE loader for UEFI x64 clients with an embedded script (ADR-0008)"
     }
   ],
   "notes": "Bundled runtime tools shipped with the package.",

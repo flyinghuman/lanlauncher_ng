@@ -269,6 +269,7 @@
     tabJukeboxBtn: document.getElementById("tab-jukebox-btn"),
     tabDownloadsBtn: document.getElementById("tab-downloads-btn"),
     tabDiagBtn: document.getElementById("tab-diag-btn"),
+    tabToolsBtn: document.getElementById("tab-tools-btn"),
     tabTournamentBtn: document.getElementById("tab-tournament-btn"),
     tabProvidersBtn: document.getElementById("tab-providers-btn"),
     tabSettingsBtn: document.getElementById("tab-settings-btn"),
@@ -283,6 +284,7 @@
     jukeboxPanel: document.getElementById("jukebox-panel"),
     downloadsPanel: document.getElementById("downloads-panel"),
     diagPanel: document.getElementById("diag-panel"),
+    toolsPanel: document.getElementById("tools-panel"),
     tournamentPanel: document.getElementById("tournament-panel"),
     providersPanel: document.getElementById("providers-panel"),
     settingsPanel: document.getElementById("settings-panel"),
@@ -2653,11 +2655,34 @@
     }
   }
 
+  // The Tools section (LLNG-501): shown when the catalog has a tool, or on a Linux server (netboot).
+  function toolsForceVisible() {
+    return currentLanMode() === "server" && !state.kids?.active;
+  }
+
+  const netbootUi = window.LLNGNetboot.create({
+    apiGet: (path, options) => apiGet(path, options),
+    apiPost: (path, payload) => apiPost(path, payload),
+    t: (key, fallback) => t(key, fallback),
+  });
+
+  const toolsUi = window.LLNGTools.create({
+    apiGet: (path, options) => apiGet(path, options),
+    t: (key, fallback) => t(key, fallback),
+    locale: () => state.locale,
+    onVisibility: (visible) => {
+      // Not in kids mode: downloading and removing system images is for adults.
+      const shown = visible && !state.kids?.active;
+      if (el.tabToolsBtn) el.tabToolsBtn.hidden = !shown;
+      if (!shown && state.activeTab === "tools") setActiveTab("home", false);
+    },
+  });
+
   function normalizeTabName(raw) {
     const value = String(raw || "").trim().toLowerCase();
     // LLNG-380 merged the former Status tab into Sync & providers.
     if (value === "status") return "providers";
-    if (["home", "food", "files", "info", "tournament", "diag", "downloads", "jukebox", "minigames", "seats", "schedule", "providers", "settings", "logs"].includes(value)) {
+    if (["home", "food", "files", "info", "tournament", "diag", "tools", "downloads", "jukebox", "minigames", "seats", "schedule", "providers", "settings", "logs"].includes(value)) {
       return value;
     }
     return "home";
@@ -2864,6 +2889,7 @@
       [el.tabJukeboxBtn, "jukebox"],
       [el.tabDownloadsBtn, "downloads"],
       [el.tabDiagBtn, "diag"],
+      [el.tabToolsBtn, "tools"],
       [el.tabProvidersBtn, "providers"],
       [el.tabSettingsBtn, "settings"],
       [el.tabLogsBtn, "logs"],
@@ -2890,6 +2916,7 @@
       [el.jukeboxPanel, "jukebox"],
       [el.downloadsPanel, "downloads"],
       [el.diagPanel, "diag"],
+      [el.toolsPanel, "tools"],
       [el.providersPanel, "providers"],
       [el.settingsPanel, "settings"],
       [el.logsPanel, "logs"],
@@ -2902,6 +2929,15 @@
     }
     if (normalized === "providers") {
       renderStatusPanel();
+    }
+    if (normalized === "tools") {
+      toolsUi.load({ forceVisible: toolsForceVisible() }).catch(() => {});
+      toolsUi.start();
+      netbootUi.load().catch(() => {});
+      netbootUi.start();
+    } else {
+      toolsUi.stop();
+      netbootUi.stop();
     }
     fxEmit("tab", { tab: normalized, user: persist });
     updateHudTitle();
@@ -10060,6 +10096,12 @@
     setTextById("nav-group-play-title", "ui.nav_group_play", "Play");
     setTextById("nav-group-party-title", "ui.nav_group_party", "Party");
     setTextById("nav-group-system-title", "ui.nav_group_system", "System");
+    setTabLabel(el.tabToolsBtn, t("tools.tab", "Tools"));
+    setTextById("tools-title", "tools.title", "Tools");
+    setTextById("tools-intro", "tools.intro", "Programs and system images that LANLauncherNG downloads but does not install or start as games.");
+    setTextById("tools-empty", "tools.empty", "No tools are available yet.");
+    toolsUi.render();
+    netbootUi.render();
     setTextById("hud-countdown-label", "ui.hud_countdown", "New Year in");
     setTextById("hud-stat-online-label", "ui.hud_stat_online", "online");
     setTextById("hud-stat-playing-label", "ui.hud_stat_playing", "playing");
@@ -11170,10 +11212,18 @@
     // the service reports platform "unknown" so the welcome wizard does not
     // temporarily fall back to the Linux-style path field on Windows.
     if (String(nextSettings.platform || "").toLowerCase() === "unknown") {
-      const ready = await waitForBackendReady(20, 150);
-      if (ready) {
-        payload = await apiGet("/settings");
+      // A slow start (a computer booted from the network, a cold disk) must not end in the wizard with empty fields:
+      // wait up to four minutes for the service, then ask again for the stored settings.
+      fxEmit("boot", { text: t("ui.hud_boot_waiting", "Waiting for the service") });
+      for (let attempt = 0; attempt < 480; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 500));
+        try {
+          payload = await apiGet("/settings");
+        } catch (_err) {
+          continue; // the service is still starting
+        }
         nextSettings = payload.settings || nextSettings;
+        if (String(nextSettings.platform || "").toLowerCase() !== "unknown") break;
       }
     }
     state.settings = nextSettings;
@@ -12258,6 +12308,7 @@
         Array.isArray(payload.items) ? payload.items : [],
       );
       renderGameList(catalogItemsForRender());
+      toolsUi.load({ forceVisible: toolsForceVisible() }).catch(() => {});
       if (state.catalogItems.length) {
         stopCatalogRepositoryLoadingPoll();
         state.catalogRepositoryLoading = null;
@@ -14445,6 +14496,9 @@
     }
     if (el.tabDiagBtn) {
       el.tabDiagBtn.addEventListener("click", () => setActiveTab("diag"));
+    }
+    if (el.tabToolsBtn) {
+      el.tabToolsBtn.addEventListener("click", () => setActiveTab("tools"));
     }
     if (el.tabDownloadsBtn) {
       el.tabDownloadsBtn.addEventListener("click", () => setActiveTab("downloads"));

@@ -288,6 +288,7 @@ SHOTS: dict[str, tuple[str, float]] = {
     ),
     "party-files": (_TAB.format(tab="files"), 1.5),
     "party-info": (_TAB.format(tab="info"), 1.5),
+    "tools-netboot": (_TAB.format(tab="tools"), 2.5),
     "providers": (_TAB.format(tab="providers"), 1.5),
     "providers-repositories": (
         _TAB.format(tab="providers")

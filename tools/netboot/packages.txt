@@ -1,0 +1,94 @@
+# Packages of the LLNG netboot image (ADR-0008). One per line, comments with #.
+base
+linux-cachyos
+linux-cachyos-nvidia-open
+linux-firmware
+sof-firmware
+alsa-firmware
+mkinitcpio
+mkinitcpio-nfs-utils
+# disks and file systems
+util-linux
+e2fsprogs
+ntfs-3g
+exfatprogs
+btrfs-progs
+xfsprogs
+dosfstools
+squashfs-tools
+parted
+# network
+networkmanager
+openssh
+curl
+iproute2
+nss-mdns
+avahi
+# graphics: Nvidia (proprietary open kernel modules, Turing and newer), AMD and Intel (Mesa); nouveau/NVK for old Nvidia
+nvidia-utils
+lib32-nvidia-utils
+nvidia-settings
+mesa
+lib32-mesa
+vulkan-icd-loader
+lib32-vulkan-icd-loader
+vulkan-radeon
+lib32-vulkan-radeon
+vulkan-intel
+lib32-vulkan-intel
+vulkan-nouveau
+intel-media-driver
+mesa-utils
+vulkan-tools
+xorg-xwayland
+qt6-wayland
+# sound
+pipewire
+pipewire-pulse
+pipewire-alsa
+pipewire-jack
+lib32-pipewire
+wireplumber
+alsa-utils
+# desktop
+plasma-desktop
+plasma-nm
+plasma-pa
+kscreen
+powerdevil
+sddm
+sddm-kcm
+konsole
+dolphin
+ark
+kate
+chromium
+noto-fonts
+noto-fonts-emoji
+ttf-liberation
+xdg-utils
+# Windows games: Wine, Proton and helpers
+wine-staging
+wine-gecko
+wine-mono
+winetricks
+protontricks
+cabextract
+lib32-gnutls
+lib32-alsa-plugins
+lib32-libpulse
+openal
+lib32-sdl3
+umu-launcher
+proton-cachyos-slr
+gamemode
+lib32-gamemode
+# LLNG runs on the system Python
+python
+sudo
+nano
+htop
+pciutils
+usbutils
+qemu-guest-agent
+spice-vdagent

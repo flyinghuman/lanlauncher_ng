@@ -107,6 +107,10 @@ def open_browser_app_mode(url: str) -> BrowserLaunchHandle | None:
                 "--disable-search-engine-choice-screen",
                 "--lang=de",
             ]
+            if sys.platform != "win32":
+                # The profile is temporary: without this Chromium asks the desktop wallet (KDE Wallet, GNOME
+                # Keyring) for a storage key and the player gets a password prompt before the launcher shows.
+                launch_args.append("--password-store=basic")
             profile_dir = tempfile.mkdtemp(prefix="llng-ui-")
             _seed_app_profile(profile_dir)
             # Use a dedicated profile to avoid handing off to an existing browser

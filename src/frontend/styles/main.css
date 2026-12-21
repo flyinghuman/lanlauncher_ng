@@ -2979,8 +2979,32 @@ body.kids-mode .extra-sync { display: none !important; }
 /* LLNG-487: a minigame fills the window. */
 body.minigame-fullscreen { overflow: hidden; }
 body.minigame-fullscreen #minigames-panel { position: fixed; inset: 0; z-index: 950; max-width: none; margin: 0; padding: 0.5rem 0.9rem; overflow: auto; background: var(--bg, #070b14); }
-body.minigame-fullscreen #minigames-panel .minigame-rooms,
 body.minigame-fullscreen #minigames-panel [id$="-rules"] { display: none; }
+/* The list of open games stays visible in the fullscreen (LLNG-516), only more compact. */
+body.minigame-fullscreen #minigames-panel .minigame-rooms { margin: 0 0 0.35rem; padding: 0.3rem 0.6rem; max-height: 22vh; overflow: auto; }
+body.minigame-fullscreen #minigames-panel .minigame-rooms h4 { margin-bottom: 0.2rem; }
 body.minigame-fullscreen #minigames-panel .party-toolbar { gap: 0.5rem; margin-block: 0.25rem; }
 body.minigame-fullscreen #minigames-panel .settings-hint { margin-block: 0.2rem; }
 #minigames-fullscreen { margin-left: auto; }
+
+/* Tools section (LLNG-501) */
+.tools-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.7rem; }
+.tools-row { display: grid; gap: 0.4rem; padding: 0.8rem 1rem; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); border-radius: 12px; }
+.tools-row-head { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: baseline; }
+.tools-row-facts, .tools-row-state { color: color-mix(in srgb, var(--text) 65%, transparent); font-size: 0.9em; }
+.tools-row-bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 14%, transparent); overflow: hidden; }
+.tools-row-fill { height: 100%; background: var(--accent); transition: width 0.4s; }
+.tools-row.is-ready .tools-row-fill { background: var(--ok, var(--accent)); }
+.tools-row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* Network boot section of the Tools tab (ADR-0008) */
+.netboot-box { display: grid; gap: 0.8rem; margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid color-mix(in srgb, var(--text) 18%, transparent); }
+.netboot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.7rem; }
+.netboot-field { display: grid; gap: 0.25rem; }
+.netboot-check { display: flex; gap: 0.5rem; align-items: center; }
+.netboot-status { margin: 0; padding: 0.5rem 0.8rem; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); }
+.netboot-status.is-on { border-color: var(--ok, #3ddc84); }
+.netboot-status.is-error { border-color: var(--danger, #ff5c7a); }
+.netboot-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.netboot-clients { margin: 0; padding-left: 1.2rem; }
+.netboot-warning { color: var(--warn, #ffc83d); }

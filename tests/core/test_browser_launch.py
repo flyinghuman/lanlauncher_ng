@@ -72,6 +72,7 @@ class BrowserLaunchTests(unittest.TestCase):
         self.assertIn("--no-default-browser-check", launch_args)
         self.assertIn("--disable-search-engine-choice-screen", launch_args)
         self.assertIn("--lang=de", launch_args)
+        self.assertNotIn("--password-store=basic", launch_args)
         self.assertTrue(
             any(arg.startswith("--user-data-dir=") for arg in launch_args),
         )
@@ -102,6 +103,8 @@ class BrowserLaunchTests(unittest.TestCase):
         self.assertIn("--no-default-browser-check", launch_args)
         self.assertIn("--disable-search-engine-choice-screen", launch_args)
         self.assertIn("--lang=de", launch_args)
+        # No wallet prompt on Linux desktops (KDE Wallet) before the launcher shows.
+        self.assertIn("--password-store=basic", launch_args)
         self.assertTrue(
             any(arg.startswith("--user-data-dir=") for arg in launch_args),
         )

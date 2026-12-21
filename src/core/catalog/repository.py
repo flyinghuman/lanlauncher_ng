@@ -30,6 +30,8 @@ class ListQuery:
     # Kids mode (LLNG-475): when set, only these ids are listed, installed or not.
     allowed_ids: tuple[str, ...] | None = None
     visibility: str = "visible"
+    # "game" lists the games, "tool" the tools (LLNG-501); tools never appear among the games.
+    kind: str = "game"
 
 
 class CatalogRepository:
@@ -102,8 +104,8 @@ class CatalogRepository:
                     INSERT INTO game_catalog (
                         id, title_en, title_de, key, release_year, publisher, size_gb,
                         readme_en, readme_de, max_players, master_required, genre_id,
-                        version, game_provider_type, hidden
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'iroh', 0)
+                        version, game_provider_type, hidden, kind, tool_type
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'iroh', 0, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET
                         title_en = excluded.title_en,
                         title_de = excluded.title_de,
@@ -117,7 +119,9 @@ class CatalogRepository:
                         master_required = excluded.master_required,
                         genre_id = excluded.genre_id,
                         version = excluded.version,
-                        game_provider_type = excluded.game_provider_type
+                        game_provider_type = excluded.game_provider_type,
+                        kind = excluded.kind,
+                        tool_type = excluded.tool_type
                     """,
                     (
                         game_id,
@@ -133,8 +137,18 @@ class CatalogRepository:
                         int(bool(metadata.master_required)),
                         metadata.genre_id,
                         str(metadata.version or ""),
+                        str(metadata.kind or "game"),
+                        str(metadata.tool_type or ""),
                     ),
                 )
+
+    def tool_ids(self) -> set[str]:
+        """Ids (casefolded) of the catalog entries of kind tool."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id FROM game_catalog WHERE kind = 'tool'"
+            ).fetchall()
+        return {str(row[0]).casefold() for row in rows if row[0]}
 
     def clear_game_index_membership(self, game_id: str) -> None:
         with self._lock, self._conn:
@@ -386,6 +400,8 @@ class CatalogRepository:
         # request the dedicated hidden category explicitly.
         filters.append("COALESCE(g.hidden, 0) = ?")
         params.append(1 if str(query.visibility).strip().lower() == "hidden" else 0)
+        filters.append("g.kind = ?")
+        params.append("tool" if str(query.kind).strip().lower() == "tool" else "game")
 
         where_clause = " AND ".join(filters)
         metadata_update_filter = (
@@ -411,6 +427,8 @@ class CatalogRepository:
                     c.version,
                     c.game_provider_type,
                     c.hidden,
+                    c.kind,
+                    c.tool_type,
                     0 AS is_manual_sync
                 FROM game_catalog c
                 UNION ALL
@@ -430,6 +448,8 @@ class CatalogRepository:
                     e.version,
                     e.game_provider_type,
                     e.hidden,
+                    'game' AS kind,
+                    '' AS tool_type,
                     1 AS is_manual_sync
                 FROM extra_sync_items e
                 WHERE e.visible_in_gamelist = 1
@@ -460,6 +480,8 @@ class CatalogRepository:
                     g.version,
                     g.game_provider_type,
                     g.hidden,
+                    g.kind,
+                    g.tool_type,
                     COALESCE(i.state, 'missing') AS install_state,
                     COALESCE(i.installed_version, '') AS installed_version,
                     CASE
@@ -504,6 +526,8 @@ class CatalogRepository:
                     "version": row["version"],
                     "game_provider_type": str(row["game_provider_type"] or ""),
                     "hidden": bool(row["hidden"]),
+                    "kind": str(row["kind"] or "game"),
+                    "tool_type": str(row["tool_type"] or ""),
                     "install_state": row["install_state"],
                     "installed_version": row["installed_version"],
                     "needs_update": bool(row["needs_update"]),

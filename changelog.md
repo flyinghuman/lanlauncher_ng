@@ -5,6 +5,23 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.033
+
+### 2026-12-21
+
+- LLNG-516: The list of open games stays visible in the minigame fullscreen.
+- LLNG-508: Network boot image: no KDE Wallet prompt at the first start (the LLNG browser window now starts Chromium with a basic password store on Linux, and the image ships no wallet service), dark theme by default, a random desktop background at every login from original CC0 artwork (`tools/netboot/make-wallpapers.py`), winetricks and protontricks installed.
+- LLNG-509: The welcome wizard waits for the service after a slow start instead of showing empty fields, so stored settings are no longer asked for again after a restart; on the network boot image the wizard path field is pre-filled with the detected LAN folder or the disk named like a LAN disk.
+- LLNG-500: New bundled programs for network boot: `dnsmasq` (proxyDHCP, DHCP, TFTP, DNS) and the iPXE boot loaders for BIOS and UEFI, built reproducibly in a container and declared in the tool manifest (ADR-0008).
+- LLNG-501: The catalog knows entries of kind "tool" (type `netboot-image`). They are not shown as game tiles but in their own **Tools** entry in the left navigation, are only downloaded and never installed, and are hidden in kids mode.
+- LLNG-502: `tools/netboot/build.sh` builds the Linux gaming image in a Docker container (CachyOS, fallback Arch Linux) with network, sound, Nvidia, AMD and Intel graphics drivers, Wine, Proton, KDE Plasma and LANLauncherNG.
+- LLNG-503: The netboot image starts from the network, keeps itself on a local disk (downloaded once per version, verified by SHA-256), runs with a RAM layer on top and keeps the settings of each computer in a file on the disk, so they are still there after a restart.
+- LLNG-504: The netboot image mounts all local disks under their label, finds the LAN folder and sets it as the game library; Windows volumes left dirty by hibernation or fast start are only read.
+- LLNG-505: The LLNG server (Linux, server mode) can serve network boot: boot menu, kernel, initramfs and image over HTTP with range requests, settings and status in **Tools → Network boot**, administrator rights only once for the bundled `dnsmasq` ports.
+- LLNG-506: Network boot comes with proxyDHCP (default, no conflict with the router), an optional own DHCP server that refuses to start beside another DHCP server, and an optional DNS server with local names.
+- LLNG-506: In the server mode the DHCP range and the lease time are set under Tools → Network boot, assigned leases can be deleted, own DNS entries (name and address) can be managed by hand, and the gateway and the DNS servers given to the computers can be set.
+- LLNG-507: Documentation (EN/DE) and screenshots for network boot, and a lab test that boots a VM over the network with BIOS and with UEFI firmware (`tools/lab/pxe/smoke.sh`).
+
 ## 0.8.032
 
 ### 2026-12-21

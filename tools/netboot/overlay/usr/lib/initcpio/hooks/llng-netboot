@@ -1,0 +1,223 @@
+#!/usr/bin/ash
+# Runtime hook of the LLNG netboot image (ADR-0008, LLNG-503).
+# Kernel command line (set by boot.ipxe): root=llng-netboot llng_server=http://<server>:28390
+#   llng_image=<version> llng_sha256=<hash of rootfs.sfs> [llng_reset=1] [llng_reload=1]
+
+LLNG_RUN=/run/llng
+llng_ntfs_opts="uid=1000,gid=1000,dmask=022,fmask=133,windows_names,noatime,sparse"
+
+llng_say() {
+    echo ":: LLNG netboot: $*" >&2
+    echo "$*" >> "$LLNG_RUN/boot.log" 2>/dev/null
+}
+
+# Store folder on a local disk: "llng-netboot" on the disk that holds the LAN folder, else on the
+# largest writable partition. Prints the mount point of the disk, or nothing when no disk can be written.
+llng_find_store() {
+    local dev fstype size best="" best_size=0 mnt="" opts
+    mkdir -p "$LLNG_RUN/disks"
+    for dev in $(blkid -o device 2>/dev/null); do
+        fstype="$(blkid -o value -s TYPE "$dev" 2>/dev/null)"
+        llng_say "disk $dev: $fstype"
+        case "$fstype" in
+            ext4|ext3|ext2|xfs|btrfs|ntfs|exfat|vfat) ;;
+            *) continue ;;
+        esac
+        # Never use the boot partition of a USB stick or swap; skip tiny partitions.
+        size=$(( $(cat "/sys/class/block/$(basename "$dev")/size" 2>/dev/null || echo 0) * 512 ))
+        [ "$size" -lt 4294967296 ] && { llng_say "disk $dev is too small ($size)"; continue; }
+        mnt="$LLNG_RUN/disks/$(basename "$dev")"
+        mkdir -p "$mnt"
+        case "$fstype" in
+            ntfs)
+                # ntfs3 sets the dirty flag while mounted read-write and only clears it on unmount, which never happens
+                # when the player switches the computer off. So a dirty volume is taken over read-write when LLNG used it
+                # last (its store folder exists) and Windows did not hibernate or fast-start on it (hiberfil.sys).
+                # Otherwise (a real Windows leftover) it is only read here and never used as the store.
+                if ! mount -t ntfs3 -o rw,$llng_ntfs_opts "$dev" "$mnt" 2>/dev/null; then
+                    if mount -t ntfs3 -o ro,$llng_ntfs_opts "$dev" "$mnt" 2>/dev/null; then
+                        if [ -d "$mnt/llng-netboot/images" ] && ! head -c 4 "$mnt/hiberfil.sys" 2>/dev/null | grep -qi 'hibr\|wake'; then
+                            umount "$mnt" && mount -t ntfs3 -o rw,force,$llng_ntfs_opts "$dev" "$mnt" 2>/dev/null \
+                                && llng_say "disk $dev: dirty from the last LLNG session, taken over"
+                        fi
+                    fi
+                fi
+                ;;
+            exfat|vfat) mount -t "$fstype" -o rw,uid=1000,gid=1000,umask=022 "$dev" "$mnt" 2>/dev/null ;;
+            *) mount -t "$fstype" -o rw "$dev" "$mnt" 2>/dev/null ;;
+        esac
+        mountpoint -q "$mnt" 2>/dev/null || { llng_say "disk $dev could not be mounted"; rmdir "$mnt" 2>/dev/null; continue; }
+        # A disk that already holds the store wins.
+        if [ -d "$mnt/llng-netboot" ] && touch "$mnt/llng-netboot/.w" 2>/dev/null; then
+            rm -f "$mnt/llng-netboot/.w"
+            echo "$mnt"
+            return 0
+        fi
+        # Else remember the best disk: one with a LAN folder, then the largest.
+        if [ -d "$mnt/LAN" ] || [ -d "$mnt/ng_provider" ]; then
+            size=$((size + 1000000000000))
+        fi
+        if [ "$size" -gt "$best_size" ] && touch "$mnt/.llng-w" 2>/dev/null; then
+            rm -f "$mnt/.llng-w"
+            best="$mnt"
+            best_size="$size"
+        fi
+    done
+    [ -n "$best" ] && echo "$best"
+}
+
+llng_machine_id() {
+    local mac
+    mac="$(cat /sys/class/net/*/address 2>/dev/null | grep -v '^00:00:00:00:00:00$' | sort | head -1)"
+    mac="$(echo "$mac" | sed 's/://g')"
+    echo "${mac:-unknown}"
+}
+
+llng_verified() {
+    [ -f "$1" ] && [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$llng_sha256" ]
+}
+
+# The network card is only there once udev has loaded its driver, which happens after the early hooks. So the address is
+# requested here, not by the net hook (ip= on the kernel command line): wait for udev, then try every card until one answers.
+llng_network() {
+    local tries=0 dev name
+    udevadm settle --timeout=30 2>/dev/null
+    while [ "$tries" -lt 10 ]; do
+        for dev in /sys/class/net/*; do
+            name="$(basename "$dev")"
+            [ "$name" = lo ] && continue
+            [ -e "/tmp/net-$name.conf" ] && return 0
+            llng_say "asking for an address on $name"
+            ipconfig -t 15 "ip=:::::$name:dhcp" >/dev/null 2>&1 && [ -e "/tmp/net-$name.conf" ] && return 0
+        done
+        tries=$((tries + 1))
+        sleep 2
+        udevadm settle --timeout=10 2>/dev/null
+    done
+    return 1
+}
+
+llng_fetch() {
+    local target="$1" part="$1.part" tries=0
+    mkdir -p "$(dirname "$target")"
+    while [ "$tries" -lt 5 ]; do
+        llng_say "downloading the image (try $((tries + 1)))"
+        curl -fL --retry 3 -C - -o "$part" "$llng_server/netboot/image/$llng_image/rootfs.sfs" && break
+        tries=$((tries + 1))
+        sleep 2
+    done
+    if [ -f "$part" ] && llng_verified_part "$part"; then
+        mv "$part" "$target"
+        return 0
+    fi
+    rm -f "$part"
+    return 1
+}
+
+llng_verified_part() {
+    [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$llng_sha256" ]
+}
+
+# Binds a folder of the persistence image over the same folder in the new root. The first time the folder is
+# seeded from the image so that nothing is missing.
+llng_persist() {
+    local path="$1" newroot="$2"
+    mkdir -p "$LLNG_RUN/persist$path"
+    if [ -z "$(ls -A "$LLNG_RUN/persist$path" 2>/dev/null)" ] && [ -d "$newroot$path" ]; then
+        cp -a "$newroot$path/." "$LLNG_RUN/persist$path/" 2>/dev/null
+    fi
+    mkdir -p "$newroot$path"
+    mount --bind "$LLNG_RUN/persist$path" "$newroot$path"
+}
+
+llng_mount_handler() {
+    local newroot="$1" store="" cache image machine persist_file ram=""
+    mkdir -p "$LLNG_RUN"
+    : > "$LLNG_RUN/boot.log"
+
+    [ -n "$llng_server" ] && [ -n "$llng_image" ] && [ -n "$llng_sha256" ] || {
+        echo "LLNG netboot: llng_server, llng_image and llng_sha256 are missing on the kernel command line."
+        launch_interactive_shell
+        return
+    }
+
+    llng_network || {
+        echo "LLNG netboot: no network address could be obtained."
+        launch_interactive_shell
+        return
+    }
+
+    store="$(llng_find_store)"
+    if [ -n "$store" ]; then
+        llng_say "store on $store"
+        mkdir -p "$store/llng-netboot/images" "$store/llng-netboot/machines"
+        cache="$store/llng-netboot/images/$llng_image/rootfs.sfs"
+    else
+        llng_say "no writable disk: the image is kept in RAM, nothing is saved"
+        ram=1
+        mkdir -p "$LLNG_RUN/ram"
+        mount -t tmpfs -o size=85% tmpfs "$LLNG_RUN/ram"
+        cache="$LLNG_RUN/ram/rootfs.sfs"
+    fi
+    [ -n "$llng_reload" ] && rm -f "$cache"
+
+    if ! llng_verified "$cache"; then
+        rm -f "$cache"
+        llng_fetch "$cache" || {
+            echo "LLNG netboot: the image could not be downloaded from $llng_server."
+            launch_interactive_shell
+            return
+        }
+    else
+        llng_say "image $llng_image found on the disk"
+    fi
+    # Older versions on the disk are deleted, only the current one is kept.
+    if [ -n "$store" ]; then
+        for image in "$store"/llng-netboot/images/*; do
+            [ "$image" != "$store/llng-netboot/images/$llng_image" ] && rm -rf "$image"
+        done
+    fi
+
+    mkdir -p "$LLNG_RUN/lower" "$LLNG_RUN/upper"
+    mount -t squashfs -o loop,ro "$cache" "$LLNG_RUN/lower"
+    mount -t tmpfs -o size=50% tmpfs "$LLNG_RUN/upper"
+    mkdir -p "$LLNG_RUN/upper/up" "$LLNG_RUN/upper/work"
+    mount -t overlay overlay -o "lowerdir=$LLNG_RUN/lower,upperdir=$LLNG_RUN/upper/up,workdir=$LLNG_RUN/upper/work" "$newroot"
+
+    # Settings of this computer: an ext4 image file on the disk, named after the first network card.
+    if [ -n "$store" ]; then
+        machine="$(llng_machine_id)"
+        persist_file="$store/llng-netboot/machines/$machine.ext4"
+        [ -n "$llng_reset" ] && rm -f "$persist_file"
+        if [ ! -f "$persist_file" ]; then
+            llng_say "creating the settings file for this computer"
+            truncate -s 16G "$persist_file" && mkfs.ext4 -q -F -L LLNGDATA "$persist_file"
+        fi
+        mkdir -p "$LLNG_RUN/persist"
+        if mount -t ext4 -o loop,rw "$persist_file" "$LLNG_RUN/persist" 2>/dev/null; then
+            for path in /home /opt/lanlauncherng/data /opt/lanlauncherng/config /etc/NetworkManager/system-connections /var/lib/NetworkManager /var/lib/bluetooth /var/lib/alsa /var/lib/sddm; do
+                llng_persist "$path" "$newroot"
+            done
+        else
+            llng_say "the settings file is damaged and is created again at the next start"
+            mv "$persist_file" "$persist_file.damaged"
+        fi
+    fi
+
+    # What the system services need to know (disks, store, server).
+    mkdir -p "$newroot/run/llng-netboot" 2>/dev/null
+    {
+        echo "LLNG_SERVER=$llng_server"
+        echo "LLNG_IMAGE=$llng_image"
+        echo "LLNG_STORE=${store}"
+        echo "LLNG_RAM=${ram}"
+    } > "$newroot/etc/llng-netboot.env"
+    # The disks stay mounted below /run/llng and are moved with /run into the system.
+}
+
+run_hook() {
+    # mount_handler takes the place of the normal root mount; "root=llng-netboot" selects it.
+    case "$root" in
+        llng-netboot) mount_handler="llng_mount_handler" ;;
+    esac
+}

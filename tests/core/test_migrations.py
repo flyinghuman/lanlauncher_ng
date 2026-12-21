@@ -65,7 +65,7 @@ class MigrationBootstrapTests(unittest.TestCase):
             }
             db2.connection.close()
 
-            self.assertEqual(applied_versions, 14)
+            self.assertEqual(applied_versions, 15)
             self.assertIn("is_game_provider", extra_sync_columns)
             self.assertIn("game_provider_type", extra_sync_columns)
             self.assertIn("has_game_db", extra_sync_columns)

@@ -7,6 +7,24 @@
 - [x] LLNG-461 Windows: installing from an Ouisync repository failed with `ouisync_repository_mount_failed` although the mount worked; the real error was not logged.
 - [ ] LLNG-462 Faster Ouisync index and download, no throttling for LAN peers. Built and tested locally; transfer rates in a real LAN still to be checked. Open: receive while saving, cheaper index summary updates.
 - [x] LLNG-463 Show the progress of a running installation where the download progress was shown.
+- [x] LLNG-508 Netboot image: no KDE Wallet at the first start (Chromium with a basic password store), dark theme and a random desktop background from original CC0 gaming artwork, winetricks and protontricks installed (the runtime packages are not cached in the image: wine prefix creation does not work in the build container).
+- [x] LLNG-509 The welcome wizard waits for the service instead of showing empty fields after a slow start (settings were asked again after a restart).
+- [ ] LLNG-510 LLNG Headless mode: the server services run on a headless server and are configured from a client with the admin password; includes a music streaming mode so that another computer plays the jukebox.
+- [ ] LLNG-511 Headless: systemd services that start LLNG Headless at boot (repository path as setting, the server code to connect is printed to the journal and a file).
+- [ ] LLNG-512 Headless instances are filtered out of the player list and all other party features.
+- [ ] LLNG-513 Fallback for the LAN server search when the UDP search does not work: search on the resolved address of `launcher.lan`.
+- [ ] LLNG-514 Pairing without a code when exactly one server is found; the code is only needed when several servers answer.
+- [ ] LLNG-515 Seating plan: the admin can seat other players and change the plan.
+- [ ] LLNG-517 Arcfall: cooperative mode against bots (players play together against computer opponents).
+- [x] LLNG-516 The list of open games was hidden in the minigame fullscreen; it stays visible there (compact).
+- [x] LLNG-500 Netboot (ADR-0008): bundled dnsmasq and iPXE loaders, built reproducibly in a container (`tools/scripts/build-netboot-deps.sh`), declared in the tool manifest.
+- [x] LLNG-501 Catalog kind "tool" (type `netboot-image`): own entry "Tools" in the left navigation, not shown as game tiles; synchronised only, never installed.
+- [x] LLNG-502 Netboot image build in a Docker container (`tools/netboot`): CachyOS (fallback Arch), drivers, Wine, Proton, LLNG, KDE Plasma.
+- [x] LLNG-503 Netboot client: initramfs hook with local image cache, overlay root and per-machine ext4 persistence file on a local disk.
+- [x] LLNG-504 Netboot client: mount local disks, find and link the LAN folder, keep the choice after restarts.
+- [x] LLNG-505 Netboot service in LLNG server mode (Linux only): dnsmasq child process, HTTP boot server, settings, API and status.
+- [x] LLNG-506 DHCP (proxyDHCP by default, optional full DHCP with conflict check) and DNS for the server mode.
+- [x] LLNG-507 Netboot documentation EN/DE, demo content and screenshots, lab test with BIOS and UEFI PXE boot (`tools/lab/pxe/smoke.sh`). Open: test the GPU drivers (Nvidia, AMD, Intel) on real hardware; the lab VM only covers the boot path.
 - [x] LLNG-499 Windows updater: the administrator prompt names "LLNG Updater" instead of PowerShell, and the update notice at the bottom right is a self-scrolling console-style log of the update steps, including a hint about the prompt (tested on Windows 10 and 11 in the lab).
 - [x] LLNG-498 Cooperative minigame Swarm Watch (arena, waves, reviving, upgrades between waves), following the other minigames.
 - [x] LLNG-497 Remove an unused import left after the install queue change.

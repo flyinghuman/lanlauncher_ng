@@ -1,0 +1,2 @@
+These backgrounds were drawn by the LANLauncherNG project with tools/netboot/make-wallpapers.py.
+They are dedicated to the public domain (CC0 1.0). Suitable for all ages. No third-party material.

@@ -588,6 +588,8 @@ For the server machine and admins, **Export (.ics)** downloads the plan as an iC
 | `28385` | TCP | server and clients, only with `lan_party` on (clients: hosted minigames and the connection test) | LAN party (lobby, chat, votes, food & drinks, flyers); minigames on a player's computer |
 | `4433` | UDP | server and clients | LLNG Share data transfer between computers |
 | `28386` | UDP | clients | replies to the broadcast server search |
+| `67`, `69`, `4011` | UDP | server, only with network boot | DHCP/proxyDHCP, TFTP and PXE boot service (see [Network boot](netboot.md)); plus `53` UDP/TCP for the optional DNS |
+| `28390` | TCP | server, only with network boot | boot menu and image files over HTTP (port changeable) |
 
 The server answers from exactly the address the client asked, also when it has several networks (Docker bridges, VPN, Hyper-V); otherwise a client firewall would drop the reply. On Windows servers, the reply comes from the address Windows picks, so open `28386/udp` on clients there. Clients resend their search request three times within one second and log each search as `lan_discovery_search` (target, reply port, servers found); the server logs `lan_discovery_answered`.
 

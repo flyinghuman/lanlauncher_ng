@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 
 MIGRATION_SQL: dict[int, list[str]] = {
     1: [
@@ -203,6 +203,12 @@ MIGRATION_SQL: dict[int, list[str]] = {
         );
         """,
         "CREATE INDEX IF NOT EXISTS idx_game_index_catalog_pending ON game_index_catalog_entries(pending_removal);",
+    ],
+    15: [
+        # LLNG-501: catalog entries of kind "tool" (for example a netboot image) are listed apart
+        # from the games and never installed.
+        "ALTER TABLE game_catalog ADD COLUMN kind TEXT NOT NULL DEFAULT 'game';",
+        "ALTER TABLE game_catalog ADD COLUMN tool_type TEXT NOT NULL DEFAULT '';",
     ],
 }
 

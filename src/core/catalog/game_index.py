@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import urljoin, urlparse
 from urllib.request import Request, url2pathname, urlopen
 
-from src.core.catalog.metadata import GameMetadata
+from src.core.catalog.metadata import GameMetadata, coerce_kind
 from src.core.catalog.publisher_trust import (
     GAME_CATALOG_ROOT_PUBLIC_KEYS,
     PublisherTrustStore,
@@ -666,6 +666,8 @@ class GameIndexStore:
         if game_provider_type not in {"", "resilio", "ouisync", "iroh", "local"}:
             game_provider_type = ""
 
+        kind, tool_type = coerce_kind(raw.get("kind"), raw.get("tool_type"))
+
         archive_file = ""
         archive_format = ""
         archive_sha256 = ""
@@ -756,6 +758,8 @@ class GameIndexStore:
             ),
             # An iroh distribution decides the provider; such an entry has no other secret.
             game_provider_type="iroh" if llng_distribution[0] == "iroh" else game_provider_type,
+            kind=kind,
+            tool_type=tool_type,
             distribution_provider=llng_distribution[0],
             distribution_read_token=llng_distribution[1],
             distribution_info_hash=llng_distribution[2],

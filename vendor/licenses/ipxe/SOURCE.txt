@@ -1,0 +1,4 @@
+iPXE v2.0.0 (commit 12798ec29aa8a64d8675c4378b99f5fe28447afb), GNU GPL version 2 with the exceptions of the iPXE project (COPYING).
+Source: https://github.com/ipxe/ipxe
+Built unmodified except for the embedded script, by tools/scripts/build-netboot-deps.sh:
+the loaders ask DHCP (or the proxyDHCP answer of the LLNG server) for the boot script URL and chain to it.

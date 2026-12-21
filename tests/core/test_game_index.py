@@ -115,6 +115,37 @@ class GameIndexStoreTests(unittest.TestCase):
             public_payload = json.dumps(metadata.as_payload())
             self.assertNotIn(TOKEN, public_payload)
 
+    def test_v2_entry_can_be_a_tool(self):
+        def entry(game_id, **extra):
+            return {
+                "game_id": game_id,
+                "title": game_id,
+                "game_provider_type": "iroh",
+                "llng": {"schema_version": 1, "distribution": {"provider": "iroh", "token": TOKEN}},
+                **extra,
+            }
+
+        def parsed(raw):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                update_dir = root / "ng_provider" / "update"
+                update_dir.mkdir(parents=True)
+                index_path = update_dir / "index.json"
+                (update_dir / "trusted-publishers.json").write_text(
+                    json.dumps(publisher_registry(1)), encoding="utf-8"
+                )
+                index_path.write_text(json.dumps(signed_index(raw)), encoding="utf-8")
+                store = GameIndexStore(
+                    "", root / "cache" / "index.json", local_index_path=index_path, trust_root_public_keys=ROOT_KEYS
+                )
+                return store.get(raw["game_id"])
+
+        tool = parsed(entry("netboot", kind="tool", tool_type="netboot-image"))
+        assert tool is not None
+        self.assertEqual((tool.kind, tool.tool_type), ("tool", "netboot-image"))
+        self.assertEqual(parsed(entry("odd", kind="tool", tool_type="something-new")).kind, "game")
+        self.assertEqual(parsed(entry("plain")).kind, "game")
+
     def test_v2_rejects_unsafe_editable_file_mapping(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

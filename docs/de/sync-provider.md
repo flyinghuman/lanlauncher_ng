@@ -588,6 +588,8 @@ Für den Server-Rechner und Admins lädt **Exportieren (.ics)** den Plan als iCa
 | `28385` | TCP | Server und Clients, nur mit `lan_party` (Clients: gehostete Minispiele und der Verbindungstest) | LAN-Party (Lobby, Chat, Abstimmungen, Essen & Getränke, Flyer); Minispiele auf dem Rechner eines Spielers |
 | `4433` | UDP | Server und Clients | Datenübertragung von LLNG Share zwischen den Rechnern |
 | `28386` | UDP | Clients | Antworten auf die Broadcast-Suche nach Servern |
+| `67`, `69`, `4011` | UDP | Server, nur mit Netzwerk-Boot | DHCP/proxyDHCP, TFTP und PXE-Bootdienst (siehe [Netzwerk-Boot](netboot.md)); dazu `53` UDP/TCP für das optionale DNS |
+| `28390` | TCP | Server, nur mit Netzwerk-Boot | Bootmenü und Abbilddateien über HTTP (Port änderbar) |
 
 Der Server antwortet genau von der Adresse, die der Client angefragt hat, auch wenn er mehrere Netzwerke hat (Docker-Bridges, VPN, Hyper-V); sonst würde eine Firewall auf dem Client die Antwort verwerfen. Auf Windows-Servern kommt die Antwort von der Adresse, die Windows wählt; dort auf den Clients daher `28386/udp` freigeben. Clients senden ihre Suchanfrage innerhalb einer Sekunde dreimal und protokollieren jede Suche als `lan_discovery_search` (Ziel, Antwortport, gefundene Server); der Server protokolliert `lan_discovery_answered`.
 

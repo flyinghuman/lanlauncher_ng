@@ -1,0 +1,13 @@
+[Unit]
+Description=Mount local disks and find the LAN folder (LLNG netboot)
+After=local-fs.target systemd-udev-settle.service
+Before=display-manager.service
+ConditionPathExists=/etc/llng-netboot.env
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/llng-netboot/mount-disks.py
+
+[Install]
+WantedBy=multi-user.target

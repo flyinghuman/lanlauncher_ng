@@ -1,0 +1,13 @@
+[Unit]
+Description=Release the network address of the initramfs (LLNG netboot)
+Before=NetworkManager.service network-pre.target
+Wants=network-pre.target
+ConditionPathExists=/etc/llng-netboot.env
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/llng-netboot/release-net.sh
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,379 @@
+"""The netboot service of the LLNG server (ADR-0008, LLNG-505): dnsmasq as a child process and the HTTP boot server.
+
+Linux only. The settings live in ``data/netboot.json``; the image is a catalog tool downloaded to the library.
+Ports below 1024 (DHCP 67, TFTP 69, DNS 53) need file capabilities on the bundled dnsmasq, granted once with
+polkit; LLNG itself never runs as root.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Callable
+
+from src.core.netboot import dhcp_probe
+from src.core.netboot.config import (
+    NetbootConfigError,
+    NetbootSettings,
+    NetworkInfo,
+    check_range_in_network,
+    normalize_settings,
+    render_dnsmasq_config,
+)
+from src.core.netboot.http import NetbootHttpServer
+from src.core.netboot.image import NetbootImage, load_image, locate_image
+
+LOGGER = logging.getLogger(__name__)
+CAPABILITIES = "cap_net_bind_service,cap_net_raw,cap_net_admin+ep"
+
+
+def list_interfaces() -> list[NetworkInfo]:
+    """IPv4 interfaces that could serve a network (no loopback, no addresses of containers' bridges is not filtered)."""
+    try:
+        result = subprocess.run(["ip", "-j", "-4", "addr", "show"], capture_output=True, text=True, timeout=5, check=False)
+        data = json.loads(result.stdout or "[]")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+    found: list[NetworkInfo] = []
+    for item in data:
+        name = str(item.get("ifname") or "")
+        if not name or name == "lo" or "UP" not in (item.get("flags") or []):
+            continue
+        for addr in item.get("addr_info") or []:
+            if addr.get("family") == "inet" and addr.get("local"):
+                found.append(NetworkInfo(name, str(addr["local"]), int(addr.get("prefixlen") or 24)))
+                break
+    return found
+
+
+def default_route_interface() -> str:
+    try:
+        result = subprocess.run(["ip", "-j", "-4", "route", "show", "default"], capture_output=True, text=True, timeout=5, check=False)
+        routes = json.loads(result.stdout or "[]")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
+    return str(routes[0].get("dev") or "") if routes else ""
+
+
+def has_capabilities(path: Path) -> bool:
+    """True when the binary carries file capabilities (or we are root and need none)."""
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        return True
+    try:
+        return bool(os.getxattr(path, "security.capability"))
+    except (OSError, AttributeError):
+        return False
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 16), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+class NetbootService:
+    def __init__(
+        self,
+        *,
+        data_dir: Path,
+        repo_root: Path,
+        library_supplier: Callable[[], Path],
+        tools_supplier: Callable[[], list[dict]],
+        platform_name: str = "linux",
+    ) -> None:
+        self._data_dir = Path(data_dir)
+        self._repo_root = Path(repo_root)
+        self._library = library_supplier
+        self._tools = tools_supplier
+        self._platform = platform_name
+        self._lock = threading.RLock()
+        self._settings_path = self._data_dir / "netboot.json"
+        self._state_dir = self._data_dir / "netboot"
+        self._settings = self._load()
+        self._process: subprocess.Popen | None = None
+        self._http: NetbootHttpServer | None = None
+        self._image: NetbootImage | None = None
+        self._network: NetworkInfo | None = None
+        self._error = ""
+        self._warnings: list[str] = []
+        self._started_at = 0.0
+
+    # --- settings -----------------------------------------------------------------------------------------
+
+    @property
+    def supported(self) -> bool:
+        return self._platform == "linux"
+
+    @property
+    def dnsmasq_path(self) -> Path:
+        return self._repo_root / "vendor" / "bin" / "linux-x64" / "dnsmasq"
+
+    @property
+    def tftp_root(self) -> Path:
+        return self._repo_root / "vendor" / "bin" / "linux-x64" / "netboot"
+
+    def _load(self) -> NetbootSettings:
+        try:
+            raw = json.loads(self._settings_path.read_text(encoding="utf-8"))
+            return normalize_settings(raw)
+        except (OSError, ValueError, NetbootConfigError):
+            return NetbootSettings()
+
+    def _save(self, settings: NetbootSettings) -> None:
+        self._data_dir.mkdir(parents=True, exist_ok=True)
+        handle, temp_name = tempfile.mkstemp(dir=self._data_dir, prefix=".netboot-", suffix=".tmp")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                json.dump(settings.as_dict(), stream, indent=2)
+            os.replace(temp_name, self._settings_path)
+        finally:
+            if os.path.exists(temp_name):
+                os.unlink(temp_name)
+
+    def settings(self) -> NetbootSettings:
+        return self._settings
+
+    def update_settings(self, raw: dict) -> dict:
+        """Stores new settings; a running service restarts with them, a switch to ``enabled`` starts it."""
+        if not self.supported:
+            return {"ok": False, "message": "netboot_unsupported"}
+        with self._lock:
+            try:
+                settings = normalize_settings(raw, self._settings)
+            except NetbootConfigError as exc:
+                return {"ok": False, "message": str(exc)}
+            self._save(settings)
+            self._settings = settings
+            was_running = self.running
+            if was_running:
+                self.stop()
+            if settings.enabled:
+                result = self.start()
+                if not result.get("ok"):
+                    return result
+            return {"ok": True, "message": "ok", "state": self.status()}
+
+    # --- helpers ------------------------------------------------------------------------------------------
+
+    @property
+    def running(self) -> bool:
+        return self._process is not None and self._process.poll() is None
+
+    def _resolve_network(self, settings: NetbootSettings) -> NetworkInfo:
+        wanted = settings.interface or default_route_interface()
+        interfaces = list_interfaces()
+        for info in interfaces:
+            if info.interface == wanted:
+                return info
+        raise NetbootConfigError("netboot_interface_missing")
+
+    def _resolve_image(self, settings: NetbootSettings) -> NetbootImage:
+        if not settings.image_id:
+            raise NetbootConfigError("netboot_image_not_chosen")
+        folder = locate_image(self._library() / settings.image_id)
+        if folder is None:
+            raise NetbootConfigError("netboot_image_missing")
+        try:
+            return load_image(folder)
+        except ValueError as exc:
+            raise NetbootConfigError(str(exc)) from exc
+
+    def _verify_binary(self) -> None:
+        path = self.dnsmasq_path
+        if not path.is_file():
+            raise NetbootConfigError("netboot_dnsmasq_missing")
+        try:
+            manifest = json.loads((self._repo_root / "tools" / "manifest.json").read_text(encoding="utf-8"))
+            expected = next(t["sha256"] for t in manifest["tools"] if t["name"] == "dnsmasq" and t["platform"] == "linux-x64")
+        except (OSError, ValueError, StopIteration, KeyError):
+            expected = ""
+        if expected and _sha256(path).lower() != str(expected).lower():
+            raise NetbootConfigError("netboot_dnsmasq_corrupt")
+        for name in ("undionly.kpxe", "ipxe.efi"):
+            if not (self.tftp_root / name).is_file():
+                raise NetbootConfigError("netboot_loader_missing")
+
+    # --- life cycle ---------------------------------------------------------------------------------------
+
+    def start(self) -> dict:
+        if not self.supported:
+            return {"ok": False, "message": "netboot_unsupported"}
+        with self._lock:
+            if self.running:
+                return {"ok": True, "message": "ok", "state": self.status()}
+            settings = self._settings
+            self._error = ""
+            self._warnings = []
+            try:
+                self._verify_binary()
+                network = self._resolve_network(settings)
+                check_range_in_network(settings, network)
+                image = self._resolve_image(settings)
+                if not has_capabilities(self.dnsmasq_path):
+                    raise NetbootConfigError("netboot_privileges_missing")
+                if settings.dhcp_mode == "full":
+                    others = dhcp_probe.probe(network.address, interface=network.interface)
+                    if others:
+                        self._warnings.append("netboot_dhcp_conflict")
+                        raise NetbootConfigError("netboot_dhcp_conflict")
+                    if others is None:
+                        self._warnings.append("netboot_dhcp_probe_unavailable")
+                self._state_dir.mkdir(parents=True, exist_ok=True)
+                log_path = self._data_dir / "logs" / "dnsmasq.log"
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                config = render_dnsmasq_config(
+                    settings, network, tftp_root=str(self.tftp_root), state_dir=str(self._state_dir), log_path=str(log_path)
+                )
+                config_path = self._state_dir / "dnsmasq.conf"
+                config_path.write_text(config, encoding="utf-8")
+                self._http = NetbootHttpServer(network.address, settings, lambda: self._image)
+                self._image = image
+                self._http.start()
+                self._process = subprocess.Popen(
+                    [str(self.dnsmasq_path), "--keep-in-foreground", f"--conf-file={config_path}"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                time.sleep(0.6)
+                if self._process.poll() is not None:
+                    detail = (self._process.stderr.read() if self._process.stderr else "").strip().splitlines()
+                    LOGGER.warning("netboot_dnsmasq_exit detail=%s", detail[-1] if detail else "")
+                    self._process = None
+                    raise NetbootConfigError("netboot_dnsmasq_failed")
+                self._network = network
+                self._started_at = time.time()
+            except NetbootConfigError as exc:
+                self._error = str(exc)
+                self._cleanup()
+                return {"ok": False, "message": str(exc)}
+            except OSError as exc:
+                LOGGER.warning("netboot_start_failed error=%s", exc)
+                self._error = "netboot_start_failed"
+                self._cleanup()
+                return {"ok": False, "message": "netboot_start_failed"}
+            return {"ok": True, "message": "ok", "state": self.status()}
+
+    def _cleanup(self) -> None:
+        if self._http is not None:
+            try:
+                self._http.stop()
+            except OSError:
+                pass
+            self._http = None
+        process, self._process = self._process, None
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+        self._network = None
+        self._image = None
+
+    def stop(self) -> dict:
+        with self._lock:
+            self._cleanup()
+            return {"ok": True, "message": "ok", "state": self.status()}
+
+    def shutdown(self) -> None:
+        self.stop()
+
+    def setup_privileges(self) -> dict:
+        """Grants the capabilities to the bundled dnsmasq once; polkit asks the user for the password."""
+        if not self.supported:
+            return {"ok": False, "message": "netboot_unsupported"}
+        try:
+            self._verify_binary()
+        except NetbootConfigError as exc:
+            return {"ok": False, "message": str(exc)}
+        if has_capabilities(self.dnsmasq_path):
+            return {"ok": True, "message": "ok", "state": self.status()}
+        command = ["pkexec", "setcap", CAPABILITIES, str(self.dnsmasq_path)]
+        if os.environ.get("DISPLAY") is None and os.environ.get("WAYLAND_DISPLAY") is None:
+            command = ["sudo", "-n", "setcap", CAPABILITIES, str(self.dnsmasq_path)]
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return {"ok": False, "message": "netboot_privileges_failed"}
+        if result.returncode != 0 or not has_capabilities(self.dnsmasq_path):
+            return {"ok": False, "message": "netboot_privileges_failed"}
+        return {"ok": True, "message": "ok", "state": self.status()}
+
+    # --- status -------------------------------------------------------------------------------------------
+
+    def delete_lease(self, mac: str) -> dict:
+        """Removes a lease; dnsmasq only reads its lease file at the start, so a running service restarts."""
+        mac = str(mac or "").strip().lower()
+        path = self._state_dir / "dnsmasq.leases"
+        with self._lock:
+            try:
+                lines = path.read_text(encoding="utf-8").splitlines()
+            except OSError:
+                lines = []
+            kept = [line for line in lines if not (len(line.split()) > 1 and line.split()[1].lower() == mac)]
+            if len(kept) == len(lines):
+                return {"ok": False, "message": "netboot_lease_not_found"}
+            was_running = self.running
+            if was_running:
+                self._cleanup()
+            path.write_text("".join(line + "\n" for line in kept), encoding="utf-8")
+            if was_running:
+                result = self.start()
+                if not result.get("ok"):
+                    return result
+            return {"ok": True, "message": "ok", "state": self.status()}
+
+    def _leases(self) -> list[dict]:
+        try:
+            lines = (self._state_dir / "dnsmasq.leases").read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return []
+        leases = []
+        for line in lines:
+            parts = line.split()
+            if len(parts) >= 4:
+                leases.append({"expires": int(parts[0]) if parts[0].isdigit() else 0, "mac": parts[1], "ip": parts[2], "name": "" if parts[3] == "*" else parts[3]})
+        return leases
+
+    def status(self) -> dict:
+        settings = self._settings
+        image_state, image_info = "none", None
+        if settings.image_id:
+            try:
+                image = self._image or self._resolve_image(settings)
+                image_state, image_info = "ready", image.as_dict()
+            except NetbootConfigError as exc:
+                image_state = str(exc)
+        interfaces = [{"name": i.interface, "address": i.address, "prefix": i.prefix} for i in list_interfaces()] if self.supported else []
+        binary_ok = self.supported and self.dnsmasq_path.is_file()
+        return {
+            "supported": self.supported,
+            "enabled": settings.enabled,
+            "running": self.running,
+            "settings": settings.as_dict(),
+            "interfaces": interfaces,
+            "image": image_info,
+            "image_state": image_state,
+            "tools": self._tools(),
+            "privileges": {
+                "available": binary_ok,
+                "granted": binary_ok and has_capabilities(self.dnsmasq_path),
+            },
+            "server": {"address": self._network.address if self._network else "", "interface": self._network.interface if self._network else "", "http_port": settings.http_port},
+            "clients": self._http.activity.snapshot() if self._http else [],
+            "leases": self._leases(),
+            "error": self._error,
+            "warnings": list(self._warnings),
+            "started_at": self._started_at,
+        }

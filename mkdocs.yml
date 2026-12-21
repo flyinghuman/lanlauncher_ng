@@ -36,6 +36,8 @@ nav:
           - ADR-0005 Host-Run Minigames: shared/adr/ADR-0005.md
           - ADR-0006 WebView2 Window: shared/adr/ADR-0006.md
           - ADR-0007 Distribution over iroh: shared/adr/ADR-0007.md
+          - ADR-0008 Network Boot: shared/adr/ADR-0008.md
+          - Network Boot: en/netboot.md
           - Development Workflow: en/development.md
           - Local Test Lab: en/test-lab.md
           - LANPage Development Setup: en/lanpage-development.md
@@ -64,6 +66,8 @@ nav:
           - ADR-0005 Minispiele beim Host: shared/adr/ADR-0005.md
           - ADR-0006 WebView2-Fenster: shared/adr/ADR-0006.md
           - ADR-0007 Verteilung über iroh: shared/adr/ADR-0007.md
+          - ADR-0008 Netzwerk-Boot: shared/adr/ADR-0008.md
+          - Netzwerk-Boot: de/netboot.md
           - Entwicklungsablauf: de/entwicklung.md
           - Lokales Testlabor: de/testlabor.md
           - LANPage Entwicklungssetup: de/lanpage-entwicklung.md

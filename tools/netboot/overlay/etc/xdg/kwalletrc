@@ -1,0 +1,5 @@
+# No KDE Wallet: Chromium (the LLNG window) would otherwise ask for a wallet password at the first start.
+[Wallet]
+Enabled=false
+First Use=false
+Close When Idle=false

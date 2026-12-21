@@ -27,7 +27,7 @@ class HudShellStaticTests(unittest.TestCase):
         tabs = {name: re.findall(r'data-tab="([a-z]+)"', body) for name, body in groups.items()}
         self.assertEqual(tabs["play"], ["home", "schedule", "downloads", "tournament", "minigames"])
         self.assertEqual(tabs["party"], ["food", "jukebox", "seats", "files", "info"])
-        self.assertEqual(tabs["system"], ["providers", "diag", "settings", "logs"])
+        self.assertEqual(tabs["system"], ["providers", "diag", "tools", "settings", "logs"])
         for button in re.findall(r"<button\s+id=\"tab-[a-z]+-btn\".*?</button>", sidebar, re.S):
             with self.subTest(button=button[:40]):
                 self.assertIn('class="app-tab-icon"', button)
@@ -225,3 +225,11 @@ class HudPreferenceConsistencyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MinigameFullscreenTests(unittest.TestCase):
+    def test_the_list_of_open_games_stays_visible_in_the_fullscreen(self) -> None:
+        css = (Path(__file__).resolve().parents[2] / "src/frontend/styles/main.css").read_text(encoding="utf-8")
+        for block in re.findall(r"body\.minigame-fullscreen[^{]*\{[^}]*\}", css):
+            if ".minigame-rooms" in block.split("{", 1)[0] and "display: none" in block:
+                self.fail(f"the fullscreen hides the list of open games: {block}")

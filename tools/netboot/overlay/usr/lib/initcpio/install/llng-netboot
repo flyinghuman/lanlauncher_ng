@@ -1,0 +1,25 @@
+#!/bin/bash
+# mkinitcpio install hook of the LLNG netboot image (ADR-0008).
+
+build() {
+    add_runscript
+    add_binary curl
+    add_binary sha256sum
+    add_binary blkid
+    add_binary mkfs.ext4
+    add_binary losetup
+    add_binary truncate
+    add_binary lsblk
+    # Network cards that need firmware to come up (the card is already used by the boot loader, Linux needs its own).
+    local dir
+    for dir in rtl_nic bnx2 bnx2x tigon e100 qlogic mellanox i40e ice; do
+        [[ -d /usr/lib/firmware/$dir ]] && add_full_dir "/usr/lib/firmware/$dir"
+    done
+}
+
+help() {
+    cat <<HELPEOF
+Boots the LLNG netboot image: fetches it from the LLNG server once per version into a local disk, mounts it
+read-only below a RAM overlay and keeps the settings of the computer in a file on the disk.
+HELPEOF
+}

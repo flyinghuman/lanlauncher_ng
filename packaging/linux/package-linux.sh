@@ -48,6 +48,8 @@ mkdir -p \
   "$OUT/vendor/licenses" \
   "$OUT/vendor/licenses/resilio" \
   "$OUT/vendor/licenses/llng-share" \
+  "$OUT/vendor/licenses/dnsmasq" \
+  "$OUT/vendor/licenses/ipxe" \
   "$OUT/site" \
   "$OUT/docs" \
   "$OUT/scripts/wrappers" \
@@ -64,6 +66,8 @@ if compgen -G "vendor/bin/linux-x64/*" > /dev/null; then
   cp -R vendor/bin/linux-x64/* "$OUT/vendor/bin/linux-x64"
 fi
 cp vendor/licenses/llng-share/* "$OUT/vendor/licenses/llng-share/"
+cp vendor/licenses/dnsmasq/* "$OUT/vendor/licenses/dnsmasq/"
+cp vendor/licenses/ipxe/* "$OUT/vendor/licenses/ipxe/"
 cp -R docs/* "$OUT/docs"
 if [[ -d "site" ]]; then
   cp -R site/* "$OUT/site"

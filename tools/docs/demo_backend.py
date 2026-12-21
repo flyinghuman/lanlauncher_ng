@@ -35,6 +35,7 @@ from src.core.party.hub import PartyHub  # noqa: E402
 from src.core.service.settings_store import default_ui_preferences  # noqa: E402
 
 HOST_ID = "-".join(["HOSTAAA"] * 8)
+NETBOOT_TOOL = "llng-game-system"
 
 # Open-source games only (titles, short descriptions in our own words).
 GAMES = [
@@ -233,6 +234,14 @@ class DemoBackend:
                     (game_id, title, title, game_id.upper(), year, size, text_en, text_de, players, genre, "1.0", "iroh"),
                 )
                 (covers / f"{game_id}.svg").write_text(_cover_svg(game_id, title), encoding="utf-8")
+            # A tool entry (kind "tool"): the netboot image is listed in the Tools section, never as a game tile.
+            conn.execute(
+                "INSERT INTO game_catalog(id, title_en, title_de, key, release_year, size_gb, readme_en, readme_de,"
+                " max_players, genre_id, version, game_provider_type, kind, tool_type)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (NETBOOT_TOOL, "LLNG Game System (network boot)", "LLNG Spielsystem (Netzwerk-Boot)", "LLNGNETBOOT", "2026",
+                 3.4, "", "", "", 1, "2026.12.22", "iroh", "tool", "netboot-image"),
+            )
         repo = CatalogRepository(conn, metadata_root=self.root / "metadata")
         for game_id, *_rest in GAMES:
             state = _rest[5]
@@ -250,6 +259,28 @@ class DemoBackend:
             "effective_library_path": "/srv/games", "ui_preferences": prefs,
             "provider_interfaces": self._providers(),
         }
+
+    def _netboot_call(self, method: str, action: str, body: dict) -> dict:
+        """Fixed state of the network boot section: running beside the router's DHCP (proxyDHCP) with two computers booting."""
+        now = time.time()
+        files = {"vmlinuz": {"sent": 17_723_904, "total": 17_723_904}, "rootfs.sfs": {"sent": 1_900_000_000, "total": 3_223_990_272}}
+        state = {
+            "supported": True, "enabled": True, "running": True,
+            "settings": {"enabled": True, "image_id": NETBOOT_TOOL, "interface": "", "dhcp_mode": "proxy",
+                         "dhcp_range_start": "", "dhcp_range_end": "", "dhcp_gateway": "", "dhcp_lease": "12h",
+                         "dns_enabled": True, "dns_upstream": ["1.1.1.1", "9.9.9.9"], "dns_domain": "lan",
+                         "dns_hostname": "llng-server", "http_port": 28390},
+            "interfaces": [{"name": "eth0", "address": "192.168.1.10", "prefix": 24}],
+            "image": None, "image_state": "ready",
+            "tools": [{"id": NETBOOT_TOOL, "title": "LLNG Game System (network boot)" if self.locale == "en" else "LLNG Spielsystem (Netzwerk-Boot)",
+                       "ready": True, "version": "2026.12.22"}],
+            "privileges": {"available": True, "granted": True},
+            "server": {"address": "192.168.1.10", "interface": "eth0", "http_port": 28390},
+            "clients": [{"address": "192.168.1.41", "files": files, "last_seen": now},
+                        {"address": "192.168.1.57", "files": {k: {"sent": v["total"], "total": v["total"]} for k, v in files.items()}, "last_seen": now}],
+            "leases": [], "error": "", "warnings": [], "started_at": now - 600,
+        }
+        return {"ok": True, "state": state} if method == "GET" else {"ok": True, "state": state}
 
     @staticmethod
     def _providers() -> list[dict]:
@@ -270,6 +301,10 @@ class DemoBackend:
                 "disk_read_bps": 900_000, "disk_write_bps": int(9_000_000 * shape), "sync_pid": 4242}
 
     def _game_sync_status(self, game_id: str) -> dict:
+        if game_id == NETBOOT_TOOL:
+            return {"active": True, "progress_percent": 100, "install_state": "missing", "sync_state": "idle",
+                    "installed": False, "needs_update": False, "download_only": True, "down_speed": 0,
+                    "upload_speed": 0, "down_eta": 0}
         state = next((g[6] for g in GAMES if g[0] == game_id), "missing")
         installing = state == "installing"
         if state in {"queued", "synced"}:
@@ -544,6 +579,7 @@ class DemoBackend:
             sync_providers_read=self._providers, sync_provider_action=s(),
             lan_game_inventory_read=lambda *args, **kwargs: {"root_path": "/srv/games", "folders": [], "message": ""},
             party_hub=self.hub,
+            netboot_call=self._netboot_call,
             firewall_status=s({"ok": True, "state": "ok"}),
             ui_preferences_update=lambda payload: {"ok": True, "message": "saved", "settings": self.settings},
         )

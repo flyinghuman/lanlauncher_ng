@@ -306,6 +306,17 @@
                     <span id="tab-diag-badge" class="party-badge" hidden></span>
                 </button>
                 <button
+                    id="tab-tools-btn"
+                    type="button"
+                    class="app-tab"
+                    data-tab="tools"
+                    title="Tools"
+                    hidden
+                >
+                    <svg class="app-tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg>
+                    <span id="tab-tools-label" class="app-tab-label">Tools</span>
+                </button>
+                <button
                     id="tab-settings-btn"
                     type="button"
                     class="app-tab"
@@ -1839,6 +1850,22 @@
         </section>
 
         <section
+            id="tools-panel"
+            class="panel food-panel tools-panel tab-panel"
+            data-tab-panel="tools"
+            hidden
+            aria-labelledby="tools-title"
+        >
+            <div class="food-head">
+                <h2 id="tools-title">Tools</h2>
+            </div>
+            <p id="tools-intro" class="settings-hint">Programs and system images that LANLauncherNG downloads but does not install or start as games.</p>
+            <ul id="tools-list" class="tools-list"></ul>
+            <p id="tools-empty" class="settings-hint" hidden>No tools are available yet.</p>
+            <div id="tools-netboot"></div>
+        </section>
+
+        <section
             id="files-panel"
             class="panel food-panel files-panel tab-panel"
             data-tab-panel="files"
@@ -2529,6 +2556,8 @@
         <script src="/app/traffic-motion.js"></script>
         <script src="/app/tile-poll.js"></script>
         <script src="/app/disk-space.js"></script>
+        <script src="/app/tools.js"></script>
+        <script src="/app/netboot-ui.js"></script>
         <script src="/app/party-debug.js"></script>
         <div id="schedule-print" class="schedule-print" aria-hidden="true"></div>
         <script src="/app/party-socket.js"></script>

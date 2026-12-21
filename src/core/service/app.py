@@ -13,6 +13,7 @@ import logging
 import math
 import os
 import platform
+import sys
 import shlex
 import re
 import secrets
@@ -86,6 +87,8 @@ from src.core.sync.resilio_provider import (
 )
 from src.core.party.activity import detect_running_game
 from src.core.platform.common.firewall import required_rules
+from src.core.netboot.image import load_image as load_netboot_image, locate_image as locate_netboot_image
+from src.core.netboot.service import NetbootService
 from src.core.party.hub import PartyHub
 from src.core.sync.lan_discovery import (
     LanDiscoveryServer,
@@ -710,6 +713,15 @@ class Application(ShareGamesMixin):
         # Games to download but not install (LLNG-492), and who waits for installation (LLNG-493).
         self._download_only = LanShareStore(self._lan_state_dir / "download-only.json")
         self._install_queue = InstallQueue()
+        # Network boot of player computers (ADR-0008); on a Linux server only.
+        self._netboot = NetbootService(
+            data_dir=Path(config.db_path).expanduser().resolve(strict=False).parent,
+            repo_root=self._runtime_root_path(),
+            library_supplier=lambda: Path(self._effective_library_path()),
+            tools_supplier=self._netboot_tools,
+            platform_name="linux" if sys.platform.startswith("linux") else "other",
+        )
+        self._netboot_retry_at = 0.0
         self._distribution_enforce_next = 0.0
         # (file identity, digest) of the last hashed update payload (LLNG-466).
         self._payload_digest: tuple[tuple, str] | None = None
@@ -823,6 +835,7 @@ class Application(ShareGamesMixin):
             firewall_status=self._firewall_status,
             firewall_repair=self._firewall_repair,
             distribution_pause_set=self._set_distribution_paused,
+            netboot_call=self._netboot_call,
             ui_preferences_update=self._ui_preferences_update,
             library_folder_create=self._create_library_folder,
         )
@@ -1566,11 +1579,16 @@ class Application(ShareGamesMixin):
             return None
 
     def _download_only_games(self) -> set[str]:
+        """Games marked "only sync", plus every tool: a tool is downloaded but never installed (LLNG-501)."""
         try:
-            return {game_id.casefold() for game_id in self._download_only.read()}
+            chosen = {game_id.casefold() for game_id in self._download_only.read()}
         except InvalidLanShares:
             logging.getLogger(__name__).warning("download_only_list_invalid")
-            return set()
+            chosen = set()
+        repo = self._state.repository
+        tools = repo.tool_ids() if repo is not None else set()
+        # Tools (system images) are never installed: always download-only.
+        return chosen | (set(tools) if isinstance(tools, (set, frozenset, list, tuple)) else set())
 
     def _set_download_only(self, game_id: str, only: bool) -> bool:
         if not only and game_id.casefold() not in self._download_only_games():
@@ -1798,8 +1816,58 @@ class Application(ShareGamesMixin):
             "tcp_port": 28384,
         }
 
+    def _netboot_tools(self) -> list[dict]:
+        """The netboot images of the catalog, with whether their files are complete."""
+        repo = self._state.repository
+        if repo is None:
+            return []
+        items = repo.list_games(ListQuery(page_size=0, kind="tool")).get("items", [])
+        library = Path(self._effective_library_path())
+        tools = []
+        for item in items:
+            if item.get("tool_type") != "netboot-image":
+                continue
+            ready, version = False, ""
+            folder = locate_netboot_image(library / str(item["id"]))
+            if folder is not None:
+                try:
+                    version = load_netboot_image(folder).version
+                    ready = True
+                except ValueError:
+                    ready = False
+            tools.append({"id": item["id"], "title": item["title"], "ready": ready, "version": version})
+        return tools
+
+    def _netboot_call(self, method: str, action: str, body: dict) -> dict:
+        """API of the netboot section (LLNG-505): state, settings, start, stop, privileges."""
+        if self._lan_mode() != "server":
+            return {"ok": False, "message": "lan_server_mode_required"}
+        if method == "GET":
+            return {"ok": True, "state": self._netboot.status()} if action == "state" else {"ok": False, "message": "not_found"}
+        if action == "settings":
+            return self._netboot.update_settings(body)
+        if action == "start":
+            return self._netboot.update_settings({"enabled": True})
+        if action == "stop":
+            return self._netboot.update_settings({"enabled": False})
+        if action == "delete-lease":
+            return self._netboot.delete_lease(str(body.get("mac", "")))
+        if action == "setup-privileges":
+            return self._netboot.setup_privileges()
+        return {"ok": False, "message": "not_found"}
+
+    def _refresh_netboot(self, server_mode: bool) -> None:
+        if not server_mode:
+            if self._netboot.running:
+                self._netboot.stop()
+            return
+        if self._netboot.settings().enabled and not self._netboot.running and time.monotonic() >= self._netboot_retry_at:
+            if not self._netboot.start().get("ok"):
+                self._netboot_retry_at = time.monotonic() + 30
+
     def _refresh_lan_discovery(self) -> None:
         enabled = self._state.user_settings is not None and self._lan_mode() == "server"
+        self._refresh_netboot(enabled)
         if not enabled and self._lan_discovery is not None:
             self._lan_discovery.close()
             self._lan_discovery = None
@@ -9105,6 +9173,7 @@ class Application(ShareGamesMixin):
         if self._lan_discovery is not None:
             self._lan_discovery.close()
             self._lan_discovery = None
+        self._netboot.shutdown()
         self._party.close()
         phase_done("lan_party")
         if self._state.legacy_db_watchdog_stop is not None:

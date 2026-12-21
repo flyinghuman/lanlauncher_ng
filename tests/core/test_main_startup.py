@@ -170,7 +170,7 @@ class MainStartupTests(unittest.TestCase):
 
         self.assertEqual(code, 0)
         latest_backup.assert_called_once_with(
-            "data/lanlauncher.db", target_schema_version=14
+            "data/lanlauncher.db", target_schema_version=15
         )
         restore_backup.assert_called_once_with(
             "data/lanlauncher.db", "data/backups/lanlauncher.db.1.bak"

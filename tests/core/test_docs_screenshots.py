@@ -17,8 +17,8 @@ from tools.docs.demo_backend import GAMES, DemoBackend
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOC_PAGES = {
-    "en": ["using-lanlauncher.md", "sync-provider.md", "frontend-ui.md"],
-    "de": ["lanlauncher-nutzen.md", "sync-provider.md", "frontend-ui.md"],
+    "en": ["using-lanlauncher.md", "sync-provider.md", "frontend-ui.md", "netboot.md"],
+    "de": ["lanlauncher-nutzen.md", "sync-provider.md", "frontend-ui.md", "netboot.md"],
 }
 
 

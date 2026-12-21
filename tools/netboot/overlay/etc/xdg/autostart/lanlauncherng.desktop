@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=LANLauncherNG
+Exec=/opt/lanlauncherng/run.sh
+X-KDE-autostart-after=panel

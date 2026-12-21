@@ -151,6 +151,7 @@ def make_handler(
     ui_preferences_update: Callable[[dict], dict] | None = None,
     library_folder_create: Callable[[dict], dict] | None = None,
     distribution_pause_set: Callable[[str, bool], dict] | None = None,
+    netboot_call: Callable[[str, str, dict], dict] | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Create request handler bound to runtime callbacks."""
     # A page that is only reloading also reports that it is leaving. Wait for it to come back.
@@ -474,6 +475,10 @@ def make_handler(
             static_file = self._static_file_for_route(route)
             if static_file is not None:
                 self._send_file(static_file)
+                return
+
+            if route.startswith("/netboot/") and netboot_call is not None:
+                self._send_json({"result": netboot_call("GET", route[len("/netboot/") :], {})})
                 return
 
             if route == "/platform/firewall":
@@ -800,6 +805,7 @@ def make_handler(
                             else ()
                         ),
                         visibility=visibility if visibility == "hidden" else "visible",
+                        kind="tool" if params.get("kind", ["game"])[0].lower() == "tool" else "game",
                         allowed_ids=None if (allowed := self._kids_allowed()) is None else tuple(allowed),
                     )
                 )
@@ -1025,6 +1031,18 @@ def make_handler(
                 status=HTTPStatus.NOT_FOUND,
             )
 
+        def _netboot_post(self, action: str) -> None:
+            if self._kids_allowed() is not None:
+                self._send_json({"result": {"ok": False, "message": "kids_mode_restricted"}}, status=HTTPStatus.BAD_REQUEST)
+                return
+            try:
+                length = max(0, int(self.headers.get("Content-Length", "0")))
+                payload = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+            except (ValueError, json.JSONDecodeError):
+                self._send_json({"error": "invalid_json", "message": "Malformed JSON body"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            self._send_json({"result": netboot_call("POST", action, payload if isinstance(payload, dict) else {})})
+
         def do_POST(self) -> None:  # noqa: N802 - stdlib API signature
             if self._reject_non_local_client():
                 return
@@ -1035,6 +1053,9 @@ def make_handler(
                 return
             if route.startswith("/party/upload/"):
                 self._party_upload(route[len("/party/upload/") :], parse_qs(parsed.query))
+                return
+            if route.startswith("/netboot/") and netboot_call is not None:
+                self._netboot_post(route[len("/netboot/") :])
                 return
             valid_routes = {
                 "/settings",
@@ -1361,6 +1382,7 @@ def create_server(
     ui_preferences_update: Callable[[dict], dict] | None = None,
     library_folder_create: Callable[[dict], dict] | None = None,
     distribution_pause_set: Callable[[str, bool], dict] | None = None,
+    netboot_call: Callable[[str, str, dict], dict] | None = None,
 ) -> ThreadingHTTPServer:
     handler = make_handler(
         started_ok,
@@ -1436,5 +1458,6 @@ def create_server(
         ui_preferences_update=ui_preferences_update,
         library_folder_create=library_folder_create,
         distribution_pause_set=distribution_pause_set,
+        netboot_call=netboot_call,
     )
     return _ApiHttpServer((host, port), handler)

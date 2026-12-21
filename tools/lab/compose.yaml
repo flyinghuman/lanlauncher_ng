@@ -72,9 +72,14 @@ services:
       - --port=0
       - --log-dhcp
       - --dhcp-authoritative
+      - --no-ping
       - --dhcp-range=10.77.0.50,static,255.255.255.0,12h
+      # Unknown computers get an address from this pool (also what the netboot DHCP conflict check relies on).
+      - --dhcp-range=10.77.0.90,10.77.0.99,255.255.255.0,12h
       - --dhcp-host=52:54:00:77:00:50,10.77.0.50,llng-win
       - --dhcp-host=52:54:00:77:00:51,10.77.0.51,llng-win10
+      - --dhcp-host=52:54:00:77:00:52,10.77.0.52,llng-pxe-bios
+      - --dhcp-host=52:54:00:77:00:53,10.77.0.53,llng-pxe-uefi
       - --dhcp-option=option:router,10.77.0.1
       - --dhcp-option=option:dns-server,${LLNG_LAB_DNS:-10.77.0.1}
     cap_add:
@@ -82,6 +87,27 @@ services:
     networks:
       lab:
         ipv4_address: 10.77.0.2
+
+  # Netboot server (ADR-0008): the real netboot service of LLNG; only started by tools/lab/pxe/smoke.sh
+  # (profile "pxe"). LLNG_LAB_PXE_MODE=proxy keeps the lab DHCP, full replaces it.
+  netboot:
+    image: llng-lab-linux:debian
+    pull_policy: never
+    profiles: ["pxe"]
+    hostname: llng-netboot
+    entrypoint: ["python3", "/src/tools/lab/pxe/serve.py"]
+    environment:
+      LLNG_PXE_MODE: ${LLNG_LAB_PXE_MODE:-proxy}
+    volumes:
+      - ../..:/src:ro
+      - ${LLNG_LAB_PXE_IMAGE:-/nonexistent}:/library/boot-image:ro
+      - ${LLNG_LAB_PXE_STATUS:-/tmp/llng-lab-pxe-status}:/status
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    networks:
+      lab:
+        ipv4_address: 10.77.0.3
 
 networks:
   lab:

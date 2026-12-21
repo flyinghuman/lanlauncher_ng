@@ -1,0 +1,4 @@
+dnsmasq 2.91, GNU GPL version 2 or 3 (COPYING, COPYING-v3).
+Source: https://thekelleys.org.uk/dnsmasq/dnsmasq-2.91.tar.gz
+Built unmodified, statically linked, by tools/scripts/build-netboot-deps.sh. On request the maintainers
+of LANLauncherNG provide the source and the build script.

@@ -22,6 +22,19 @@ _SUPPORTED_ARCHIVE_FORMATS = {"eti", "rar", "tar.gz"}
 _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
+# Kinds of catalog entries (LLNG-501); a tool has a type that says what the app does with it.
+_TOOL_TYPES = {"netboot-image"}
+
+
+def coerce_kind(kind: Any, tool_type: Any) -> tuple[str, str]:
+    """("game", "") unless the entry names a known tool type."""
+    kind_text = str(kind or "").strip().lower()
+    type_text = str(tool_type or "").strip().lower()
+    if kind_text == "tool" and type_text in _TOOL_TYPES:
+        return "tool", type_text
+    return "game", ""
+
+
 @dataclass(frozen=True)
 class GameMetadata:
     """Metadata representation used to enrich catalog data."""
@@ -44,6 +57,8 @@ class GameMetadata:
     genre_id: int | None = None
     lan_supported: bool | None = None
     game_provider_type: str = ""
+    kind: str = "game"
+    tool_type: str = ""
     runner: str = ""
     game_start_file: str = ""
     game_start_args: list[str] = field(default_factory=list)
@@ -102,6 +117,8 @@ class GameMetadata:
                 "genre_id": self.genre_id,
                 "lan_supported": self.lan_supported,
                 "game_provider_type": self.game_provider_type,
+                "kind": self.kind,
+                "tool_type": self.tool_type,
             },
             "runner": self.runner,
             "game_start": {
@@ -544,6 +561,7 @@ def _parse_metadata(
         game_provider_type = "iroh"
     if game_provider_type not in {"", "resilio", "ouisync", "iroh", "local"}:
         game_provider_type = ""
+    kind, tool_type = coerce_kind(raw.get("kind"), raw.get("tool_type"))
 
     return GameMetadata(
         game_id=game_id,
@@ -564,6 +582,8 @@ def _parse_metadata(
         genre_id=genre_id,
         lan_supported=lan_supported,
         game_provider_type=game_provider_type,
+        kind=kind,
+        tool_type=tool_type,
         runner=raw_runner,
         game_start_file=start_file,
         game_start_args=start_args,
