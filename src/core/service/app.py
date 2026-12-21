@@ -763,6 +763,7 @@ class Application(ShareGamesMixin):
             headless=self._headless,
             server_settings=lambda: {**self._settings_payload(), "version": APP_VERSION},
             apply_server_settings=self._settings_update,
+            netboot_call=self._netboot_call,
         )
         self._party_activity_next = 0.0
         self._party_downloads_next = 0.0
@@ -1855,6 +1856,8 @@ class Application(ShareGamesMixin):
             return self._netboot.update_settings({"enabled": True})
         if action == "stop":
             return self._netboot.update_settings({"enabled": False})
+        if action == "events":
+            return self._netboot.events_since(body.get("since", 0))
         if action == "delete-lease":
             return self._netboot.delete_lease(str(body.get("mac", "")))
         if action == "setup-privileges":
@@ -1872,7 +1875,10 @@ class Application(ShareGamesMixin):
 
     def _refresh_lan_discovery(self) -> None:
         enabled = self._state.user_settings is not None and self._lan_mode() == "server"
-        self._refresh_netboot(enabled)
+        try:
+            self._refresh_netboot(enabled)
+        except Exception as exc:  # noqa: BLE001 - a netboot problem must not stop discovery and the party
+            logging.getLogger(__name__).warning("netboot_refresh_failed error=%s", exc)
         if not enabled and self._lan_discovery is not None:
             self._lan_discovery.close()
             self._lan_discovery = None
@@ -8048,8 +8054,9 @@ class Application(ShareGamesMixin):
             ):
                 return
             try:
-                self._refresh_lan_discovery()
+                # The party first: nothing of the netboot or discovery may delay or stop it.
                 self._party.refresh(self._party_role())
+                self._refresh_lan_discovery()
                 self._party_activity_tick()
                 self._party_downloads_tick()
                 self._try_import_lan_settings()
@@ -9099,6 +9106,13 @@ class Application(ShareGamesMixin):
             self._state.user_settings.linux_proton_path,
             self._state.user_settings.linux_proton_ge_path,
         )
+
+        # The LAN role applies now, not with the first round of the watchdog: the window asks for the party status as
+        # soon as it opens, and a role that is still "off" hides the party entries of the menu.
+        try:
+            self._party.refresh(self._party_role())
+        except (OSError, ValueError) as exc:
+            logging.getLogger(__name__).warning("party_bootstrap_refresh_failed error=%s", exc)
 
         imported = import_legacy_catalog(conn, self._resolve_legacy_db_path())
         if any(imported.values()):

@@ -104,6 +104,7 @@ class PartyHub:
         headless: bool = False,
         server_settings: Callable[[], dict] | None = None,
         apply_server_settings: Callable[[dict], dict] | None = None,
+        netboot_call: Callable[[str, str, dict], dict] | None = None,
     ) -> None:
         self._state_dir = Path(state_dir)
         self._device_id = device_id
@@ -137,7 +138,9 @@ class PartyHub:
         self.service.headless = bool(headless)
         self.admin_rights = PartyAdmin(self.service, self._state_dir)
         if server_settings is not None and apply_server_settings is not None:
-            self.server_admin = PartyServerAdmin(self.service, read=server_settings, apply=apply_server_settings)
+            self.server_admin = PartyServerAdmin(
+                self.service, read=server_settings, apply=apply_server_settings, netboot=netboot_call
+            )
         self.kids = PartyKids(self.service, self._state_dir)
         self.admin_rights.is_child = self.kids.is_child
         self.kids.add_child_listener(self.admin_rights.forget)

@@ -2658,12 +2658,27 @@
 
   // The Tools section (LLNG-501): shown when the catalog has a tool, or on a Linux server (netboot).
   function toolsForceVisible() {
-    return currentLanMode() === "server" && !state.kids?.active;
+    return (currentLanMode() === "server" || netbootRemote()) && !state.kids?.active;
+  }
+
+  // A client logged in as admin of a headless server controls the network boot of that server (LLNG-518).
+  function netbootRemote() {
+    return currentLanMode() === "client" && isPartyActive() && Boolean(state.partyRights?.headless) && Boolean(state.partyRights?.is_manager);
+  }
+
+  async function netbootApi(method, path, body) {
+    if (!netbootRemote()) return method === "GET" ? apiGet(path) : apiPost(path, body);
+    try {
+      const result = await partyAction("netboot.call", { method, path: path.replace(/^\/netboot\//, ""), body: body || {} });
+      return { result };
+    } catch (error) {
+      return { result: { ok: false, message: String(error?.message || error) } };
+    }
   }
 
   const netbootUi = window.LLNGNetboot.create({
-    apiGet: (path, options) => apiGet(path, options),
-    apiPost: (path, payload) => apiPost(path, payload),
+    apiGet: (path) => netbootApi("GET", path),
+    apiPost: (path, payload) => netbootApi("POST", path, payload),
     t: (key, fallback) => t(key, fallback),
   });
 
@@ -3375,6 +3390,8 @@
     return apiPost("/party/action", { type, payload });
   }
 
+  let partyOffRetries = 0;
+
   function scheduleLanPartyStatusRefresh() {
     clearTimeout(partyStatusTimer);
     partyStatusTimer = window.setTimeout(() => refreshLanPartyStatus().catch(() => {}), 250);
@@ -3408,8 +3425,15 @@
     if (isPartyActive() && !wasActive) refreshSharedStats(true);
     if (payload.role !== "off") {
       connectPartyEvents();
+      partyOffRetries = 0;
     } else {
       disconnectPartyEvents();
+      // A computer set to server or client mode whose core has not applied it yet (start-up): ask again shortly,
+      // otherwise the party entries of the menu stay hidden until something else refreshes the status.
+      if (currentLanMode() !== "off" && partyOffRetries < 20) {
+        partyOffRetries += 1;
+        scheduleLanPartyStatusRefresh();
+      }
     }
   }
 
@@ -5303,6 +5327,8 @@
         password_set: Boolean(result.password_set),
         headless: Boolean(result.headless),
       };
+      // The Tools tab (network boot of a headless server) follows the admin login.
+      toolsUi.load({ forceVisible: toolsForceVisible() }).catch(() => {});
     } catch (_error) {
       return;
     }
@@ -10188,6 +10214,7 @@
     setTextById("tools-empty", "tools.empty", "No tools are available yet.");
     toolsUi.render();
     netbootUi.render();
+    netbootUi.relabel();
     setTextById("hud-countdown-label", "ui.hud_countdown", "New Year in");
     setTextById("hud-stat-online-label", "ui.hud_stat_online", "online");
     setTextById("hud-stat-playing-label", "ui.hud_stat_playing", "playing");

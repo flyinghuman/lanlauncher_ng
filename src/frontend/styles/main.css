@@ -3008,4 +3008,18 @@ body.minigame-fullscreen #minigames-panel .settings-hint { margin-block: 0.2rem;
 .netboot-status.is-error { border-color: var(--danger, #ff5c7a); }
 .netboot-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .netboot-clients { margin: 0; padding-left: 1.2rem; }
+.netboot-console { display: grid; gap: 0.4rem; margin-top: 1rem; }
+.netboot-console[hidden] { display: none; }
+.netboot-console-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
+.netboot-console-head h4 { margin: 0; margin-right: auto; }
+.netboot-console-log { max-height: 18rem; min-height: 6rem; overflow: auto; padding: 0.4rem 0.6rem; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); background: rgba(3, 6, 13, 0.55); font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.45; }
+.netboot-console-line { display: grid; grid-template-columns: 4.6rem 3.4rem 1fr; gap: 0.6rem; white-space: pre-wrap; word-break: break-word; }
+.netboot-console-time { opacity: 0.6; }
+.netboot-console-kind { font-weight: 600; }
+.netboot-console-line.is-dhcp .netboot-console-kind { color: #7bdcff; }
+.netboot-console-line.is-dns .netboot-console-kind { color: #b9f27c; }
+.netboot-console-line.is-tftp .netboot-console-kind { color: #ffd479; }
+.netboot-console-line.is-http .netboot-console-kind { color: #ff9ad5; }
+.netboot-console-line.is-system .netboot-console-kind { color: #c4b5ff; }
+.netboot-console-empty { opacity: 0.6; }
 .netboot-warning { color: var(--warn, #ffc83d); }

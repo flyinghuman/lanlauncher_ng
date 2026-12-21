@@ -41,6 +41,10 @@ Publish the folder like a game: put it in the game library under its own ID and 
 With the own DHCP server the **first and last address** and the **lease time** (for example `12h`, `1d`), the **gateway** and the **DNS servers** handed to the computers are set here as well (DNS empty: this server when its DNS is on, otherwise the forwarding servers). The list **Assigned addresses** shows each lease with a **Delete** button; deleting restarts the service briefly, and the computer gets a new address at its next request.
 6. **Start network boot.** The list **Computers that boot** shows each computer and how much of the image it has fetched.
 
+7. **Console** (below the status): a live list of what the computers ask for. DHCP and PXE requests, DNS lookups (when DNS is on), the boot loader files over TFTP and the image files over HTTP with their progress, each with the address of the computer. Filter by kind, **Pause** to read, **Clear** to start fresh. The last 400 lines are kept; the server keeps the latest 600 and cuts its log file at 8 MB.
+
+![The console of the network boot section](../assets/screenshots/en/tools-netboot-console.webp)
+
 Firewall: UDP `67`, `69`, `4011` (and `53` for DNS), TCP `28390` (HTTP, changeable). See [Firewall ports](sync-provider.md#firewall-ports). Network boot is not available in kids mode.
 
 ## What the player computer does

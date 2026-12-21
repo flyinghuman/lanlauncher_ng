@@ -272,3 +272,54 @@ class RemoteSettingsFrontendTests(unittest.TestCase):
             self.assertIn(call, js)
         # The box only shows for an admin login at a headless server, never on the server itself.
         self.assertIn("Boolean(state.partyRights?.headless) && Boolean(state.partyRights?.is_manager)", js)
+
+
+class NetbootRightsTests(unittest.TestCase):
+    def test_ambient_capabilities_of_the_service_are_enough_for_dnsmasq(self) -> None:
+        from src.core.netboot import service as netboot_service
+
+        with tempfile.TemporaryDirectory() as tmp:
+            status = Path(tmp) / "status"
+            status.write_text("Name:\tx\nCapAmb:\t0000000000003400\n", encoding="ascii")
+            self.assertEqual(netboot_service._ambient_capabilities(str(status)), 0x3400)  # noqa: SLF001
+            status.write_text("CapAmb:\t0000000000000400\n", encoding="ascii")
+            self.assertNotEqual(netboot_service._ambient_capabilities(str(status)) & 0x3400, 0x3400)  # noqa: SLF001
+            self.assertEqual(netboot_service._ambient_capabilities(str(Path(tmp) / "missing")), 0)  # noqa: SLF001
+
+    def test_the_unit_hands_the_service_the_network_rights(self) -> None:
+        unit = (Path(__file__).resolve().parents[2] / "tools" / "scripts" / "llng-headless.service.in").read_text(encoding="utf-8")
+        self.assertIn("AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_RAW CAP_NET_ADMIN", unit)
+
+
+class RemoteNetbootTests(unittest.TestCase):
+    def test_a_remote_admin_controls_the_network_boot_of_a_headless_server(self) -> None:
+        calls: list[tuple] = []
+
+        def netboot(method: str, path: str, body: dict) -> dict:
+            calls.append((method, path, body))
+            return {"ok": True, "message": "ok"}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            hub = PartyHub(
+                Path(tmp), device_id=lambda: "a" * 32, nickname=lambda: "Box",
+                join_game=lambda *_: None, game_install_state=lambda *_: {}, route_info=lambda *_: {},
+                game_title=lambda game_id: game_id, game_size=lambda _game_id: 0.0, headless=True,
+                server_settings=dict, apply_server_settings=lambda _c: {"ok": True}, netboot_call=netboot,
+            )
+            try:
+                hub.registry.issue(_cid("D"))
+                admin = hub.registry.get(_cid("D"))
+                hub.registry.issue(_cid("E"))
+                player = hub.registry.get(_cid("E"))
+                hub.admin_rights.bootstrap_password("secret-pass")
+                self.assertTrue(hub.service.perform(admin, "admin.login", {"password": "secret-pass"})["ok"])
+                self.assertTrue(hub.service.perform(admin, "netboot.call", {"method": "POST", "path": "events", "body": {"since": 4}})["ok"])
+                self.assertEqual(calls, [("POST", "events", {"since": 4})])
+                self.assertTrue(hub.service.perform(admin, "netboot.call", {"method": "GET", "path": "state"})["ok"])
+                # Not offered remotely, not an allowed pair, and not for players.
+                for bad in ({"method": "POST", "path": "setup-privileges"}, {"method": "GET", "path": "events"}, {"method": "POST", "path": "../x"}):
+                    self.assertEqual(hub.service.perform(admin, "netboot.call", bad)["message"], "party_netboot_call_unknown", bad)
+                self.assertEqual(hub.service.perform(player, "netboot.call", {"method": "GET", "path": "state"})["message"], "party_admin_required")
+                self.assertEqual(len(calls), 2)
+            finally:
+                hub.close()

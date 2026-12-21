@@ -27,11 +27,13 @@ from src.core.netboot.config import (
     normalize_settings,
     render_dnsmasq_config,
 )
+from src.core.netboot.events import NetbootEvents
 from src.core.netboot.http import NetbootHttpServer
 from src.core.netboot.image import NetbootImage, load_image, locate_image
 
 LOGGER = logging.getLogger(__name__)
 CAPABILITIES = "cap_net_bind_service,cap_net_raw,cap_net_admin+ep"
+LOG_MAX_BYTES = 8 * 1024 * 1024  # dnsmasq.log is cut when it grows past this (a long party with DNS)
 
 
 def list_interfaces() -> list[NetworkInfo]:
@@ -62,9 +64,27 @@ def default_route_interface() -> str:
     return str(routes[0].get("dev") or "") if routes else ""
 
 
+# CAP_NET_BIND_SERVICE (10), CAP_NET_ADMIN (12), CAP_NET_RAW (13)
+_NEEDED_CAPABILITY_BITS = (1 << 10) | (1 << 12) | (1 << 13)
+
+
+def _ambient_capabilities(status_path: str = "/proc/self/status") -> int:
+    """The ambient capability set of this process (a systemd service can hand these to its children)."""
+    try:
+        for line in Path(status_path).read_text(encoding="ascii").splitlines():
+            if line.startswith("CapAmb:"):
+                return int(line.split(":", 1)[1].strip(), 16)
+    except (OSError, ValueError):
+        pass
+    return 0
+
+
 def has_capabilities(path: Path) -> bool:
-    """True when the binary carries file capabilities (or we are root and need none)."""
+    """True when dnsmasq can open the DHCP, TFTP and DNS ports: it carries file capabilities, our service has them as
+    ambient capabilities (the systemd unit of LLNG Headless), or we are root and need none."""
     if hasattr(os, "geteuid") and os.geteuid() == 0:
+        return True
+    if _ambient_capabilities() & _NEEDED_CAPABILITY_BITS == _NEEDED_CAPABILITY_BITS:
         return True
     try:
         return bool(os.getxattr(path, "security.capability"))
@@ -106,6 +126,9 @@ class NetbootService:
         self._error = ""
         self._warnings: list[str] = []
         self._started_at = 0.0
+        # The console (LLNG-519): the lines of dnsmasq and of the image server, newest last.
+        self.events = NetbootEvents()
+        self._tail_stop = threading.Event()
 
     # --- settings -----------------------------------------------------------------------------------------
 
@@ -235,7 +258,8 @@ class NetbootService:
                 )
                 config_path = self._state_dir / "dnsmasq.conf"
                 config_path.write_text(config, encoding="utf-8")
-                self._http = NetbootHttpServer(network.address, settings, lambda: self._image)
+                log_path.write_text("", encoding="utf-8")
+                self._http = NetbootHttpServer(network.address, settings, lambda: self._image, events=self.events)
                 self._image = image
                 self._http.start()
                 self._process = subprocess.Popen(
@@ -253,8 +277,11 @@ class NetbootService:
                     raise NetbootConfigError("netboot_dnsmasq_failed")
                 self._network = network
                 self._started_at = time.time()
+                self._start_tail(log_path)
+                self.events.add("system", "sys_started", network.address)
             except NetbootConfigError as exc:
                 self._error = str(exc)
+                self.events.add("system", f"sys_start_failed:{exc}")
                 self._cleanup()
                 return {"ok": False, "message": str(exc)}
             except OSError as exc:
@@ -264,7 +291,44 @@ class NetbootService:
                 return {"ok": False, "message": "netboot_start_failed"}
             return {"ok": True, "message": "ok", "state": self.status()}
 
+    def _start_tail(self, log_path: Path) -> None:
+        """Reads what dnsmasq writes (DHCP, PXE, TFTP, DNS) into the console; the file stays small."""
+        self._tail_stop.set()
+        stop = self._tail_stop = threading.Event()
+
+        def run() -> None:
+            position = 0
+            while not stop.is_set():
+                try:
+                    size = log_path.stat().st_size
+                    if size < position:
+                        position = 0
+                    if size > position:
+                        with log_path.open("rb") as handle:
+                            handle.seek(position)
+                            data = handle.read(size - position)
+                        cut = data.rfind(b"\n")
+                        if cut >= 0:
+                            position += cut + 1
+                            for line in data[:cut].decode("utf-8", "replace").splitlines():
+                                self.events.add_dnsmasq_line(line)
+                    if size > LOG_MAX_BYTES:
+                        os.truncate(log_path, 0)
+                        position = 0
+                except OSError:
+                    pass
+                stop.wait(0.4)
+
+        threading.Thread(target=run, name="netboot-console", daemon=True).start()
+
+    def events_since(self, since: object) -> dict:
+        return {"ok": True, "message": "ok", **self.events.since(since if isinstance(since, int) else 0)}
+
     def _cleanup(self) -> None:
+        was_running = self._process is not None
+        self._tail_stop.set()
+        if was_running:
+            self.events.add("system", "sys_stopped")
         if self._http is not None:
             try:
                 self._http.stop()

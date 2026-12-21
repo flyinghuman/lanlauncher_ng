@@ -142,6 +142,29 @@ class DiscoveryTests(unittest.TestCase):
         finally:
             server.close()
 
+    def test_a_failing_netboot_does_not_stop_discovery(self):
+        app = Application(AppConfig(bind_port=0))
+        self.addCleanup(app._server.server_close)
+        app._state.user_settings = UserSettings(
+            nickname="Host", theme="dark", log_level="WARNING", auto_start_sync=True, library_path_initialized=True,
+            windows_game_drive_letter="D", linux_install_path="library", lan_mode="server",
+        )
+        server = Mock()
+        with patch.object(app, "_refresh_netboot", side_effect=RuntimeError("boom")), patch(
+            "src.core.service.app.LanDiscoveryServer", return_value=server
+        ):
+            app._refresh_lan_discovery()
+        server.start.assert_called_once()
+
+    def test_the_lan_role_is_applied_before_the_watchdog_runs(self):
+        """The window asks for the party status as soon as it opens; the role must not wait for the first round."""
+        import inspect
+
+        source = inspect.getsource(Application.bootstrap)
+        self.assertLess(source.index("self._party.refresh(self._party_role())"), source.index("Thread(\n            target=self._run_sync_watchdog"))
+        loop = inspect.getsource(Application._run_sync_watchdog)
+        self.assertLess(loop.index("self._party.refresh("), loop.index("self._refresh_lan_discovery()"))
+
     def test_client_action_and_server_lifecycle_follow_role(self):
         app = Application(AppConfig(bind_port=0))
         self.addCleanup(app._server.server_close)
@@ -199,3 +222,13 @@ class DiscoveryTests(unittest.TestCase):
         factory.assert_called_once()
         listener.close.assert_called_once()
         self.assertIsNone(app._lan_discovery)
+
+
+class PartyMenuStartupTests(unittest.TestCase):
+    def test_the_window_asks_again_while_the_core_has_not_applied_the_role(self):
+        from pathlib import Path
+
+        source = (Path(__file__).resolve().parents[2] / "src" / "frontend" / "app" / "app.js").read_text(encoding="utf-8")
+        branch = source.split("disconnectPartyEvents();\n      // A computer set to server or client mode", 1)[1].split("}\n  }", 1)[0]
+        self.assertIn("partyOffRetries < 20", branch)
+        self.assertIn("scheduleLanPartyStatusRefresh();", branch)

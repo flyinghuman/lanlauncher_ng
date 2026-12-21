@@ -43,8 +43,36 @@
     return total > 0 ? Math.round((100 * sent) / total) : 0;
   }
 
+  // ---- console (LLNG-519): who asks for what ----
+  const CONSOLE_KINDS = ["dhcp", "dns", "tftp", "http", "system"];
+  const CONSOLE_MAX_LINES = 400;
+
+  // New events appended to the lines kept so far (by sequence number), at most CONSOLE_MAX_LINES.
+  function mergeEvents(lines, events) {
+    const last = lines.length ? lines[lines.length - 1].seq : 0;
+    const fresh = (Array.isArray(events) ? events : []).filter((event) => Number(event?.seq) > last);
+    return [...lines, ...fresh].slice(-CONSOLE_MAX_LINES);
+  }
+
+  // The text of a console line; system lines carry a key (and a detail after a colon).
+  function consoleText(event, t) {
+    if (event.kind !== "system") return `${event.client ? `${event.client}  ` : ""}${event.text}`;
+    const [key, detail = ""] = String(event.text).split(/:(.*)/s);
+    const names = {
+      sys_started: ["netboot.console.sys_started", "Network boot started on {address}"],
+      sys_stopped: ["netboot.console.sys_stopped", "Network boot stopped"],
+      sys_start_failed: ["netboot.console.sys_start_failed", "Network boot could not start: {detail}"],
+    };
+    const [textKey, fallback] = names[key] || ["", event.text];
+    const detailKey = detail ? `netboot.error.${detail.replace(/^netboot_/, "")}` : "";
+    return (textKey ? t(textKey, fallback) : fallback)
+      .replace("{address}", event.client || "")
+      .replace("{detail}", detailKey ? t(detailKey, detail) : detail);
+  }
+
   function create({ apiGet, apiPost, t }) {
     const ui = { state: null, timer: 0, busy: false, message: "", dirty: false, records: null };
+    const log = { seq: 0, lines: [], hidden: new Set(), paused: false, timer: 0, built: false };
     const root = () => document.getElementById("tools-netboot");
 
     function el(tag, className, text) {
@@ -332,20 +360,107 @@
       await load();
     }
 
+    // The console lives outside render(): the status view is rebuilt every few seconds, the log must keep its scroll.
+    const consoleRoot = () => document.getElementById("tools-netboot-console");
+
+    function buildConsole(target) {
+      target.textContent = "";
+      const head = el("div", "netboot-console-head");
+      head.append(el("h4", "", t("netboot.console.title", "Console")));
+      for (const kind of CONSOLE_KINDS) {
+        const label = el("label", "inline-check");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = !log.hidden.has(kind);
+        box.addEventListener("change", () => {
+          if (box.checked) log.hidden.delete(kind);
+          else log.hidden.add(kind);
+          paintConsole();
+        });
+        label.append(box, el("span", "", t(`netboot.console.kind_${kind}`, kind.toUpperCase())));
+        head.append(label);
+      }
+      const pause = el("button", "", t("netboot.console.pause", "Pause"));
+      pause.type = "button";
+      pause.addEventListener("click", () => {
+        log.paused = !log.paused;
+        pause.textContent = log.paused ? t("netboot.console.resume", "Resume") : t("netboot.console.pause", "Pause");
+      });
+      const clear = el("button", "", t("netboot.console.clear", "Clear"));
+      clear.type = "button";
+      clear.addEventListener("click", () => { log.lines = []; paintConsole(); });
+      head.append(pause, clear);
+      const body = el("div", "netboot-console-log");
+      body.id = "netboot-console-log";
+      body.setAttribute("role", "log");
+      target.append(head, body);
+      log.built = true;
+    }
+
+    function paintConsole() {
+      const body = document.getElementById("netboot-console-log");
+      if (!body) return;
+      const follow = body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
+      body.textContent = "";
+      const rows = log.lines.filter((event) => !log.hidden.has(event.kind));
+      if (!rows.length) body.append(el("div", "netboot-console-empty", t("netboot.console.empty", "Nothing yet. Requests of the computers appear here.")));
+      for (const event of rows) {
+        const row = el("div", `netboot-console-line is-${event.kind}`);
+        const time = new Date(Number(event.ts) * 1000).toTimeString().slice(0, 8);
+        row.append(el("span", "netboot-console-time", time), el("span", "netboot-console-kind", t(`netboot.console.kind_${event.kind}`, event.kind.toUpperCase())), el("span", "netboot-console-text", consoleText(event, t)));
+        body.append(row);
+      }
+      if (follow) body.scrollTop = body.scrollHeight;
+    }
+
+    async function pollConsole() {
+      const target = consoleRoot();
+      if (!target) return;
+      target.hidden = !ui.state?.supported;
+      if (target.hidden || log.paused) return;
+      if (!log.built || !document.getElementById("netboot-console-log")) {
+        buildConsole(target);
+        paintConsole();
+      }
+      const answer = await apiPost("/netboot/events", { since: log.seq }).catch(() => null);
+      const result = answer?.result;
+      if (!result?.ok) return;
+      // The server restarted (the numbers start again): begin with what it sends now.
+      if (Number(result.seq) < log.seq) {
+        log.lines = [];
+        log.seq = 0;
+        paintConsole();
+        return;
+      }
+      log.seq = Number(result.seq) || 0;
+      const merged = mergeEvents(log.lines, result.events);
+      if (merged.length !== log.lines.length || merged[merged.length - 1] !== log.lines[log.lines.length - 1]) {
+        log.lines = merged;
+        paintConsole();
+      }
+    }
+
     function start() {
       stop();
       ui.timer = window.setInterval(() => { if (!ui.busy && !ui.dirty) load().catch(() => {}); }, 3000);
+      log.timer = window.setInterval(() => { pollConsole().catch(() => {}); }, 1500);
+      pollConsole().catch(() => {});
     }
 
     function stop() {
       if (ui.timer) window.clearInterval(ui.timer);
+      if (log.timer) window.clearInterval(log.timer);
       ui.timer = 0;
+      log.timer = 0;
     }
 
-    return { load, render, start, stop, state: ui };
+    // The labels follow a change of the language.
+    function relabel() { log.built = false; paintConsole(); }
+
+    return { load, render, relabel, start, stop, state: ui, log };
   }
 
-  const api = { payloadFromForm, statusKey, clientProgress, create };
+  const api = { payloadFromForm, statusKey, clientProgress, mergeEvents, consoleText, create };
   if (typeof module === "object" && module.exports) module.exports = api;
   else window.LLNGNetboot = api;
 })();

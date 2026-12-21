@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 
 from src.core.netboot.config import NetbootSettings, ipxe_script
+from src.core.netboot.events import NetbootEvents
 from src.core.netboot.image import IMAGE_FILES, NetbootImage
 
 _RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
@@ -45,8 +46,12 @@ class NetbootHttpServer:
         host: str,
         settings: NetbootSettings,
         image_supplier: Callable[[], NetbootImage | None],
+        events: NetbootEvents | None = None,
     ) -> None:
         self.activity = ClientActivity()
+        self.events = events or NetbootEvents()
+        events_of = self.events
+        progress: dict[tuple[str, str], int] = {}
         self._image_supplier = image_supplier
         self._settings = settings
         activity = self.activity
@@ -94,6 +99,7 @@ class NetbootHttpServer:
                         sha256=image.sha256["rootfs.sfs"],
                     )
                     activity.note(self.client_address[0], "boot.ipxe", 1, 1)
+                    events_of.add("http", "boot.ipxe", self.client_address[0])
                     self._send(HTTPStatus.OK, script.encode("utf-8"), "text/plain; charset=utf-8")
                     return
                 match = re.fullmatch(r"/netboot/image/([A-Za-z0-9._-]{1,64})/([a-z.]+)", path)
@@ -124,6 +130,10 @@ class NetbootHttpServer:
                         return
                     status = HTTPStatus.PARTIAL_CONTENT
                 length = end - start + 1
+                if self.command != "HEAD":
+                    resume = f" (from {start * 100 // total} %)" if start else ""
+                    events_of.add("http", f"{name}: download started{resume}", self.client_address[0])
+                    progress[(self.client_address[0], name)] = start * 10 // total
                 self.send_response(status)
                 self.send_header("Content-Type", "application/octet-stream")
                 self.send_header("Accept-Ranges", "bytes")
@@ -144,6 +154,13 @@ class NetbootHttpServer:
                             self.wfile.write(chunk)
                             sent += len(chunk)
                             activity.note(self.client_address[0], name, start + sent, total)
+                            step = (start + sent) * 10 // total
+                            key = (self.client_address[0], name)
+                            if step > progress.get(key, 0) and start + sent < total:
+                                progress[key] = step
+                                events_of.add("http", f"{name}: {step * 10} %", self.client_address[0])
+                    if start + sent >= total:
+                        events_of.add("http", f"{name}: complete", self.client_address[0])
                 except (BrokenPipeError, ConnectionResetError):
                     return
 

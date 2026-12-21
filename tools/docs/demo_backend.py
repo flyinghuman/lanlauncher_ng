@@ -263,6 +263,17 @@ class DemoBackend:
     def _netboot_call(self, method: str, action: str, body: dict) -> dict:
         """Fixed state of the network boot section: running beside the router's DHCP (proxyDHCP) with two computers booting."""
         now = time.time()
+        if action == "events":
+            # What the console shows: two computers asking for an address, a name and the image.
+            rows = [
+                ("system", "sys_started", "192.168.1.10"), ("dhcp", "PXE(eth0) 52:54:00:77:00:53 proxy", ""),
+                ("tftp", "sent ipxe.efi to 192.168.1.41", "192.168.1.41"), ("http", "boot.ipxe", "192.168.1.41"),
+                ("dns", "A llng-server.lan", "192.168.1.41"), ("http", "vmlinuz: download started", "192.168.1.41"),
+                ("dns", "A ouisync.example.org", "192.168.1.57"), ("http", "rootfs.sfs: 60 %", "192.168.1.41"),
+                ("dhcp", "PXE(eth0) 52:54:00:77:00:61 proxy", ""), ("http", "rootfs.sfs: download started", "192.168.1.57"),
+            ]
+            events = [{"seq": i + 1, "ts": now - 40 + i * 3, "kind": k, "text": text, "client": who} for i, (k, text, who) in enumerate(rows)]
+            return {"ok": True, "seq": len(events), "events": [e for e in events if e["seq"] > int(body.get("since", 0) or 0)]}
         files = {"vmlinuz": {"sent": 17_723_904, "total": 17_723_904}, "rootfs.sfs": {"sent": 1_900_000_000, "total": 3_223_990_272}}
         state = {
             "supported": True, "enabled": True, "running": True,

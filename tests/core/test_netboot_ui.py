@@ -67,6 +67,33 @@ console.log(JSON.stringify([
             ],
         )
 
+    def test_console_lines_are_merged_by_sequence_and_system_lines_are_translated(self) -> None:
+        out = _node(
+            f"""
+const ui = require({json.dumps(str(NETBOOT_JS))});
+const t = (key, fallback) => (key === "netboot.error.privileges_missing" ? "NO RIGHTS" : fallback);
+const lines = ui.mergeEvents([{{ seq: 1 }}, {{ seq: 2 }}], [{{ seq: 2 }}, {{ seq: 3 }}]);
+const many = ui.mergeEvents([], Array.from({{ length: 500 }}, (_, i) => ({{ seq: i + 1 }})));
+console.log(JSON.stringify([
+  lines.map((l) => l.seq), many.length, many[0].seq,
+  ui.consoleText({{ kind: "dns", text: "A games.lan", client: "10.0.0.7" }}, t),
+  ui.consoleText({{ kind: "system", text: "sys_started", client: "10.0.0.1" }}, t),
+  ui.consoleText({{ kind: "system", text: "sys_start_failed:netboot_privileges_missing" }}, t),
+]));
+"""
+        )
+        self.assertEqual(out[0], [1, 2, 3])
+        self.assertEqual((out[1], out[2]), (400, 101))
+        self.assertEqual(out[3], "10.0.0.7  A games.lan")
+        self.assertEqual(out[4], "Network boot started on 10.0.0.1")
+        self.assertEqual(out[5], "Network boot could not start: NO RIGHTS")
+
+    def test_console_and_remote_texts_exist_in_both_languages(self) -> None:
+        for lang in ("en", "de"):
+            text = (REPO_ROOT / "src/frontend/app/locales" / lang / "ui.json").read_text(encoding="utf-8-sig")
+            for key in ("netboot.console.title", "netboot.console.sys_started", "netboot.console.empty", "status.error_party_netboot_call_unknown"):
+                self.assertIn(f'"{key}"', text, (lang, key))
+
     def test_every_error_the_backend_names_has_a_text(self) -> None:
         keys = {
             line.split('"')[1]

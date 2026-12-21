@@ -17,8 +17,9 @@
 - [ ] LLNG-515 Seating plan: the admin can seat other players and change the plan.
 - [ ] LLNG-517 Arcfall: cooperative mode against bots (players play together against computer opponents).
 - [x] LLNG-520 Jukebox streaming mode: the server names the device that plays; any client (or an admin on its behalf) can be the player, a headless server has none.
-- [ ] LLNG-518 Network boot on the headless server, controlled from a client (settings, start/stop, leases, DNS entries via the server admin actions).
-- [ ] LLNG-519 Console in the network boot section: live view of who requests what and what is being loaded, including DHCP and DNS requests.
+- [x] LLNG-521 Bug (seen in 0.8.033): the party entries of the left menu were missing when a server started in normal mode. Cause: the LAN role only applied with the first round of the watchdog (after the start-up imports, and behind the netboot refresh); the window asked once, got role "off" and never asked again. Fix: role applied during bootstrap, party refreshed before discovery/netboot (netboot errors caught), window retries while the role is "off".
+- [x] LLNG-518 Network boot on the headless server, controlled from a client (settings, start/stop, leases, DNS entries via the server admin actions). Action `netboot.call` (server admin, allowlist), systemd unit with ambient capabilities for dnsmasq; Tools tab for a client logged in as manager of a headless server. Untested end to end with a real second machine.
+- [x] LLNG-519 Console in the network boot section: live view of who requests what and what is being loaded, including DHCP and DNS requests. Ring buffer fed by the dnsmasq log (DHCP/PXE/TFTP/DNS with `log-queries`) and the image server (progress in 10 % steps); `POST /netboot/events` with `since`.
 - [x] LLNG-516 The list of open games was hidden in the minigame fullscreen; it stays visible there (compact).
 - [x] LLNG-500 Netboot (ADR-0008): bundled dnsmasq and iPXE loaders, built reproducibly in a container (`tools/scripts/build-netboot-deps.sh`), declared in the tool manifest.
 - [x] LLNG-501 Catalog kind "tool" (type `netboot-image`): own entry "Tools" in the left navigation, not shown as game tiles; synchronised only, never installed.

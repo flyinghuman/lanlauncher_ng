@@ -289,6 +289,13 @@ SHOTS: dict[str, tuple[str, float]] = {
     "party-files": (_TAB.format(tab="files"), 1.5),
     "party-info": (_TAB.format(tab="info"), 1.5),
     "tools-netboot": (_TAB.format(tab="tools"), 2.5),
+    # The console of the network boot section (LLNG-519).
+    "tools-netboot-console": (
+        _TAB.format(tab="tools")
+        + "await new Promise(r=>setTimeout(r,3500));"
+        "document.getElementById('tools-netboot-console').scrollIntoView();",
+        2.0,
+    ),
     "providers": (_TAB.format(tab="providers"), 1.5),
     "providers-repositories": (
         _TAB.format(tab="providers")

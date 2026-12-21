@@ -182,6 +182,8 @@ def render_dnsmasq_config(
         f"pid-file={state_dir}/dnsmasq.pid",
         f"log-facility={log_path}",
         "log-dhcp",
+        # The console of the UI shows who asks for what (LLNG-519), also the names the computers look up.
+        *(["log-queries"] if settings.dns_enabled else []),
         f"dhcp-leasefile={state_dir}/dnsmasq.leases",
         "# Nothing from the host: no /etc/hosts, no resolv.conf unless DNS is used.",
         "no-hosts",

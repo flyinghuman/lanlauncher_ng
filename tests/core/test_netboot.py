@@ -377,3 +377,82 @@ class ServiceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConsoleTests(unittest.TestCase):
+    """The console of the netboot section (LLNG-519)."""
+
+    def test_dnsmasq_lines_become_console_lines(self) -> None:
+        from src.core.netboot.events import parse_dnsmasq_line
+
+        self.assertEqual(parse_dnsmasq_line("dnsmasq[7]: query[A] pc.lan from 10.0.0.2"), ("dns", "A pc.lan", "10.0.0.2"))
+        self.assertEqual(
+            parse_dnsmasq_line("Dec 21 10:00:00 dnsmasq-dhcp[7]: DHCPACK(eth0) 10.0.0.9 52:54:00:00:00:01 pc")[0:3:2],
+            ("dhcp", "10.0.0.9"),
+        )
+        self.assertEqual(parse_dnsmasq_line("dnsmasq-tftp[7]: sent /srv/ipxe.efi to 10.0.0.9"), ("tftp", "sent /srv/ipxe.efi to 10.0.0.9", "10.0.0.9"))
+        # Noise stays out: answers, cache notes, option lists.
+        for noise in ("dnsmasq[7]: config pc.lan is 10.0.0.5", "dnsmasq-dhcp[7]: tags: eth0", "dnsmasq[7]: cleared cache", "other: x", ""):
+            self.assertIsNone(parse_dnsmasq_line(noise), noise)
+
+    def test_a_reader_only_gets_what_is_new(self) -> None:
+        from src.core.netboot.events import NetbootEvents
+
+        events = NetbootEvents(capacity=3)
+        for index in range(5):
+            events.add("dns", f"A host{index}", "10.0.0.2")
+        first = events.since(0)
+        self.assertEqual([item["text"] for item in first["events"]], ["A host2", "A host3", "A host4"])
+        events.add("http", "rootfs.sfs: 10 %", "10.0.0.9")
+        later = events.since(first["seq"])
+        self.assertEqual([item["kind"] for item in later["events"]], ["http"])
+        self.assertEqual(events.since("x")["seq"], later["seq"])
+        events.add("nonsense", "x")
+        self.assertEqual(events.since(later["seq"])["events"][0]["kind"], "system")
+
+    def test_queries_are_logged_only_when_dns_is_on(self) -> None:
+        raw = {"enabled": True, "interface": "eth0", "dhcp_mode": "proxy", "dns_enabled": False}
+        self.assertNotIn("log-queries", render_dnsmasq_config(normalize_settings(raw), NETWORK, tftp_root="/t", state_dir="/s", log_path="/s/log"))
+        raw["dns_enabled"] = True
+        self.assertIn("log-queries", render_dnsmasq_config(normalize_settings(raw), NETWORK, tftp_root="/t", state_dir="/s", log_path="/s/log"))
+
+    def test_the_image_server_reports_what_it_hands_out(self) -> None:
+        from src.core.netboot.events import NetbootEvents
+
+        with tempfile.TemporaryDirectory() as tmp:
+            image = load_image(make_image(Path(tmp) / "img", version="3.2", sizes=(10, 20, 5000)))
+            events = NetbootEvents()
+            server = NetbootHttpServer("127.0.0.1", normalize_settings({"http_port": 28392}), lambda: image, events=events)
+            server.start()
+            self.addCleanup(server.stop)
+            base = f"http://127.0.0.1:{server.port}"
+            urllib.request.urlopen(f"{base}/netboot/image/3.2/vmlinuz", timeout=5).read()
+            urllib.request.urlopen(urllib.request.Request(f"{base}/netboot/boot.ipxe", headers={"Host": "10.0.0.1:28390"}), timeout=5).read()
+            texts = [item["text"] for item in events.since(0)["events"]]
+            self.assertIn("boot.ipxe", texts)
+            self.assertTrue(any(text.startswith("vmlinuz: download started") for text in texts), texts)
+            self.assertIn("vmlinuz: complete", texts)
+
+
+class ConsoleTailTests(unittest.TestCase):
+    def test_the_service_reads_what_dnsmasq_writes(self) -> None:
+        import time
+
+        with tempfile.TemporaryDirectory() as tmp:
+            service = NetbootService(
+                data_dir=Path(tmp) / "data", repo_root=Path(tmp), library_supplier=lambda: Path(tmp),
+                tools_supplier=lambda: [], platform_name="linux",
+            )
+            log = Path(tmp) / "dnsmasq.log"
+            log.write_text("", encoding="utf-8")
+            service._start_tail(log)  # noqa: SLF001
+            self.addCleanup(service._tail_stop.set)  # noqa: SLF001
+            with log.open("a", encoding="utf-8") as handle:
+                handle.write("dnsmasq[1]: query[A] games.lan from 10.0.0.7\n")
+                handle.write("dnsmasq-dhcp[1]: DHCPDISCOVER(eth0) 52:54:00:00:00:02\n")
+                handle.write("dnsmasq[1]: query[AAAA] half-a-li")  # no newline yet: not read as a line
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and len(service.events.since(0)["events"]) < 2:
+                time.sleep(0.1)
+            texts = [item["text"] for item in service.events_since(0)["events"]]
+            self.assertEqual(texts, ["A games.lan", "DHCPDISCOVER(eth0) 52:54:00:00:00:02"])

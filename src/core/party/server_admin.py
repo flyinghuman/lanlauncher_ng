@@ -24,6 +24,11 @@ REMOTE_SETTINGS = (
 )
 
 
+# What a remote admin may ask of the network boot service of the server (LLNG-518). Not "setup-privileges": that
+# opens a password dialog on the server's own screen; a headless server gets its rights from the systemd unit.
+NETBOOT_REMOTE = {("GET", "state"), ("POST", "settings"), ("POST", "start"), ("POST", "stop"), ("POST", "delete-lease"), ("POST", "events")}
+
+
 class PartyServerAdmin:
     def __init__(
         self,
@@ -31,12 +36,23 @@ class PartyServerAdmin:
         *,
         read: Callable[[], dict],
         apply: Callable[[dict], dict],
+        netboot: Callable[[str, str, dict], dict] | None = None,
     ) -> None:
         self._service = service
         self._read = read
         self._apply = apply
+        self._netboot = netboot
         service.register_action("server.settings_get", self._get, server_admin=True)
         service.register_action("server.settings_set", self._set, server_admin=True)
+        if netboot is not None:
+            service.register_action("netboot.call", self._netboot_call, server_admin=True)
+
+    def _netboot_call(self, _client: PartyClient, payload: dict) -> dict:
+        method, path, body = payload.get("method"), payload.get("path"), payload.get("body") or {}
+        if (method, path) not in NETBOOT_REMOTE or not isinstance(body, dict):
+            return {"ok": False, "message": "party_netboot_call_unknown"}
+        assert self._netboot is not None
+        return self._netboot(str(method), str(path), body)
 
     def _view(self) -> dict:
         data = self._read()

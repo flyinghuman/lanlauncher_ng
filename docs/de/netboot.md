@@ -41,6 +41,10 @@ Veröffentliche den Ordner wie ein Spiel: in die Spielebibliothek unter einer ei
 Beim eigenen DHCP-Server stellst du hier auch **erste und letzte Adresse** und die **Leasedauer** (zum Beispiel `12h`, `1d`), das **Gateway** und die **DNS-Server** ein, die an die Rechner verteilt werden (DNS leer: dieser Server, wenn sein DNS an ist, sonst die Weiterleitungsserver). Die Liste **Vergebene Adressen** zeigt jede Vergabe mit einem Knopf **Löschen**; das Löschen startet den Dienst kurz neu, und der Rechner bekommt bei der nächsten Anfrage eine neue Adresse.
 6. **Netzwerk-Boot starten.** Die Liste **Rechner, die starten** zeigt jeden Rechner und wie viel vom Abbild er geladen hat.
 
+7. **Konsole** (unter dem Status): eine Live-Liste dessen, was die Rechner anfragen. DHCP- und PXE-Anfragen, DNS-Abfragen (wenn DNS an ist), die Lader-Dateien über TFTP und die Abbild-Dateien über HTTP mit Fortschritt, jeweils mit der Adresse des Rechners. Nach Art filtern, mit **Pause** in Ruhe lesen, mit **Leeren** neu beginnen. Die letzten 400 Zeilen bleiben stehen; der Server hält die letzten 600 und kürzt seine Logdatei bei 8 MB.
+
+![Die Konsole im Bereich Netzwerk-Boot](../assets/screenshots/de/tools-netboot-console.webp)
+
 Firewall: UDP `67`, `69`, `4011` (und `53` für DNS), TCP `28390` (HTTP, änderbar). Siehe [Firewall-Ports](sync-provider.md#firewall-ports). Im Kindermodus ist Netzwerk-Boot nicht verfügbar.
 
 ## Was der Spieler-Rechner tut

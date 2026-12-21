@@ -41,6 +41,10 @@ Log in on a client with the start password (Settings, Network & LAN, LAN party a
 
 A headless server has no speakers. In the **Jukebox** tab a client presses **Play on this device** (or an admin chooses a device under **Play on**); that device fetches the songs from the server and plays them while its launcher window is open. Without a chosen device nothing plays and the tab says so.
 
+## Network boot
+
+Network boot runs on a headless server like on any Linux server. The systemd unit gives the service the three network rights `dnsmasq` needs (ambient capabilities), so no password dialog is needed. A client logged in as admin sees **Tools → Network boot** with the same settings, start/stop, leases, DNS entries and console as the server itself. Only these requests are passed on; allowing network services (`pkexec`) stays a local action.
+
 ## Configure from a client
 
 A client that is logged in as admin of a headless server shows **Server settings** in the LAN party admin box: the name of the server, the library folder, automatic sync and the LAN statistics. Only these settings can be changed remotely; the local API of the server is never opened to the LAN.

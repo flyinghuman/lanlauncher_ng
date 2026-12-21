@@ -5,6 +5,14 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.036
+
+### 2026-12-21
+
+- LLNG-521: Fixed the missing party entries in the left menu when a server starts in normal mode (seen in 0.8.033): the LAN role is applied during start-up instead of with the first watchdog round, the party is refreshed before discovery and network boot (whose errors can no longer hold it back), and the window asks again while the role is still off.
+- LLNG-519: Console in the network boot section: live list of DHCP and PXE requests, DNS lookups, boot loader files (TFTP) and image downloads with progress, each with the address of the computer; filter by kind, pause, clear.
+- LLNG-518: Network boot runs on a headless server and is controlled from a client logged in as admin (new server admin action `netboot.call` with a fixed list of allowed requests); the systemd unit gives the service the network rights dnsmasq needs, and the launcher accepts such ambient rights instead of file capabilities.
+
 ## 0.8.035
 
 ### 2026-12-21
