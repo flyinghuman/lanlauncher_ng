@@ -1,7 +1,9 @@
 """LAN party jukebox: song requests, voting and a playback queue (LLNG-351).
 
-The server keeps the queue; the music is played by the browser window on the
-server machine, which reports back when a song has ended.
+The server keeps the queue; the music is played by the browser window of one
+chosen device, which reports back when a song has ended. That can be the server
+machine or, for example with LLNG Headless (LLNG-510), another computer that
+fetches the song from the server and plays it (streaming mode, LLNG-520).
 """
 
 from __future__ import annotations
@@ -52,6 +54,8 @@ class PartyJukebox:
         self._history: list[str] = []
         self._volume = DEFAULT_VOLUME
         self._paused = False
+        # The device that plays (a client id); empty: nobody, the first device to press "Play on this device" is.
+        self._player = ""
         for name, handler, manager_only in (
             ("jukebox.state", self._state, False),
             ("jukebox.add", self._add, False),
@@ -60,8 +64,26 @@ class PartyJukebox:
             ("jukebox.next", self._next, True),
             ("jukebox.pause", self._pause, True),
             ("jukebox.volume", self._set_volume, True),
+            ("jukebox.set_player", self._set_player, False),
         ):
             service.register_action(name, handler, manager_only=manager_only)
+        # Everyone sees at once when the playing device leaves or comes back, or is removed.
+        service.add_offline_listener(self._player_presence_changed)
+        service.add_revoke_listener(self._player_removed)
+
+    def _player_presence_changed(self, client_id: str) -> None:
+        with self._lock:
+            concerned = client_id == self._player
+        if concerned:
+            self._changed()
+
+    def _player_removed(self, client_id: str) -> None:
+        with self._lock:
+            concerned = client_id == self._player
+            if concerned:
+                self._player = ""
+        if concerned:
+            self._changed()
 
     def _changed(self) -> None:
         self._service.bus.publish("jukebox.changed", {})
@@ -81,9 +103,22 @@ class PartyJukebox:
             "mine": song["requester_id"] == client.client_id,
         }
 
+    def _player_view_locked(self, client: PartyClient) -> dict:
+        player = self._player
+        person = self._service.resolve(player) if player else None
+        return {
+            "player_id": player,
+            "player_name": person.nickname if person is not None else "",
+            "player_online": bool(player) and self._service.is_online(player),
+            "player_is_me": bool(player) and player == client.client_id,
+            "headless": self._service.headless,
+        }
+
     def _state(self, client: PartyClient, _payload: dict) -> dict:
         with self._lock:
             return {
+                **self._player_view_locked(client),
+                "me": client.client_id,
                 "ok": True,
                 "message": "ok",
                 "queue": [self._view(song, client) for song in self._ordered_locked()],
@@ -166,6 +201,31 @@ class PartyJukebox:
             if self._current is not None:
                 self._queue.remove(self._current)
             self._paused = False
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _set_player(self, client: PartyClient, payload: dict) -> dict:
+        """Choose the device that plays. A manager may name any online device; anyone may take the job for
+        their own device while nobody is playing (or the player is gone), or give it up again."""
+        target = payload.get("client_id")
+        if not isinstance(target, str):
+            return {"ok": False, "message": "party_action_invalid"}
+        manager = self._service.is_manager(client)
+        with self._lock:
+            current = self._player
+            if target:
+                person = self._service.resolve(target)
+                is_server_machine = target == self._service.admin().client_id
+                if person is None or (is_server_machine and self._service.headless):
+                    return {"ok": False, "message": "party_jukebox_player_invalid"}
+                if not self._service.is_online(target):
+                    return {"ok": False, "message": "party_jukebox_player_offline"}
+                free = not current or not self._service.is_online(current) or current == client.client_id
+                if not manager and not (target == client.client_id and free):
+                    return {"ok": False, "message": "party_manager_required"}
+            elif not manager and current != client.client_id:
+                return {"ok": False, "message": "party_manager_required"}
+            self._player = target
         self._changed()
         return {"ok": True, "message": "ok"}
 

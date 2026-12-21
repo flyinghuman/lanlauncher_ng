@@ -107,6 +107,8 @@ def open_browser_app_mode(url: str) -> BrowserLaunchHandle | None:
                 "--disable-search-engine-choice-screen",
                 "--lang=de",
             ]
+            # The jukebox may play on this device without a click after a restart (LLNG-520).
+            launch_args.append("--autoplay-policy=no-user-gesture-required")
             if sys.platform != "win32":
                 # The profile is temporary: without this Chromium asks the desktop wallet (KDE Wallet, GNOME
                 # Keyring) for a storage key and the player gets a password prompt before the launcher shows.

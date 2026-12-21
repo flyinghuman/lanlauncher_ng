@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.035
+
+### 2026-12-21
+
+- LLNG-520: Jukebox streaming mode: the playing device is chosen on the server (`jukebox.set_player`); any client can take the job or an admin sends the music to an online device, which fetches the songs from the server; the playback no longer needs the server machine (LLNG Headless). The launcher window starts with the autoplay policy open.
+
 ## 0.8.034
 
 ### 2026-12-21

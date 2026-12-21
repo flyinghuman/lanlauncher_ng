@@ -9,13 +9,14 @@
 - [x] LLNG-463 Show the progress of a running installation where the download progress was shown.
 - [x] LLNG-508 Netboot image: no KDE Wallet at the first start (Chromium with a basic password store), dark theme and a random desktop background from original CC0 gaming artwork, winetricks and protontricks installed (the runtime packages are not cached in the image: wine prefix creation does not work in the build container).
 - [x] LLNG-509 The welcome wizard waits for the service instead of showing empty fields after a slow start (settings were asked again after a restart).
-- [ ] LLNG-510 LLNG Headless mode: the server services run on a headless server and are configured from a client with the admin password (done: `--headless`, start password, remote settings for name, library folder and sync; open: music streaming mode so that another computer plays the jukebox, more remote settings such as network boot).
+- [x] LLNG-510 LLNG Headless mode: the server services run on a headless server and are configured from a client with the admin password.
 - [x] LLNG-511 Headless: systemd services that start LLNG Headless at boot (repository path as setting, the server code to connect is printed to the journal and a file).
 - [x] LLNG-512 Headless instances are filtered out of the player list and all other party features.
 - [ ] LLNG-513 Fallback for the LAN server search when the UDP search does not work: search on the resolved address of `launcher.lan`.
 - [ ] LLNG-514 Pairing without a code when exactly one server is found; the code is only needed when several servers answer.
 - [ ] LLNG-515 Seating plan: the admin can seat other players and change the plan.
 - [ ] LLNG-517 Arcfall: cooperative mode against bots (players play together against computer opponents).
+- [x] LLNG-520 Jukebox streaming mode: the server names the device that plays; any client (or an admin on its behalf) can be the player, a headless server has none.
 - [ ] LLNG-518 Network boot on the headless server, controlled from a client (settings, start/stop, leases, DNS entries via the server admin actions).
 - [ ] LLNG-519 Console in the network boot section: live view of who requests what and what is being loaded, including DHCP and DNS requests.
 - [x] LLNG-516 The list of open games was hidden in the minigame fullscreen; it stays visible there (compact).

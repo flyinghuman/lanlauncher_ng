@@ -230,7 +230,7 @@ Der Tab **Wer hat was** zeigt zu jedem Spiel, welche Geräte, die online sind, e
 
 Im Tab **Jukebox** wünschen sich alle Lieder, entweder eine Audiodatei aus der Dateiablage (`mp3`, `ogg`, `opus`, `m4a`, `aac`, `flac`, `wav`) oder nur einen Titel, und stimmen ab. Das Lied mit den meisten Stimmen kommt als Nächstes; ein zweiter Klick nimmt die Stimme zurück. Jeder kann 5 offene Wünsche haben.
 
-Die Musik kommt aus dem Server-Rechner: Dort **Hier abspielen** drücken. Das Launcher-Fenster des Servers spielt die Dateien ab und muss offen bleiben. Admins (auch vom eigenen Rechner aus) überspringen, pausieren und regeln die Lautstärke. Ein Wunsch ohne Datei wird nur angezeigt; ihn selbst abspielen und **Nächstes Lied** drücken. Die Warteschlange wird beim Neustart des Servers geleert.
+Die Musik kommt aus einem gewählten Gerät: Am Rechner mit den Lautsprechern, dem Server-Rechner oder irgendeinem Client, **Hier abspielen** drücken. Dessen Launcher-Fenster holt die Dateien vom Server und spielt sie ab (Streaming-Modus) und muss offen bleiben. Ein Admin kann die Musik mit **Abspielen auf** an jedes Online-Gerät schicken; verlässt das spielende Gerät die Party, kann jedes andere übernehmen. Ein Headless-Server (siehe [LLNG Headless](headless.md)) hat keine Lautsprecher, dort spielt ein Client. Admins (auch vom eigenen Rechner aus) überspringen, pausieren und regeln die Lautstärke. Ein Wunsch ohne Datei wird nur angezeigt; ihn selbst abspielen und **Nächstes Lied** drücken. Die Warteschlange wird beim Neustart des Servers geleert.
 
 ### Minispiele
 

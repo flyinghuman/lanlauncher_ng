@@ -37,6 +37,10 @@ Ein Client koppelt sich mit dem **Freigabecode** (vier Ziffern, drei Tage gülti
 
 Auf einem Client mit dem Start-Kennwort anmelden (Einstellungen, Netzwerk & LAN, LAN-Party-Admin) und dort ein eigenes Kennwort setzen. Ein vorhandenes Admin-Kennwort wird nie ersetzt.
 
+## Musik (Jukebox)
+
+Ein Headless-Server hat keine Lautsprecher. Im Tab **Jukebox** drückt ein Client **Hier abspielen** (oder ein Admin wählt unter **Abspielen auf** ein Gerät); dieses Gerät holt die Lieder vom Server und spielt sie ab, solange sein Launcher-Fenster offen ist. Ohne gewähltes Gerät spielt nichts, und der Tab sagt das.
+
 ## Vom Client aus konfigurieren
 
 Ein Client, der als Admin an einem Headless-Server angemeldet ist, zeigt im Bereich LAN-Party-Admin die **Servereinstellungen**: Name des Servers, Bibliotheksordner, automatischer Sync und LAN-Statistik. Nur diese Einstellungen lassen sich aus der Ferne ändern; die lokale API des Servers wird nie ins LAN geöffnet.

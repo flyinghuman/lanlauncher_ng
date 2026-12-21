@@ -37,6 +37,10 @@ A client pairs with the server by entering the **approval code** (four digits, v
 
 Log in on a client with the start password (Settings, Network & LAN, LAN party admin), then set your own password there. An existing admin password is never replaced.
 
+## Music (jukebox)
+
+A headless server has no speakers. In the **Jukebox** tab a client presses **Play on this device** (or an admin chooses a device under **Play on**); that device fetches the songs from the server and plays them while its launcher window is open. Without a chosen device nothing plays and the tab says so.
+
 ## Configure from a client
 
 A client that is logged in as admin of a headless server shows **Server settings** in the LAN party admin box: the name of the server, the library folder, automatic sync and the LAN statistics. Only these settings can be changed remotely; the local API of the server is never opened to the LAN.

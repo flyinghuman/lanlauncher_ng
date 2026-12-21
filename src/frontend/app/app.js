@@ -174,7 +174,8 @@
     schedulePpm: 1.2,
     scheduleSelected: "",
     minigame: "rowstorm",
-    jukeboxPlayHere: false,
+    jukeboxLocalOff: false,
+    jukeboxDevices: [],
     jukeboxLoadedId: "",
     downloads: null,
     tournamentId: "",
@@ -6609,7 +6610,8 @@
   const JUKEBOX_STATIC_TEXT = [
     ["tab-jukebox-label", "ui.jukebox_tab", "Jukebox"], ["jukebox-now-title", "ui.jukebox_now", "Now playing"],
     ["jukebox-skip", "ui.jukebox_skip", "Next song"], ["jukebox-volume-label", "ui.jukebox_volume", "Volume"],
-    ["jukebox-player-hint", "ui.jukebox_player_hint", "Music plays here as long as the launcher window stays open."],
+    ["jukebox-player-hint", "ui.jukebox_player_hint", "Music plays on the chosen device as long as its launcher window stays open."],
+    ["jukebox-player-pick-label", "ui.jukebox_player_pick", "Play on"],
     ["jukebox-file-label", "ui.jukebox_file", "Audio file from Files"], ["jukebox-title-label", "ui.jukebox_title", "or title"],
     ["jukebox-add", "ui.jukebox_add", "Request"],
   ];
@@ -6624,6 +6626,10 @@
     if (!isPartyActive()) return;
     try {
       state.jukebox = await partyAction("jukebox.state");
+      // A manager can send the music to any online device (streaming mode, LLNG-520).
+      state.jukeboxDevices = state.jukebox.can_manage
+        ? ((await partyAction("presence.list")).clients || []).filter((item) => item.online)
+        : [];
       // Offer the audio files that are in the shared storage right now.
       const files = (await partyAction("files.state")).files?.files || [];
       const select = document.getElementById("jukebox-file");
@@ -6676,7 +6682,7 @@
     const audio = document.getElementById("jukebox-audio");
     if (!audio) return;
     const data = state.jukebox;
-    const step = jukeboxPlayerStep(data, state.jukeboxPlayHere && isPartyServer(), state.jukeboxLoadedId);
+    const step = jukeboxPlayerStep(data, Boolean(data?.player_is_me) && !state.jukeboxLocalOff, state.jukeboxLoadedId);
     if (data) audio.volume = data.volume / 100;
     if (step.type === "load") {
       state.jukeboxLoadedId = step.song.id;
@@ -6710,9 +6716,27 @@
     document.getElementById("jukebox-pause").textContent = data.paused ? t("ui.jukebox_resume", "Resume") : t("ui.jukebox_pause", "Pause");
     const volume = document.getElementById("jukebox-volume");
     if (document.activeElement !== volume) volume.value = String(data.volume);
-    document.getElementById("jukebox-player").hidden = !isPartyServer();
-    document.getElementById("jukebox-play-here").textContent = state.jukeboxPlayHere
+    const playingHere = Boolean(data.player_is_me) && !state.jukeboxLocalOff;
+    document.getElementById("jukebox-player").hidden = !isPartyActive();
+    document.getElementById("jukebox-play-here").textContent = playingHere
       ? t("ui.jukebox_stop_here", "Stop playing on this device") : t("ui.jukebox_play_here", "Play on this device");
+    document.getElementById("jukebox-player-now").textContent = !data.player_id
+      ? t("ui.jukebox_player_nobody", "Nobody plays the music yet.")
+      : `${t("ui.jukebox_player_on", "Music plays on").replace(/:?$/, ":")} ${data.player_name}${data.player_online ? "" : ` (${t("ui.jukebox_player_offline", "offline")})`}`;
+    const pick = document.getElementById("jukebox-player-pick");
+    pick.hidden = !manage;
+    if (manage) {
+      const select = document.getElementById("jukebox-player-select");
+      const none = textElement("option", t("ui.jukebox_player_none", "– nobody –"));
+      none.value = "";
+      select.replaceChildren(none, ...(state.jukeboxDevices || []).map((device) => {
+        const option = textElement("option", device.nickname);
+        option.value = device.client_id;
+        return option;
+      }));
+      select.value = data.player_id || "";
+      if (select.selectedIndex < 0) select.value = "";
+    }
     table.replaceChildren(...(data.queue.length ? [tableRow([
       t("ui.jukebox_votes", "Votes"), t("ui.jukebox_song", "Song"), t("ui.jukebox_requester", "Requested by"), "",
     ], "th")] : []), ...data.queue.map((song) => {
@@ -6730,7 +6754,8 @@
 
   function bindJukeboxEvents() {
     // The server's player follows changes even while another tab is open.
-    onPartyEvent("jukebox.changed", () => { if (state.activeTab === "jukebox" || state.jukeboxPlayHere || fxWantsJukebox()) loadJukebox().catch(() => {}); });
+    // Always reload: another device may just have been chosen to play, whatever tab is open.
+    onPartyEvent("jukebox.changed", () => { loadJukebox().catch(() => {}); });
     onPartyEvent("party.resync", () => { if (state.activeTab === "jukebox") loadJukebox().catch(() => {}); });
     const audio = document.getElementById("jukebox-audio");
     const songEnded = () => {
@@ -6741,11 +6766,21 @@
       if (!audio.getAttribute("src")) return;
       document.getElementById("jukebox-status").textContent = t("ui.jukebox_play_failed", "This file cannot be played here.");
     });
-    document.getElementById("jukebox-play-here")?.addEventListener("click", () => {
-      state.jukeboxPlayHere = !state.jukeboxPlayHere;
+    document.getElementById("jukebox-play-here")?.addEventListener("click", async () => {
+      const data = state.jukebox;
       state.jukeboxLoadedId = "";
-      renderJukebox();
-      syncJukeboxPlayer();
+      if (data?.player_is_me && !state.jukeboxLocalOff) {
+        // Give the job up; the server keeps no player until another device takes it.
+        state.jukeboxLocalOff = true;
+        await runJukeboxAction("jukebox.set_player", { client_id: "" });
+        return;
+      }
+      state.jukeboxLocalOff = false;
+      // The click is also the user gesture the browser wants before it plays sound.
+      await runJukeboxAction("jukebox.set_player", { client_id: data?.me || "" });
+    });
+    document.getElementById("jukebox-player-select")?.addEventListener("change", (event) => {
+      runJukeboxAction("jukebox.set_player", { client_id: String(event.target.value || "") });
     });
     document.getElementById("jukebox-skip")?.addEventListener("click", () => runJukeboxAction("jukebox.next"));
     document.getElementById("jukebox-pause")?.addEventListener("click", () => runJukeboxAction("jukebox.pause", { paused: !state.jukebox?.paused }));
