@@ -102,6 +102,10 @@ class TechTreeUiTests(unittest.TestCase):
             self.assertIn(f'id="bulwark-weapon-{name}"', html, name)
         for name in ("bulwark-tree", "swarmwatch-tree", "swarmwatch-weapons"):
             self.assertIn(f'id="{name}"', html)
+        # The tree opens in a dialog so it takes no room on the game page.
+        for game in ("bulwark", "swarmwatch"):
+            for part in ("open", "body", "close"):
+                self.assertIn(f'id="{game}-tree-{part}"', html)
         self.assertIn("/app/minigames/techtree.js", html)
         script = (MINIGAMES / "bulwark-ui.js").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r'STRUCTURE_ORDER = \[(.*?)\]', script)[0].replace('"', "").replace(" ", "").split(","),

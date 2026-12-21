@@ -439,7 +439,11 @@ Between two waves is the **build phase** (75 seconds before the first wave, 45 a
 
 Big attackers burst into glowing **mana boxes** that fly off and stay where they land: a brute drops one (30 mana), a boss six (40 each), both adjusted by the host's setting. Walk over a box to collect it; the mana is yours, on top of the wave reward. Boxes stay until somebody takes them. **+50** next to a name passes mana on to a team mate. Players may join a running game and get the mana of the waves already played.
 
-![Bulwark lobby with the host's mana setting and the upgrade tree](../assets/screenshots/en/party-bulwark-lobby.webp)
+![Bulwark lobby with the host's mana setting and the upgrade tree button](../assets/screenshots/en/party-bulwark-lobby.webp)
+
+The **Upgrade tree** button opens the tree in a dialog (Close, Escape or a click beside it shuts it), so it takes no room on the game page; the button shows your points and glows while you can spend one.
+
+![The upgrade tree dialog](../assets/screenshots/en/party-bulwark-tree.webp)
 
 **Upgrade tree (Bulwark and Swarm Watch):** every won round (all 20 waves) earns each player who stood to the end **one point**. Between two games, in the lobby and after a game, the tree shows three paths of three steps each; a point unlocks the next step of one path, and every step shows what it gives you. The points and unlocked steps belong to the player, survive rematches and restarts of the launcher (file `techtree.json` in the party folder), and a running game is no time to spend them.
 

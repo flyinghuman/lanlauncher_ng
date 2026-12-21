@@ -26,6 +26,7 @@ nav:
           - Game Workflow: en/game-workflow.md
           - Packaging and Release: en/packaging-release.md
           - Game Metadata: en/game-metadata.md
+          - Packaging a Game (iroh): en/game-packaging.md
           - Legacy Assets and Install Scripts: en/legacy-assets-install.md
           - Local Resilio Assets: en/local-assets.md
           - Rollback Guide: en/rollback.md
@@ -57,6 +58,7 @@ nav:
           - Game-Workflow: de/game-workflow.md
           - Paketierung und Release: de/paketierung-release.md
           - Spiele-Metadaten: de/game-metadata.md
+          - Spiel paketieren (iroh): de/spiele-paketieren.md
           - Legacy-Assets und Installskripte: de/legacy-assets-install.md
           - Lokale Resilio-Artefakte: de/lokale-resilio-artefakte.md
           - Rollback-Leitfaden: de/rollback.md

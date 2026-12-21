@@ -17,6 +17,8 @@
 - [x] LLNG-515 Seating plan: the admin can seat other players and change the plan.
 - [x] LLNG-517 Arcfall: cooperative mode against bots (players play together against computer opponents).
 - [x] LLNG-520 Jukebox streaming mode: the server names the device that plays; any client (or an admin on its behalf) can be the player, a headless server has none.
+- [x] LLNG-541 Upgrade tree opens in a dialog (button shows the points) instead of a block on the Bulwark and Swarm Watch pages.
+- [x] LLNG-540 Docs: guide for packaging a game for LLNG Share (iroh), EN and DE (layout, metadata, start scripts, three distribution routes, key handling without secrets).
 - [x] LLNG-539 Settings: Library and Network & LAN show all fields (no "More"); the LAN party admin (with the kids list) moved to the LAN server category; the list of local game folders offered for sharing leaves out games LLNG already knows (shared ones stay); Available games gets a search field and sits next to the kids list.
 - [x] LLNG-532 Upgrade tree for Bulwark and Swarm Watch: a won round (all 20 waves) earns each player one point, spent between rounds on the next step of one of three paths; progress per player in `techtree.json`, server-side gating, actions `bulwark.unlock` / `swarmwatch.unlock`.
 - [x] LLNG-533 Bulwark: five more towers (mortar, sniper, flame, tesla, storm) and four more weapons (rail rifle, burst gun, flamethrower, arc caster) unlocked by the tree.

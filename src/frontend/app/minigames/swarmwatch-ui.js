@@ -668,10 +668,14 @@
     function renderTree() {
       const round = shared.round;
       const mine = me();
-      const box = node("swarmwatch-tree");
+      const view = Tree.bindDialog({ open: "swarmwatch-tree-open", dialog: "swarmwatch-tree", body: "swarmwatch-tree-body", close: "swarmwatch-tree-close" }, t);
+      const box = view.body;
       const open = Boolean(round && shared.rules?.tree && ["lobby", "finished"].includes(round.status) && mine);
-      box.hidden = !open;
-      if (!open) { box.dataset.key = ""; return; }
+      view.update(open, mine?.points);
+      if (!open) {
+        box.dataset.key = "";
+        return;
+      }
       const key = JSON.stringify([mine.points, mine.unlocked, kids()]);
       if (box.dataset.key === key) return;
       box.dataset.key = key;

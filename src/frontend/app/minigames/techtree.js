@@ -73,7 +73,34 @@
     container.append(grid);
   }
 
-  const api = { branches, stateOf, render };
+  // The tree sits in a dialog so it takes no room on the game page: the button opens it, Close, Escape and a
+  // click beside the dialog shut it. ids: open (button), dialog (backdrop), body, close.
+  function bindDialog(ids, t) {
+    const open = document.getElementById(ids.open);
+    const dialog = document.getElementById(ids.dialog);
+    const close = document.getElementById(ids.close);
+    const hide = () => { dialog.hidden = true; };
+    if (!dialog.dataset.bound) {
+      dialog.dataset.bound = "1";
+      open.addEventListener("click", () => { if (!open.hidden) dialog.hidden = false; });
+      close.addEventListener("click", hide);
+      dialog.addEventListener("click", (event) => { if (event.target === dialog) hide(); });
+      document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !dialog.hidden) hide(); });
+    }
+    return {
+      body: document.getElementById(ids.body),
+      // available: the tree can be used now; the button names the points so a spendable one is noticed.
+      update(available, points) {
+        open.hidden = !available;
+        if (!available) dialog.hidden = true;
+        open.textContent = t("ui.techtree_open", "Upgrade tree ({n})").replace("{n}", String(points || 0));
+        close.textContent = t("ui.techtree_close", "Close");
+        open.classList.toggle("is-ready", available && points > 0);
+      },
+    };
+  }
+
+  const api = { branches, stateOf, render, bindDialog };
   if (NODE) module.exports = api;
   else window.MinigameTechTree = api;
 })();

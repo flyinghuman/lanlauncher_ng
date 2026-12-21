@@ -686,9 +686,10 @@
     function renderTree() {
       const round = shared.round;
       const mine = me();
-      const box = node("bulwark-tree");
+      const view = Tree.bindDialog({ open: "bulwark-tree-open", dialog: "bulwark-tree", body: "bulwark-tree-body", close: "bulwark-tree-close" }, t);
+      const box = view.body;
       const open = Boolean(round && shared.rules?.tree && ["lobby", "finished"].includes(round.status) && mine);
-      box.hidden = !open;
+      view.update(open, mine?.points);
       if (!open) {
         box.dataset.key = "";
         return;

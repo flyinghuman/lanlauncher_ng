@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.044
+
+### 2026-12-22
+
+- LLNG-541: The upgrade tree of Bulwark and Swarm Watch opens in a dialog from a button that shows the points, instead of taking vertical space on the game page.
+- LLNG-540: New documentation page on packaging a game for LLNG Share (iroh), English and German.
+
 ## 0.8.043
 
 ### 2026-12-21

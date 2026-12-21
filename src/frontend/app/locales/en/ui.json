@@ -2252,5 +2252,7 @@
   "ui.swarmwatch_up_turret_medic_text": "Heals the team around it.",
   "ui.swarmwatch_up_turret_medic_kids": "Cheer-up post",
   "ui.swarmwatch_up_turret_medic_text_kids": "Cheers up your friends nearby.",
-  "ui.game_lists_title": "Game lists"
+  "ui.game_lists_title": "Game lists",
+  "ui.techtree_open": "Upgrade tree ({n})",
+  "ui.techtree_close": "Close"
 }

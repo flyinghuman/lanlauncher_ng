@@ -1681,7 +1681,13 @@
                 </div>
                 <div id="bulwark-controls" class="party-toolbar"></div>
                 <p id="bulwark-status" class="settings-hint" role="status"></p>
-                <div id="bulwark-tree" class="techtree" hidden></div>
+                <button id="bulwark-tree-open" type="button" hidden>Upgrade tree</button>
+                <div id="bulwark-tree" class="wizard-backdrop" hidden>
+                    <div class="wizard-modal techtree-modal" role="dialog" aria-modal="true">
+                        <div id="bulwark-tree-body" class="techtree"></div>
+                        <button id="bulwark-tree-close" type="button">Close</button>
+                    </div>
+                </div>
                 <div id="bulwark-shop" class="bulwark-shop" hidden>
                     <div class="party-toolbar">
                     <button id="bulwark-tool-wall" type="button"></button>
@@ -1733,7 +1739,13 @@
                 </div>
                 <div id="swarmwatch-controls" class="party-toolbar"></div>
                 <p id="swarmwatch-status" class="settings-hint" role="status"></p>
-                <div id="swarmwatch-tree" class="techtree" hidden></div>
+                <button id="swarmwatch-tree-open" type="button" hidden>Upgrade tree</button>
+                <div id="swarmwatch-tree" class="wizard-backdrop" hidden>
+                    <div class="wizard-modal techtree-modal" role="dialog" aria-modal="true">
+                        <div id="swarmwatch-tree-body" class="techtree"></div>
+                        <button id="swarmwatch-tree-close" type="button">Close</button>
+                    </div>
+                </div>
                 <div id="swarmwatch-weapons" class="party-toolbar" hidden></div>
                 <div class="swarmwatch-area">
                     <div id="swarmwatch-stage" class="swarmwatch-stage">

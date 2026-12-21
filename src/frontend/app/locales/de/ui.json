@@ -2252,5 +2252,7 @@
   "ui.swarmwatch_up_turret_medic_text": "Heilt die Gruppe in seiner Nähe.",
   "ui.swarmwatch_up_turret_medic_kids": "Aufmunterposten",
   "ui.swarmwatch_up_turret_medic_text_kids": "Muntert Freunde in der Nähe auf.",
-  "ui.game_lists_title": "Spielelisten"
+  "ui.game_lists_title": "Spielelisten",
+  "ui.techtree_open": "Ausbaubaum ({n})",
+  "ui.techtree_close": "Schließen"
 }

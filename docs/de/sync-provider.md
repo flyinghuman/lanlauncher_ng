@@ -439,7 +439,11 @@ Zwischen zwei Wellen liegt die **Bauphase** (75 Sekunden vor der ersten Welle, d
 
 Große Angreifer zerplatzen in leuchtende **Mana-Boxen**, die wegfliegen und dort liegen bleiben, wo sie landen: Ein Brocken lässt eine fallen (30 Mana), ein Boss sechs (je 40), beides angepasst an die Einstellung des Spielleiters. Lauf über eine Box, um sie einzusammeln; das Mana gehört dir, zusätzlich zur Wellenbelohnung. Boxen bleiben liegen, bis jemand sie nimmt. **+50** neben einem Namen gibt Mana an Mitspieler weiter. Man kann in ein laufendes Spiel einsteigen und erhält das Mana der bereits gespielten Wellen.
 
-![Bollwerk-Lobby mit der Mana-Einstellung des Spielleiters und dem Ausbaubaum](../assets/screenshots/de/party-bulwark-lobby.webp)
+![Bollwerk-Lobby mit der Mana-Einstellung des Spielleiters und dem Knopf für den Ausbaubaum](../assets/screenshots/de/party-bulwark-lobby.webp)
+
+Der Knopf **Ausbaubaum** öffnet den Baum in einem Dialog (Schließen, Esc oder ein Klick daneben schließt ihn), damit er auf der Spielseite keinen Platz braucht; der Knopf zeigt deine Punkte und leuchtet, solange du einen ausgeben kannst.
+
+![Der Dialog mit dem Ausbaubaum](../assets/screenshots/de/party-bulwark-tree.webp)
 
 **Ausbaubaum (Bollwerk und Schwarmwache):** Jede gewonnene Runde (alle 20 Wellen) bringt jedem Spieler, der bis zum Ende dabei war, **einen Punkt**. Zwischen zwei Spielen, in der Lobby und nach einem Spiel, zeigt der Baum drei Wege mit je drei Schritten; ein Punkt schaltet den nächsten Schritt eines Weges frei, und jeder Schritt zeigt, was er dir bringt. Punkte und freigeschaltete Schritte gehören dem Spieler, bleiben bei Revanchen und Neustarts des Launchers erhalten (Datei `techtree.json` im Party-Ordner), und in einem laufenden Spiel lassen sie sich nicht ausgeben.
 

@@ -345,6 +345,14 @@ SHOTS: dict[str, tuple[str, float]] = {
         "await act('bulwark.configure',{round:id,income:150});",
         1.5,
     ),
+    # The upgrade tree dialog opened from the lobby (LLNG-541).
+    "party-bulwark-tree": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="bulwark") + _ACT +
+        "await act('bulwark.create');"
+        "await new Promise(r=>setTimeout(r,1000));"
+        "document.getElementById('bulwark-tree-open').click();",
+        1.2,
+    ),
     # Bulwark in the first wave: a wall, two towers and the attackers on their way.
     "party-bulwark": (
         _TAB.format(tab="minigames") + _MINIGAME.format(game="bulwark") + _ACT +
