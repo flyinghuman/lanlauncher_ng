@@ -396,6 +396,8 @@ Rundenbasierte Artillerie für zwei bis sechs Geschütze; freie Plätze füllen 
 
 Die Explosion reißt einen runden Krater in den Kamm und beschädigt jedes Geschütz in ihrem Radius, je näher, desto mehr; ein Volltreffer gibt Zusatzschaden. Ein Geschütz, dem der Boden weggesprengt wird, fällt, und ein tiefer Sturz schadet ebenfalls. Bei 0 HP ist ein Geschütz draußen. Wer am Ende noch steht, gewinnt die Runde; fallen die letzten beiden durch denselben Schuss, gewinnt niemand. Jeder Zug dauert höchstens 30 Sekunden, sonst verfällt er. Die gepunktete Linie zeigt deinen letzten eigenen Schuss, damit du nachkorrigieren kannst. Dezente Schlieren am Himmel ziehen mit dem Wind: Je stärker er weht, desto mehr und desto schneller.
 
+Mit **Koop gegen die Bots** (vom Gastgeber vor dem Spiel gewählt, mindestens ein Mensch und ein Bot) bilden alle Menschen ein Team: Ihre Schüsse verletzen sich nicht gegenseitig, die Bots zielen nur auf Menschen, und das Team gewinnt gemeinsam, wenn der letzte Bot besiegt ist; fällt der letzte Mensch, gewinnen die Bots. Ein Koop-Spiel lässt sich nicht in ein Turnier eintragen.
+
 Über dem Kamm erscheinen ab und zu **Bonus-Kisten**, höchstens drei gleichzeitig; das Zeichen auf der Kiste zeigt den Inhalt. Ein Geschoss, das durch eine Kiste fliegt, sammelt sie für den Schützen ein und fliegt weiter: Ein guter Schuss nimmt die Kiste mit und trifft trotzdem.
 
 | Kiste | Wirkung |
@@ -560,7 +562,7 @@ Der Spielwert ist Grundwert × (Spitzen mit/ohne + 1 Spiel + Hand + Schneider + 
 
 ![Sitzplan mit zwei Tischen](../assets/screenshots/de/party-seats.webp)
 
-Der Tab **Sitzplan** zeigt, wer wo sitzt. Ein Admin setzt den Haken **Plan zeichnen**, stellt Spalten und Reihen ein (höchstens 20 × 20) und klickt Felder an, um Plätze anzulegen oder zu entfernen. Jeder klickt auf einen freien Platz, um sich dort einzutragen; ein anderer Platz bedeutet Umzug. Belegte Plätze zeigen Spitzname, IP-Adresse und ob das Gerät online ist. Ein Klick auf einen belegten Platz bietet **Verbindung testen** an und startet einen Test der [Netzwerkdiagnose](#netzwerkdiagnose) dorthin. Admins können jeden Platz freigeben. Der Plan bleibt beim Neustart des Servers erhalten.
+Der Tab **Sitzplan** zeigt, wer wo sitzt. Ein Admin setzt den Haken **Plan zeichnen**, stellt Spalten und Reihen ein (höchstens 20 × 20) und klickt Felder an, um Plätze anzulegen oder zu entfernen. Jeder klickt auf einen freien Platz, um sich dort einzutragen; ein anderer Platz bedeutet Umzug. Belegte Plätze zeigen Spitzname, IP-Adresse und ob das Gerät online ist. Ein Klick auf einen belegten Platz bietet **Verbindung testen** an und startet einen Test der [Netzwerkdiagnose](#netzwerkdiagnose) dorthin. Admins können jeden Platz freigeben und mit **Spieler setzen** jemanden aus der Liste wählen und einen Platz anklicken, um die Person dorthin zu setzen; wer dort saß, tauscht den Platz mit ihr, und ein bereits sitzender Spieler zieht einfach um. Der Plan bleibt beim Neustart des Servers erhalten.
 
 ### Spielplan
 

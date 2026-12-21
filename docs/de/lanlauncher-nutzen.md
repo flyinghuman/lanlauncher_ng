@@ -42,6 +42,7 @@ Zwei Pfeile im Kreis markieren Spiele, deren Sync aktiv ist: sie werden geladen 
 ## Verteilung und Sync pausieren
 
 - **Ein Spiel:** **Verteilung pausieren** im Detailbereich nimmt das Spiel dauerhaft aus der Synchronisierung, auch nach einem Neustart. Es wird dann weder geladen (auch keine Updates) noch an andere verteilt. **Verteilung fortsetzen** oder **Sync starten** hebt die Pause auf. Die Installation eines bereits vollständig geladenen Spiels bleibt möglich.
+- **Gamecontroller in Spielen:** Solange ein Bibliotheksspiel läuft, bewegt der Launcher seinen Fokus nicht mehr mit dem Controller, das Spiel hat ihn für sich. Für Spiele ohne Controller-Unterstützung lässt **Gamecontroller als Tastatur in Spielen** (Einstellungen → Bibliothek, nur Linux, standardmäßig aus) den Controller Tasten drücken: Stick und Steuerkreuz Pfeile, A Leertaste, B Esc, X E, Y F, LB Q, RB R, Select Tab, Start Enter. Gelesen wird der erste Joystick (`/dev/input/js*`), dazu braucht es Schreibzugriff auf `/dev/uinput`; der Controller wird dem Spiel nicht weggenommen, die Option also bei Spielen aus, die ihn selbst lesen.
 - **Beim Spielen:** Die Option **Sync beim Spielen pausieren** (Einstellungen → Bibliothek) stoppt die Sync-Dienste, solange ein Spiel aus der Bibliothek läuft, und gibt so auch deren Arbeitsspeicher frei. Etwa 30 Sekunden nach Spielende startet sie sie wieder. Installationen sind auch während der Pause möglich. Heruntergeladene Inhalte liegen bereits als Dateien auf der Platte. Resilio-Inhalte liegen bereits als Dateien vor. Ein manuell gestoppter Sync bleibt gestoppt; ein manueller Start während des Spiels bleibt bestehen. Auf einem LAN-Server erhalten andere Rechner in dieser Zeit nichts von ihm.
 
 ![Einstellung zum Pausieren des Sync beim Spielen](../assets/screenshots/de/settings-library.webp)
@@ -55,7 +56,7 @@ Der Launcher meldet Rechnername, Netzwerkadresse (MAC), Spielername, Systemdaten
 Der LAN-Host muss LANLauncherNG mit verfügbarem LLNG Share betreiben, seine Bibliothek eingerichtet haben und im selben erreichbaren Netz wie die Clients sein. Suche und Kopplung übernimmt LLNG selbst; LLNG Share überträgt den Katalog und die ausgewählten Spiele.
 
 1. Auf dem Client **Einstellungen → Netzwerk & LAN** öffnen, bei **Launcher-Modus** **Client** wählen und speichern.
-2. **LAN-Server suchen** wählen. Wird der Server nicht automatisch gefunden, seine IPv4-Adresse eingeben und erneut suchen.
+2. **LAN-Server suchen** wählen. Findet der Broadcast nichts (manche Netze blockieren ihn), fragt der Launcher vor dem Aufgeben die Adresse, auf die der Name `launcher.lan` zeigt. Wird der Server auch so nicht gefunden, seine IPv4-Adresse eingeben und erneut suchen.
 3. Den gewünschten Server auswählen, den vierstelligen Freigabecode aus dessen Einstellungen eingeben und **Mit Server verbinden** wählen.
 4. Warten, bis der private Katalog geladen ist. Er erscheint in der Spieleliste. Ein Spiel auswählen und **Sync starten**, um seine Dateien zu laden.
 
@@ -73,7 +74,7 @@ Als Server eignet sich ein Rechner, auf dem die angebotenen Spieldateien bereits
 2. In der LAN-Spieleliste bei jedem gewünschten Spieleordner **Ordner teilen** wählen. Ordner, die bereits einem anderen Provider oder einem lokalen Spieleintrag gehören, werden nicht angeboten.
 3. Fehlen einem Ordner Metadaten, **Metadaten erstellen** wählen. Mindestens eine eindeutige Spiel-ID und einen Titel eintragen; Beschreibung, Version, Startdatei, Links und Titelbild sind optional. Metadaten speichern und anschließend den Ordner teilen. LANLauncherNG legt `metadata.json` im Spieleordner an und veröffentlicht den Eintrag im LAN-Katalog.
 4. Unter LAN-Server-Einstellungen auswählen, welche Katalogspiele Clients sehen, LAN-Links bearbeiten und speichern. Deaktivierte Spiele werden auf Clients ausgeblendet, sofern sie dort nicht bereits installiert sind.
-5. Unter **Einstellungen → Netzwerk & LAN** **Freigabecode anzeigen** wählen und den angezeigten Code an die Spieler weitergeben. Mit **Freigabecode erneuern** lässt sich ein neuer Code ausstellen.
+5. Unter **Einstellungen → Netzwerk & LAN** **Freigabecode anzeigen** wählen und den angezeigten Code an die Spieler weitergeben. Mit **Freigabecode erneuern** lässt sich ein neuer Code ausstellen. Mit **Verbinden ohne Code erlauben** (standardmäßig aus) verbindet sich ein Client, der genau diesen einen Server findet, ohne den Code einzutippen; antworten mehrere Server, wird der Code wieder gebraucht. In diesem Modus wird das Gerät nicht geprüft, also nur auf einer LAN-Party nutzen, auf der jeder willkommen ist.
 
 LAN-Katalog und Servereinstellungen werden mit LLNG Share aus `locallansync/.iroh` veröffentlicht. Clients erhalten daraus Spielbeschreibungen und Bilder. Spiele werden erst auf Anfrage geladen. Für LAN-Einträge muss weder `game.db` bearbeitet noch ein Datenbankupdate verteilt werden.
 

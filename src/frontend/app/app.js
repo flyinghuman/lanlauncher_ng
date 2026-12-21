@@ -113,6 +113,7 @@
       auto_start_sync: true,
       sync_only_mode: false,
       pause_sync_while_playing: false,
+      gamepad_keys: false,
       send_lan_statistics: true,
       library_path_initialized: false,
       windows_game_drive_letter: "D",
@@ -453,6 +454,7 @@
     labelAutoSync: document.getElementById("label-auto-sync"),
     syncOnlyModeCheckbox: document.getElementById("sync-only-mode-checkbox"),
     playPauseCheckbox: document.getElementById("play-pause-checkbox"),
+    gamepadKeysCheckbox: document.getElementById("gamepad-keys-checkbox"),
     lanStatisticsCheckbox: document.getElementById("lan-statistics-checkbox"),
     labelLanStatistics: document.getElementById("label-lan-statistics"),
     hintLanStatistics: document.getElementById("hint-lan-statistics"),
@@ -527,6 +529,7 @@
     lanPairConnect: document.getElementById("lan-pair-connect"),
     lanPairStatus: document.getElementById("lan-pair-status"),
     lanPairServerSection: document.getElementById("lan-pair-server-section"),
+    lanPairOpen: document.getElementById("lan-pair-open"),
     lanPairBegin: document.getElementById("lan-pair-begin"),
     lanPairRenew: document.getElementById("lan-pair-renew"),
     lanPairServerStatus: document.getElementById("lan-pair-server-status"),
@@ -3259,6 +3262,7 @@
     const client = currentLanMode() === "client";
     el.lanDiscoverySection.hidden = !client;
     el.lanPairServerSection.hidden = client;
+    if (!client) loadLanPairOpen();
     lanPairGeneration += 1;
     clearTimeout(lanPairExpiryTimer);
     el.lanPairServerStatus.textContent = "";
@@ -5541,7 +5545,7 @@
   // ---- seat plan (LLNG-349) ----
   const SEATS_STATIC_TEXT = [
     ["tab-seats-label", "ui.seats_tab", "Seats"], ["seats-edit-label", "ui.seats_edit", "Draw the plan"],
-    ["seats-columns-label", "ui.seats_columns", "Columns"], ["seats-rows-label", "ui.seats_rows", "Rows"],
+    ["seats-person-label", "ui.seats_person", "Seat a player"], ["seats-columns-label", "ui.seats_columns", "Columns"], ["seats-rows-label", "ui.seats_rows", "Rows"],
   ];
 
   function applySeatsText() {
@@ -5611,6 +5615,21 @@
     if (!grid || !data) return;
     document.getElementById("seats-manage").hidden = !data.can_manage;
     const editing = seatsEditing();
+    // An admin can pick a player and click a seat to seat them there (LLNG-515).
+    const person = document.getElementById("seats-person");
+    if (person) {
+      const wanted = person.value;
+      const options = [["", t("ui.seats_person_me", "Myself")], ...(data.people || []).map((item) => [item.client_id, item.nickname])];
+      person.replaceChildren(...options.map(([value, label]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        return option;
+      }));
+      person.value = options.some(([value]) => value === wanted) ? wanted : "";
+      person.disabled = editing;
+    }
+    const seating = () => (data.can_manage && !editing ? document.getElementById("seats-person")?.value || "" : "");
     for (const [id, value] of [["seats-columns", data.columns], ["seats-rows", data.rows]]) {
       const input = document.getElementById(id);
       input.disabled = !editing;
@@ -5645,6 +5664,7 @@
         }
         button.addEventListener("click", () => {
           if (seatsEditing()) runSeatsAction("seats.layout", seatLayout(state.seats, state.seats.columns, state.seats.rows, [x, y]));
+          else if (seat && seating()) runSeatsAction("seats.assign", { x, y, client_id: seating() });
           else if (!seat.client_id) runSeatsAction("seats.claim", { x, y });
           else {
             state.seatsSelected = key;
@@ -8782,8 +8802,11 @@
       }
       el.lanServerSelect.disabled = lanServers.length === 0;
       el.lanPairConnect.disabled = lanServers.length === 0;
+      applyLanPairOpen();
       el.lanDiscoveryStatus.textContent = lanServers.length
-        ? t("settings.lan_discovery_found", "Select a server and enter its approval code.")
+        ? (lanPairWithoutCode()
+          ? t("settings.lan_discovery_found_open", "One server found. It lets you connect without a code.")
+          : t("settings.lan_discovery_found", "Select a server and enter its approval code."))
         : t("settings.lan_discovery_empty", "No LAN servers found. Check that LLNG runs in server mode there and that UDP 28384 is open on the server (and UDP 28386 on this device for the broadcast search), or enter the server's IPv4 address.");
     } catch (_err) {
       if (generation === lanDiscoveryGeneration) {
@@ -8794,6 +8817,41 @@
         el.lanDiscoveryScan.disabled = false;
         if (el.lanDiscoveryCancel) el.lanDiscoveryCancel.hidden = true;
       }
+    }
+  }
+
+  // Exactly one server answered and it allows pairing without a code (LLNG-514).
+  function lanPairWithoutCode() {
+    return lanServers.length === 1 && lanServers[0].pair_open === true;
+  }
+
+  function applyLanPairOpen() {
+    const open = lanPairWithoutCode();
+    el.lanPairCodeLabel.hidden = open;
+    el.lanPairCode.hidden = open;
+  }
+
+  async function onLanPairOpenToggle() {
+    const wanted = el.lanPairOpen.checked;
+    el.lanPairOpen.disabled = true;
+    try {
+      const payload = await apiPost("/lan/games", { action: "set_open_pairing", enabled: wanted });
+      el.lanPairOpen.checked = payload?.result?.open === true;
+    } catch (_err) {
+      el.lanPairOpen.checked = !wanted;
+      el.lanPairServerStatus.textContent = t("settings.lan_pair_open_failed", "The setting could not be saved. Check that LLNG Share is running.");
+    } finally {
+      el.lanPairOpen.disabled = false;
+    }
+  }
+
+  async function loadLanPairOpen() {
+    if (currentLanMode() !== "server" || !el.lanPairOpen) return;
+    try {
+      const payload = await apiPost("/lan/games", { action: "pairing_state" });
+      el.lanPairOpen.checked = payload?.result?.open === true;
+    } catch (_err) {
+      /* the setting stays as it is */
     }
   }
 
@@ -8845,8 +8903,9 @@
   async function connectLanServer() {
     if (currentLanMode() !== "client") return;
     const server = lanServers[Number(el.lanServerSelect.value)];
-    const code = el.lanPairCode.value.trim();
-    if (!server || !/^[0-9]{4}$/.test(code)) {
+    const withoutCode = lanPairWithoutCode();
+    const code = withoutCode ? "" : el.lanPairCode.value.trim();
+    if (!server || (!withoutCode && !/^[0-9]{4}$/.test(code))) {
       el.lanPairStatus.textContent = t("settings.lan_pair_invalid", "Select a server and enter its four-digit code.");
       return;
     }
@@ -10415,6 +10474,7 @@
     if (el.playPauseCheckbox) {
       el.playPauseCheckbox.checked = Boolean(state.settings.pause_sync_while_playing);
     }
+    if (el.gamepadKeysCheckbox) el.gamepadKeysCheckbox.checked = Boolean(state.settings.gamepad_keys);
     if (el.lanModeSelect) {
       el.lanModeSelect.value =
         state.settings.lan_mode || "client";
@@ -10911,6 +10971,8 @@
         "settings.send_lan_statistics_hint",
         "Computer name, network address (MAC), player name, system data and the running game, unencrypted.",
       );
+      setTextById("label-gamepad-keys", "settings.gamepad_keys", "Game controller as keyboard in games (Linux)");
+      setTextById("hint-gamepad-keys", "settings.gamepad_keys_hint", "While a game runs, the controller presses keys for games without controller support. Needs access to /dev/uinput.");
       el.labelPlayPause.textContent = t("settings.pause_sync_while_playing", "Pause syncing while playing");
       el.hintPlayPause.textContent = t(
         "settings.pause_sync_while_playing_hint",
@@ -10946,6 +11008,8 @@
     if (el.lanPairCodeLabel) el.lanPairCodeLabel.textContent = t("settings.lan_pair_code", "Approval code");
     if (el.lanPairConnect) el.lanPairConnect.textContent = t("settings.lan_pair_connect", "Connect to server");
     if (el.lanPairBegin) el.lanPairBegin.textContent = t("settings.lan_pair_begin", "Show approval code");
+    setTextById("lan-pair-open-label", "settings.lan_pair_open", "Allow connecting without a code");
+    setTextById("lan-pair-open-hint", "settings.lan_pair_open_hint", "A device that finds only this server connects without the approval code. Nobody checks the device then, so use it only on a LAN party where everybody is welcome.");
     if (el.lanPairRenew) el.lanPairRenew.textContent = t("settings.lan_pair_renew", "Renew approval code");
     if (el.lanServerSettingsTitle) el.lanServerSettingsTitle.textContent = t("settings.lan_server_settings_title", "LAN server settings");
     if (el.lanServerSettingsHint) el.lanServerSettingsHint.textContent = t("settings.lan_server_settings_hint", "These settings are shared with every connected client.");
@@ -12937,6 +13001,8 @@
       pid: Number.isFinite(syncPid) && sync?.pid !== null ? syncPid : null,
       last_error: String(sync?.last_error || ""),
     };
+    // A running game gets the game controller; the launcher stops navigating with it (LLNG-523).
+    globalThis.LLNGGameRunning = Boolean(sync?.game_running);
     el.syncState.textContent = sync?.paused_while_playing
       ? t("sync.paused_while_playing", "Sync paused while playing")
       : `${t("sync.state", "sync")}: ${sync?.state || t("sync.unavailable", "unavailable")}`;
@@ -13058,6 +13124,7 @@
       auto_start_sync: el.autoSyncCheckbox.checked,
       sync_only_mode: Boolean(el.syncOnlyModeCheckbox?.checked),
       pause_sync_while_playing: Boolean(el.playPauseCheckbox?.checked),
+      gamepad_keys: Boolean(el.gamepadKeysCheckbox?.checked),
       send_lan_statistics: el.lanStatisticsCheckbox ? Boolean(el.lanStatisticsCheckbox.checked) : true,
       lan_mode: String(
         el.lanModeSelect?.value || state.settings.lan_mode || "client",
@@ -14552,6 +14619,7 @@
     el.lanDiscoveryScan?.addEventListener("click", () => scanLanServers());
     el.lanDiscoveryCancel?.addEventListener("click", cancelLanServerScan);
     el.lanPairBegin?.addEventListener("click", () => beginLanPairing());
+    el.lanPairOpen?.addEventListener("change", () => onLanPairOpenToggle());
     el.lanPairRenew?.addEventListener("click", () => renewLanPairing());
     el.lanPairConnect?.addEventListener("click", () => connectLanServer());
     el.lanServerSettingsSave?.addEventListener("click", () => saveLanServerSettings());

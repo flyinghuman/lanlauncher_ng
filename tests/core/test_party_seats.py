@@ -54,6 +54,26 @@ class SeatPlanTests(unittest.TestCase):
         # Reading order: row by row.
         self.assertEqual([(s["x"], s["y"]) for s in self.seats()], [(1, 0), (2, 0), (0, 1)])
 
+    def test_an_admin_seats_other_people_and_swaps_places(self) -> None:
+        """LLNG-515."""
+        self.draw()
+        self.assertTrue(self.act(self.b, "seats.claim", x=1, y=0)["ok"])
+        self.assertEqual(self.act(self.b, "seats.assign", x=2, y=0, client_id=self.c.client_id)["message"], "party_manager_required")
+        self.assertEqual(self.act(self.b, "seats.state")["people"], [], "only admins get the list")
+        people = self.act(_server(), "seats.state")["people"]
+        self.assertEqual({item["client_id"] for item in people}, {ADMIN_ID, *CLIENTS})
+        self.assertEqual(next(item for item in people if item["client_id"] == self.b.client_id)["seat"], "1,0")
+        self.assertEqual(self.act(_server(), "seats.assign", x=2, y=0, client_id="nobody")["message"], "party_seats_unknown_person")
+        self.assertEqual(self.act(_server(), "seats.assign", x=0, y=0, client_id=self.c.client_id)["message"], "party_seats_unknown")
+        self.assertTrue(self.act(_server(), "seats.assign", x=2, y=0, client_id=self.c.client_id)["ok"])
+        self.assertEqual([s["client_id"] for s in self.seats()], [self.b.client_id, self.c.client_id, ""])
+        # Seating C on B's seat swaps them: B takes C's old seat.
+        self.assertTrue(self.act(_server(), "seats.assign", x=1, y=0, client_id=self.c.client_id)["ok"])
+        self.assertEqual([s["client_id"] for s in self.seats()], [self.c.client_id, self.b.client_id, ""])
+        # A person who sits already moves; the old seat is free.
+        self.assertTrue(self.act(_server(), "seats.assign", x=0, y=1, client_id=self.b.client_id)["ok"])
+        self.assertEqual([s["client_id"] for s in self.seats()], [self.c.client_id, "", self.b.client_id])
+
     def test_claiming_moves_and_shows_who_is_where(self) -> None:
         self.draw()
         self.service.note_address(self.b.client_id, "10.0.0.7")

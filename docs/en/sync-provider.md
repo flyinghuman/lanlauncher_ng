@@ -396,6 +396,8 @@ Turn-based artillery for two to six turrets; free places are filled with bots. E
 
 The blast tears a round crater into the ridge and hurts every turret in its radius, the more the closer; a direct hit adds bonus damage. A turret whose ground is blown away falls, and a deep fall hurts too. A turret at 0 HP is out. Whoever still stands at the end wins the round; if the last two go down with the same shot, nobody wins. Each turn lasts at most 30 seconds, otherwise it is lost. The dotted line shows your own last shot, so you can correct your aim. Faint streaks in the sky drift with the wind: the stronger it blows, the more of them and the faster.
 
+With **Co-op against the bots** (chosen by the host before the match, at least one person and one bot) all people form one team: their shots do not hurt each other, the bots only aim at people, and the team wins together when the last bot is down; if the last person falls, the bots win. A co-op match cannot be entered into a tournament.
+
 **Bonus crates** appear over the ridge from time to time, at most three at once; the sign on a crate shows what is inside. A charge that flies through a crate collects it for the shooter and flies on, so a good shot takes a crate and still hits.
 
 | Crate | Effect |
@@ -560,7 +562,7 @@ The game value is base value × (matadors with/without + 1 game + hand + schneid
 
 ![Seat plan with two tables](../assets/screenshots/en/party-seats.webp)
 
-The **Seats** tab shows who sits where. An admin ticks **Draw the plan**, sets columns and rows (up to 20 × 20) and clicks fields to add or remove seats. Everyone clicks a free seat to sit there; claiming another one moves. Each taken seat shows nickname, IP address and whether that device is online. Click a taken seat for **Test connection**, which starts a [network diagnostics](#network-diagnostics) test to it. Admins can free any seat. The plan is kept when the server restarts.
+The **Seats** tab shows who sits where. An admin ticks **Draw the plan**, sets columns and rows (up to 20 × 20) and clicks fields to add or remove seats. Everyone clicks a free seat to sit there; claiming another one moves. Each taken seat shows nickname, IP address and whether that device is online. Click a taken seat for **Test connection**, which starts a [network diagnostics](#network-diagnostics) test to it. Admins can free any seat, and with **Seat a player** they pick somebody from the list and click a seat to put that person there; a person who sat on the seat swaps places with them, and a seated player simply moves. The plan is kept when the server restarts.
 
 ### Schedule
 

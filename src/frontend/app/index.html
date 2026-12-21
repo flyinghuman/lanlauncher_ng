@@ -952,6 +952,11 @@
                             <small id="hint-lan-statistics" class="settings-hint"
                                 >Computer name, network address (MAC), player name, system data and the running game, unencrypted.</small
                             >
+                            <label class="inline-check" for="gamepad-keys-checkbox">
+                                <input id="gamepad-keys-checkbox" type="checkbox" />
+                                <span id="label-gamepad-keys">Game controller as keyboard in games (Linux)</span>
+                            </label>
+                            <small id="hint-gamepad-keys" class="settings-hint"></small>
                             <label class="inline-check" for="play-pause-checkbox">
                                 <input id="play-pause-checkbox" type="checkbox" />
                                 <span id="label-play-pause">Pause syncing while playing</span>
@@ -1110,6 +1115,8 @@
                             <button id="lan-pair-begin" type="button">Show approval code</button>
                             <button id="lan-pair-renew" type="button">Renew approval code</button>
                         </div>
+                        <label class="settings-checkbox"><input id="lan-pair-open" type="checkbox" /> <span id="lan-pair-open-label">Allow connecting without a code</span></label>
+                        <p id="lan-pair-open-hint" class="settings-hint"></p>
                         <p id="lan-pair-server-status" class="settings-hint" role="status"></p>
                     </section>
                     <section id="settings-section-network" class="settings-group" aria-labelledby="settings-section-network-title">
@@ -1610,6 +1617,7 @@
                     <button id="arcfall-join" type="button" hidden>Join</button>
                     <button id="arcfall-leave" type="button" hidden>Leave</button>
                     <button id="arcfall-add-bot" type="button" hidden>Add bot</button>
+                    <label id="arcfall-coop-box" hidden><input id="arcfall-coop" type="checkbox" /> <span id="arcfall-coop-label">Co-op against the bots</span></label>
                     <button id="arcfall-start" type="button" hidden>Start</button>
                     <button id="arcfall-rematch" type="button" hidden>Rematch</button>
                     <button id="arcfall-record" type="button" hidden>Enter into tournament</button>
@@ -1773,6 +1781,7 @@
                 <label class="seats-check"><input id="seats-edit" type="checkbox" /> <span id="seats-edit-label">Draw the plan</span></label>
                 <label><span id="seats-columns-label">Columns</span> <input id="seats-columns" type="number" min="1" max="20" /></label>
                 <label><span id="seats-rows-label">Rows</span> <input id="seats-rows" type="number" min="1" max="20" /></label>
+                <label><span id="seats-person-label">Seat a player</span> <select id="seats-person"></select></label>
             </div>
             <p id="seats-status" class="settings-hint" role="status"></p>
             <div class="seats-wrap"><div id="seats-grid" class="seats-grid"></div></div>

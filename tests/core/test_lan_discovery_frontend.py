@@ -29,7 +29,7 @@ const el = {
   lanDiscoveryAddress: {value: " 192.168.1.7 "},
   lanDiscoveryStatus: {textContent: ""},
   lanServerSelect: {value: "0", disabled: false, items: [], replaceChildren() {this.items = [];}, append(item) {this.items.push(item);}},
-  lanPairCode: {value: "1234"}, lanPairConnect: {disabled: false}, lanPairStatus: {textContent: ""},
+  lanPairCode: {value: "1234", hidden: false}, lanPairCodeLabel: {hidden: false}, lanPairConnect: {disabled: false}, lanPairStatus: {textContent: ""},
   lanPairServerSection: {hidden: true}, lanPairBegin: {disabled: false}, lanPairRenew: {disabled: false}, lanPairServerStatus: {textContent: ""},
 };
 const apiPost = async (path, payload) => { calls.push({path, payload}); return await response; };
@@ -57,6 +57,22 @@ const apiPost = async (path, payload) => { calls.push({path, payload}); return a
   response = Promise.reject(new Error("network"));
   await scanLanServers();
   assert.equal(el.lanDiscoveryStatus.textContent, "settings.lan_discovery_failed");
+  // Exactly one server that allows it: no code is needed (LLNG-514).
+  response = Promise.resolve({result: {servers: [{name: "Party", address: "192.168.1.7", device_id: "ABC", pair_open: true}]}});
+  await scanLanServers();
+  assert.equal(el.lanPairCode.hidden, true);
+  assert.equal(el.lanDiscoveryStatus.textContent, "settings.lan_discovery_found_open");
+  el.lanPairCode.value = "";
+  response = Promise.resolve({result: {}});
+  await connectLanServer();
+  assert.equal(calls[calls.length - 1].payload.code, "");
+  assert.equal(el.lanPairStatus.textContent, "settings.lan_pair_success");
+  // Several servers: the code is needed again, even if both allow it.
+  response = Promise.resolve({result: {servers: [{name: "A", address: "192.168.1.7", device_id: "ABC", pair_open: true}, {name: "B", address: "192.168.1.8", device_id: "DEF", pair_open: true}]}});
+  await scanLanServers();
+  assert.equal(el.lanPairCode.hidden, false);
+  await connectLanServer();
+  assert.equal(el.lanPairStatus.textContent, "settings.lan_pair_invalid");
   state.settings.lan_mode = "server";
   await scanLanServers();
   assert.equal(el.lanDiscoveryStatus.textContent, "settings.lan_discovery_save_first");

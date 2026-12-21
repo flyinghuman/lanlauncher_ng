@@ -22,6 +22,7 @@ class UserSettings:
     extra_sync_items: list[dict] = field(default_factory=list)
     sync_only_mode: bool = False
     pause_sync_while_playing: bool = False
+    gamepad_keys: bool = False
     send_lan_statistics: bool = True
     lan_mode: str = "client"
     ouisync_storage_path: str = ""
@@ -219,6 +220,8 @@ class SettingsStore:
 
         play_pause_raw = payload.get("pause_sync_while_playing", fallback.pause_sync_while_playing)
         pause_sync_while_playing = str(play_pause_raw).strip().lower() in {"1", "true", "yes", "on"}
+        keys_raw = payload.get("gamepad_keys", fallback.gamepad_keys)
+        gamepad_keys = str(keys_raw).strip().lower() in {"1", "true", "yes", "on"}
         statistics_raw = payload.get("send_lan_statistics", fallback.send_lan_statistics)
         send_lan_statistics = str(statistics_raw).strip().lower() in {"1", "true", "yes", "on"}
 
@@ -238,6 +241,7 @@ class SettingsStore:
             auto_start_sync=auto_start_sync,
             sync_only_mode=sync_only_mode,
             pause_sync_while_playing=pause_sync_while_playing,
+            gamepad_keys=gamepad_keys,
             send_lan_statistics=send_lan_statistics,
             library_path_initialized=bool(
                 payload.get(

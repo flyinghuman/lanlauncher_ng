@@ -41,6 +41,7 @@ class PartySeats:
             ("seats.layout", self._layout, True),
             ("seats.claim", self._claim, False),
             ("seats.release", self._release, False),
+            ("seats.assign", self._assign, True),
         ):
             service.register_action(name, handler, manager_only=manager_only)
 
@@ -87,9 +88,17 @@ class PartySeats:
                 seat.update(client_id=occupant, nickname=person.nickname, address=address,
                             online=online.get(occupant, False))
             seats.append(seat)
+        # An admin seats other people (LLNG-515): everybody known, with where they sit now.
+        seated = {seat["client_id"]: f"{seat['x']},{seat['y']}" for seat in seats if seat["client_id"]}
+        people = [
+            {"client_id": item["client_id"], "nickname": item["nickname"], "online": item["online"],
+             "seat": seated.get(item["client_id"], "")}
+            for item in self._service.online_clients()
+        ] if self._service.is_manager(client) else []
         return {
             "ok": True,
             "message": "ok",
+            "people": people,
             "columns": columns,
             "rows": rows,
             "seats": seats,
@@ -136,6 +145,25 @@ class PartySeats:
                 if holder == client.client_id:
                     self._seats[other] = ""
             self._seats[key] = client.client_id
+            self._changed_locked()
+        return {"ok": True, "message": "ok"}
+
+    def _assign(self, _client: PartyClient, payload: dict) -> dict:
+        """An admin puts somebody on a seat. Whoever sat there swaps places with them (or becomes free)."""
+        key = self._key(payload)
+        person_id = payload.get("client_id")
+        if not isinstance(person_id, str) or self._service.resolve(person_id) is None:
+            return {"ok": False, "message": "party_seats_unknown_person"}
+        with self._lock:
+            if key not in self._seats:
+                return {"ok": False, "message": "party_seats_unknown"}
+            old = next((other for other, holder in self._seats.items() if holder == person_id), "")
+            displaced = self._seats[key]
+            if displaced and displaced != person_id and self._service.resolve(displaced) is None:
+                displaced = ""
+            if old:
+                self._seats[old] = displaced if displaced != person_id else ""
+            self._seats[key] = person_id
             self._changed_locked()
         return {"ok": True, "message": "ok"}
 

@@ -437,6 +437,50 @@ class ArcfallTests(unittest.TestCase):
         self.assertEqual((view["status"], view["winner"]), ("finished", shooter["name"]))
         self.assertEqual(self.act(_server(), "arcfall.record", round=round_id)["message"], "party_arcfall_no_match")
 
+    def test_coop_against_bots_spares_team_mates_and_wins_together(self) -> None:
+        """LLNG-517."""
+        round_id = self.open_duel(self.c)
+        self.assertEqual(self.act(self.c, "arcfall.configure", round=round_id, coop=True)["message"], "party_manager_required")
+        self.assertEqual(self.act(self.b, "arcfall.configure", round=round_id, coop="yes")["message"], "party_action_invalid")
+        self.assertTrue(self.act(self.b, "arcfall.configure", round=round_id, coop=True)["ok"])
+        self.assertTrue(self.view()["coop"])
+        self.assertEqual(self.act(self.b, "arcfall.start", round=round_id)["message"], "party_arcfall_coop_needs_bots")
+        self.assertTrue(self.act(self.b, "arcfall.add_bot", round=round_id)["ok"])
+        self.assertTrue(self.act(self.b, "arcfall.start", round=round_id)["ok"])
+        game = self.game._round
+        people = [player for player in game["players"].values() if not player["bot"]]
+        bot = next(player for player in game["players"].values() if player["bot"])
+        # A blast on a team mate does nothing, the bot is hurt.
+        a_key = next(key for key, player in game["players"].items() if player is people[0])
+        for index in range(len(game["terrain"])):
+            game["terrain"][index] = 100.0
+        people[0].update(x=300.0, y=100.0)
+        people[1].update(x=312.0, y=100.0)
+        bot.update(x=900.0, y=100.0)
+        game["wind"] = 0
+        self.game._shoot_locked(game, a_key, 90, 5)  # straight up: the blast lands on the shooter, 12 units from the mate
+        self.assertLess(people[0]["hp"], A.HP, "the blast does reach the shooter")
+        self.assertEqual(people[1]["hp"], A.HP, "but spares the team mate")
+        # The bot never picks a team mate (here: only the people are targets for it).
+        # Killing the bot ends the round: everybody on the team wins.
+        bot["hp"] = 1
+        game["phase"] = "flight"
+        bot["alive"] = False
+        follow = self.game._next_turn_locked(game)
+        follow()
+        self.assertEqual((game["status"], game["winner_team"]), ("finished", "players"))
+        self.assertEqual([player["wins"] for player in people], [1, 1])
+        self.assertEqual(game["winner"], ", ".join(player["name"] for player in people))
+        self.assertEqual(self.act(_server(), "arcfall.record", round=round_id)["message"], "party_arcfall_no_match")
+        # The bots win when nobody is left.
+        self.assertTrue(self.act(self.b, "arcfall.rematch", round=round_id)["ok"])
+        game = self.game._round
+        for player in game["players"].values():
+            if not player["bot"]:
+                player["alive"] = False
+        self.game._next_turn_locked(game)
+        self.assertEqual((game["status"], game["winner_team"], game["winner"]), ("finished", "bots", ""))
+
     def test_stop_reset_and_rematch(self) -> None:
         round_id = self.open_duel(self.c)
         self.act(self.b, "arcfall.start", round=round_id)

@@ -219,6 +219,7 @@ class PartyArcfall:
             ("arcfall.leave", self._leave, False),
             ("arcfall.add_bot", self._add_bot, False),
             ("arcfall.remove_bot", self._remove_bot, False),
+            ("arcfall.configure", self._configure, False),
             ("arcfall.start", self._start, False),
             ("arcfall.rematch", self._rematch, False),
             ("arcfall.aim", self._aim, False),
@@ -254,6 +255,7 @@ class PartyArcfall:
             "turn_id": game["turn_id"], "turn_left_ms": round(max(0.0, game["turn_ends"] - held) * 1000) if active else 0,
             "turn_ms": round(TURN_SECONDS * 1000), "wind": game["wind"], "wind_max": WIND_MAX,
             "winner": game["winner"], "recorded": game["recorded"], "players": players,
+            "coop": game["coop"], "winner_team": game["winner_team"],
             "terrain": list(game["terrain"]), "world": [WIDTH, HEIGHT], "column": COLUMN,
             "crates": self._crates_view(game), "crate_r": CRATE_R,
         }
@@ -311,7 +313,7 @@ class PartyArcfall:
             self._round = {
                 "id": secrets.token_hex(8), "status": "lobby", "creator_id": client.client_id, "heat": 0,
                 "terrain": generate_terrain(self._rng), "order": [], "turn": 0, "turn_id": 0, "phase": "aim",
-                "wind": 0, "turn_ends": 0.0, "next_at": 0.0, "winner": "", "recorded": False,
+                "wind": 0, "turn_ends": 0.0, "next_at": 0.0, "winner": "", "recorded": False, "coop": False, "winner_team": "",
                 "crates": [], "crate_seq": 0,
                 "players": {client.client_id: self._player(client.nickname, 1)}, **gameflow.fresh(),
             }
@@ -361,6 +363,19 @@ class PartyArcfall:
         self._changed()
         return {"ok": True, "message": "ok"}
 
+    def _configure(self, client: PartyClient, payload: dict) -> dict:
+        """Cooperative mode (LLNG-517): all people play together against the bots, nobody hurts a team mate."""
+        coop = payload.get("coop")
+        if not isinstance(coop, bool):
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            game = self._current_locked(payload, "lobby", "finished")
+            if not self._may_steer_locked(client, game):
+                return {"ok": False, "message": "party_manager_required"}
+            game["coop"] = coop
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
     def _start(self, client: PartyClient, payload: dict) -> dict:
         return self._begin(client, payload, ("lobby",))
 
@@ -378,6 +393,9 @@ class PartyArcfall:
                 return {"ok": False, "message": "party_manager_required"}
             if len(game["players"]) < 2:
                 return {"ok": False, "message": "party_arcfall_too_few"}
+            if game["coop"] and (all(player["bot"] for player in game["players"].values())
+                                 or not any(player["bot"] for player in game["players"].values())):
+                return {"ok": False, "message": "party_arcfall_coop_needs_bots"}
             if reset:
                 for player in game["players"].values():
                     player["wins"] = 0
@@ -404,7 +422,7 @@ class PartyArcfall:
                 terrain[column] = round(height, 1)
             player.update(x=x, y=height, hp=HP, alive=True, place=0, auto=False,
                           angle=45 if x < WIDTH / 2 else 135, power=60, weapon="plasma", ammo={}, shield=0)
-        game.update(status="running", heat=game["heat"] + 1, terrain=terrain, winner="", recorded=False,
+        game.update(status="running", heat=game["heat"] + 1, terrain=terrain, winner="", winner_team="", recorded=False,
                     order=[key for key, _player in sorted(game["players"].items(), key=lambda item: self._rng.random())],
                     turn=-1, crates=[], crate_seq=0)
 
@@ -415,7 +433,24 @@ class PartyArcfall:
     def _next_turn_locked(self, game: dict, *, first: bool = False) -> Callable[[], None]:
         """Hand the turn on (or end the round); returns what to schedule once the lock is released."""
         alive = [key for key in game["order"] if game["players"].get(key, {}).get("alive")]
-        if not first and len(alive) <= 1:
+        if game["coop"] and not first and (
+                not any(not game["players"][key]["bot"] for key in alive) or not any(game["players"][key]["bot"] for key in alive)):
+            # One side is gone: the people win together, or the bots do.
+            people_win = any(not game["players"][key]["bot"] for key in alive)
+            game["winner_team"] = "players" if people_win else "bots"
+            if people_win:
+                names = []
+                for player in game["players"].values():
+                    if not player["bot"]:
+                        player.update(place=1, wins=player["wins"] + 1)
+                        names.append(player["name"])
+                game["winner"] = ", ".join(names)
+            game["status"] = "finished"
+            for client_id, player in game["players"].items():
+                if not player["bot"]:
+                    self._playing(client_id, "")
+            return lambda: None
+        if not game["coop"] and not first and len(alive) <= 1:
             for key in alive:
                 player = game["players"][key]
                 player.update(place=1, wins=player["wins"] + 1)
@@ -609,8 +644,8 @@ class PartyArcfall:
             x, y = flight["impact"]
             carve(game["terrain"], x, y, spec["radius"])
             for other in game["players"].values():
-                if not other["alive"]:
-                    continue
+                if not other["alive"] or (game["coop"] and other["bot"] == player["bot"] and other is not player):
+                    continue  # the team mates are spared in cooperative mode
                 hit = blast_damage(math.hypot(other["x"] - x, other["y"] + PIVOT * 0.8 - y), flight["hit"] == other["slot"], weapon)
                 if hit:
                     take_damage(other, hit)
@@ -693,7 +728,10 @@ class PartyArcfall:
             shooter = game["players"][client_id]
             if not (shooter["bot"] or shooter["auto"]):
                 return
-            enemies = [key for key, other in game["players"].items() if other["alive"] and key != client_id]
+            enemies = [key for key, other in game["players"].items() if other["alive"] and key != client_id
+                       and not (game["coop"] and other["bot"] == shooter["bot"])]
+            if not enemies:
+                return
             # Nearer turrets are likelier targets.
             target_id = self._rng.choices(enemies, weights=[1 / (1 + abs(game["players"][key]["x"] - shooter["x"]))
                                                              for key in enemies])[0]
@@ -789,7 +827,7 @@ class PartyArcfall:
                 return {"ok": False, "message": "party_arcfall_already_recorded"}
             humans = [key for key, player in game["players"].items() if not player["bot"]]
             order = sorted(humans, key=lambda key: game["players"][key]["place"] or 99)
-            if (game["stopped"] or not game["winner"] or len(game["players"]) != 2 or len(order) != 2
+            if (game["stopped"] or game["coop"] or not game["winner"] or len(game["players"]) != 2 or len(order) != 2
                     or self._record_win(order[0], order[1], TITLE) is None):
                 return {"ok": False, "message": "party_arcfall_no_match"}
             game["recorded"] = True

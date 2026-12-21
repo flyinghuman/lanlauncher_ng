@@ -12,10 +12,10 @@
 - [x] LLNG-510 LLNG Headless mode: the server services run on a headless server and are configured from a client with the admin password.
 - [x] LLNG-511 Headless: systemd services that start LLNG Headless at boot (repository path as setting, the server code to connect is printed to the journal and a file).
 - [x] LLNG-512 Headless instances are filtered out of the player list and all other party features.
-- [ ] LLNG-513 Fallback for the LAN server search when the UDP search does not work: search on the resolved address of `launcher.lan`.
-- [ ] LLNG-514 Pairing without a code when exactly one server is found; the code is only needed when several servers answer.
-- [ ] LLNG-515 Seating plan: the admin can seat other players and change the plan.
-- [ ] LLNG-517 Arcfall: cooperative mode against bots (players play together against computer opponents).
+- [x] LLNG-513 Fallback for the LAN server search when the UDP search does not work: search on the resolved address of `launcher.lan`.
+- [x] LLNG-514 Pairing without a code when exactly one server is found; the code is only needed when several servers answer.
+- [x] LLNG-515 Seating plan: the admin can seat other players and change the plan.
+- [x] LLNG-517 Arcfall: cooperative mode against bots (players play together against computer opponents).
 - [x] LLNG-520 Jukebox streaming mode: the server names the device that plays; any client (or an admin on its behalf) can be the player, a headless server has none.
 - [x] LLNG-529 Pulseball: match length 11, 21 or 25 points chosen by the host before the start (`pulseball.configure`, lead of two stays, hard cap four above); the own dome has a golden rim and name so it can be told from the team mate.
 - [x] LLNG-528 Glowtrail: food boxes lie around the arena; eating one keeps the own wall 24 cells longer (max 360), new boxes keep appearing during the heat (`box_taken`/`box_new` in the tick event, `boxes` in the round view); bots steer towards them.
@@ -24,7 +24,7 @@
 - [x] LLNG-525 Skidfire checkpoints: seven gates plus the start line; a lap counts only when all gates are passed in order; ranking by gates passed and distance to the next gate; the client draws the gates and highlights the next one.
 - [x] LLNG-524 Open minigames list: the whole row opens the game, not only the button.
 - [x] LLNG-522 Game controller in the action minigames (Rowstorm, Glowtrail, Pulseball, Skidfire, Arcfall, Bulwark, Swarm Watch): `minigames/gamepad.js` turns stick, d-pad and buttons into the keys of the game and the right stick/trigger into the aiming cursor and fire while a round runs; Select hands the controller back to the menu. Untested with a real controller; installed games (Wine/Proton) and a keyboard fallback for them are still open (LLNG-523).
-- [ ] LLNG-523 Game controller in installed games: keep the launcher from taking the controller while a game runs; optional mapping to keyboard events for games without controller support (uinput on Linux).
+- [x] LLNG-523 Game controller in installed games: keep the launcher from taking the controller while a game runs; optional mapping to keyboard events for games without controller support (uinput on Linux).
 - [x] LLNG-521 Bug (seen in 0.8.033): the party entries of the left menu were missing when a server started in normal mode. Cause: the LAN role only applied with the first round of the watchdog (after the start-up imports, and behind the netboot refresh); the window asked once, got role "off" and never asked again. Fix: role applied during bootstrap, party refreshed before discovery/netboot (netboot errors caught), window retries while the role is "off".
 - [x] LLNG-518 Network boot on the headless server, controlled from a client (settings, start/stop, leases, DNS entries via the server admin actions). Action `netboot.call` (server admin, allowlist), systemd unit with ambient capabilities for dnsmasq; Tools tab for a client logged in as manager of a headless server. Untested end to end with a real second machine.
 - [x] LLNG-519 Console in the network boot section: live view of who requests what and what is being loaded, including DHCP and DNS requests. Ring buffer fed by the dnsmasq log (DHCP/PXE/TFTP/DNS with `log-queries`) and the image server (progress in 10 % steps); `POST /netboot/events` with `since`.

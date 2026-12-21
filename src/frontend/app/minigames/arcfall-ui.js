@@ -28,7 +28,7 @@
     ["arcfall-rules", "ui.arcfall_rules", "Artillery on a neon ridge for two to six turrets. Take turns: set angle and power, mind the wind and fire. Craters change the ground, turrets fall into them. Shoot through the hovering crates to collect other charges, shields and repairs. The last turret standing wins."],
     ["arcfall-create", "ui.arcfall_create", "Open a duel"], ["arcfall-join", "ui.arcfall_join", "Join"],
     ["arcfall-leave", "ui.arcfall_leave", "Leave"], ["arcfall-add-bot", "ui.arcfall_add_bot", "Add bot"],
-    ["arcfall-start", "ui.arcfall_start", "Start"], ["arcfall-rematch", "ui.arcfall_rematch", "Rematch"],
+    ["arcfall-coop-label", "ui.arcfall_coop", "Co-op against the bots"], ["arcfall-start", "ui.arcfall_start", "Start"], ["arcfall-rematch", "ui.arcfall_rematch", "Rematch"],
     ["arcfall-record", "ui.arcfall_record", "Enter into tournament"], ["arcfall-players-label", "ui.arcfall_players", "Turrets"],
     ["arcfall-angle-label", "ui.arcfall_angle", "Angle"], ["arcfall-power-label", "ui.arcfall_power", "Power"],
     ["arcfall-fire", "ui.arcfall_fire", "Fire"], ["arcfall-weapons-label", "ui.arcfall_weapons", "Charge"],
@@ -134,6 +134,8 @@
     const flow = Controls.flowText(t, round, 0);
     if (round.status === "finished") {
       if (round.stopped) return flow;
+      if (round.winner_team === "players") return t("ui.arcfall_coop_won", "The bots are beaten: you won together.");
+      if (round.winner_team === "bots") return t("ui.arcfall_coop_lost", "The bots won. Try again together.");
       return round.winner ? fill(t("ui.arcfall_winner_line", "Only {name} is still standing."), { name: round.winner })
         : t("ui.arcfall_draw", "Nobody is left standing.");
     }
@@ -699,6 +701,8 @@
       let text = Controls.overlayText(t, round, 0);
       if (!text && round.status === "finished") {
         text = round.stopped ? t(...Controls.TEXT.stoppedShort)
+          : round.winner_team === "players" ? t("ui.arcfall_coop_won_short", "Team wins")
+          : round.winner_team === "bots" ? t("ui.arcfall_coop_lost_short", "Bots win")
           : round.winner ? fill(t("ui.arcfall_winner", "{name} wins"), { name: round.winner }) : t("ui.arcfall_draw_short", "Draw");
       }
       if (!text && myTurn() && !me().auto && scene.turnSeen === round.turn_id && performance.now() - scene.turnShown < 1200) text = t("ui.arcfall_your_turn_short", "Your turn");
@@ -818,6 +822,9 @@
       show("arcfall-leave", Boolean(mine) && open);
       show("arcfall-add-bot", open && canSteer() && round.players.length < MAX_PLAYERS);
       show("arcfall-start", status === "lobby" && canSteer());
+      // Co-op against the bots is chosen before the match (LLNG-517).
+      show("arcfall-coop-box", open && canSteer() && Boolean(round));
+      node("arcfall-coop").checked = Boolean(round?.coop);
       show("arcfall-rematch", status === "finished" && canSteer());
       const humans = (round?.players || []).filter((player) => !player.bot);
       show("arcfall-record", status === "finished" && shared.canManage && !round.recorded && !round.stopped
@@ -989,6 +996,7 @@
         node(`arcfall-${name}`).addEventListener("click", () => action(name));
       }
       node("arcfall-add-bot").addEventListener("click", () => action("add_bot"));
+      node("arcfall-coop").addEventListener("change", (event) => action("configure", { coop: event.target.checked }));
       node("arcfall-fire").addEventListener("click", fire);
       node("arcfall-angle").addEventListener("input", (event) => {
         if (myTurn()) setAim({ ...scene.aim, angle: Number(event.target.value) });

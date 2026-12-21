@@ -93,7 +93,8 @@ from src.core.party.hub import PartyHub
 from src.core.sync.lan_discovery import (
     LanDiscoveryServer,
     LanPairing,
-    discover_servers,
+    discover_servers_with_fallback,
+    pair_server_open,
     pair_server_capabilities,
 )
 from src.core.tools.bundle_check import run_bundle_checks
@@ -740,6 +741,16 @@ class Application(ShareGamesMixin):
         self._firewall_asked_path = data_dir / "share" / "firewall-asked"
         self._install_gate = Lock()
         self._installing_games: Counter[str] = Counter()
+        self._game_running = False
+        self._game_scan_at = 0.0
+        self._pad_keys = None
+        if sys.platform.startswith("linux"):
+            from src.core.platform.linux.pad_keys import PadKeys
+
+            self._pad_keys = PadKeys(
+                enabled=lambda: bool(getattr(self._state.user_settings, "gamepad_keys", False)),
+                game_running=lambda: self._game_running,
+            )
         self._play_pause = PlayPause(
             enabled=lambda: bool(getattr(self._state.user_settings, "pause_sync_while_playing", False)),
             running_game=self._detect_running_game,
@@ -1040,6 +1051,13 @@ class Application(ShareGamesMixin):
                 "code": code,
                 "expires_in": self._lan_pairing.remaining(),
             }
+        if pairing_action == "set_open_pairing":
+            if self._lan_mode() != "server":
+                return {"ok": False, "message": "lan_server_mode_required"}
+            self._lan_pairing.set_open(payload.get("enabled") is True)
+            return {"ok": True, "message": "ok", "open": self._lan_pairing.open}
+        if pairing_action == "pairing_state":
+            return {"ok": True, "message": "ok", "open": self._lan_pairing.open}
         if payload.get("action") == "pair_server":
             if self._lan_mode() != "client":
                 return {"ok": False, "message": "lan_client_mode_required"}
@@ -1048,7 +1066,7 @@ class Application(ShareGamesMixin):
             if self._lan_mode() != "client":
                 return {"ok": False, "message": "lan_client_mode_required"}
             try:
-                servers = discover_servers(
+                servers = discover_servers_with_fallback(
                     target=str(payload.get("address") or "255.255.255.255").strip()
                 )
             except (OSError, ValueError):
@@ -1363,11 +1381,11 @@ class Application(ShareGamesMixin):
         server_id = str(payload.get("device_id") or "")
         try:
             logger.info("lan_pair_start server=%s", address)
-            capabilities = pair_server_capabilities(
-                address,
-                server_id,
-                self._lan_device_id(),
-                str(payload.get("code") or ""),
+            code = str(payload.get("code") or "")
+            capabilities = (
+                pair_server_capabilities(address, server_id, self._lan_device_id(), code)
+                if code
+                else pair_server_open(address, server_id, self._lan_device_id())
             )
             if capabilities is None:
                 logger.info("lan_pair_no_reply server=%s", address)
@@ -2092,6 +2110,7 @@ class Application(ShareGamesMixin):
         )
 
     def _sync_status(self) -> dict:
+        # ``game_running``: the window leaves the game controller to the game (LLNG-523).
         if self._state.sync_provider is None:
             return {
                 "provider": "none",
@@ -2099,9 +2118,18 @@ class Application(ShareGamesMixin):
                 "state": "disabled",
                 "pid": None,
                 "last_error": "",
+                "game_running": self._game_running,
             }
         status = self._state.sync_provider.status()
-        return self._sync_status_payload(status)
+        return {**self._sync_status_payload(status), "game_running": self._game_running}
+
+    def _refresh_game_running(self) -> None:
+        """Whether a library game runs now; looked at every few seconds, whatever the sync settings are."""
+        now = time.monotonic()
+        if now < self._game_scan_at:
+            return
+        self._game_scan_at = now + 3.0
+        self._game_running = bool(self._detect_running_game())
 
     def _sync_metrics(self) -> dict:
         return self._sync_metrics_for_game(None)
@@ -6131,6 +6159,7 @@ class Application(ShareGamesMixin):
                 "auto_start_sync": True,
                 "sync_only_mode": False,
                 "pause_sync_while_playing": False,
+                "gamepad_keys": False,
                 "send_lan_statistics": True,
                 "library_path_initialized": False,
                 "windows_game_drive_letter": self._config.windows_game_drive_letter,
@@ -6156,6 +6185,7 @@ class Application(ShareGamesMixin):
             "auto_start_sync": settings.auto_start_sync,
             "sync_only_mode": settings.sync_only_mode,
             "pause_sync_while_playing": settings.pause_sync_while_playing,
+            "gamepad_keys": settings.gamepad_keys,
             "send_lan_statistics": settings.send_lan_statistics,
             "library_path_initialized": settings.library_path_initialized,
             "windows_game_drive_letter": settings.windows_game_drive_letter,
@@ -8063,6 +8093,15 @@ class Application(ShareGamesMixin):
                 self._try_import_lan_catalog()
             except (OSError, ValueError, sqlite3.Error) as exc:
                 logger.warning("lan_catalog_import_failed error=%s", exc)
+            try:
+                self._refresh_game_running()
+            except Exception as exc:  # noqa: BLE001 - the watchdog must survive
+                logger.warning("game_running_scan_failed error=%s", exc)
+            try:
+                if self._pad_keys is not None:
+                    self._pad_keys.tick()
+            except Exception as exc:  # noqa: BLE001 - the watchdog must survive
+                logger.warning("pad_keys_tick_failed error=%s", exc)
             try:
                 self._play_pause.tick()
             except Exception as exc:  # noqa: BLE001 - the watchdog must survive

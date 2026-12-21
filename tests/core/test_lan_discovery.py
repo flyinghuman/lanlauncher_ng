@@ -11,7 +11,14 @@ from unittest.mock import Mock, patch
 from src.core.config.loader import AppConfig
 from src.core.service.app import Application
 from src.core.service.settings_store import UserSettings
-from src.core.sync.lan_discovery import LanDiscoveryServer, discover_servers
+from src.core.sync.lan_discovery import (
+    LanDiscoveryServer,
+    LanPairing,
+    discover_servers,
+    discover_servers_with_fallback,
+    pair_server_open,
+    resolve_fallback_address,
+)
 
 DEVICE = "-".join(["AAAAAAA"] * 8)
 
@@ -33,6 +40,7 @@ class DiscoveryTests(unittest.TestCase):
                         "address": "127.0.0.1",
                         "catalog_folder_id": "locallansync",
                         "tcp_port": 22000,
+                        "pair_open": False,
                     }
                 ],
             )
@@ -189,7 +197,7 @@ class DiscoveryTests(unittest.TestCase):
             app._refresh_lan_discovery()
             server.close.assert_called_once()
         with patch(
-            "src.core.service.app.discover_servers",
+            "src.core.service.app.discover_servers_with_fallback",
             return_value=[{"address": "127.0.0.1"}],
         ) as discover:
             result = app._lan_game_share_update(
@@ -232,3 +240,68 @@ class PartyMenuStartupTests(unittest.TestCase):
         branch = source.split("disconnectPartyEvents();\n      // A computer set to server or client mode", 1)[1].split("}\n  }", 1)[0]
         self.assertIn("partyOffRetries < 20", branch)
         self.assertIn("scheduleLanPartyStatusRefresh();", branch)
+
+
+CLIENT = "-".join(["BBBBBBB"] * 8)
+
+
+class OpenPairingAndFallbackTests(unittest.TestCase):
+    """LLNG-513 and LLNG-514."""
+
+    def _server(self, directory: str, approved: list):
+        pairing = LanPairing(lambda: DEVICE, lambda client: approved.append(client) or {"catalog_token": "t"},
+                             storage=__import__("pathlib").Path(directory) / "pairing.json")
+        server = LanDiscoveryServer(lambda: {"name": "Party", "device_id": DEVICE}, pairing=pairing, host="127.0.0.1", port=0)
+        server.start()
+        self.addCleanup(server.close)
+        return pairing, server
+
+    def test_pairing_without_a_code_needs_the_admin_to_allow_it(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            approved: list = []
+            pairing, server = self._server(directory, approved)
+            self.assertIsNone(pair_server_open("127.0.0.1", DEVICE, CLIENT, port=server.port, timeout=0.6))
+            self.assertEqual(approved, [])
+            self.assertFalse(discover_servers(target="127.0.0.1", port=server.port, timeout=0.3)[0]["pair_open"])
+            pairing.set_open(True)
+            self.assertTrue(discover_servers(target="127.0.0.1", port=server.port, timeout=0.3)[0]["pair_open"])
+            self.assertEqual(pair_server_open("127.0.0.1", DEVICE, CLIENT, port=server.port, timeout=1.0), {"catalog_token": "t"})
+            self.assertEqual(approved[0], CLIENT)
+            # Wrong server id: no answer.
+            self.assertIsNone(pair_server_open("127.0.0.1", "-".join(["CCCCCCC"] * 8), CLIENT, port=server.port, timeout=0.5))
+            # The switch survives a restart and can be turned off again.
+            again = LanPairing(lambda: DEVICE, lambda _c: True, storage=__import__("pathlib").Path(directory) / "pairing.json")
+            self.assertTrue(again.open)
+            again.set_open(False)
+            self.assertFalse(LanPairing(lambda: DEVICE, lambda _c: True, storage=__import__("pathlib").Path(directory) / "pairing.json").open)
+
+    def test_open_pairing_is_bounded(self):
+        approved: list = []
+        pairing = LanPairing(lambda: DEVICE, lambda client: approved.append(client) or True)
+        pairing.set_open(True)
+        results = [pairing.accept_open({"nonce": f"{i:032x}", "server_id": DEVICE, "client_id": CLIENT}) for i in range(30)]
+        self.assertEqual(sum(result is not None for result in results), 20)
+
+    def test_fallback_asks_the_resolved_launcher_host_only_after_an_empty_broadcast(self):
+        self.assertEqual(resolve_fallback_address(resolver=lambda _h: "192.168.7.5"), "192.168.7.5")
+        self.assertEqual(resolve_fallback_address(resolver=lambda _h: "127.0.0.1"), "")
+        self.assertEqual(resolve_fallback_address(resolver=lambda _h: "::1"), "")
+
+        def failing(_host):
+            raise OSError("no such host")
+        self.assertEqual(resolve_fallback_address(resolver=failing), "")
+        calls = []
+
+        def fake(target, **_options):
+            calls.append(target)
+            return [{"address": target}] if target == "192.168.7.5" else []
+        with patch("src.core.sync.lan_discovery.discover_servers", side_effect=fake):
+            found = discover_servers_with_fallback(resolver=lambda _h: "192.168.7.5")
+            self.assertEqual((calls, found), (["255.255.255.255", "192.168.7.5"], [{"address": "192.168.7.5"}]))
+            calls.clear()
+            self.assertEqual(discover_servers_with_fallback(target="10.0.0.9", resolver=lambda _h: "192.168.7.5"), [])
+            self.assertEqual(calls, ["10.0.0.9"], "a typed address is not replaced")
+            calls.clear()
+            self.assertEqual(discover_servers_with_fallback(resolver=failing), [])
+            self.assertEqual(calls, ["255.255.255.255"])

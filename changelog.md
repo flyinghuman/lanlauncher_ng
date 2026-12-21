@@ -5,6 +5,16 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.041
+
+### 2026-12-21
+
+- LLNG-513: The LAN server search asks the address that `launcher.lan` resolves to when the broadcast finds nothing.
+- LLNG-523: While a library game runs the launcher no longer navigates with the game controller; optional Linux setting that turns the controller into key presses for games without controller support (uinput).
+- LLNG-517: Arcfall: cooperative mode against bots (people form one team without friendly fire, the bots only aim at people).
+- LLNG-515: Seat plan: an admin picks a player and clicks a seat to seat them there (a person on that seat swaps places with them).
+- LLNG-514: Optional pairing without a code: when the admin allows it and exactly one server answers, the client connects without typing the code.
+
 ## 0.8.040
 
 ### 2026-12-21

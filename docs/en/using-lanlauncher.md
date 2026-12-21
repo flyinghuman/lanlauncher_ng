@@ -42,6 +42,7 @@ Two arrows in a circle mark games whose sync is active: they are downloading or 
 ## Pause distribution and syncing
 
 - **One game:** **Pause distribution** in the detail panel takes the game out of synchronization for good, also after a restart. It is then neither downloaded (updates included) nor passed on to others. **Resume distribution** or **Start Sync** lifts the pause. A game that is already downloaded completely can still be installed.
+- **Game controller in games:** while a library game runs, the launcher no longer moves its focus with the controller, so the game has it for itself. For games without controller support, **Game controller as keyboard in games** (Settings → Library, Linux only, off by default) lets the pad press keys: stick and d-pad arrows, A space, B Escape, X E, Y F, LB Q, RB R, Select Tab, Start Enter. It reads the first joystick (`/dev/input/js*`) and needs write access to `/dev/uinput`; the controller is not taken away from the game, so leave the option off for games that read it themselves.
 - **While playing:** the option **Pause syncing while playing** (Settings → Library) stops the sync services while a library game runs, which also frees their memory. They start again about 30 seconds after the game has ended. Installing stays possible during the pause. Downloaded content is already on disk as files. Sync that you stopped yourself stays stopped, and a manual start during the game is kept. A LAN server supplies no other computer during that time.
 
 ![Setting to pause syncing while playing](../assets/screenshots/en/settings-library.webp)
@@ -55,7 +56,7 @@ The launcher reports the computer name, network address (MAC), player name, syst
 The LAN host must be running LANLauncherNG with LLNG Share available, have its library ready, and be on the same reachable network as the clients. LLNG handles discovery and pairing directly; LLNG Share carries the catalog and the selected games.
 
 1. On the client, open **Settings → Network & LAN**, choose **Client** under **Launcher mode**, and save.
-2. Select **Find LAN servers**. If automatic discovery does not find the host, enter its IPv4 address and search again.
+2. Select **Find LAN servers**. If the broadcast finds nothing (some networks block it), the launcher asks the address that the name `launcher.lan` resolves to before it gives up. If that does not find the host either, enter its IPv4 address and search again.
 3. Select the intended server, enter the four-digit approval code shown in that server's settings, then choose **Connect to server**.
 4. Wait for the private catalog to download. The shared catalog appears in the game list. Select a game and choose **Start Sync** to fetch its files.
 
@@ -73,7 +74,7 @@ Use a computer with the game files already present and enough disk space to serv
 2. In the LAN game list, choose **Share folder** for each game folder you want to offer. LLNG hides folders already owned by another provider or by a local game entry.
 3. For a folder without metadata, choose **Create metadata**. Fill in at least a unique game ID and title; add a description, version, launch file, links, and cover as needed. Save the metadata, then share the folder. LLNG writes `metadata.json` in the game folder and publishes it in the LAN catalog.
 4. In LAN server settings, select which catalog games clients can see, set event links, and save. A disabled game is hidden from clients unless it is already installed there.
-5. Under **Settings → Network & LAN**, choose **Show approval code** and provide the displayed code to players. Use **Renew approval code** to replace it.
+5. Under **Settings → Network & LAN**, choose **Show approval code** and provide the displayed code to players. Use **Renew approval code** to replace it. With **Allow connecting without a code** (off by default) a client that finds exactly this one server connects without typing the code; as soon as several servers answer, the code is needed again. Nobody checks the device in that mode, so use it only on a LAN party where everybody is welcome.
 
 The server's LAN catalog and server settings are published through LLNG Share from `locallansync/.iroh`. Clients receive game descriptions and images from that catalog; games are downloaded only when requested. You do not need to edit `game.db` or distribute database updates for LAN-only entries.
 

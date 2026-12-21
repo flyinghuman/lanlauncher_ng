@@ -66,11 +66,14 @@ class LanPairing:
         self._locked_until = 0.0
         self._failed_proofs: set[tuple[str, str]] = set()
         self._answers: dict[tuple[str, str, str], tuple[float, dict]] = {}
+        self._open = False
+        self._open_attempts: list[tuple[float, str, str]] = []
         self._load()
 
     def _load(self) -> None:
         if self._storage is None:
             return
+        self._open = self._storage.with_name("open-pairing.json").is_file()
         try:
             data = json.loads(self._storage.read_text(encoding="utf-8"))
             code, expires = data["code"], float(data["expires_at"])
@@ -94,6 +97,63 @@ class LanPairing:
             os.replace(name, self._storage)
         finally:
             Path(name).unlink(missing_ok=True)
+
+    # -- pairing without a code (LLNG-514) --
+    # Off unless the admin allows it: then a client that finds exactly this one server connects without typing the
+    # code. Nobody authenticates the answer then, so this is meant for a LAN party where everybody is welcome.
+    @property
+    def open(self) -> bool:
+        with self._lock:
+            return self._open
+
+    def set_open(self, enabled: bool) -> None:
+        with self._lock:
+            self._open = bool(enabled)
+            self._open_attempts.clear()
+            if self._storage is not None:
+                path = self._storage.with_name("open-pairing.json")
+                if self._open:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text('{"open":true}', encoding="utf-8")
+                else:
+                    path.unlink(missing_ok=True)
+
+    def accept_open(self, request: dict) -> dict | None:
+        nonce, server_id, client_id = (request.get(key) for key in ("nonce", "server_id", "client_id"))
+        if not all(isinstance(value, str) for value in (nonce, server_id, client_id)):
+            return None
+        if not re.fullmatch(r"[a-f0-9]{32}", nonce) or not _ID.fullmatch(server_id) or not _ID.fullmatch(client_id) or server_id == client_id:
+            return None
+        with self._lock:
+            now = self._clock()
+            if not self._open:
+                return None
+            try:
+                if self._server_id() != server_id:
+                    return None
+            except Exception:
+                return None
+            # UDP retries of one request are one attempt; a flood of new requests is bounded.
+            self._open_attempts = [stamp for stamp in self._open_attempts if now - stamp[0] < 60]
+            if (nonce, client_id) not in {stamp[1:] for stamp in self._open_attempts}:
+                if len(self._open_attempts) >= 20:
+                    return None
+                self._open_attempts.append((now, nonce, client_id))
+            key = (client_id, nonce, "open")
+            if key in self._answers and now - self._answers[key][0] < _PAIRING_ANSWER_SECONDS:
+                return self._answers[key][1]
+            try:
+                approval = self._approve(client_id)
+            except Exception:
+                return None
+            if not approval:
+                return None
+            response = {"type": "llng-paired-v1", "nonce": nonce, "server_id": server_id, "client_id": client_id,
+                        "open": True, "capabilities": dict(approval) if isinstance(approval, dict) else {}}
+            while len(self._answers) >= _MAX_PAIRING_ANSWERS:
+                self._answers.pop(next(iter(self._answers)))
+            self._answers[key] = (self._clock(), response)
+            return response
 
     def begin(self) -> str:
         with self._lock:
@@ -251,6 +311,32 @@ def pair_server_capabilities(
     return None
 
 
+def pair_server_open(address: str, server_id: str, client_id: str, *, port: int = DISCOVERY_PORT, timeout: float = 3.0) -> dict | None:
+    """Pair with a server that allows pairing without a code; returns its capability payload."""
+    target = ipaddress.ip_address(address)
+    if target.version != 4 or target.is_multicast or target.is_unspecified or str(target) == "255.255.255.255":
+        raise ValueError("lan_pair_address_invalid")
+    if not _ID.fullmatch(server_id) or not _ID.fullmatch(client_id) or server_id == client_id:
+        raise ValueError("lan_pair_invalid")
+    nonce = secrets.token_hex(16)
+    request = {"type": "llng-pair-open-v1", "nonce": nonce, "server_id": server_id, "client_id": client_id}
+    deadline = time.monotonic() + max(0.1, min(timeout, 5.0))
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.connect((str(target), port))
+        while time.monotonic() < deadline:
+            sock.send(json.dumps(request).encode("utf-8"))
+            sock.settimeout(min(0.5, max(0.01, deadline - time.monotonic())))
+            try:
+                reply = json.loads(sock.recv(_MAX_PACKET + 1).decode("utf-8"))
+            except (socket.timeout, ValueError, UnicodeError):
+                continue
+            if (isinstance(reply, dict) and reply.get("type") == "llng-paired-v1" and reply.get("open") is True
+                    and reply.get("nonce") == nonce and reply.get("server_id") == server_id
+                    and reply.get("client_id") == client_id and isinstance(reply.get("capabilities"), dict)):
+                return reply["capabilities"]
+    return None
+
+
 def pair_server(address: str, server_id: str, client_id: str, code: str, *, port: int = DISCOVERY_PORT, timeout: float = 3.0) -> bool:
     return pair_server_capabilities(address, server_id, client_id, code, port=port, timeout=timeout) is not None
 
@@ -361,6 +447,12 @@ class LanDiscoveryServer:
                 request = json.loads(packet.decode("utf-8"))
                 if not isinstance(request, dict):
                     continue
+                if request.get("type") == "llng-pair-open-v1":
+                    if self._pairing is not None:
+                        response = self._pairing.accept_open(request)
+                        if response is not None:
+                            self._reply(json.dumps(response).encode("utf-8"), address, source)
+                    continue
                 if request.get("type") == "llng-pair-v1":
                     if self._pairing is not None:
                         response = self._pairing.accept(request)
@@ -389,6 +481,7 @@ class LanDiscoveryServer:
                     "device_id": info["device_id"],
                     "catalog_folder_id": "locallansync",
                     "tcp_port": info.get("tcp_port", 22000),
+                    "pair_open": bool(self._pairing is not None and self._pairing.open),
                 }
                 if type(response["tcp_port"]) is not int or not 1 <= response["tcp_port"] <= 65535:
                     continue
@@ -399,6 +492,40 @@ class LanDiscoveryServer:
                 )
             except (ValueError, UnicodeError, OSError):
                 continue
+
+
+LAUNCHER_HOST = "launcher.lan"
+
+
+def resolve_fallback_address(host: str = LAUNCHER_HOST, resolver: Callable[[str], str] | None = None) -> str:
+    """The IPv4 address the LAN's name server gives for the launcher host, or "" (LLNG-513)."""
+    try:
+        address = ipaddress.ip_address((resolver or socket.gethostbyname)(host))
+    except (OSError, ValueError, UnicodeError):
+        return ""
+    if address.version != 4 or address.is_multicast or address.is_unspecified or address.is_loopback:
+        return ""
+    return str(address)
+
+
+def discover_servers_with_fallback(
+    *,
+    target: str = "255.255.255.255",
+    resolver: Callable[[str], str] | None = None,
+    **options,
+) -> list[dict]:
+    """Broadcast search; when nothing answers (blocked broadcast, Wi-Fi isolation) ask the host `launcher.lan` directly.
+
+    Only the default broadcast search falls back: an address typed in by the user is asked as it is.
+    """
+    servers = discover_servers(target=target, **options)
+    if servers or target != "255.255.255.255":
+        return servers
+    address = resolve_fallback_address(resolver=resolver)
+    if not address:
+        return []
+    logging.getLogger(__name__).info("lan_discovery_fallback target=%s", address)
+    return discover_servers(target=address, **options)
 
 
 def discover_servers(
@@ -472,6 +599,7 @@ def discover_servers(
                     "address": sender[0],
                     "catalog_folder_id": "locallansync",
                     "tcp_port": tcp_port,
+                    "pair_open": item.get("pair_open") is True,
                 }
             except (ValueError, UnicodeError):
                 continue

@@ -40,6 +40,15 @@ class SettingsStoreTests(unittest.TestCase):
             store.save(merged)
             self.assertTrue(store.load(current).pause_sync_while_playing)
 
+    def test_gamepad_keys_are_off_by_default_and_saved(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            current = self._defaults(tmp)
+            self.assertFalse(current.gamepad_keys)
+            store = SettingsStore(str(Path(tmp) / "settings.json"))
+            merged = store.merge_and_validate(current, {"gamepad_keys": True})
+            store.save(merged)
+            self.assertTrue(store.load(current).gamepad_keys)
+
     def test_lan_statistics_are_on_by_default_and_can_be_switched_off(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             current = self._defaults(tmp)
