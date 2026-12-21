@@ -1014,15 +1014,12 @@
                         <button id="install-check-btn" type="button">
                             Re-Add Games to Sync
                         </button>
-                        <details class="settings-more" data-settings-more="library">
-                            <summary class="settings-more-summary">More</summary>
-                            <button id="install-prereq-btn" type="button">
-                                Install the Pre-Requirements Bundle
-                            </button>
-                            <button id="install-wine-common-deps-btn" type="button">
-                                Install Common Wine Dependencies
-                            </button>
-                        </details>
+                        <button id="install-prereq-btn" type="button">
+                            Install the Pre-Requirements Bundle
+                        </button>
+                        <button id="install-wine-common-deps-btn" type="button">
+                            Install Common Wine Dependencies
+                        </button>
                     </section>
                 </div>
                 <div class="settings-category" data-settings-category="network" role="tabpanel" aria-labelledby="settings-nav-network" hidden>
@@ -1045,51 +1042,6 @@
                                 shares selected folders; new devices require explicit approval.
                             </p>
                             <p id="lan-party-status" class="settings-hint" role="status" hidden></p>
-                            <div id="party-admin-box" class="files-settings" hidden>
-                                <details class="settings-more" data-settings-more="party-admin">
-                                    <summary class="settings-more-summary">More</summary>
-                                    <strong id="party-admin-title">LAN party admin</strong>
-                                    <p id="party-admin-state" class="settings-hint"></p>
-                                    <p id="party-admin-food-note" class="settings-hint">This is not the food admin password; that one is entered under Food admin in the Food tab.</p>
-                                    <div id="party-admin-login" class="food-inline-form">
-                                        <label for="party-admin-password" id="party-admin-password-label">Admin password</label>
-                                        <input id="party-admin-password" type="password" maxlength="64" autocomplete="off" />
-                                        <button id="party-admin-submit" type="button">Log in</button>
-                                    </div>
-                                    <button id="party-admin-logout" type="button">Log out</button>
-                                    <p id="party-admin-status" class="settings-hint" role="status"></p>
-                                    <div id="party-manage" class="files-settings" hidden>
-                                        <div id="party-limits" class="files-settings">
-                                            <strong id="party-limits-title">Shared file limits</strong>
-                                            <label><span id="party-limits-quota-label">Total space (GB)</span><input id="party-limits-quota" type="text" inputmode="decimal" maxlength="8" /></label>
-                                            <label><span id="party-limits-max-label">Largest single file (GB)</span><input id="party-limits-max" type="text" inputmode="decimal" maxlength="8" /></label>
-                                            <button id="party-limits-save" type="button">Save file sharing settings</button>
-                                            <p id="party-limits-status" class="settings-hint" role="status"></p>
-                                        </div>
-                                        <div id="server-remote" class="files-settings" hidden>
-                                            <strong id="server-remote-title">Server settings</strong>
-                                            <p id="server-remote-hint" class="settings-hint">This server runs without a window (LLNG Headless). Its settings are changed here.</p>
-                                            <label><span id="server-remote-nickname-label">Name of the server</span><input id="server-remote-nickname" type="text" maxlength="32" autocomplete="off" /></label>
-                                            <label><span id="server-remote-library-label">Library folder on the server</span><input id="server-remote-library" type="text" autocomplete="off" /></label>
-                                            <label class="inline-check" for="server-remote-autosync"><input id="server-remote-autosync" type="checkbox" /> <span id="server-remote-autosync-label">Start sync automatically</span></label>
-                                            <label class="inline-check" for="server-remote-stats"><input id="server-remote-stats" type="checkbox" /> <span id="server-remote-stats-label">Send LAN statistics</span></label>
-                                            <button id="server-remote-save" type="button">Save server settings</button>
-                                            <p id="server-remote-status" class="settings-hint" role="status"></p>
-                                        </div>
-                                        <strong id="party-devices-title">Devices</strong>
-                                        <ul id="party-devices" class="files-upload-list"></ul>
-                                        <p id="party-devices-status" class="settings-hint" role="status"></p>
-                                        <div id="kids-games" class="files-settings">
-                                            <strong id="kids-games-title">Kids list</strong>
-                                            <p id="kids-games-hint" class="settings-hint">Devices set as a child only see these games. New games stay hidden until ticked here.</p>
-                                            <label><span id="kids-games-search-label">Search</span><input id="kids-games-search" type="search" autocomplete="off" /></label>
-                                            <ul id="kids-games-list" class="kids-games-list"></ul>
-                                            <button id="kids-games-save" type="button">Save kids list</button>
-                                            <p id="kids-games-status" class="settings-hint" role="status"></p>
-                                        </div>
-                                    </div>
-                                </details>
-                            </div>
                             <div id="firewall-status-row" class="firewall-status-row" hidden>
                                 <p id="firewall-status" class="settings-hint" role="status"></p>
                                 <button id="firewall-repair" type="button" hidden>Set up firewall rules</button>
@@ -1129,26 +1081,23 @@
                                 >
                             </label>
                         </div>
-                        <details class="settings-more" data-settings-more="network">
-                            <summary class="settings-more-summary">More</summary>
-                            <div class="sync-mode-actions">
-                                <button id="sync-mode-lan-btn" type="button">
-                                    Resilio LAN Mode
-                                </button>
-                                <button id="sync-mode-internet-btn" type="button">
-                                    Resilio Internet Mode
-                                </button>
-                                <button id="share-mode-lan-btn" type="button">
-                                    LLNG Share LAN Mode
-                                </button>
-                                <button id="share-mode-internet-btn" type="button">
-                                    LLNG Share Internet Mode
-                                </button>
-                                <button id="set-network-private-btn" type="button">
-                                    Set Local Network To Private
-                                </button>
-                            </div>
-                        </details>
+                        <div class="sync-mode-actions">
+                            <button id="sync-mode-lan-btn" type="button">
+                                Resilio LAN Mode
+                            </button>
+                            <button id="sync-mode-internet-btn" type="button">
+                                Resilio Internet Mode
+                            </button>
+                            <button id="share-mode-lan-btn" type="button">
+                                LLNG Share LAN Mode
+                            </button>
+                            <button id="share-mode-internet-btn" type="button">
+                                LLNG Share Internet Mode
+                            </button>
+                            <button id="set-network-private-btn" type="button">
+                                Set Local Network To Private
+                            </button>
+                        </div>
                     </section>
                 </div>
                 <div class="settings-category" data-settings-category="providers" role="tabpanel" aria-labelledby="settings-nav-providers" hidden>
@@ -1237,9 +1186,6 @@
                     </div>
                     <h5 id="lan-server-links-title" class="lan-server-full-width">LAN links</h5>
                     <div id="lan-server-links-list" class="lan-server-links-list lan-server-full-width"></div>
-                    <h5 id="lan-server-assets-title" class="lan-server-full-width">Available games</h5>
-                    <p id="lan-server-assets-hint" class="settings-hint lan-server-full-width">Unchecked games are hidden on clients until already installed there.</p>
-                    <div id="lan-server-assets-list" class="lan-server-assets-list lan-server-full-width"></div>
                     <button id="lan-server-settings-save" class="lan-server-full-width" type="button">Save server settings</button>
                     <p id="lan-server-settings-status" class="settings-hint lan-server-full-width" role="status"></p>
                     <h5 id="lan-party-settings-title" class="lan-server-full-width">LAN party</h5>
@@ -1262,6 +1208,61 @@
                         <label><span id="lan-party-files-max-label">Largest single file (GB)</span><input id="lan-party-files-max" type="text" inputmode="decimal" maxlength="8" /></label>
                         <button id="lan-party-files-save" type="button">Save file sharing settings</button>
                         <p id="lan-party-files-status" class="settings-hint" role="status"></p>
+                    </div>
+                </section>
+                    <section id="party-admin-box" class="settings-group files-settings" aria-labelledby="party-admin-title" hidden>
+                        <h4 id="party-admin-title">LAN party admin</h4>
+                        <p id="party-admin-state" class="settings-hint"></p>
+                        <p id="party-admin-food-note" class="settings-hint">This is not the food admin password; that one is entered under Food admin in the Food tab.</p>
+                        <div id="party-admin-login" class="food-inline-form">
+                            <label for="party-admin-password" id="party-admin-password-label">Admin password</label>
+                            <input id="party-admin-password" type="password" maxlength="64" autocomplete="off" />
+                            <button id="party-admin-submit" type="button">Log in</button>
+                        </div>
+                        <button id="party-admin-logout" type="button">Log out</button>
+                        <p id="party-admin-status" class="settings-hint" role="status"></p>
+                        <div id="party-manage" class="files-settings" hidden>
+                            <div id="party-limits" class="files-settings">
+                                <strong id="party-limits-title">Shared file limits</strong>
+                                <label><span id="party-limits-quota-label">Total space (GB)</span><input id="party-limits-quota" type="text" inputmode="decimal" maxlength="8" /></label>
+                                <label><span id="party-limits-max-label">Largest single file (GB)</span><input id="party-limits-max" type="text" inputmode="decimal" maxlength="8" /></label>
+                                <button id="party-limits-save" type="button">Save file sharing settings</button>
+                                <p id="party-limits-status" class="settings-hint" role="status"></p>
+                            </div>
+                            <div id="server-remote" class="files-settings" hidden>
+                                <strong id="server-remote-title">Server settings</strong>
+                                <p id="server-remote-hint" class="settings-hint">This server runs without a window (LLNG Headless). Its settings are changed here.</p>
+                                <label><span id="server-remote-nickname-label">Name of the server</span><input id="server-remote-nickname" type="text" maxlength="32" autocomplete="off" /></label>
+                                <label><span id="server-remote-library-label">Library folder on the server</span><input id="server-remote-library" type="text" autocomplete="off" /></label>
+                                <label class="inline-check" for="server-remote-autosync"><input id="server-remote-autosync" type="checkbox" /> <span id="server-remote-autosync-label">Start sync automatically</span></label>
+                                <label class="inline-check" for="server-remote-stats"><input id="server-remote-stats" type="checkbox" /> <span id="server-remote-stats-label">Send LAN statistics</span></label>
+                                <button id="server-remote-save" type="button">Save server settings</button>
+                                <p id="server-remote-status" class="settings-hint" role="status"></p>
+                            </div>
+                            <strong id="party-devices-title">Devices</strong>
+                            <ul id="party-devices" class="files-upload-list"></ul>
+                            <p id="party-devices-status" class="settings-hint" role="status"></p>
+                        </div>
+                    </section>
+                <section id="game-lists-section" class="settings-group" aria-labelledby="game-lists-title" hidden>
+                    <h4 id="game-lists-title">Game lists</h4>
+                    <div class="game-lists">
+                        <div id="lan-server-assets-block" class="files-settings game-list-block" hidden>
+                            <strong id="lan-server-assets-title">Available games</strong>
+                            <p id="lan-server-assets-hint" class="settings-hint">Unchecked games are hidden on clients until already installed there.</p>
+                            <label><span id="lan-server-assets-search-label">Search</span><input id="lan-server-assets-search" type="search" autocomplete="off" /></label>
+                            <div id="lan-server-assets-list" class="lan-server-assets-list"></div>
+                            <button id="lan-server-assets-save" type="button">Save server settings</button>
+                            <p id="lan-server-assets-status" class="settings-hint" role="status"></p>
+                        </div>
+                <div id="kids-games" class="files-settings game-list-block" hidden>
+                    <strong id="kids-games-title">Kids list</strong>
+                    <p id="kids-games-hint" class="settings-hint">Devices set as a child only see these games. New games stay hidden until ticked here.</p>
+                    <label><span id="kids-games-search-label">Search</span><input id="kids-games-search" type="search" autocomplete="off" /></label>
+                    <ul id="kids-games-list" class="kids-games-list"></ul>
+                    <button id="kids-games-save" type="button">Save kids list</button>
+                    <p id="kids-games-status" class="settings-hint" role="status"></p>
+                </div>
                     </div>
                 </section>
                 </div>
@@ -1680,6 +1681,7 @@
                 </div>
                 <div id="bulwark-controls" class="party-toolbar"></div>
                 <p id="bulwark-status" class="settings-hint" role="status"></p>
+                <div id="bulwark-tree" class="techtree" hidden></div>
                 <div id="bulwark-shop" class="bulwark-shop" hidden>
                     <div class="party-toolbar">
                     <button id="bulwark-tool-wall" type="button"></button>
@@ -1688,11 +1690,20 @@
                     <button id="bulwark-tool-frost" type="button"></button>
                     <button id="bulwark-tool-upgrade" type="button"></button>
                     <button id="bulwark-tool-sell" type="button"></button>
+                    <button id="bulwark-tool-mortar" type="button" hidden></button>
+                    <button id="bulwark-tool-sniper" type="button" hidden></button>
+                    <button id="bulwark-tool-flame" type="button" hidden></button>
+                    <button id="bulwark-tool-tesla" type="button" hidden></button>
+                    <button id="bulwark-tool-storm" type="button" hidden></button>
                     </div>
                     <div class="party-toolbar">
                     <button id="bulwark-weapon-carbine" type="button"></button>
                     <button id="bulwark-weapon-scatter" type="button"></button>
                     <button id="bulwark-weapon-launcher" type="button"></button>
+                    <button id="bulwark-weapon-burst" type="button" hidden></button>
+                    <button id="bulwark-weapon-rail" type="button" hidden></button>
+                    <button id="bulwark-weapon-flamer" type="button" hidden></button>
+                    <button id="bulwark-weapon-arc" type="button" hidden></button>
                     <button id="bulwark-power" type="button"></button>
                     <button id="bulwark-shield" type="button"></button>
                     </div>
@@ -1722,6 +1733,8 @@
                 </div>
                 <div id="swarmwatch-controls" class="party-toolbar"></div>
                 <p id="swarmwatch-status" class="settings-hint" role="status"></p>
+                <div id="swarmwatch-tree" class="techtree" hidden></div>
+                <div id="swarmwatch-weapons" class="party-toolbar" hidden></div>
                 <div class="swarmwatch-area">
                     <div id="swarmwatch-stage" class="swarmwatch-stage">
                         <canvas id="swarmwatch-canvas" tabindex="0"></canvas>
@@ -2561,6 +2574,7 @@
         ></div>
         <script src="/app/minigames/sound.js"></script>
         <script src="/app/minigames/controls.js"></script>
+        <script src="/app/minigames/techtree.js"></script>
         <script src="/app/minigames/gamepad.js"></script>
         <script src="/app/minigames/rooms.js"></script>
         <script src="/app/minigames/rowstorm.js"></script>

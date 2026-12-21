@@ -8,6 +8,7 @@ import unittest
 
 from src.core.party import swarmwatch as S
 from src.core.party import swarmwatch_rules as R
+from src.core.party import techtree
 from src.core.party.events import PartyEventBus
 from src.core.party.identity import PartyClient, PartyClientRegistry
 from src.core.party.service import PartyService
@@ -55,7 +56,7 @@ class SwarmwatchTests(unittest.TestCase):
         self.service = PartyService(registry, PartyEventBus(), admin_identity=_server, game_bus=PartyEventBus())
         self.game = S.PartySwarmwatch(
             self.service, playing=self.titles.__setitem__, clock=lambda: self.now, start_loop=self.loops.append,
-            rng=random.Random(5),
+            rng=random.Random(5), tech=techtree.TechStore(None),
         )
         self.b, self.c, self.d = (registry.get(client_id) for client_id in CLIENTS)
 
@@ -102,6 +103,93 @@ class SwarmwatchTests(unittest.TestCase):
         if hp is not None:
             enemy["hp"] = hp
         return enemy
+
+    def test_twenty_waves_with_a_queen_every_fifth(self) -> None:
+        self.assertEqual(R.MAX_WAVE, 20)
+        rng = random.Random(3)
+        self.assertEqual([wave for wave in range(1, 21) if "queen" in R.wave_queue(wave, 1, rng)], [5, 10, 15, 20])
+        # Wave 20 is about as tough as wave 15 was with fifteen waves (1 + 0.18 * 14 + 0.022 * 14 ** 2).
+        self.assertAlmostEqual(R.hp_scale(20), 1 + 0.18 * 14 + 0.022 * 14 ** 2, delta=0.8)
+
+    def test_tree_points_unlock_weapons_and_turrets_for_the_player(self) -> None:
+        round_id = self.started()
+        self.assertEqual(self.act(self.b, "arm", round=round_id, weapon="shotgun")["message"], "party_swarmwatch_locked")
+        self.game._tech.award("swarmwatch", [self.b.client_id], 2)
+        self.assertEqual(self.act(self.b, "unlock", round=round_id, node="firepower1")["message"], "party_swarmwatch_round_gone")
+        self.game._finish_locked(self.data, "")
+        self.assertEqual(self.act(self.b, "unlock", round=round_id, node="firepower2")["message"], "party_techtree_requires")
+        self.assertTrue(self.act(self.b, "unlock", round=round_id, node="firepower1")["ok"])
+        self.assertTrue(self.act(self.b, "unlock", round=round_id, node="firepower2")["ok"])
+        self.assertEqual(self.act(self.b, "unlock", round=round_id, node="firepower3")["message"], "party_techtree_no_points")
+        self.assertTrue(self.act(self.b, "arm", round=round_id, weapon="shotgun")["ok"])
+        self.assertEqual(self.act(self.b, "arm", round=round_id, weapon="railgun")["message"], "party_swarmwatch_locked")
+        entry = self.round()["players"][0]
+        self.assertEqual((entry["weapon"], entry["unlocked"], entry["points"]), ("shotgun", ["firepower1", "firepower2"], 0))
+
+    def test_a_won_round_pays_each_player_one_point_once(self) -> None:
+        self.started(self.c)
+        self.game._finish_locked(self.data, "lost")
+        self.assertEqual(self.game._tech.points("swarmwatch", self.b.client_id), 0)
+        self.data["tech_paid"] = False
+        self.game._finish_locked(self.data, "won")
+        self.game._finish_locked(self.data, "won")
+        self.assertEqual([self.game._tech.points("swarmwatch", c.client_id) for c in (self.b, self.c)], [1, 1])
+
+    def test_weapons_change_the_shots(self) -> None:
+        self.started()
+        self.wave()
+        self.game._tech.award("swarmwatch", [self.b.client_id], 3)
+        for node in ("firepower1", "firepower2", "firepower3"):
+            self.game._tech.unlock("swarmwatch", self.b.client_id, R.TREE, node)
+        self.enemy(900, 600, hp=1e9)  # keeps the wave running
+        me = self.player(self.b)
+        me.update(fire=True, aim=0.0, input_tick=self.data["tick"] + 10_000)
+
+        def volley(weapon: str) -> list[dict]:
+            self.data["shots"].clear()
+            me.update(weapon=weapon, cooldown=0)
+            self.step()
+            return list(self.data["shots"].values())
+
+        base = volley("blaster")
+        shotgun = volley("shotgun")
+        rail = volley("railgun")
+        self.assertEqual((len(base), len(shotgun), len(rail)), (1, 5, 1))
+        self.assertLess(shotgun[0]["damage"], base[0]["damage"])
+        self.assertGreater(rail[0]["damage"], 3 * base[0]["damage"])
+        self.assertGreater(rail[0]["pierce"], base[0]["pierce"])
+        self.assertGreater(me["cooldown"], R.fire_ticks({}) - 1, "the railgun fires slower")
+
+    def test_a_picked_turret_stands_on_and_shoots_creatures_in_range(self) -> None:
+        self.started()
+        self.game._tech.award("swarmwatch", [self.b.client_id], 3)
+        for node in ("firepower1", "firepower2"):
+            self.game._tech.unlock("swarmwatch", self.b.client_id, R.TREE, node)
+        me = self.player(self.b)
+        offered = set()
+        for seed in range(200):
+            offered |= set(R.offer({}, random.Random(seed), self.game._turret_kinds_locked(self.data, me)))
+        self.assertIn("turret_sentry", offered)
+        self.assertNotIn("turret_pulse", offered, "only unlocked kinds are offered")
+        me.update(x=300.0, y=300.0)
+        self.game._take_locked(me, "turret_sentry")
+        self.game._take_locked(me, "turret_sentry")
+        self.assertEqual(len(self.data["turrets"]), 2)
+        self.assertNotIn("turret_sentry", R.offer(me["upgrades"], random.Random(1), ["sentry"]), "two of a kind at most")
+        self.wave()
+        near = self.enemy(380, 300, hp=60)
+        self.step(30)
+        self.assertLess(near["hp"], 60, "the turrets hit it without any player firing")
+        snapshot = self.game._snapshot_locked(self.data, [])
+        self.assertEqual(len(snapshot["t"]), 2)
+        self.assertEqual(snapshot["t"][0][1], list(R.TURRETS).index("sentry"))
+
+    def test_the_tree_is_made_of_chains_and_covers_every_weapon_and_turret(self) -> None:
+        ids = {node["id"] for node in R.TREE}
+        for node in R.TREE:
+            self.assertTrue(node["requires"] == "" or node["requires"] in ids)
+        self.assertEqual(techtree.gated_names(R.TREE, "weapon"), set(R.WEAPONS) - set(R.BASE_WEAPONS))
+        self.assertEqual(techtree.gated_names(R.TREE, "turret"), set(R.TURRETS))
 
     def test_start_counts_down_and_the_first_wave_comes(self) -> None:
         self.started(self.c)

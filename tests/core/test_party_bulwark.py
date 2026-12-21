@@ -8,6 +8,7 @@ import unittest
 
 from src.core.party import bulwark as B
 from src.core.party import bulwark_rules as R
+from src.core.party import techtree
 from src.core.party.events import PartyEventBus
 from src.core.party.identity import PartyClient, PartyClientRegistry
 from src.core.party.service import PartyService
@@ -64,7 +65,7 @@ class BulwarkTests(unittest.TestCase):
         self.service = PartyService(registry, PartyEventBus(), admin_identity=_server, game_bus=PartyEventBus())
         self.game = B.PartyBulwark(
             self.service, playing=self.titles.__setitem__, clock=lambda: self.now, start_loop=self.loops.append,
-            rng=random.Random(5),
+            rng=random.Random(5), tech=techtree.TechStore(None),
         )
         self.b, self.c, self.d = (registry.get(client_id) for client_id in CLIENTS)
 
@@ -115,6 +116,50 @@ class BulwarkTests(unittest.TestCase):
                          "party_bulwark_occupied")
         self.assertTrue(self.act(self.b, "sell", round=round_id, x=5, y=5)["ok"])
         self.assertEqual(self.player(self.b)["mana"], SOLO)
+
+    def test_towers_and_weapons_of_the_tree_stay_locked_until_a_node_unlocks_them(self) -> None:
+        round_id = self.started()
+        self.player(self.b)["mana"] = 5000
+        self.assertEqual(self.act(self.b, "build", round=round_id, x=5, y=5, kind="mortar")["message"], "party_bulwark_locked")
+        self.assertEqual(self.act(self.b, "arm", round=round_id, weapon="rail")["message"], "party_bulwark_locked")
+        self.assertTrue(self.act(self.b, "build", round=round_id, x=5, y=5, kind="gun")["ok"], "the base towers need no node")
+        self.game._tech.award("bulwark", [self.b.client_id], 2)
+        # A running game is no time to spend points.
+        self.assertEqual(self.act(self.b, "unlock", round=round_id, node="artillery1")["message"], "party_bulwark_round_gone")
+        self.game._finish_locked(self.game._round, "")
+        self.assertTrue(self.act(self.b, "unlock", round=round_id, node="artillery1")["ok"])
+        self.assertEqual(self.act(self.b, "unlock", round=round_id, node="artillery3")["message"], "party_techtree_requires")
+        self.assertEqual(self.act(self.b, "unlock", round=round_id, node="artillery1")["message"], "party_techtree_known")
+        self.assertEqual(self.act(self.b, "unlock", round=round_id, node="nope")["message"], "party_techtree_unknown")
+        self.assertTrue(self.act(self.b, "unlock", round=round_id, node="artillery2")["ok"])
+        self.assertEqual(self.act(self.b, "unlock", round=round_id, node="assault1")["message"], "party_techtree_no_points")
+        entry = next(p for p in self.round()["players"] if p["client_id"] == self.b.client_id)
+        self.assertEqual((entry["points"], entry["unlocked"]), (0, ["artillery1", "artillery2"]))
+        rematch = self.act(self.b, "rematch", round=round_id)
+        self.assertTrue(rematch["ok"])
+        round_id = self.round()["id"]
+        self.player(self.b)["mana"] = 5000
+        self.assertTrue(self.act(self.b, "build", round=round_id, x=6, y=6, kind="mortar")["ok"])
+        self.assertTrue(self.act(self.b, "arm", round=round_id, weapon="rail")["ok"])
+        self.assertEqual(self.act(self.b, "build", round=round_id, x=7, y=6, kind="sniper")["message"], "party_bulwark_locked")
+
+    def test_a_won_round_pays_one_tree_point_to_each_defender_once(self) -> None:
+        self.started(self.c)
+        game = self.game._round
+        self.game._finish_locked(game, "lost")
+        self.assertEqual(self.game._tech.points("bulwark", self.b.client_id), 0, "a lost round pays nothing")
+        game["tech_paid"] = False
+        self.game._finish_locked(game, "won")
+        self.game._finish_locked(game, "won")
+        self.assertEqual([self.game._tech.points("bulwark", c.client_id) for c in (self.b, self.c)], [1, 1])
+
+    def test_the_tree_is_a_set_of_chains_and_every_new_kind_is_in_it(self) -> None:
+        ids = {node["id"] for node in R.TREE}
+        for node in R.TREE:
+            self.assertTrue(node["requires"] == "" or node["requires"] in ids)
+        gated = techtree.gated_names(R.TREE, "structure") | techtree.gated_names(R.TREE, "weapon")
+        self.assertEqual(gated, (set(R.STRUCTURES) - set(R.BASE_STRUCTURES)) | (set(R.WEAPONS) - set(R.BASE_WEAPONS)))
+        self.assertEqual(list(R.STRUCTURES)[:4], list(R.BASE_STRUCTURES), "new kinds are appended: effects carry the index")
 
     def test_nothing_can_be_built_in_the_four_by_four_square_at_a_portal(self) -> None:
         round_id = self.started()

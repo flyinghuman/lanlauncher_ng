@@ -17,6 +17,14 @@
 - [x] LLNG-515 Seating plan: the admin can seat other players and change the plan.
 - [x] LLNG-517 Arcfall: cooperative mode against bots (players play together against computer opponents).
 - [x] LLNG-520 Jukebox streaming mode: the server names the device that plays; any client (or an admin on its behalf) can be the player, a headless server has none.
+- [x] LLNG-539 Settings: Library and Network & LAN show all fields (no "More"); the LAN party admin (with the kids list) moved to the LAN server category; the list of local game folders offered for sharing leaves out games LLNG already knows (shared ones stay); Available games gets a search field and sits next to the kids list.
+- [x] LLNG-532 Upgrade tree for Bulwark and Swarm Watch: a won round (all 20 waves) earns each player one point, spent between rounds on the next step of one of three paths; progress per player in `techtree.json`, server-side gating, actions `bulwark.unlock` / `swarmwatch.unlock`.
+- [x] LLNG-533 Bulwark: five more towers (mortar, sniper, flame, tesla, storm) and four more weapons (rail rifle, burst gun, flamethrower, arc caster) unlocked by the tree.
+- [x] LLNG-534 Swarm Watch: weapons (shotgun, railgun, grenade launcher, burst gun, twin gun, switched with Q) and turrets (sentry, pulse, lancer, medic) unlocked by the tree.
+- [x] LLNG-535 Tree view shared by both games (`minigames/techtree.js`): paths, what each step unlocks, states, unlock button.
+- [x] LLNG-536 Swarm Watch has 20 waves (a queen in waves 5, 10, 15 and 20), the creature strength is rescaled so wave 20 is about as tough as the old wave 15.
+- [x] LLNG-537 Glowtrail: the heat ends when every person is out, even if bots are still riding (no winner in that case).
+- [x] LLNG-538 Schedule: the fields of the entry editor line up (labels no longer push inputs out of line) and the floating party bar no longer covers the last fields.
 - [x] LLNG-531 Jukebox: search field that finds audio files of the shared storage by name (all words, ignoring case and accents, best matches first) with a request button per hit.
 - [x] LLNG-530 Code review of the whole codebase: legacy catalog import ranked dotted versions by their digits ("1.99" beat "2.0"), the update check ranked suffixed versions on another scale, the game metadata save accepted the id ".." and wrote into the parent of the library; and the party image cache was shared by HTTP threads without a lock; fixed with regression tests.
 - [x] LLNG-529 Pulseball: match length 11, 21 or 25 points chosen by the host before the start (`pulseball.configure`, lead of two stays, hard cap four above); the own dome has a golden rim and name so it can be told from the team mate.

@@ -64,12 +64,17 @@ class ServerFolderOwnershipTests(unittest.TestCase):
     def read_server_preview(self):
         return self.app._lan_server_game_inventory_read()
 
-    def test_hides_provider_folders_but_keeps_existing_local_catalog_game(self):
+    def test_hides_folders_of_games_llng_already_knows_unless_they_are_shared(self):
         result = self.read()
+        # Only folders LLNG does not know as a game are offered (LLNG-539); the local catalog game is known.
+        self.assertEqual([f["name"] for f in result["folders"]], ["fresh", "manual"])
+        self.app._lan_shares.write(["LocalGame"])
         self.assertEqual(
-            [f["name"] for f in result["folders"]],
-            ["fresh", "LocalGame", "manual"],
+            [(f["name"], f["shared"]) for f in self.read()["folders"]],
+            [("fresh", False), ("LocalGame", True), ("manual", False)],
+            "what is shared stays listed so it can be taken back",
         )
+        self.app._lan_shares.write([])
         self.assertNotIn(
             "local-without-folder", [f["name"] for f in result["folders"]]
         )
@@ -83,7 +88,7 @@ class ServerFolderOwnershipTests(unittest.TestCase):
         result = self.read_server_preview()
         self.assertEqual(
             [folder["name"] for folder in result["folders"]],
-            ["fresh", "LocalGame", "manual"],
+            ["fresh", "manual"],
         )
 
     def test_database_unavailable_does_not_expose_unknown_folders(self):

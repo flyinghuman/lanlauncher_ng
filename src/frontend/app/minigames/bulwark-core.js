@@ -257,6 +257,32 @@
       head("sphere", -0.05, 0.82, 0, 0.56 * size, 0.46 * size, 0.56 * size, METAL);
       head("box", 0.34 - recoil * 0.18, 0.9, 0, 0.66, 0.2 * size, 0.2 * size, DARK);
       head("box", 0.66 - recoil * 0.18, 0.9, 0, 0.1, 0.27 * size, 0.27 * size, colour, 0.3);
+    } else if (kind === "mortar") {
+      head("cylinder", -0.05, 0.78, 0, 0.6 * size, 0.3 * size, 0.6 * size, METAL);
+      head("cylinder", 0.2 - recoil * 0.1, 1.0, 0, 0.3 * size, 0.7 * size, 0.3 * size, DARK);
+      head("sphere", 0.2, 1.38, 0, 0.18, 0.18, 0.18, colour, 0.5);
+    } else if (kind === "sniper") {
+      head("box", -0.1 - recoil * 0.08, 0.84, 0, 0.36 * size, 0.28 * size, 0.28 * size, METAL);
+      head("box", 0.5 - recoil * 0.1, 0.9, 0, 0.95, 0.07, 0.07, DARK);
+      head("sphere", 0.05, 1.06, 0, 0.14, 0.14, 0.14, colour, 0.8);
+    } else if (kind === "flame") {
+      head("cylinder", 0, 0.78, 0, 0.5 * size, 0.34 * size, 0.5 * size, DARK);
+      head("cylinder", 0.34, 0.86, 0, 0.3, 0.3, 0.3, [0.6, 0.2, 0.1]);
+      head("cone", 0.62, 0.88, 0, 0.3, 0.34 + recoil * 0.2, 0.3, colour, 0.9);
+    } else if (kind === "tesla") {
+      head("cylinder", 0, 0.78, 0, 0.36 * size, 0.5 * size, 0.36 * size, METAL);
+      for (let i = 0; i < 3; i += 1) {
+        const a = (i / 3) * Math.PI * 2;
+        head("box", Math.cos(a) * 0.2, 1.1, Math.sin(a) * 0.2, 0.05, 0.4, 0.05, colour, 0.8);
+      }
+      head("sphere", 0, 1.38, 0, 0.2 + recoil * 0.1, 0.2 + recoil * 0.1, 0.2 + recoil * 0.1, colour, 1);
+    } else if (kind === "storm") {
+      head("sphere", 0, 0.9, 0, 0.62 * size, 0.5 * size, 0.62 * size, METAL);
+      for (let i = 0; i < 4; i += 1) {
+        const a = (i / 4) * Math.PI * 2;
+        head("cone", Math.cos(a) * 0.3, 1.25, Math.sin(a) * 0.3, 0.16, 0.45, 0.16, colour, 0.7);
+      }
+      head("sphere", 0, 1.3, 0, 0.26 + recoil * 0.1, 0.26 + recoil * 0.1, 0.26 + recoil * 0.1, colour, 1);
     } else {
       const ice = [0.55, 0.85, 1];
       head("cone", 0, 1.02, 0, 0.34 * size, 0.8 * size, 0.34 * size, ice, 0.55);
@@ -318,6 +344,18 @@
       const wide = weapon === "launcher" ? 0.2 : weapon === "scatter" ? 0.15 : 0.1;
       part("box", 0.28, 0.55, 0.22, 0.42, wide, wide, [1, 0.75, 0.15]);
       part("sphere", 0.16, 0.66, 0.22, 0.2, 0.2, 0.2, WATER, 0.4);
+    } else if (weapon === "rail") {
+      part("box", 0.4, 0.58, 0.22, 0.9, 0.07, 0.07, [0.7, 0.8, 1]);
+      part("box", 0.1, 0.54, 0.22, 0.26, 0.16, 0.1, METAL);
+    } else if (weapon === "burst") {
+      part("box", 0.3, 0.56, 0.22, 0.5, 0.1, 0.1, DARK);
+      part("box", 0.3, 0.62, 0.22, 0.34, 0.06, 0.12, [1, 0.8, 0.3]);
+    } else if (weapon === "flamer") {
+      part("cylinder", 0.22, 0.6, 0.22, 0.2, 0.46, 0.2, [0.7, 0.25, 0.1]);
+      part("cone", 0.56, 0.6, 0.22, 0.22, 0.2, 0.22, [1, 0.5, 0.1], 0.9);
+    } else if (weapon === "arc") {
+      part("box", 0.3, 0.56, 0.22, 0.46, 0.1, 0.1, [0.4, 0.4, 0.9]);
+      part("sphere", 0.56, 0.56, 0.22, 0.14, 0.14, 0.14, [0.7, 0.7, 1], 0.9);
     } else if (weapon === "launcher") {
       part("cylinder", 0.08, 0.76, 0.24, 0.2, 0.2, 0.2, DARK);
       part("box", 0.22, 0.76, 0.24, 0.6, 0.18, 0.18, METAL);

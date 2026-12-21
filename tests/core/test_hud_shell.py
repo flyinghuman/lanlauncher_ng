@@ -118,15 +118,15 @@ class HudShellStaticTests(unittest.TestCase):
 
     def test_rarely_used_fields_fold_under_more(self) -> None:
         blocks = dict(re.findall(r'data-settings-more="([a-z]+)">(.*?)</details>', self.html, re.S))
-        self.assertEqual(set(blocks), {"storage", "network", "library"})
+        # The library and network settings are always visible (LLNG-539).
+        self.assertEqual(set(blocks), {"storage"})
         self.assertIn('id="linux-proton-ge-path-input"', blocks["storage"])
         self.assertNotIn('id="linux-runtime-select"', blocks["storage"])
-        # Start/stop/status details live under Sync & Provider; the network block has the mode buttons.
+        # Start/stop/status details live under Sync & Provider; the network section has the mode buttons.
         self.assertNotIn('id="service-sync-start"', self.html)
-        self.assertIn('id="share-mode-lan-btn"', blocks["network"])
-        self.assertIn('id="share-mode-internet-btn"', blocks["network"])
-        self.assertIn('id="sync-mode-lan-btn"', blocks["network"])
-        self.assertIn('id="install-prereq-btn"', blocks["library"])
+        for element in ("share-mode-lan-btn", "share-mode-internet-btn", "sync-mode-lan-btn", "install-prereq-btn"):
+            self.assertIn(f'id="{element}"', self.html)
+            self.assertNotIn(f'id="{element}"', blocks["storage"])
         self.assertIn('t("settings.more", "More")', self.app_js)
         self.assertIn('item.tagName === "DETAILS") item.open = true', self.app_js)
         for language, text in (("en", "More"), ("de", "Mehr")):

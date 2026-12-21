@@ -2698,9 +2698,13 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .schedule-now { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-bottom: 0.8rem; }
 .schedule-card { --entry-color: var(--accent-2); display: grid; gap: 0.25rem; min-width: 14rem; max-width: 26rem; padding: 0.6rem 0.8rem; border-left: 4px solid var(--entry-color); border-radius: 6px; background: var(--panel-2); }
 .schedule-card-note { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.schedule-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.6rem; margin-bottom: 0.8rem; padding: 0.8rem; border: 1px solid var(--accent); border-radius: 6px; background: var(--panel-2); }
+.schedule-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); align-items: end; gap: 0.6rem; margin-bottom: 0.8rem; padding: 0.8rem; border: 1px solid var(--accent); border-radius: 6px; background: var(--panel-2); }
 .schedule-editor h3, .schedule-editor-wide, .schedule-editor .party-toolbar { grid-column: 1 / -1; margin: 0; }
-.schedule-editor label { display: grid; gap: 0.2rem; }
+.schedule-editor label { display: grid; gap: 0.2rem; align-content: end; min-width: 0; }
+.schedule-editor label > span { font-size: 0.85rem; line-height: 1.25; }
+.schedule-editor input, .schedule-editor select, .schedule-editor textarea { box-sizing: border-box; width: 100%; min-width: 0; }
+/* Room below the plan, so the floating party bar never covers the last fields and buttons. */
+#schedule-panel { padding-bottom: 4.5rem; }
 .schedule-scroll { overflow: auto; max-height: 70vh; }
 .schedule-calendar { display: flex; gap: 0.6rem; min-width: min-content; user-select: none; }
 .schedule-day { flex: 1 0 14rem; }
@@ -3025,3 +3029,28 @@ body.minigame-fullscreen #minigames-panel .settings-hint { margin-block: 0.2rem;
 .netboot-console-line.is-system .netboot-console-kind { color: #c4b5ff; }
 .netboot-console-empty { opacity: 0.6; }
 .netboot-warning { color: var(--warn, #ffc83d); }
+
+/* ---- upgrade tree of Bulwark and Swarm Watch (LLNG-532) ---- */
+.techtree { margin: 0.6rem 0; padding: 0.7rem 0.9rem; border: 1px solid var(--accent-2); border-radius: 8px; background: var(--panel-2); }
+.techtree[hidden] { display: none; }
+.techtree-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.techtree-points { color: var(--accent-2); font-weight: 700; }
+.techtree-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.8rem; }
+.techtree-branch { display: grid; gap: 0.15rem; align-content: start; justify-items: stretch; }
+.techtree-branch h4 { margin: 0 0 0.2rem; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.8rem; opacity: 0.85; }
+.techtree-node { display: grid; gap: 0.1rem; text-align: left; padding: 0.45rem 0.6rem; border-left: 4px solid color-mix(in srgb, var(--text) 30%, transparent); }
+.techtree-node small { opacity: 0.7; }
+.techtree-node span { font-size: 0.82rem; opacity: 0.9; }
+.techtree-node em { font-style: normal; font-size: 0.78rem; opacity: 0.8; }
+.techtree-node.is-done { border-left-color: #7dff9a; background: color-mix(in srgb, #7dff9a 14%, var(--panel)); }
+.techtree-node.is-open { border-left-color: var(--accent); }
+.techtree-node.is-needs-step, .techtree-node.is-needs-point { opacity: 0.6; }
+.techtree-link { text-align: center; line-height: 1; opacity: 0.5; }
+
+/* Available games and kids list next to each other (LLNG-539) */
+.game-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 0.9rem; align-items: start; grid-column: 1 / -1; }
+#game-lists-section { grid-column: 1 / -1; }
+.game-list-block[hidden] { display: none; }
+.game-list-block { min-width: 0; }
+.game-list-block .lan-server-assets-list, .game-list-block .kids-games-list { max-height: 22rem; overflow-y: auto; }
+.lan-server-assets-list [hidden] { display: none; }

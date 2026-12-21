@@ -19,6 +19,7 @@ import time
 from typing import Callable
 
 from src.core.party import gameflow
+from src.core.party import techtree
 from src.core.party import swarmwatch_rules as R
 from src.core.party.identity import PartyClient
 from src.core.party.service import PartyService
@@ -55,7 +56,9 @@ class PartySwarmwatch:
         clock: Callable[[], float] = time.monotonic,
         start_loop: Callable[[Callable[[], None]], None] = _start_thread,
         rng: random.Random | None = None,
+        tech: techtree.TechStore | None = None,
     ) -> None:
+        self._tech_store = tech
         # record_win: every minigame gets it; a cooperative game has no loser to enter.
         self._service = service
         self._playing = playing
@@ -74,6 +77,8 @@ class PartySwarmwatch:
             ("swarmwatch.rematch", self._rematch),
             ("swarmwatch.input", self._input),
             ("swarmwatch.pick", self._pick),
+            ("swarmwatch.arm", self._arm),
+            ("swarmwatch.unlock", self._unlock),
             ("swarmwatch.pause", self._pause),
             ("swarmwatch.stop", self._stop),
             ("swarmwatch.reset", self._reset),
@@ -85,8 +90,9 @@ class PartySwarmwatch:
     def _players_locked(self, game: dict) -> list[dict]:
         entries = []
         for client_id, player in sorted(game["players"].items(), key=lambda item: item[1]["slot"]):
-            entry = {key: player[key] for key in ("name", "slot", "kills", "revives", "waiting", "choices", "picked")}
+            entry = {key: player[key] for key in ("name", "slot", "kills", "revives", "waiting", "choices", "picked", "weapon")}
             entry.update(client_id=client_id, upgrades=dict(player["upgrades"]), hp=math.ceil(player["hp"]),
+                         points=self._tech.points("swarmwatch", client_id), unlocked=self._tech.unlocked("swarmwatch", client_id),
                          max_hp=R.max_hp(player["upgrades"]), down=player["down"], x=player["x"], y=player["y"],
                          away=client_id in self._offline_ids, bot=False)
             entries.append(entry)
@@ -119,6 +125,10 @@ class PartySwarmwatch:
             result = {
                 "ok": True, "message": "ok", "round": self._view_locked(),
                 "client_id": client.client_id, "can_manage": self._service.is_manager(client),
+                "rules": {
+                    "tree": [{**node, "unlocks": list(node["unlocks"])} for node in R.TREE],
+                    "weapons": list(R.WEAPONS), "base_weapons": list(R.BASE_WEAPONS), "turrets": list(R.TURRETS),
+                },
             }
             if game is not None:
                 result["snapshot"] = self._snapshot_locked(game, [])
@@ -137,7 +147,7 @@ class PartySwarmwatch:
     @staticmethod
     def _player(name: str, slot: int) -> dict:
         return {
-            "name": name, "slot": slot, "upgrades": {}, "hp": float(R.PLAYER_HP), "down": False, "waiting": False,
+            "name": name, "slot": slot, "weapon": "blaster", "upgrades": {}, "hp": float(R.PLAYER_HP), "down": False, "waiting": False,
             "choices": [], "picked": False, "kills": 0, "revives": 0, "revive": 0,
             "x": R.WIDTH / 2, "y": R.HEIGHT / 2, "aim": 0.0, "mx": 0.0, "my": 0.0, "fire": False,
             "cooldown": 0, "hurt_until": 0, "dash_id": 0, "dash_until": 0, "dash_ready": 0,
@@ -165,7 +175,7 @@ class PartySwarmwatch:
         return {
             "id": secrets.token_hex(8), "status": "lobby", "creator_id": creator, "players": players,
             "phase": "prepare", "phase_until": 0.0, "wave": 0, "result": "", "tick": 0,
-            "enemies": {}, "shots": {}, "orbs": {}, "queue": [], "spawn_wait": 0, "next_id": 1, "team": 1,
+            "enemies": {}, "shots": {}, "orbs": {}, "turrets": {}, "queue": [], "spawn_wait": 0, "next_id": 1, "team": 1,
             "generation": 0, **gameflow.fresh(),
         }
 
@@ -197,12 +207,13 @@ class PartySwarmwatch:
     def _step_in_locked(self, game: dict, player: dict) -> None:
         """A latecomer gets the upgrades the others had a chance to pick."""
         for _ in range(max(0, game["wave"] - (1 if game["phase"] == "pick" else 0))):
+            # Only the plain upgrades: a turret would have to stand somewhere.
             names = R.offer(player["upgrades"], self._rng)
             player["upgrades"][names[0]] = player["upgrades"].get(names[0], 0) + 1
         player.update(waiting=False, down=False, hp=float(R.max_hp(player["upgrades"])), revive=0)
         self._place_locked(player)
         if game["phase"] == "pick":
-            player.update(choices=R.offer(player["upgrades"], self._rng), picked=False)
+            player.update(choices=self._offer_locked(game, player), picked=False)
 
     def _leave(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
@@ -296,11 +307,66 @@ class PartySwarmwatch:
         self._changed()
         return {"ok": True, "message": "ok"}
 
+    # -- upgrade tree (LLNG-532) ------------------------------------------------
+    @property
+    def _tech(self) -> techtree.TechStore:
+        return self._tech_store or techtree.shared()
+
+    def _turret_kinds_locked(self, game: dict, player: dict) -> set[str]:
+        client_id = next((key for key, other in game["players"].items() if other is player), "")
+        return techtree.unlocked_names(R.TREE, self._tech.unlocked("swarmwatch", client_id), "turret")
+
+    def _offer_locked(self, game: dict, player: dict) -> list[str]:
+        return R.offer(player["upgrades"], self._rng, sorted(self._turret_kinds_locked(game, player)))
+
+    def _arm(self, client: PartyClient, payload: dict) -> dict:
+        """Switch to a weapon the tree unlocked (or back to the blaster)."""
+        weapon = payload.get("weapon")
+        if weapon not in R.WEAPONS:
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            game = self._current_locked(payload, "lobby", "running", "finished")
+            player = game["players"].get(client.client_id)
+            if player is None:
+                return {"ok": False, "message": "party_swarmwatch_not_playing"}
+            allowed = set(R.BASE_WEAPONS) | techtree.unlocked_names(R.TREE, self._tech.unlocked("swarmwatch", client.client_id), "weapon")
+            if weapon not in allowed:
+                return {"ok": False, "message": "party_swarmwatch_locked"}
+            player["weapon"] = weapon
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _unlock(self, client: PartyClient, payload: dict) -> dict:
+        """Spend a tree point; possible before and after a game, never while it runs."""
+        with self._lock:
+            game = self._current_locked(payload, "lobby", "finished")
+            if client.client_id not in game["players"]:
+                return {"ok": False, "message": "party_swarmwatch_not_playing"}
+            try:
+                self._tech.unlock("swarmwatch", client.client_id, R.TREE, payload.get("node"))
+            except techtree.TechTreeError as error:
+                return {"ok": False, "message": str(error)}
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
     def _take_locked(self, player: dict, name: str) -> None:
         player["upgrades"][name] = player["upgrades"].get(name, 0) + 1
+        if name.startswith(R.TURRET_PREFIX):
+            self._place_turret_locked(self._round, player, name[len(R.TURRET_PREFIX):])
         if name == "vigor":
             player["hp"] = min(R.max_hp(player["upgrades"]), player["hp"] + 25)
         player["picked"] = True
+
+    def _place_turret_locked(self, game: dict, player: dict, kind: str) -> None:
+        """A turret stands where its owner stood; a second one of a kind is set beside the first."""
+        if kind not in R.TURRETS or game is None:
+            return
+        number = player["upgrades"].get(R.TURRET_PREFIX + kind, 1)
+        x = R.clamp(player["x"] + 26 * (number - 1), 20, R.WIDTH - 20)
+        game["turrets"][self._next_id(game)] = {
+            "kind": kind, "slot": player["slot"], "x": float(x), "y": float(R.clamp(player["y"], 20, R.HEIGHT - 20)),
+            "cooldown": 0,
+        }
 
     def _all_picked_locked(self, game: dict) -> bool:
         active = self._active_locked(game)
@@ -332,6 +398,10 @@ class PartySwarmwatch:
 
     def _finish_locked(self, game: dict, result: str) -> None:
         game.update(status="finished", result=result)
+        if result == "won" and not game.get("tech_paid"):
+            # A tree point for everybody who stood to the end.
+            game["tech_paid"] = True
+            self._tech.award("swarmwatch", [key for key, player in game["players"].items() if not player["waiting"]])
         for client_id in game["players"]:
             self._playing(client_id, "")
 
@@ -369,6 +439,7 @@ class PartySwarmwatch:
                 self._fire_locked(game, effects)
                 self._spawn_locked(game)
                 self._move_shots_locked(game, effects)
+                self._turrets_locked(game, effects)
                 self._orbit_locked(game, effects)
                 self._move_enemies_locked(game, effects)
                 self._move_orbs_locked(game, effects)
@@ -411,6 +482,9 @@ class PartySwarmwatch:
                   for key, shot in game["shots"].items()],
             "o": [[key, round(orb["x"]), round(orb["y"]), round(orb["vx"]), round(orb["vy"])]
                   for key, orb in game["orbs"].items()],
+            # id, kind (index in the rules), position, owner's slot
+            "t": [[key, list(R.TURRETS).index(turret["kind"]), round(turret["x"]), round(turret["y"]), turret["slot"]]
+                  for key, turret in game["turrets"].items()],
             "fx": list(effects),
         }
 
@@ -437,17 +511,22 @@ class PartySwarmwatch:
             if player["down"] or not player["fire"]:
                 continue
             upgrades = player["upgrades"]
-            player["cooldown"] = R.fire_ticks(upgrades) - 1
-            count = 1 + upgrades.get("multi", 0)
+            weapon = R.WEAPONS.get(player["weapon"], R.WEAPONS["blaster"])
+            player["cooldown"] = max(2, round(R.fire_ticks(upgrades) * weapon["rate"])) - 1
+            count = weapon["count"] + upgrades.get("multi", 0)
+            step = max(weapon["spread"], R.SPREAD)
+            speed = R.SHOT_SPEED * weapon["speed"]
             for index in range(count):
                 if len(game["shots"]) >= R.MAX_SHOTS:
                     break
-                angle = player["aim"] + R.SPREAD * (index - (count - 1) / 2)
+                angle = player["aim"] + step * (index - (count - 1) / 2)
                 game["shots"][self._next_id(game)] = {
-                    "x": player["x"], "y": player["y"], "vx": R.SHOT_SPEED * math.cos(angle),
-                    "vy": R.SHOT_SPEED * math.sin(angle), "slot": player["slot"], "ttl": R.SHOT_TICKS,
-                    "damage": R.shot_damage(upgrades), "pierce": upgrades.get("pierce", 0),
-                    "blast": upgrades.get("blast", 0), "hit": set(),
+                    "x": player["x"], "y": player["y"], "vx": speed * math.cos(angle),
+                    "vy": speed * math.sin(angle), "slot": player["slot"],
+                    "ttl": max(2, round(R.SHOT_TICKS * weapon["reach"])),
+                    "damage": R.shot_damage(upgrades) * weapon["damage"],
+                    "pierce": upgrades.get("pierce", 0) + weapon["pierce"],
+                    "blast": upgrades.get("blast", 0) + weapon["blast"], "hit": set(),
                 }
             effects.append(["s", player["slot"]])
 
@@ -523,6 +602,40 @@ class PartySwarmwatch:
                 shot["pierce"] -= 1
             if spent or shot["ttl"] <= 0 or not (-20 <= shot["x"] <= R.WIDTH + 20 and -20 <= shot["y"] <= R.HEIGHT + 20):
                 del game["shots"][key]
+
+    def _turrets_locked(self, game: dict, effects: list) -> None:
+        """Turrets shoot, pulse or heal on their own; the creatures ignore them."""
+        for key, turret in game["turrets"].items():
+            if turret["cooldown"]:
+                turret["cooldown"] -= 1
+                continue
+            stats = R.TURRETS[turret["kind"]]
+            near = [(math.hypot(enemy["x"] - turret["x"], enemy["y"] - turret["y"]), number)
+                    for number, enemy in game["enemies"].items()
+                    if math.hypot(enemy["x"] - turret["x"], enemy["y"] - turret["y"]) <= stats["range"]]
+            if stats["mode"] == "heal":
+                hurt = [player for _k, player in self._active_locked(game) if not player["down"]
+                        and player["hp"] < R.max_hp(player["upgrades"])
+                        and math.hypot(player["x"] - turret["x"], player["y"] - turret["y"]) <= stats["range"]]
+                if not hurt:
+                    continue
+                turret["cooldown"] = stats["every"] - 1
+                for player in hurt:
+                    player["hp"] = min(float(R.max_hp(player["upgrades"])), player["hp"] + stats["damage"])
+                effects.append(["u", key, 0, 0])
+                continue
+            if not near:
+                continue
+            turret["cooldown"] = stats["every"] - 1
+            if stats["mode"] == "pulse":
+                effects.append(["u", key, 0, 0])
+                for _distance, number in near:
+                    self._hit_locked(game, number, stats["damage"], turret["slot"], effects)
+                continue
+            _distance, number = min(near)
+            enemy = game["enemies"][number]
+            effects.append(["u", key, round(enemy["x"]), round(enemy["y"])])
+            self._hit_locked(game, number, stats["damage"], turret["slot"], effects)
 
     def _orbit_locked(self, game: dict, effects: list) -> None:
         for _key, player in self._active_locked(game):
@@ -665,7 +778,7 @@ class PartySwarmwatch:
             top = R.max_hp(player["upgrades"])
             # Whoever lies down gets up with half; the others heal a quarter.
             player["hp"] = top * 0.5 if player["down"] else min(float(top), player["hp"] + top * 0.25)
-            player.update(down=False, revive=0, picked=False, choices=R.offer(player["upgrades"], self._rng))
+            player.update(down=False, revive=0, picked=False, choices=self._offer_locked(game, player))
         effects.append(["w", game["wave"]])
         return True
 

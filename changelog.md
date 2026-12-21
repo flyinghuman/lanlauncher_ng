@@ -5,6 +5,19 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.043
+
+### 2026-12-21
+
+- LLNG-539: Settings: Library and Network & LAN show all fields instead of a "More" block; the LAN party admin and the kids list moved to the LAN server category, where Available games (now with a search field) and the kids list sit side by side; game folders LLNG already knows are no longer offered for sharing.
+- LLNG-538: Schedule: the fields of the entry editor line up and the floating party bar no longer covers the last fields.
+- LLNG-537: Glowtrail: the heat ends when every person is out, even if bots are still riding (nobody wins in that case).
+- LLNG-536: Swarm Watch has 20 waves instead of 15 (a queen in waves 5, 10, 15 and 20); the creatures were rescaled so the last wave is about as tough as the old wave 15.
+- LLNG-535: Both games show the upgrade tree in the lobby and after a game: three paths, what each step unlocks, one click to spend a point.
+- LLNG-534: Swarm Watch: five more weapons (shotgun, railgun, grenade launcher, burst gun, twin gun, switched with Q) and four turrets (sentry, pulse, lancer, medic) that stand where they were picked, unlocked by the tree.
+- LLNG-533: Bulwark: five more towers (mortar, sniper, flame, tesla, storm) and four more weapons (rail rifle, burst gun, flamethrower, arc caster), unlocked by the tree.
+- LLNG-532: Upgrade tree for Bulwark and Swarm Watch: every won round earns each player one point; a point unlocks the next step on one of three paths. Progress belongs to the player and is kept across rematches and restarts.
+
 ## 0.8.042
 
 ### 2026-12-21

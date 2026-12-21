@@ -82,7 +82,7 @@ The LAN party connection is the base for the planned party features, such as cha
 
 A global admin password lets a client help run the LAN party. There is no default password: until the server sets one under **Settings → LAN mode → LAN party** (6 to 64 characters), only the server machine has these rights.
 
-A client enters the password under **Settings → LAN mode → More → LAN party admin**. The device keeps the rights, also across restarts, until you log out there, the server changes or removes the password, or the server revokes the device. The lobby marks these participants with **Admin**.
+A client enters the password under **Settings → LAN server → LAN party admin**. The device keeps the rights, also across restarts, until you log out there, the server changes or removes the password, or the server revokes the device. The lobby marks these participants with **Admin**.
 
 The admin password is separate from the food admin password (default `lanfood`, entered under **Food admin** in the Food tab); each one is set and entered on its own. A device that logged in as admin can also run the food order and drinks tally, as listed below.
 
@@ -97,7 +97,7 @@ Admin rights include:
 - delete any shared file and change the total space and largest file size of the [shared files](#shared-files);
 - block and unblock devices.
 
-Admins find the file limits and the device list under **Settings → LAN mode → More → LAN party admin**; the server machine has the device list in the same place. A blocked device is cut off from the whole LAN party at once and loses its admin rights. Pairing again does not lift the block; **Unblock** restores access within a minute without pairing. Blocking affects the LAN party only, not game synchronisation the device already has access to.
+Admins find the file limits and the device list under **Settings → LAN server → LAN party admin**; the server machine has the device list in the same place. A blocked device is cut off from the whole LAN party at once and loses its admin rights. Pairing again does not lift the block; **Unblock** restores access within a minute without pairing. Blocking affects the LAN party only, not game synchronisation the device already has access to.
 
 Only the server machine can change the passwords and set the shared file folder. Admins cannot mute or block the server or each other. After 5 wrong attempts a device is locked for 5 minutes. The server stores only a salted hash, but like the rest of the party connection the password crosses the LAN unencrypted, so do not reuse an important password.
 
@@ -439,7 +439,17 @@ Between two waves is the **build phase** (75 seconds before the first wave, 45 a
 
 Big attackers burst into glowing **mana boxes** that fly off and stay where they land: a brute drops one (30 mana), a boss six (40 each), both adjusted by the host's setting. Walk over a box to collect it; the mana is yours, on top of the wave reward. Boxes stay until somebody takes them. **+50** next to a name passes mana on to a team mate. Players may join a running game and get the mana of the waves already played.
 
-![Bulwark lobby with the host's mana setting](../assets/screenshots/en/party-bulwark-lobby.webp)
+![Bulwark lobby with the host's mana setting and the upgrade tree](../assets/screenshots/en/party-bulwark-lobby.webp)
+
+**Upgrade tree (Bulwark and Swarm Watch):** every won round (all 20 waves) earns each player who stood to the end **one point**. Between two games, in the lobby and after a game, the tree shows three paths of three steps each; a point unlocks the next step of one path, and every step shows what it gives you. The points and unlocked steps belong to the player, survive rematches and restarts of the launcher (file `techtree.json` in the party folder), and a running game is no time to spend them.
+
+| Bulwark path | Step 1 | Step 2 | Step 3 |
+|---|---|---|---|
+| Artillery | Mortar tower (splash, ground) | Rail rifle (weapon) | Sniper tower (long range, hits flyers) |
+| Assault | Burst gun (weapon) | Flame tower (very short range) | Flamethrower (weapon, three streams) |
+| Arcane | Tesla tower (quick, hits flyers) | Arc caster (weapon, two shots) | Storm tower (splash, hits flyers) |
+
+The new towers get their own buttons in the shop and cost mana like the others; the weapons are bought with mana as well, but only players who unlocked them can. New kinds of towers and weapons never use a number key; **Q** also cycles through the weapons you own.
 
 A **shield** surrounds the core. Attackers stop at its surface and strike it until they are destroyed or the shield breaks; only then do they get through to the core. A shield that has not been hit for a while recharges, also between waves. Every player can pay the next **shield level** from their own mana at any time, for the whole team:
 
@@ -496,11 +506,19 @@ The 3D view needs WebGL 2; without it the launcher draws a flat map from above. 
 
 ![Swarm Watch: the first queen with her brood, the team spread over the arena](../assets/screenshots/en/party-swarmwatch.webp)
 
-A cooperative arena game for one to eight players. Everybody stands in one arena that is visible as a whole and holds out against **15 waves** of creatures coming in from the rim. In waves 5, 10 and 15 a **queen** leads the swarm. Bigger teams face more creatures and a tougher queen.
+A cooperative arena game for one to eight players. Everybody stands in one arena that is visible as a whole and holds out against **20 waves** of creatures coming in from the rim. In waves 5, 10, 15 and 20 a **queen** leads the swarm. Bigger teams face more creatures and a tougher queen.
 
 Whoever runs out of health lies on the floor: if a teammate stands next to them for about two seconds (green circle), they get up with 40 % health. With everybody down the match is lost. At the end of a wave the fallen get up with half their health and the others heal a quarter.
 
 ![Picking an upgrade after a wave](../assets/screenshots/en/party-swarmwatch-pick.webp)
+
+Swarm Watch has the same **upgrade tree** (see Bulwark), with weapons and turrets. **Q** or the buttons below the arena switch the weapon; a **turret** shows up as an extra upgrade after a wave once it is unlocked, stands where you stood when you picked it, shoots on its own until the round ends and cannot be hurt (two per kind and player at most).
+
+| Swarm Watch path | Step 1 | Step 2 | Step 3 |
+|---|---|---|---|
+| Firepower | Shotgun (five pellets, short range) | Sentry turret (shoots nearby creatures) | Railgun (slow, heavy, pierces) |
+| Ordnance | Grenade launcher (bursts on impact) | Pulse turret (hits everything around it) | Burst gun (very fast, weak shots) |
+| Support | Lancer turret (long range, heavy shots) | Medic turret (heals the team around it) | Twin gun (two parallel shots) |
 
 After every wave each player picks one of three **upgrades**, by click or with 1 to 3. The next wave starts when everybody has picked, at the latest after 25 seconds (the game then picks for those who did not).
 
@@ -645,7 +663,7 @@ A game is downloaded only when a player requests it and installed once the chann
 
 ## Resilio and LLNG Share network controls
 
-Under **Settings → Network and Service → More** the same two actions exist for both providers; starting and stopping the services and the status details are under **Sync & Provider**.
+Under **Settings → Network & LAN → Network and Service** the same two actions exist for both providers; starting and stopping the services and the status details are under **Sync & Provider**.
 
 The Settings actions **Resilio LAN Mode** and **Resilio Internet Mode** apply or remove host firewall restrictions for Resilio traffic. The Linux firewall action may ask for administrator authentication. On Windows, changing a public network profile to private requires administrator privileges.
 

@@ -979,6 +979,13 @@ class Application(ShareGamesMixin):
                 if repo is not None and is_server_inventory
                 else set()
             )
+            # Folders of games LLNG already knows are not offered for sharing (LLNG-539); what is
+            # shared already stays listed so it can be taken back.
+            known = (
+                repo.known_game_ids()
+                if repo is not None and is_server_inventory
+                else set()
+            )
             children = (
                 sorted(
                     (item for item in root.iterdir() if item.is_dir()),
@@ -1001,6 +1008,10 @@ class Application(ShareGamesMixin):
                 not GAME_ID_RE.fullmatch(game_id)
                 or game_id.casefold() in {"locallansync", "ng_provider"}
                 or child.name.casefold() in excluded
+                or (
+                    child.name.casefold() in known
+                    and child.name.casefold() not in shared_ids
+                )
             ):
                 continue
             folder = {

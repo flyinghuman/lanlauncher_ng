@@ -434,13 +434,19 @@ class PartyGlowtrail:
                     appeared.append(list(spot))
         game["tick"] += 1
         remaining = [key for key in alive if key not in crashed]
-        finished = len(remaining) <= 1
+        # The heat ends when one rider is left, or when every person is out and only bots are still riding.
+        people_left = any(not game["players"][key]["bot"] for key in remaining)
+        had_people = any(not player["bot"] for player in game["players"].values())
+        finished = len(remaining) <= 1 or (had_people and not people_left)
         if finished:
+            # Bots that outlast every person win nothing: no place, no win, no winner.
+            if len(remaining) <= 1:
+                for key in remaining:
+                    player = game["players"][key]
+                    player.update(place=1, wins=player["wins"] + 1)
+                    game["winner"] = player["name"]
             for key in remaining:
-                player = game["players"][key]
-                player.update(place=1, wins=player["wins"] + 1)
-                game["winner"] = player["name"]
-                if not player["bot"]:
+                if not game["players"][key]["bot"]:
                     self._playing(key, "")
             game["status"] = "finished"
         data = {

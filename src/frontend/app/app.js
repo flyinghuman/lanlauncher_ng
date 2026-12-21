@@ -5186,6 +5186,15 @@
     if (state.food) renderFood();
   }
 
+  // The two game lists (available games, kids list) sit side by side; the section shows when one of them does.
+  function syncGameListsSection() {
+    const section = document.getElementById("game-lists-section");
+    if (!section) return;
+    const blocks = [...section.querySelectorAll(".game-list-block")];
+    section.hidden = blocks.every((block) => block.hidden);
+    if (!section.hidden && !el.settingsSearch?.value) applySettingsFilter();
+  }
+
   // ---- global LAN party admin password (LLNG-368) ----
   function renderPartyAdminBox() {
     const box = document.getElementById("party-admin-box");
@@ -5197,6 +5206,9 @@
     // The server machine always has the rights and keeps its file settings elsewhere.
     const server = isPartyServer();
     document.getElementById("party-manage").hidden = !active || !isPartyAdmin();
+    const kidsBlock = document.getElementById("kids-games");
+    if (kidsBlock) kidsBlock.hidden = !active || !isPartyAdmin();
+    syncGameListsSection();
     document.getElementById("party-limits").hidden = server;
     // LLNG Headless (LLNG-510): the server has no window, its settings are changed from here.
     const remote = document.getElementById("server-remote");
@@ -6222,6 +6234,7 @@
     syncScheduleEditorKind();
     const form = scheduleNode("schedule-editor");
     form.hidden = false;
+    form.scrollIntoView?.({ block: "nearest" });
     scheduleNode("schedule-field-title").focus?.();
     loadTournaments().then(() => {
       // The list may have arrived after the form opened.
@@ -7860,6 +7873,9 @@
     ["kids-games-hint", "ui.kids_games_hint", "Devices set as a child only see these games. New games stay hidden until ticked here."],
     ["kids-games-search-label", "ui.downloads_search", "Search"],
     ["kids-games-save", "ui.kids_games_save", "Save kids list"],
+    ["game-lists-title", "ui.game_lists_title", "Game lists"],
+    ["lan-server-assets-search-label", "ui.downloads_search", "Search"],
+    ["lan-server-assets-save", "settings.lan_server_save", "Save server settings"],
     ["kids-mode-badge", "ui.kids_mode", "Kids mode"],
   ];
   let filesElementsBound = false;
@@ -8701,6 +8717,9 @@
     if (!el.lanServerSettingsSection) return;
     const visible = currentLanMode() === "server";
     el.lanServerSettingsSection.hidden = !visible;
+    const assetsBlock = document.getElementById("lan-server-assets-block");
+    if (assetsBlock) assetsBlock.hidden = !visible;
+    syncGameListsSection();
     if (visible && !state.lanServerSettings.settings) {
       loadLanServerSettings().catch(() => {});
     }
@@ -8765,14 +8784,31 @@
         state.locale,
       ) || gameId;
       label.append(checkbox, title);
+      label.dataset.search = title.textContent.toLowerCase();
       el.lanServerAssetsList.append(label);
     }
+    filterLanServerAssets();
     el.lanServerSettingsSave.classList.remove("is-dirty");
+    document.getElementById("lan-server-assets-save")?.classList.remove("is-dirty");
+  }
+
+  // The search only hides rows: ticks that are not saved yet stay as they are.
+  function filterLanServerAssets() {
+    const query = String(document.getElementById("lan-server-assets-search")?.value || "").trim().toLowerCase();
+    for (const label of el.lanServerAssetsList?.children || []) {
+      label.hidden = Boolean(query) && !String(label.dataset.search || "").includes(query);
+    }
+  }
+
+  function setLanServerStatus(text) {
+    el.lanServerSettingsStatus.textContent = text;
+    const assets = document.getElementById("lan-server-assets-status");
+    if (assets) assets.textContent = text;
   }
 
   async function loadLanServerSettings() {
     if (currentLanMode() !== "server") return;
-    el.lanServerSettingsStatus.textContent = t("settings.lan_server_loading", "Loading LAN server settings...");
+    setLanServerStatus(t("settings.lan_server_loading", "Loading LAN server settings..."));
     try {
       const payload = await apiGet("/settings/lan-server");
       const result = payload?.result || {};
@@ -8782,16 +8818,16 @@
         assets: Array.isArray(result.assets) ? result.assets : [],
       };
       renderLanServerSettings();
-      el.lanServerSettingsStatus.textContent = "";
+      setLanServerStatus("");
     } catch (_err) {
-      el.lanServerSettingsStatus.textContent = t("settings.lan_server_load_failed", "Could not load LAN server settings.");
+      setLanServerStatus(t("settings.lan_server_load_failed", "Could not load LAN server settings."));
     }
   }
 
   async function saveLanServerSettings() {
     if (currentLanMode() !== "server") return;
     if (String(state.settings.lan_mode || "client").toLowerCase() !== "server") {
-      el.lanServerSettingsStatus.textContent = t("settings.lan_server_save_server_first", "Save Server mode before publishing these settings.");
+      setLanServerStatus(t("settings.lan_server_save_server_first", "Save Server mode before publishing these settings."));
       return;
     }
     const links = [];
@@ -8806,7 +8842,9 @@
       .filter((checkbox) => !checkbox.checked)
       .map((checkbox) => checkbox.dataset.gameId);
     el.lanServerSettingsSave.disabled = true;
-    el.lanServerSettingsStatus.textContent = t("settings.lan_server_saving", "Saving and sharing LAN server settings...");
+    const assetsSave = document.getElementById("lan-server-assets-save");
+    if (assetsSave) assetsSave.disabled = true;
+    setLanServerStatus(t("settings.lan_server_saving", "Saving and sharing LAN server settings..."));
     try {
       const payload = await apiPost("/settings/lan-server", {
         lan_title: String(el.lanServerTitle.value || "").trim(),
@@ -8821,12 +8859,14 @@
       if (!result.ok) throw new Error(String(result.message || "lan_settings_save_failed"));
       state.lanServerSettings.settings = result.settings || {};
       el.lanServerSettingsSave.classList.remove("is-dirty");
-      el.lanServerSettingsStatus.textContent = t("settings.lan_server_saved", "LAN server settings saved and shared.");
+      document.getElementById("lan-server-assets-save")?.classList.remove("is-dirty");
+      setLanServerStatus(t("settings.lan_server_saved", "LAN server settings saved and shared."));
       await loadLauncherSite();
     } catch (_err) {
-      el.lanServerSettingsStatus.textContent = t("settings.lan_server_save_failed", "Could not save LAN server settings. Check the URLs and try again.");
+      setLanServerStatus(t("settings.lan_server_save_failed", "Could not save LAN server settings. Check the URLs and try again."));
     } finally {
       el.lanServerSettingsSave.disabled = false;
+      if (assetsSave) assetsSave.disabled = false;
     }
   }
 
@@ -11098,6 +11138,7 @@
           { en: asset?.title_en, de: asset?.title_de },
           state.locale,
         ) || String(asset?.game_id || "");
+        checkbox.parentElement.dataset.search = title.textContent.toLowerCase();
       }
     }
     el.labelStorage.textContent =
@@ -14517,7 +14558,7 @@
       }
       // Only fields saved by "Save Settings" mark it dirty; the other sections
       // (appearance, pairing, party admin, providers, LAN server) save themselves.
-      if (target.closest("#settings-search, #settings-section-appearance, #lan-discovery-section, #lan-pair-server-section, #lan-server-settings-section, #party-admin-box, .extra-sync, #status-lan-games-section")) {
+      if (target.closest("#settings-search, #settings-section-appearance, #lan-discovery-section, #lan-pair-server-section, #lan-server-settings-section, #game-lists-section, #party-admin-box, .extra-sync, #status-lan-games-section")) {
         return;
       }
       setSettingsDirty(true);
@@ -14533,10 +14574,16 @@
     const markLanSettingsDirty = (event) => {
       if (event.target.closest("#lan-server-settings-section")) {
         el.lanServerSettingsSave?.classList.add("is-dirty");
+      } else if (event.target.closest("#lan-server-assets-block") && event.target.type !== "search") {
+        document.getElementById("lan-server-assets-save")?.classList.add("is-dirty");
       }
     };
     el.lanServerSettingsSection?.addEventListener("input", markLanSettingsDirty);
     el.lanServerSettingsSection?.addEventListener("change", markLanSettingsDirty);
+    const assetsBlock = document.getElementById("lan-server-assets-block");
+    assetsBlock?.addEventListener("change", markLanSettingsDirty);
+    document.getElementById("lan-server-assets-search")?.addEventListener("input", filterLanServerAssets);
+    document.getElementById("lan-server-assets-save")?.addEventListener("click", () => saveLanServerSettings());
 
     el.searchInput.addEventListener("input", async (event) => {
       state.query = event.target.value.trim();

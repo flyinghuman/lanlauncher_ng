@@ -317,17 +317,15 @@ SHOTS: dict[str, tuple[str, float]] = {
     "settings-network": (_SETTINGS.format(category="network"), 1.2),
     # Devices and the kids list in the LAN party admin box (LLNG-475).
     "settings-kids": (
-        _SETTINGS.format(category="network")
-        + "document.querySelector('[data-settings-more=\"party-admin\"]').open=true;"
-        "await new Promise(r=>setTimeout(r,800));"
-        "document.getElementById('party-devices-title').scrollIntoView();",
+        _SETTINGS.format(category="server")
+        + "await new Promise(r=>setTimeout(r,800));"
+        "document.getElementById('game-lists-title').scrollIntoView();",
         1.2,
     ),
     # The server settings a client shows for a headless server (LLNG-510); the demo is a server, so the box is shown by hand.
     "settings-headless": (
-        _SETTINGS.format(category="network")
-        + "document.querySelector('[data-settings-more=\"party-admin\"]').open=true;"
-        "await new Promise(r=>setTimeout(r,800));"
+        _SETTINGS.format(category="server")
+        + "await new Promise(r=>setTimeout(r,800));"
         "const box=document.getElementById('server-remote');box.hidden=false;"
         "document.getElementById('server-remote-nickname').value='LLNG LAN-Box';"
         "document.getElementById('server-remote-library').value='/srv/lan';"

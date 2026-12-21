@@ -6,6 +6,7 @@
   const NODE = typeof module !== "undefined" && module.exports;
   const Controls = NODE ? require("./controls.js") : window.MinigameControls;
   const Core = NODE ? require("./bulwark-core.js") : window.BulwarkCore;
+  const Tree = NODE ? require("./techtree.js") : window.MinigameTechTree;
   const playSound = (name) => { if (!NODE) window.MinigameSound?.play(name); };
 
   // Show the others this far in the past; snapshots arrive every 100 ms.
@@ -31,13 +32,24 @@
     ["wall", "ui.bulwark_tool_wall", "Wall"], ["gun", "ui.bulwark_tool_gun", "Gun tower"],
     ["cannon", "ui.bulwark_tool_cannon", "Cannon"], ["frost", "ui.bulwark_tool_frost", "Frost tower"],
     ["upgrade", "ui.bulwark_tool_upgrade", "Upgrade"], ["sell", "ui.bulwark_tool_sell", "Sell"],
+    // Unlocked by the upgrade tree (LLNG-532); they have no number key.
+    ["mortar", "ui.techtree_item_mortar", "Mortar tower"], ["sniper", "ui.techtree_item_sniper", "Sniper tower"],
+    ["flame", "ui.techtree_item_flame", "Flame tower"], ["tesla", "ui.techtree_item_tesla", "Tesla tower"],
+    ["storm", "ui.techtree_item_storm", "Storm tower"],
   ];
+  const NUMBERED_TOOLS = 6;
   const WEAPONS = [
     ["carbine", "ui.bulwark_weapon_carbine", "Carbine"], ["scatter", "ui.bulwark_weapon_scatter", "Scatter gun"],
     ["launcher", "ui.bulwark_weapon_launcher", "Launcher"],
+    ["burst", "ui.techtree_item_burst", "Burst gun"], ["rail", "ui.techtree_item_rail", "Rail rifle"],
+    ["flamer", "ui.techtree_item_flamer", "Flamethrower"], ["arc", "ui.techtree_item_arc", "Arc caster"],
   ];
   const CAMERA_TEXT = { follow: ["ui.bulwark_camera_follow", "Follow camera"], map: ["ui.bulwark_camera_map", "Whole map"] };
-  const TOWER_COLOURS = { gun: [1, 0.8, 0.3], cannon: [1, 0.45, 0.2], frost: [0.45, 0.85, 1] };
+  const TOWER_COLOURS = {
+    gun: [1, 0.8, 0.3], cannon: [1, 0.45, 0.2], frost: [0.45, 0.85, 1], mortar: [0.8, 0.55, 0.3], sniper: [0.9, 0.9, 1],
+    flame: [1, 0.35, 0.1], tesla: [0.6, 0.6, 1], storm: [0.75, 0.45, 1],
+  };
+  const STRUCTURE_ORDER = ["wall", "gun", "cannon", "frost", "mortar", "sniper", "flame", "tesla", "storm"];
   const WATER_COLOUR = [0.3, 0.7, 1];
   const KEY_AXES = { a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0], w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1] };
 
@@ -224,7 +236,7 @@
           const key = Core.cellKey(x, y);
           scene.towerAim.set(key, Math.atan2(ey / 10 - y - 0.5, ex / 10 - x - 0.5));
           scene.recoil.set(key, born);
-          const colour = kids() ? WATER_COLOUR : TOWER_COLOURS[["wall", "gun", "cannon", "frost"][kind]] || TOWER_COLOURS.gun;
+          const colour = kids() ? WATER_COLOUR : TOWER_COLOURS[STRUCTURE_ORDER[kind]] || TOWER_COLOURS.gun;
           scene.effects.push({ type: "beam", from: [x + 0.5, 0.86, y + 0.5], to: [ex / 10, 0.6, ey / 10], colour, born, life: kind === 2 ? 150 : 80 });
         } else if (type === "f") {
           const [x, y, reach] = args;
@@ -581,7 +593,7 @@
         context.fillRect(left + x0 * cell, top + y0 * cell, (x1 - x0 + 1) * cell, (y1 - y0 + 1) * cell);
       }
       for (const route of board.routes) for (const [x, y] of route) rect(x + 0.5, y + 0.5, 0.3, "#6b4a2a");
-      for (const item of board.structures.values()) rect(item.x + 0.5, item.y + 0.5, 0.9, { wall: "#8a857c", gun: "#ffcc4d", cannon: "#ff7a33", frost: "#73d9ff" }[item.kind]);
+      for (const item of board.structures.values()) rect(item.x + 0.5, item.y + 0.5, 0.9, { wall: "#8a857c", gun: "#ffcc4d", cannon: "#ff7a33", frost: "#73d9ff", mortar: "#cc8c4d", sniper: "#e6e6ff", flame: "#ff5a1a", tesla: "#9999ff", storm: "#bf73ff" }[item.kind]);
       rect(16, 12, 2, "#59e8ff");
       if (shared.round?.shield > 0) {
         context.strokeStyle = `rgba(110,220,255,${0.25 + 0.6 * (shared.round.shield / shared.round.shield_max)})`;
@@ -661,6 +673,35 @@
       if (hud.textContent !== line) hud.textContent = line;
     }
 
+    // The towers and weapons the player may use: the plain ones and what the tree unlocked.
+    function unlockedNames(mine) {
+      const names = new Set([...(shared.rules?.base_structures || []), ...(shared.rules?.base_weapons || []), "upgrade", "sell"]);
+      for (const node of shared.rules?.tree || []) {
+        if ((mine?.unlocked || []).includes(node.id)) names.add(node.unlocks[1]);
+      }
+      return names;
+    }
+
+    // The tree is shown between two games: in the lobby and after a game (LLNG-532).
+    function renderTree() {
+      const round = shared.round;
+      const mine = me();
+      const box = node("bulwark-tree");
+      const open = Boolean(round && shared.rules?.tree && ["lobby", "finished"].includes(round.status) && mine);
+      box.hidden = !open;
+      if (!open) {
+        box.dataset.key = "";
+        return;
+      }
+      const key = JSON.stringify([mine.points, mine.unlocked, kids()]);
+      if (box.dataset.key === key) return;
+      box.dataset.key = key;
+      Tree.render(box, {
+        tree: shared.rules.tree, unlocked: mine.unlocked || [], points: mine.points || 0, canSpend: true, t,
+        onUnlock: (nodeId) => action("unlock", { node: nodeId }),
+      });
+    }
+
     function renderShop() {
       const round = shared.round;
       const mine = me();
@@ -668,15 +709,18 @@
       shop.hidden = !playing();
       if (shop.hidden || !shared.rules) return;
       const fill = Controls.fill;
+      const known = unlockedNames(mine);
       TOOLS.forEach(([name, key, fallback], index) => {
         const button = node(`bulwark-tool-${name}`);
         const price = shared.rules.structures[name]?.cost;
-        button.textContent = `${index + 1} ${t(key, fallback)}${price ? ` (${price})` : ""}`;
+        button.hidden = !(index < NUMBERED_TOOLS || known.has(name));
+        button.textContent = `${index < NUMBERED_TOOLS ? `${index + 1} ` : ""}${t(key, fallback)}${price ? ` (${price})` : ""}`;
         button.disabled = round.phase !== "build" && name !== "upgrade";
         button.setAttribute("aria-pressed", String(scene.tool === name));
       });
       for (const [name, key, fallback] of WEAPONS) {
         const button = node(`bulwark-weapon-${name}`);
+        button.hidden = !(shared.rules.base_weapons.includes(name) || known.has(name));
         const price = shared.rules.weapons[name].price;
         button.textContent = mine.owned.includes(name) ? t(key, fallback) : `${t(key, fallback)} (${price})`;
         button.setAttribute("aria-pressed", String(mine.weapon === name));
@@ -769,6 +813,7 @@
         stop: active && canSteer(), reset: (active || status === "finished") && canSteer(),
       });
       renderShop();
+      renderTree();
       renderPlayers();
       ctx.setBadge(status === "lobby" && !mine ? String(round.players.length) : "");
     }
@@ -790,7 +835,7 @@
       }
       if (!ctx.isActive() || !playing() || event.ctrlKey || event.altKey || event.metaKey) return;
       if (event.target.closest?.("input, textarea, select")) return;
-      const tool = TOOLS[Number(key) - 1];
+      const tool = Number(key) >= 1 && Number(key) <= NUMBERED_TOOLS ? TOOLS[Number(key) - 1] : null;
       if (KEY_AXES[key]) input.held.add(key);
       else if (key === " ") { if (!event.repeat) jump(); }
       else if (key === "+" || key === "-") zoom(key === "+" ? 1 / 1.2 : 1.2);

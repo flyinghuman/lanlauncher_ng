@@ -12,7 +12,7 @@ import math
 
 WIDTH = 960
 HEIGHT = 640
-MAX_WAVE = 15
+MAX_WAVE = 20
 BOSS_EVERY = 5
 MAX_ALIVE = 140
 MAX_SHOTS = 320
@@ -71,6 +71,41 @@ UPGRADES = {
 }
 CHOICES = 3
 
+# Weapons of the upgrade tree (LLNG-532): factors on damage, ticks between shots (rate) and life of a shot (reach),
+# shots per trigger pull with the angle between them, plus extra piercing and blast levels.
+WEAPONS = {
+    "blaster": {"damage": 1.0, "rate": 1.0, "reach": 1.0, "speed": 1.0, "count": 1, "spread": 0.0, "pierce": 0, "blast": 0},
+    "shotgun": {"damage": 0.5, "rate": 1.7, "reach": 0.6, "speed": 1.0, "count": 5, "spread": 0.2, "pierce": 0, "blast": 0},
+    "railgun": {"damage": 4.0, "rate": 3.2, "reach": 1.0, "speed": 1.6, "count": 1, "spread": 0.0, "pierce": 4, "blast": 0},
+    "grenade": {"damage": 2.0, "rate": 2.6, "reach": 1.1, "speed": 0.8, "count": 1, "spread": 0.0, "pierce": 0, "blast": 2},
+    "burst": {"damage": 0.45, "rate": 0.45, "reach": 0.9, "speed": 1.1, "count": 1, "spread": 0.0, "pierce": 0, "blast": 0},
+    "twin": {"damage": 0.8, "rate": 0.9, "reach": 1.0, "speed": 1.0, "count": 2, "spread": 0.07, "pierce": 0, "blast": 0},
+}
+BASE_WEAPONS = ("blaster",)
+# Turrets stand where the player stood when picking them and shoot on their own until the round ends.
+# range, damage, ticks between two actions, what it does ("shot" a single target, "pulse" all around, "heal" the team).
+TURRETS = {
+    "sentry": {"range": 230, "damage": 6.0, "every": 8, "mode": "shot"},
+    "pulse": {"range": 95, "damage": 14.0, "every": 30, "mode": "pulse"},
+    "lancer": {"range": 340, "damage": 34.0, "every": 28, "mode": "shot"},
+    "medic": {"range": 90, "damage": 5.0, "every": 20, "mode": "heal"},
+}
+TURRET_LIMIT = 2
+TURRET_PREFIX = "turret_"
+
+# The upgrade tree: a tree point per won round (see techtree.py); a node unlocks a weapon or a turret kind.
+TREE = (
+    {"id": "firepower1", "branch": "firepower", "tier": 1, "requires": "", "unlocks": ("weapon", "shotgun")},
+    {"id": "firepower2", "branch": "firepower", "tier": 2, "requires": "firepower1", "unlocks": ("turret", "sentry")},
+    {"id": "firepower3", "branch": "firepower", "tier": 3, "requires": "firepower2", "unlocks": ("weapon", "railgun")},
+    {"id": "ordnance1", "branch": "ordnance", "tier": 1, "requires": "", "unlocks": ("weapon", "grenade")},
+    {"id": "ordnance2", "branch": "ordnance", "tier": 2, "requires": "ordnance1", "unlocks": ("turret", "pulse")},
+    {"id": "ordnance3", "branch": "ordnance", "tier": 3, "requires": "ordnance2", "unlocks": ("weapon", "burst")},
+    {"id": "support1", "branch": "support", "tier": 1, "requires": "", "unlocks": ("turret", "lancer")},
+    {"id": "support2", "branch": "support", "tier": 2, "requires": "support1", "unlocks": ("turret", "medic")},
+    {"id": "support3", "branch": "support", "tier": 3, "requires": "support2", "unlocks": ("weapon", "twin")},
+)
+
 
 def clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
@@ -107,14 +142,17 @@ def step_player(x: float, y: float, mx: float, my: float, speed: float, dt: floa
     return x, y
 
 
-def offer(upgrades: dict, rng) -> list[str]:
-    """The upgrades a player may choose from after a wave."""
+def offer(upgrades: dict, rng, turrets=()) -> list[str]:
+    """The upgrades a player may choose from after a wave; ``turrets`` are the kinds unlocked by the tree."""
     free = [name for name, limit in UPGRADES.items() if not limit or upgrades.get(name, 0) < limit]
+    free += [TURRET_PREFIX + kind for kind in turrets
+             if kind in TURRETS and upgrades.get(TURRET_PREFIX + kind, 0) < TURRET_LIMIT]
     return rng.sample(free, min(CHOICES, len(free)))
 
 
 def hp_scale(wave: int) -> float:
-    return 1 + 0.18 * (wave - 1) + 0.022 * (wave - 1) ** 2
+    # Wave 20 lands about where wave 15 used to be (twenty waves, LLNG-532).
+    return 1 + 0.15 * (wave - 1) + 0.012 * (wave - 1) ** 2
 
 
 def boss_scale(players: int) -> float:
@@ -129,7 +167,7 @@ def spawn_gap(wave: int, players: int) -> int:
 
 def wave_queue(wave: int, players: int, rng) -> list[str]:
     """The creatures of a wave in the order they appear; bigger teams face more."""
-    count = round((9 + 3.5 * wave) * (0.4 + 0.6 * max(1, players)))
+    count = round((9 + 3.0 * wave) * (0.4 + 0.6 * max(1, players)))
     kinds, weights = ["drone"], [10]
     for kind, first, weight in (("dart", 2, 4), ("spitter", 3, 3), ("tank", 4, 2), ("splitter", 6, 3)):
         if wave >= first:

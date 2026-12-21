@@ -6,6 +6,7 @@
   const NODE = typeof module !== "undefined" && module.exports;
   const Controls = NODE ? require("./controls.js") : window.MinigameControls;
   const Core = NODE ? require("./swarmwatch-core.js") : window.SwarmwatchCore;
+  const Tree = NODE ? require("./techtree.js") : window.MinigameTechTree;
   const playSound = (name) => { if (!NODE) window.MinigameSound?.play(name); };
 
   // Show the others this far in the past; snapshots arrive every 100 ms.
@@ -16,12 +17,12 @@
   const STAGE_BOTTOM_PX = 44;
 
   const STATIC_TEXT = [
-    ["swarmwatch-rules", "ui.swarmwatch_rules", "Hold out together against 15 waves. Shoot the creatures, help fallen teammates up by standing next to them, and pick an upgrade after every wave. Every fifth wave brings a queen."],
+    ["swarmwatch-rules", "ui.swarmwatch_rules", "Hold out together against 20 waves. Shoot the creatures, help fallen teammates up by standing next to them, and pick an upgrade after every wave. Every fifth wave brings a queen."],
     ["swarmwatch-create", "ui.swarmwatch_create", "Open a game"], ["swarmwatch-join", "ui.swarmwatch_join", "Join"],
     ["swarmwatch-leave", "ui.swarmwatch_leave", "Leave"], ["swarmwatch-start", "ui.swarmwatch_start", "Start"],
     ["swarmwatch-rematch", "ui.swarmwatch_rematch", "Play again"],
     ["swarmwatch-players-label", "ui.swarmwatch_players", "The watch"],
-    ["swarmwatch-keys", "ui.swarmwatch_keys", "WASD or arrows move, the mouse aims, hold its button to fire, space dashes. 1–3 pick an upgrade."],
+    ["swarmwatch-keys", "ui.swarmwatch_keys", "WASD or arrows move, the mouse aims, hold its button to fire, space dashes. 1–3 pick an upgrade, Q switches the weapon."],
   ];
   const UPGRADES = {
     damage: ["Damage", "Your shots hit 25 % harder."],
@@ -36,6 +37,9 @@
     dash: ["Quick dash", "The dash is ready sooner."],
     medic: ["Medic", "You help others up faster and with more health."],
   };
+  // Turrets of the upgrade tree (LLNG-532), in the order of the server's rules; picking one sets it down where you stand.
+  const TURRETS = ["sentry", "pulse", "lancer", "medic"];
+  const TURRET_COLOURS = { sentry: "#ffd24a", pulse: "#ff7a3b", lancer: "#7ad7ff", medic: "#7dff9a" };
   const KEY_AXES = { a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0], w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1] };
 
   // ---- pure helpers (tested in Node) ----
@@ -93,7 +97,7 @@
     const self = { x: 0, y: 0, aim: 0, history: [], lag: 100, known: false, dashUntil: 0, dashReady: 0 };
     const input = { held: new Set(), mouse: null, firing: false, dash: 0, seq: 0, sent: "", sentAt: 0, sentTimes: new Map() };
     const scene = {
-      ctx2d: null, frame: 0, last: 0, sparks: [], rings: [], angles: new Map(), message: "",
+      ctx2d: null, frame: 0, last: 0, sparks: [], rings: [], beams: [], angles: new Map(), message: "",
       phaseEnd: 0, resumeEnd: 0, hurtUntil: 0, offered: "",
     };
     let controls = null;
@@ -152,11 +156,11 @@
         return;
       }
       const previous = shared.round;
-      shared = { round: result.round, clientId: result.client_id, canManage: Boolean(result.can_manage) };
+      shared = { round: result.round, clientId: result.client_id, canManage: Boolean(result.can_manage), rules: result.rules || null };
       const round = shared.round;
       if (previous?.id !== round?.id) {
         snapshots = [];
-        scene.sparks = []; scene.rings = []; scene.angles.clear();
+        scene.sparks = []; scene.rings = []; scene.beams = []; scene.angles.clear();
         self.known = false;
       }
       if (result.snapshot) applySnapshot(result.snapshot);
@@ -234,6 +238,14 @@
           sound("pickup");
         } else if (type === "w") {
           sound("point");
+        } else if (type === "u") {
+          // A turret acted: a line to its target, a ring for a pulse or a heal.
+          const [id, x, y] = args;
+          const turret = latest()?.turrets.find((item) => item.id === id);
+          if (!turret) continue;
+          const colour = TURRET_COLOURS[TURRETS[turret.kind]] || "#ffd24a";
+          if (x || y) scene.beams.push({ x1: turret.x, y1: turret.y, x2: x, y2: y, colour, born: performance.now(), life: 120 });
+          else ringAt(turret.x, turret.y, TURRETS[turret.kind] === "medic" ? 60 : 90, colour, 300);
         }
       }
     }
@@ -379,6 +391,27 @@
       if (scene.angles.size > 600) scene.angles.clear();
     }
 
+    // A turret is a round base in its owner's colour with a coloured core for its kind.
+    function drawTurrets(g, newest, now) {
+      const child = kids();
+      for (const turret of newest.turrets) {
+        const kind = TURRETS[turret.kind];
+        g.fillStyle = "rgba(10,18,30,0.85)";
+        g.beginPath(); g.arc(turret.x, turret.y, 14, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = Core.playerColour(turret.slot);
+        g.lineWidth = 3;
+        g.beginPath(); g.arc(turret.x, turret.y, 14, 0, Math.PI * 2); g.stroke();
+        g.fillStyle = TURRET_COLOURS[kind] || "#ffd24a";
+        g.beginPath();
+        if (child) g.arc(turret.x, turret.y, 6 + Math.sin(now / 300 + turret.id), 0, Math.PI * 2);
+        else if (kind === "medic") { g.rect(turret.x - 2.5, turret.y - 7, 5, 14); g.rect(turret.x - 7, turret.y - 2.5, 14, 5); }
+        else if (kind === "pulse") g.arc(turret.x, turret.y, 7, 0, Math.PI * 2);
+        else if (kind === "lancer") { g.moveTo(turret.x, turret.y - 9); g.lineTo(turret.x + 6, turret.y + 7); g.lineTo(turret.x - 6, turret.y + 7); g.closePath(); }
+        else g.rect(turret.x - 6, turret.y - 6, 12, 12);
+        g.fill();
+      }
+    }
+
     function drawPlayers(g, now, scale, poses) {
       const child = kids();
       const time = now / 1000;
@@ -461,8 +494,17 @@
         const [x, y] = Core.flying(item, elapsed);
         stamp(g, orb, x, y, 36, 36, 0);
       }
+      drawTurrets(g, newest, now);
       drawPlayers(g, now, scale, poses);
 
+      scene.beams = scene.beams.filter((beam) => now - beam.born < beam.life);
+      for (const beam of scene.beams) {
+        g.globalAlpha = 1 - (now - beam.born) / beam.life;
+        g.strokeStyle = beam.colour;
+        g.lineWidth = 3;
+        g.beginPath(); g.moveTo(beam.x1, beam.y1); g.lineTo(beam.x2, beam.y2); g.stroke();
+      }
+      g.globalAlpha = 1;
       scene.rings = scene.rings.filter((ring) => now - ring.born < ring.life);
       for (const ring of scene.rings) {
         const age = Math.max(0, (now - ring.born) / ring.life);
@@ -593,6 +635,52 @@
       }
     }
 
+    // The weapons the player may use: the blaster and what the upgrade tree unlocked.
+    function weaponsOf(mine) {
+      const names = new Set(shared.rules?.base_weapons || ["blaster"]);
+      for (const step of shared.rules?.tree || []) {
+        if (step.unlocks[0] === "weapon" && (mine?.unlocked || []).includes(step.id)) names.add(step.unlocks[1]);
+      }
+      return (shared.rules?.weapons || []).filter((name) => names.has(name));
+    }
+
+    function renderWeapons() {
+      const box = node("swarmwatch-weapons");
+      const mine = me();
+      const names = mine && shared.round?.status !== "lobby" ? weaponsOf(mine) : [];
+      box.hidden = names.length < 2;
+      const key = JSON.stringify([names, mine?.weapon, kids()]);
+      if (box.hidden || box.dataset.key === key) return;
+      box.dataset.key = key;
+      const label = document.createElement("span");
+      label.textContent = t("ui.swarmwatch_weapon_label", "Weapon (Q)");
+      box.replaceChildren(label, ...names.map((name) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = name === "blaster" ? t("ui.swarmwatch_weapon_blaster", "Blaster") : t(`ui.techtree_item_${name}`, name);
+        button.setAttribute("aria-pressed", String(mine.weapon === name));
+        button.addEventListener("click", () => action("arm", { weapon: name }));
+        return button;
+      }));
+    }
+
+    // The tree is shown between two games: in the lobby and after a game (LLNG-532).
+    function renderTree() {
+      const round = shared.round;
+      const mine = me();
+      const box = node("swarmwatch-tree");
+      const open = Boolean(round && shared.rules?.tree && ["lobby", "finished"].includes(round.status) && mine);
+      box.hidden = !open;
+      if (!open) { box.dataset.key = ""; return; }
+      const key = JSON.stringify([mine.points, mine.unlocked, kids()]);
+      if (box.dataset.key === key) return;
+      box.dataset.key = key;
+      Tree.render(box, {
+        tree: shared.rules.tree, unlocked: mine.unlocked || [], points: mine.points || 0, canSpend: true, t,
+        onUnlock: (nodeId) => action("unlock", { node: nodeId }),
+      });
+    }
+
     function render() {
       const round = shared.round;
       const mine = me();
@@ -610,6 +698,8 @@
         stop: active && canSteer(), reset: (active || status === "finished") && canSteer(),
       });
       renderPick();
+      renderTree();
+      renderWeapons();
       renderPlayers();
       ctx.setBadge(status === "lobby" && !mine ? String(round.players.length) : "");
     }
@@ -633,6 +723,11 @@
       if (KEY_AXES[key]) input.held.add(key);
       else if (key === " ") { if (!event.repeat) dash(); }
       else if (["1", "2", "3"].includes(key) && shared.round.phase === "pick") { if (!event.repeat) pick(Number(key) - 1); }
+      else if (key === "q") {
+        if (event.repeat) return;
+        const names = weaponsOf(me());
+        if (names.length > 1) action("arm", { weapon: names[(names.indexOf(me().weapon) + 1) % names.length] });
+      }
       else return;
       event.preventDefault();
     }

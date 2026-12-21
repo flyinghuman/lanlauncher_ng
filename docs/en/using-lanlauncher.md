@@ -84,7 +84,7 @@ To stop offering a game, choose **Keep local** for its folder. Clients stop seei
 
 ![Devices and the kids list in the LAN party admin settings](../assets/screenshots/en/settings-kids.webp)
 
-Every device counts as an adult's until it is set as a child's. Open **Settings → Network & LAN → More** on the server, or on a client after logging in with the LAN party admin password.
+Every device counts as an adult's until it is set as a child's. Open **Settings → LAN server** on the server, or on a client after logging in with the LAN party admin password.
 
 1. Under **Kids list**, tick the games children may see and choose **Save kids list**. There is one list for all children. A new game stays hidden from them until you tick it.
 2. Under **Devices**, choose **Set as child** for the device. **Set as adult** undoes it. The server and your own device cannot be set as a child, and only the server can do this to a device with an admin login.
@@ -101,7 +101,7 @@ Choose **Add local game** in the catalog and enter a unique ID, title, and optio
 
 ![Profile & look settings with effect options](../assets/screenshots/en/settings-look.webp)
 
-The side navigation groups the views into **Play**, **Party** (only during a LAN party) and **System**; the arrow at the bottom collapses it to icons. The small panel above it shows how many players are online and playing, how many gigabytes of games the party devices hold and can share, and the current traffic. Sync status, traffic and the provider consoles are under **Sync & providers**. The graph behind the top bar shows recent network and disk traffic; click the speed readout to switch between lines and bars. **Settings** has categories on the left and a search field at the top. Rarely used options, such as Proton paths, Resilio modes and the prerequisite installers, are folded under **More**; a search opens them when they match.
+The side navigation groups the views into **Play**, **Party** (only during a LAN party) and **System**; the arrow at the bottom collapses it to icons. The small panel above it shows how many players are online and playing, how many gigabytes of games the party devices hold and can share, and the current traffic. Sync status, traffic and the provider consoles are under **Sync & providers**. The graph behind the top bar shows recent network and disk traffic; click the speed readout to switch between lines and bars. **Settings** has categories on the left and a search field at the top. Only the rarely used Proton and runtime paths are folded under **More**; a search opens them when they match. On the server, **LAN server** holds the LAN party admin and the lists of available games and kids games side by side.
 
 **Settings → Profile & look → Interface & effects** controls the animations: effect quality (High, Low, Off), accent colour, seasonal effects (snow in December, New Year countdown and fireworks, Halloween, Easter), interface sounds, the jukebox spectrum, the network graph, the cursor trail, gamepad control, the boot sequence and **Reduce motion**. Changes apply at once and are kept per device. Animations pause on their own while the launcher window is in the background, for example while a game runs; choose **Low** or **Off** on weak hardware.
 

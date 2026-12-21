@@ -21,6 +21,7 @@ from typing import Callable
 
 from src.core.party import bulwark_rules as R
 from src.core.party import gameflow
+from src.core.party import techtree
 from src.core.party.identity import PartyClient
 from src.core.party.service import PartyService
 
@@ -56,8 +57,10 @@ class PartyBulwark:
         clock: Callable[[], float] = time.monotonic,
         start_loop: Callable[[Callable[[], None]], None] = _start_thread,
         rng: random.Random | None = None,
+        tech: techtree.TechStore | None = None,
     ) -> None:
         # record_win: every minigame gets it; a cooperative game has no loser to enter.
+        self._tech_store = tech
         self._service = service
         self._playing = playing
         self._clock = clock
@@ -82,6 +85,7 @@ class PartyBulwark:
             ("bulwark.power", self._power),
             ("bulwark.gift", self._gift),
             ("bulwark.shield", self._upgrade_shield),
+            ("bulwark.unlock", self._unlock),
             ("bulwark.configure", self._configure),
             ("bulwark.ready", self._ready),
             ("bulwark.pause", self._pause),
@@ -91,13 +95,42 @@ class PartyBulwark:
             service.register_game_action(name, handler)
         service.add_offline_listener(self._offline)
 
+    # -- upgrade tree (LLNG-532) ------------------------------------------------
+    @property
+    def _tech(self) -> techtree.TechStore:
+        return self._tech_store or techtree.shared()
+
+    def _may_build_locked(self, client_id: str, kind: str) -> bool:
+        if kind in R.BASE_STRUCTURES:
+            return True
+        return kind in techtree.unlocked_names(R.TREE, self._tech.unlocked("bulwark", client_id), "structure")
+
+    def _may_arm_locked(self, client_id: str, weapon: str) -> bool:
+        if weapon in R.BASE_WEAPONS:
+            return True
+        return weapon in techtree.unlocked_names(R.TREE, self._tech.unlocked("bulwark", client_id), "weapon")
+
+    def _unlock(self, client: PartyClient, payload: dict) -> dict:
+        """Spend a tree point; possible before and after a game, never while it runs."""
+        with self._lock:
+            game = self._current_locked(payload, "lobby", "finished")
+            if client.client_id not in game["players"]:
+                return {"ok": False, "message": "party_bulwark_not_playing"}
+            try:
+                self._tech.unlock("bulwark", client.client_id, R.TREE, payload.get("node"))
+            except techtree.TechTreeError as error:
+                return {"ok": False, "message": str(error)}
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
     # -- views ----------------------------------------------------------------
     def _players_locked(self, game: dict) -> list[dict]:
         entries = []
         for client_id, player in sorted(game["players"].items(), key=lambda item: item[1]["slot"]):
             entry = {key: player[key] for key in ("name", "slot", "mana", "weapon", "power", "ready", "kills")}
             entry.update(client_id=client_id, owned=sorted(player["owned"]), x=player["x"], y=player["y"],
-                         aim=player["aim"], bot=False)
+                         aim=player["aim"], bot=False, points=self._tech.points("bulwark", client_id),
+                         unlocked=self._tech.unlocked("bulwark", client_id))
             entries.append(entry)
         return entries
 
@@ -167,6 +200,8 @@ class PartyBulwark:
                 "rules": {
                     "structures": R.STRUCTURES, "weapons": R.WEAPONS, "max_level": R.MAX_STRUCTURE_LEVEL,
                     "max_power": R.MAX_POWER, "shield_levels": R.SHIELD_LEVELS, "shield_radius": R.SHIELD_RADIUS,
+                    "tree": [{**node, "unlocks": list(node["unlocks"])} for node in R.TREE],
+                    "base_structures": list(R.BASE_STRUCTURES), "base_weapons": list(R.BASE_WEAPONS),
                     "income_choices": R.INCOME_CHOICES, "maps": list(R.MAP_KEYS), "avatar_speed": R.AVATAR_SPEED, "avatar_radius": R.AVATAR_RADIUS,
                 },
             }
@@ -377,6 +412,8 @@ class PartyBulwark:
         cell = self._cell(payload)
         with self._lock:
             game, player = self._member_locked(client, payload, building=True)
+            if not self._may_build_locked(client.client_id, kind):
+                return {"ok": False, "message": "party_bulwark_locked"}
             old = game["structures"].get(cell)
             # A tower may replace a wall; the wall's price counts towards it.
             upgrade_wall = old is not None and old["kind"] == "wall" and kind != "wall"
@@ -452,6 +489,8 @@ class PartyBulwark:
             return {"ok": False, "message": "party_action_invalid"}
         with self._lock:
             _game, player = self._member_locked(client, payload)
+            if not self._may_arm_locked(client.client_id, weapon):
+                return {"ok": False, "message": "party_bulwark_locked"}
             if weapon not in player["owned"]:
                 price = R.WEAPONS[weapon]["price"]
                 if player["mana"] < price:
@@ -575,6 +614,10 @@ class PartyBulwark:
 
     def _finish_locked(self, game: dict, result: str) -> None:
         game.update(status="finished", result=result)
+        if result == "won" and not game.get("tech_paid"):
+            # A tree point for everybody who stood to the end.
+            game["tech_paid"] = True
+            self._tech.award("bulwark", game["players"])
         for client_id in game["players"]:
             self._playing(client_id, "")
 

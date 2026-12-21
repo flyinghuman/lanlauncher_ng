@@ -30,6 +30,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from src.core.api.server import create_server  # noqa: E402
 from src.core.catalog.repository import CatalogRepository  # noqa: E402
+from src.core.catalog.repository import ListQuery  # noqa: E402
 from src.core.db.store import open_database  # noqa: E402
 from src.core.party.hub import PartyHub  # noqa: E402
 from src.core.service.settings_store import default_ui_preferences  # noqa: E402
@@ -301,6 +302,14 @@ class DemoBackend:
             {"provider_type": "resilio", "title": "Resilio", "iframe_url": "", "open_url": "", "available": False,
              "running": False, "state": "disabled", "pid": None, "last_error": ""},
         ]
+
+    def _lan_server_settings(self) -> dict:
+        """The server settings with the demo catalog as the list of available games (LLNG-539)."""
+        items = self.repo.list_games(ListQuery(locale=self.locale, page_size=0)).get("items", [])
+        return {
+            "ok": True, "settings": {"lan_title": "LAN Demo", "disable_games": []},
+            "assets": [{"game_id": item["id"], "title_en": item["title"], "title_de": item["title"]} for item in items],
+        }
 
     def _speed(self, *_args) -> dict:
         # A calm, repeating traffic pattern for the top bar chart.
@@ -589,6 +598,7 @@ class DemoBackend:
             share_channels_read=self._share_channels,
             sync_providers_read=self._providers, sync_provider_action=s(),
             lan_game_inventory_read=lambda *args, **kwargs: {"root_path": "/srv/games", "folders": [], "message": ""},
+            lan_server_settings_read=self._lan_server_settings, lan_server_settings_update=s({"ok": True, "message": "saved"}),
             party_hub=self.hub,
             netboot_call=self._netboot_call,
             firewall_status=s({"ok": True, "state": "ok"}),

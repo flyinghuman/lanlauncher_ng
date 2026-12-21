@@ -49,6 +49,12 @@ STRUCTURES = {
     "gun": {"cost": 60, "damage": 6, "cooldown": 7, "range": 4.5, "splash": 0.0, "air": True},
     "cannon": {"cost": 110, "damage": 26, "cooldown": 28, "range": 5.0, "splash": 1.3, "air": False},
     "frost": {"cost": 90, "damage": 3, "cooldown": 16, "range": 3.2, "splash": 0.0, "air": True},
+    # Unlocked by the upgrade tree (LLNG-532); new kinds are only ever appended, effects carry the index.
+    "mortar": {"cost": 130, "damage": 40, "cooldown": 44, "range": 7.0, "splash": 1.6, "air": False},
+    "sniper": {"cost": 120, "damage": 58, "cooldown": 36, "range": 8.5, "splash": 0.0, "air": True},
+    "flame": {"cost": 100, "damage": 5, "cooldown": 4, "range": 2.6, "splash": 0.0, "air": False},
+    "tesla": {"cost": 100, "damage": 9, "cooldown": 10, "range": 3.6, "splash": 0.0, "air": True},
+    "storm": {"cost": 170, "damage": 22, "cooldown": 14, "range": 4.2, "splash": 1.0, "air": True},
 }
 MAX_STRUCTURE_LEVEL = 3
 # Walls have three levels as well (LLNG-526): from level 2 on they hurt ground attackers that walk along them
@@ -65,7 +71,28 @@ WEAPONS = {
     "carbine": {"price": 0, "damage": 9, "cooldown": 5, "range": 9.0, "splash": 0.0, "spread": (0.0,)},
     "scatter": {"price": 150, "damage": 7, "cooldown": 14, "range": 5.5, "splash": 0.0, "spread": (-0.24, -0.12, 0.0, 0.12, 0.24)},
     "launcher": {"price": 300, "damage": 40, "cooldown": 22, "range": 11.0, "splash": 1.7, "spread": (0.0,)},
+    # Unlocked by the upgrade tree (LLNG-532).
+    "burst": {"price": 220, "damage": 7, "cooldown": 2, "range": 8.0, "splash": 0.0, "spread": (0.0,)},
+    "rail": {"price": 400, "damage": 95, "cooldown": 40, "range": 14.0, "splash": 0.0, "spread": (0.0,)},
+    "flamer": {"price": 260, "damage": 5, "cooldown": 1, "range": 3.6, "splash": 0.0, "spread": (-0.16, 0.0, 0.16)},
+    "arc": {"price": 320, "damage": 11, "cooldown": 6, "range": 6.0, "splash": 0.0, "spread": (-0.08, 0.08)},
 }
+BASE_STRUCTURES = ("wall", "gun", "cannon", "frost")
+BASE_WEAPONS = ("carbine", "scatter", "launcher")
+
+# The upgrade tree (LLNG-532): a tree point per won round, one node per point. Each branch is a chain;
+# a node unlocks a tower ("structure") or a weapon for the player who bought it.
+TREE = (
+    {"id": "artillery1", "branch": "artillery", "tier": 1, "requires": "", "unlocks": ("structure", "mortar")},
+    {"id": "artillery2", "branch": "artillery", "tier": 2, "requires": "artillery1", "unlocks": ("weapon", "rail")},
+    {"id": "artillery3", "branch": "artillery", "tier": 3, "requires": "artillery2", "unlocks": ("structure", "sniper")},
+    {"id": "assault1", "branch": "assault", "tier": 1, "requires": "", "unlocks": ("weapon", "burst")},
+    {"id": "assault2", "branch": "assault", "tier": 2, "requires": "assault1", "unlocks": ("structure", "flame")},
+    {"id": "assault3", "branch": "assault", "tier": 3, "requires": "assault2", "unlocks": ("weapon", "flamer")},
+    {"id": "arcane1", "branch": "arcane", "tier": 1, "requires": "", "unlocks": ("structure", "tesla")},
+    {"id": "arcane2", "branch": "arcane", "tier": 2, "requires": "arcane1", "unlocks": ("weapon", "arc")},
+    {"id": "arcane3", "branch": "arcane", "tier": 3, "requires": "arcane2", "unlocks": ("structure", "storm")},
+)
 MAX_POWER = 5
 POWER_STEP = 0.35
 

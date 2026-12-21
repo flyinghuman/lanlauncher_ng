@@ -1223,6 +1223,11 @@ progress {
     grid-column: 1 / -1;
 }
 
+/* Stronger than the grid-area reset above: the two game lists need the whole width. */
+#settings-body .settings-category > #game-lists-section {
+    grid-column: 1 / -1;
+}
+
 .is-search-hidden {
     display: none !important;
 }

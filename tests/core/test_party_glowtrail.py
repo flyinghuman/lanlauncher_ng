@@ -356,12 +356,31 @@ class GlowtrailTests(unittest.TestCase):
         self.act(self.b, "glowtrail.start", round=round_id)
         self.now += G.COUNTDOWN_SECONDS
         heat = self.arena._round["heat"]
-        self.place(1, 2, 2, 3)  # the human crashes into the wall at once
+        self.place(1, 1, 1, 1)  # the human rides east along the top wall for a while
         ticks = 0
         while self.arena.step(round_id, heat) and ticks < 2000:
             ticks += 1
         self.assertEqual(self.round()["status"], "finished")
         self.assertGreater(ticks, 40, "bots should survive a while")
+
+    def test_the_heat_ends_when_every_person_is_out_even_with_bots_left(self) -> None:
+        round_id = self.open_round()
+        for _ in range(2):
+            self.assertTrue(self.act(self.b, "glowtrail.add_bot", round=round_id)["ok"])
+        self.act(self.b, "glowtrail.start", round=round_id)
+        self.now += G.COUNTDOWN_SECONDS
+        heat = self.arena._round["heat"]
+        size = self.arena._round["size"]
+        self.place(1, size - 1, 5, 1)  # the only person leaves the arena at the next step
+        self.assertFalse(self.arena.step(round_id, heat))
+        round_ = self.round()
+        self.assertEqual(round_["status"], "finished")
+        alive = [p for p in round_["players"] if p["alive"]]
+        self.assertTrue(alive and all(p["bot"] for p in alive), "bots were still riding when the heat ended")
+        self.assertFalse([p for p in round_["players"] if not p["bot"] and p["place"] == 1])
+        if len(alive) > 1:
+            self.assertEqual(round_["winner"], "", "several bots left: nobody wins")
+            self.assertTrue(all(p["place"] == 0 and p["wins"] == 0 for p in alive))
 
     def test_rematch_keeps_wins_and_stops_old_loop(self) -> None:
         round_id = self.started(self.c)

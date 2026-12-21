@@ -255,6 +255,16 @@ class CatalogRepository:
             ).fetchall()
         return {str(row[0]).casefold() for row in rows if row[0]}
 
+    def known_game_ids(self) -> set[str]:
+        """Every id LLNG already knows as a game (catalog, extra sync, game index, LAN catalog)."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id FROM game_catalog UNION SELECT game_id FROM extra_sync_items "
+                "UNION SELECT game_id FROM game_index_catalog_entries WHERE present = 1 OR pending_removal = 1 "
+                "UNION SELECT game_id FROM lan_catalog_entries"
+            ).fetchall()
+        return {str(row[0]).casefold() for row in rows if row[0]}
+
     def lan_cover_path(self, game_id: str) -> Path | None:
         with self._lock:
             row = self._conn.execute(

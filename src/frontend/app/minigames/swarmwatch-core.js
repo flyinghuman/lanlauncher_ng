@@ -39,7 +39,8 @@
     ]));
     const moving = (list) => (list || []).map(([id, x, y, vx, vy, slot]) => ({ id, x, y, vx, vy, slot }));
 
-    return { time, tick: data.tick, enemies, players, shots: moving(data.s), orbs: moving(data.o) };
+    const turrets = (data.t || []).map(([id, kind, x, y, slot]) => ({ id, kind, x, y, slot }));
+    return { time, tick: data.tick, enemies, players, shots: moving(data.s), orbs: moving(data.o), turrets };
   }
 
   function lerpAngle(a, b, t) {

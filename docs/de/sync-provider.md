@@ -82,7 +82,7 @@ Die LAN-Party-Verbindung ist die Grundlage für die geplanten Party-Funktionen, 
 
 Mit einem globalen Admin-Passwort kann ein Client beim Betreiben der LAN-Party helfen. Es gibt kein Standardpasswort: Solange der Server unter **Einstellungen → LAN-Modus → LAN-Party** keines setzt (6 bis 64 Zeichen), hat nur der Server-Rechner diese Rechte.
 
-Ein Client gibt das Passwort unter **Einstellungen → LAN-Modus → Mehr → LAN-Party-Admin** ein. Das Gerät behält die Rechte, auch über Neustarts hinweg, bis man sich dort abmeldet, der Server das Passwort ändert oder entfernt oder der Server das Gerät sperrt. In der Lobby sind diese Teilnehmer mit **Admin** markiert.
+Ein Client gibt das Passwort unter **Einstellungen → LAN-Server → LAN-Party-Admin** ein. Das Gerät behält die Rechte, auch über Neustarts hinweg, bis man sich dort abmeldet, der Server das Passwort ändert oder entfernt oder der Server das Gerät sperrt. In der Lobby sind diese Teilnehmer mit **Admin** markiert.
 
 Das Admin-Kennwort ist vom Food-Admin-Passwort (Standard `lanfood`, Eingabe unter **Food-Admin** im Tab Essen & Getränke) getrennt; beide werden einzeln festgelegt und eingegeben. Ein Gerät, das sich als Admin angemeldet hat, kann zusätzlich Essensbestellung und Getränkekasse verwalten, wie unten aufgeführt.
 
@@ -97,7 +97,7 @@ Zu den Admin-Rechten gehören:
 - jede geteilte Datei löschen sowie Gesamtspeicherplatz und größte Dateigröße der [Dateiablage](#dateiablage) ändern;
 - Geräte sperren und entsperren.
 
-Admins finden die Grenzen der Dateiablage und die Geräteliste unter **Einstellungen → LAN-Modus → Mehr → LAN-Party-Admin**; der Server-Rechner hat die Geräteliste an derselben Stelle. Ein gesperrtes Gerät wird sofort von der gesamten LAN-Party getrennt und verliert seine Admin-Rechte. Erneutes Koppeln hebt die Sperre nicht auf; **Entsperren** stellt den Zugang innerhalb einer Minute ohne Koppeln wieder her. Die Sperre betrifft nur die LAN-Party, nicht die Spielsynchronisation, auf die das Gerät bereits Zugriff hat.
+Admins finden die Grenzen der Dateiablage und die Geräteliste unter **Einstellungen → LAN-Server → LAN-Party-Admin**; der Server-Rechner hat die Geräteliste an derselben Stelle. Ein gesperrtes Gerät wird sofort von der gesamten LAN-Party getrennt und verliert seine Admin-Rechte. Erneutes Koppeln hebt die Sperre nicht auf; **Entsperren** stellt den Zugang innerhalb einer Minute ohne Koppeln wieder her. Die Sperre betrifft nur die LAN-Party, nicht die Spielsynchronisation, auf die das Gerät bereits Zugriff hat.
 
 Nur der Server-Rechner kann die Passwörter ändern und den Ordner der Dateiablage festlegen. Admins können weder den Server noch sich gegenseitig stummschalten oder sperren. Nach 5 Fehlversuchen ist ein Gerät 5 Minuten gesperrt. Der Server speichert nur einen gesalzenen Hash, das Passwort geht aber wie die übrige Party-Verbindung unverschlüsselt über das LAN; verwende daher kein wichtiges Passwort.
 
@@ -439,7 +439,17 @@ Zwischen zwei Wellen liegt die **Bauphase** (75 Sekunden vor der ersten Welle, d
 
 Große Angreifer zerplatzen in leuchtende **Mana-Boxen**, die wegfliegen und dort liegen bleiben, wo sie landen: Ein Brocken lässt eine fallen (30 Mana), ein Boss sechs (je 40), beides angepasst an die Einstellung des Spielleiters. Lauf über eine Box, um sie einzusammeln; das Mana gehört dir, zusätzlich zur Wellenbelohnung. Boxen bleiben liegen, bis jemand sie nimmt. **+50** neben einem Namen gibt Mana an Mitspieler weiter. Man kann in ein laufendes Spiel einsteigen und erhält das Mana der bereits gespielten Wellen.
 
-![Bollwerk-Lobby mit der Mana-Einstellung des Spielleiters](../assets/screenshots/de/party-bulwark-lobby.webp)
+![Bollwerk-Lobby mit der Mana-Einstellung des Spielleiters und dem Ausbaubaum](../assets/screenshots/de/party-bulwark-lobby.webp)
+
+**Ausbaubaum (Bollwerk und Schwarmwache):** Jede gewonnene Runde (alle 20 Wellen) bringt jedem Spieler, der bis zum Ende dabei war, **einen Punkt**. Zwischen zwei Spielen, in der Lobby und nach einem Spiel, zeigt der Baum drei Wege mit je drei Schritten; ein Punkt schaltet den nächsten Schritt eines Weges frei, und jeder Schritt zeigt, was er dir bringt. Punkte und freigeschaltete Schritte gehören dem Spieler, bleiben bei Revanchen und Neustarts des Launchers erhalten (Datei `techtree.json` im Party-Ordner), und in einem laufenden Spiel lassen sie sich nicht ausgeben.
+
+| Bollwerk-Weg | Schritt 1 | Schritt 2 | Schritt 3 |
+|---|---|---|---|
+| Artillerie | Mörserturm (Flächenschaden, Boden) | Schienengewehr (Waffe) | Scharfschützenturm (große Reichweite, trifft Flieger) |
+| Sturm | Salvengewehr (Waffe) | Flammenturm (sehr kurze Reichweite) | Flammenwerfer (Waffe, drei Strahlen) |
+| Arkan | Teslaturm (schnell, trifft Flieger) | Lichtbogenwaffe (Waffe, zwei Schüsse) | Sturmturm (Flächenschaden, trifft Flieger) |
+
+Die neuen Türme haben eigene Knöpfe im Shop und kosten Mana wie die anderen; auch die Waffen werden mit Mana gekauft, aber nur Spieler, die sie freigeschaltet haben, können das. Neue Turm- und Waffenarten haben keine Zifferntaste; **Q** wechselt außerdem durch die Waffen, die du besitzt.
 
 Ein **Schutzschild** umgibt den Kern. Die Angreifer bleiben an seiner Oberfläche stehen und schlagen darauf ein, bis sie vernichtet sind oder der Schild zusammenbricht; erst dann kommen sie an den Kern. Wurde der Schild eine Weile nicht getroffen, lädt er wieder auf, auch zwischen den Wellen. Jeder Spieler kann jederzeit die nächste **Schildstufe** für das ganze Team aus seinem eigenen Mana bezahlen:
 
@@ -496,11 +506,19 @@ Die 3D-Ansicht braucht WebGL 2; ohne zeichnet der Launcher eine flache Karte von
 
 ![Schwarmwache: die erste Königin mit ihrem Gefolge, das Team verteilt in der Arena](../assets/screenshots/de/party-swarmwatch.webp)
 
-Kooperatives Arena-Spiel für ein bis acht Spieler. Alle stehen gemeinsam in einer Arena, die ganz zu sehen ist, und halten **15 Wellen** Kreaturen stand, die vom Rand hereinkommen. In Welle 5, 10 und 15 führt eine **Königin** den Schwarm an. Größere Teams bekommen mehr Gegner und eine zähere Königin.
+Kooperatives Arena-Spiel für ein bis acht Spieler. Alle stehen gemeinsam in einer Arena, die ganz zu sehen ist, und halten **20 Wellen** Kreaturen stand, die vom Rand hereinkommen. In Welle 5, 10, 15 und 20 führt eine **Königin** den Schwarm an. Größere Teams bekommen mehr Gegner und eine zähere Königin.
 
 Wer sein Leben verliert, liegt am Boden: Stellt sich jemand etwa zwei Sekunden daneben (grüner Kreis), steht er mit 40 % Leben wieder auf. Liegen alle, ist die Partie verloren. Am Ende einer Welle stehen Liegende mit halbem Leben auf, die anderen heilen ein Viertel.
 
 ![Auswahl einer Verbesserung nach einer Welle](../assets/screenshots/de/party-swarmwatch-pick.webp)
+
+Die Schwarmwache hat denselben **Ausbaubaum** (siehe Bollwerk), mit Waffen und Geschützen. **Q** oder die Knöpfe unter der Arena wechseln die Waffe; ein **Geschütz** erscheint nach einer Welle als zusätzliche Verbesserung, sobald es freigeschaltet ist, steht dort, wo du beim Wählen standest, schießt von selbst bis zum Ende der Runde und kann nicht verletzt werden (höchstens zwei je Art und Spieler).
+
+| Schwarmwache-Weg | Schritt 1 | Schritt 2 | Schritt 3 |
+|---|---|---|---|
+| Feuerkraft | Schrotflinte (fünf Kugeln, kurze Reichweite) | Wachgeschütz (schießt auf Kreaturen in der Nähe) | Railgun (langsam, schwer, durchschlägt) |
+| Sprengmittel | Granatwerfer (explodiert beim Aufprall) | Pulsgeschütz (trifft alles um sich herum) | Salvengewehr (sehr schnell, schwache Schüsse) |
+| Unterstützung | Lanzengeschütz (große Reichweite, schwere Schüsse) | Sanitätsgeschütz (heilt die Gruppe um sich) | Zwillingswaffe (zwei parallele Schüsse) |
 
 Nach jeder Welle wählt jeder eine von drei **Verbesserungen**, per Klick oder mit 1 bis 3. Die nächste Welle beginnt, wenn alle gewählt haben, spätestens nach 25 Sekunden (dann wird für die Säumigen gewählt).
 
@@ -645,7 +663,7 @@ Ein Spiel wird erst geladen, wenn ein Spieler es anfordert, und installiert, sob
 
 ## Netzwerkeinstellungen für Resilio und LLNG Share
 
-Unter **Einstellungen → Netzwerk und Dienst → Mehr** gibt es dieselben zwei Aktionen für beide Anbieter; Starten und Stoppen der Dienste sowie die Statusdetails stehen unter **Sync & Provider**.
+Unter **Einstellungen → Netzwerk & LAN → Netzwerk und Dienst** gibt es dieselben zwei Aktionen für beide Anbieter; Starten und Stoppen der Dienste sowie die Statusdetails stehen unter **Sync & Provider**.
 
 Die Aktionen **Resilio LAN-Modus** und **Resilio Internet-Modus** wenden Firewall-Regeln für den Resilio-Datenverkehr an oder entfernen sie. Unter Linux kann die Firewallaktion eine Administratorauthentifizierung erfordern. Unter Windows werden Administratorrechte benötigt, um ein öffentliches Netzwerkprofil auf privat umzustellen.
 

@@ -24,6 +24,7 @@ from src.core.party.downloads import PartyDownloads, fit_report
 from src.core.party.food import PartyFood, sniff_image_type
 from src.core.party.pulseball import PartyPulseball
 from src.core.party.pages import PartyPages
+from src.core.party import techtree
 from src.core.party.tournament import PartyTournaments
 from src.core.party.events import GAME_BUS_CAPACITY, PartyEventBus
 from src.core.party.files import FILE_ID_PATTERN, PartyFiles, clean_file_name
@@ -155,6 +156,8 @@ class PartyHub:
         self.jukebox = PartyJukebox(self.service, shared_name=self.files.name_of)
         self.pages = PartyPages(self.service, self._state_dir)
         self.tournaments = PartyTournaments(self.service, self._state_dir)
+        # The upgrade trees of the cooperative minigames live next to the other party data (LLNG-532).
+        techtree.configure(self._state_dir)
         # Many games of each kind at once (LLNG-392): one engine per room. Rooms that
         # players' machines run are listed and reached through game_hosts (ADR-0005).
         record, playing = self.tournaments.record_game_win, self.activity.set_minigame

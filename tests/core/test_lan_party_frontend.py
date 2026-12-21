@@ -47,9 +47,15 @@ class PartyAdminFrontendStaticTests(unittest.TestCase):
                         "lan-party-admin-password", "lan-party-admin-save", "lan-party-admin-remove"):
             self.assertIn(f'id="{element}"', html)
             self.assertIn(f'"{element}"', app_js)
-        # LLNG-430: the admin login sits behind "More" in the LAN mode settings, apart from the food password.
+        # LLNG-539: the admin part is a section of the LAN server settings, always visible, apart from the food password.
         box = html.split('id="party-admin-box"', 1)[1].split('id="party-manage"', 1)[0]
-        self.assertIn('<details class="settings-more" data-settings-more="party-admin">', box)
+        self.assertNotIn("<details", box)
+        server = html.split('data-settings-category="server"', 1)[1].split('data-settings-category="advanced"', 1)[0]
+        self.assertIn('id="party-admin-box"', server)
+        # The available games and the kids list sit side by side, each with a search field.
+        lists = server.split('id="game-lists-section"', 1)[1]
+        for element in ("lan-server-assets-block", "lan-server-assets-search", "kids-games", "kids-games-search"):
+            self.assertIn(f'id="{element}"', lists)
         self.assertIn('id="party-admin-password"', box)
         self.assertNotIn("food-login-password", box)
         self.assertIn('box.hidden = role !== "client" && role !== "server";', app_js)
