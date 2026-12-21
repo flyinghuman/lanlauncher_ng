@@ -177,6 +177,8 @@ class PartyHub:
             self.service, title_of=game_title or (lambda game_id: game_id), size_of=game_size or (lambda _game_id: 0.0)
         )
         self._file_cache: dict[tuple[str, str], tuple[bytes, str]] = {}
+        # Image requests run on HTTP threads; eviction iterates the dict and must not race.
+        self._file_cache_lock = threading.Lock()
         self.local_bus = PartyEventBus()
         self.relay = relay_factory(
             self.local_bus, nickname=self._nickname, on_connected=self._server_connected
@@ -533,7 +535,8 @@ class PartyHub:
         if role != "client":
             return None
         key = (kind, item_id)
-        cached = self._file_cache.get(key)
+        with self._file_cache_lock:
+            cached = self._file_cache.get(key)
         if cached is not None:
             return cached
         found = self.relay.download(kind, item_id)
@@ -544,9 +547,10 @@ class PartyHub:
         content_type = sniff_image_type(data)
         if not content_type:
             return None
-        if len(self._file_cache) >= 32:
-            self._file_cache.pop(next(iter(self._file_cache)))
-        self._file_cache[key] = (data, content_type)
+        with self._file_cache_lock:
+            if len(self._file_cache) >= 32:
+                self._file_cache.pop(next(iter(self._file_cache)))
+            self._file_cache[key] = (data, content_type)
         return data, content_type
 
     # -- shared files (LLNG-342) --------------------------------------------

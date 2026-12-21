@@ -5,6 +5,16 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.042
+
+### 2026-12-21
+
+- LLNG-531: Jukebox: search field that finds audio files by name and requests them with one click.
+- LLNG-530: The legacy catalog import compares versions component-wise, so a newer duplicate such as "2.0" is no longer replaced by "1.99".
+- LLNG-530: The update check ranks versions with a suffix (for example a release candidate) on the same scale as plain release numbers.
+- LLNG-530: Game metadata saves refuse dot-only ids (for example ".." or "...") instead of writing into the parent of the game library.
+- LLNG-530: The party image cache is guarded by a lock, because image requests are served on several threads.
+
 ## 0.8.041
 
 ### 2026-12-21

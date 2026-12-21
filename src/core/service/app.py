@@ -121,6 +121,15 @@ WINETRICKS_COMMON_PACKAGE_IDS = (
     "corefonts",
 )
 GAME_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+
+
+def _is_usable_game_key(value: str) -> bool:
+    """A game id that can be a library folder name.
+
+    Dot-only ids name the library's parent: "..", and "..." too, because Windows strips
+    trailing dots from path components. The extra-sync normalizer uses the same rule.
+    """
+    return bool(GAME_ID_RE.fullmatch(value)) and not set(value) <= {"."}
 WINETRICKS_PACKAGE_OPTIONS = (
     {"id": "binkw32", "category": "media"},
     {"id": "cmd", "category": "system"},
@@ -2548,7 +2557,7 @@ class Application(ShareGamesMixin):
         preserve_image_path: str = "",
     ) -> dict:
         game_key = str(game_id or "").strip()
-        if not GAME_ID_RE.match(game_key):
+        if not _is_usable_game_key(game_key):
             return {
                 "ok": False,
                 "message": "invalid_game_id",
@@ -2683,7 +2692,7 @@ class Application(ShareGamesMixin):
 
     def _save_game_metadata_file(self, game_id: str, payload: dict) -> dict:
         game_key = str(game_id or "").strip()
-        if not GAME_ID_RE.match(game_key):
+        if not _is_usable_game_key(game_key):
             return {
                 "ok": False,
                 "message": "invalid_game_id",
@@ -2953,7 +2962,7 @@ class Application(ShareGamesMixin):
             item = {}
 
         game_key = str(item.get("game_id", "") or "").strip()
-        if not GAME_ID_RE.match(game_key):
+        if not _is_usable_game_key(game_key):
             return {
                 "ok": False,
                 "message": "invalid_game_id",
@@ -8686,24 +8695,19 @@ class Application(ShareGamesMixin):
         return (str(path.resolve()), int(stat.st_mtime_ns), int(stat.st_size))
 
     def _version_rank(self, raw: str) -> int:
-        text = str(raw or "").strip()
-        if not text:
-            return 0
         # Compare dotted release versions component-wise; concatenating digits
-        # makes 0.7.842 incorrectly newer than 9.9.9.
-        dotted = text.split(".")
-        if len(dotted) > 1 and all(part.isdigit() for part in dotted):
-            rank = 0
-            for part in dotted[:4]:
-                rank = (rank * 1_000_000) + int(part)
-            return rank
-        digits = "".join(ch for ch in text if ch.isdigit())
-        if not digits:
+        # makes 0.7.842 incorrectly newer than 9.9.9. Only the leading numeric
+        # part counts, so "0.9.000-rc" stays on the same scale as "0.8.041". Every
+        # version is padded to four components, so "0.9" ranks above "0.8.041".
+        match = re.match(r"\s*v?(\d+(?:\.\d+)*)", str(raw or ""))
+        if match is None:
             return 0
-        try:
-            return int(digits)
-        except ValueError:
-            return 0
+        parts = [int(part) for part in match.group(1).split(".")][:4]
+        parts += [0] * (4 - len(parts))
+        rank = 0
+        for part in parts:
+            rank = (rank * 1_000_000) + part
+        return rank
 
     def _legacy_db_game_versions(self, db_path: str) -> dict[str, str]:
         versions: dict[str, str] = {}

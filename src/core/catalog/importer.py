@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from pathlib import Path
 
@@ -29,17 +30,17 @@ def _to_text(value: object) -> str:
     return "" if value is None else str(value)
 
 
-def _version_rank(raw: object) -> int:
-    text = _to_text(raw).strip()
-    if not text:
-        return 0
-    digits = "".join(ch for ch in text if ch.isdigit())
-    if not digits:
-        return 0
-    try:
-        return int(digits)
-    except ValueError:
-        return 0
+_NUMBER_RUN = re.compile(r"\d+")
+
+
+def _version_rank(raw: object) -> tuple[int, ...]:
+    """Sort key: every number in the text, compared in order.
+
+    "1.99" is older than "2.0" and "0.9.10" older than "0.10.1", where concatenating
+    the digits (199 > 20) would invert them. Date-style and "Build 124" values
+    keep their order too, which a leading-number-only key would lose.
+    """
+    return tuple(int(number) for number in _NUMBER_RUN.findall(_to_text(raw)))
 
 
 def import_legacy_catalog(

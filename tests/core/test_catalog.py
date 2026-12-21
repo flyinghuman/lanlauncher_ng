@@ -559,5 +559,26 @@ class GameIndexMembershipTests(unittest.TestCase):
             db.connection.close()
 
 
+class LegacyVersionOrderTests(unittest.TestCase):
+    def test_dotted_versions_compare_component_wise(self) -> None:
+        from src.core.catalog.importer import _version_rank
+
+        self.assertGreater(_version_rank("2.0"), _version_rank("1.99"))
+        self.assertGreater(_version_rank("0.10.1"), _version_rank("0.9.10"))
+        self.assertGreater(_version_rank("12.3"), _version_rank("1.2.3"))
+        self.assertEqual(_version_rank("1.2.3"), _version_rank("v1.2.3"))
+        # Date-style and counter-style values keep their order.
+        self.assertGreater(_version_rank("2025-02-01"), _version_rank("2025-01-31"))
+        self.assertGreater(_version_rank("Build 124"), _version_rank("Build 123"))
+        self.assertGreater(_version_rank("Build 200"), _version_rank("Build 100"))
+
+    def test_suffixes_do_not_change_the_numeric_order(self) -> None:
+        from src.core.catalog.importer import _version_rank
+
+        self.assertGreater(_version_rank("1.2.4-beta"), _version_rank("1.2.3"))
+        self.assertLess(_version_rank("1.2.3-rc1"), _version_rank("1.2.4"))
+        self.assertEqual(_version_rank(""), ())
+
+
 if __name__ == "__main__":
     unittest.main()

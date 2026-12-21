@@ -6667,9 +6667,29 @@
     ["jukebox-player-hint", "ui.jukebox_player_hint", "Music plays on the chosen device as long as its launcher window stays open."],
     ["jukebox-player-pick-label", "ui.jukebox_player_pick", "Play on"],
     ["jukebox-file-label", "ui.jukebox_file", "Audio file from Files"], ["jukebox-title-label", "ui.jukebox_title", "or title"],
-    ["jukebox-add", "ui.jukebox_add", "Request"],
+    ["jukebox-add", "ui.jukebox_add", "Request"], ["jukebox-search-label", "ui.jukebox_search", "Search songs"],
   ];
   const JUKEBOX_AUDIO = /\.(mp3|ogg|oga|opus|m4a|aac|flac|wav)$/i;
+
+  // jukebox-search-begin
+  // Songs (audio files of the shared storage) whose name contains every word of the query, ignoring case,
+  // accents and the file extension; best matches first (name starts with the first word, then shorter names).
+  const JUKEBOX_RESULT_LIMIT = 50;
+
+  function jukeboxFold(text) {
+    return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  }
+
+  function jukeboxMatches(files, query) {
+    const words = jukeboxFold(query).split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    return files
+      .map((file) => ({ file, name: jukeboxFold(String(file.name).replace(/\.[^.]+$/, "")) }))
+      .filter((item) => words.every((word) => item.name.includes(word)))
+      .sort((a, b) => (b.name.startsWith(words[0]) - a.name.startsWith(words[0])) || a.name.length - b.name.length || a.name.localeCompare(b.name))
+      .map((item) => item.file);
+  }
+  // jukebox-search-end
 
   function applyJukeboxText() {
     applyStaticTextList(JUKEBOX_STATIC_TEXT);
@@ -6686,6 +6706,7 @@
         : [];
       // Offer the audio files that are in the shared storage right now.
       const files = (await partyAction("files.state")).files?.files || [];
+      state.jukeboxSongs = files.filter((file) => JUKEBOX_AUDIO.test(file.name));
       const select = document.getElementById("jukebox-file");
       const chosen = select.value;
       const none = textElement("option", t("ui.jukebox_no_file", "– none –"));
@@ -6702,7 +6723,36 @@
       return;
     }
     renderJukebox();
+    renderJukeboxSearch();
     syncJukeboxPlayer();
+  }
+
+  // The search box lists matching songs with a button each; typing never asks the server.
+  function renderJukeboxSearch() {
+    const input = document.getElementById("jukebox-search");
+    const box = document.getElementById("jukebox-results");
+    const hint = document.getElementById("jukebox-results-hint");
+    const table = document.getElementById("jukebox-results-table");
+    if (!input || !box) return;
+    const query = input.value.trim();
+    box.hidden = !query;
+    if (!query) {
+      hint.textContent = "";
+      table.replaceChildren();
+      return;
+    }
+    const found = jukeboxMatches(state.jukeboxSongs || [], query);
+    const shown = found.slice(0, JUKEBOX_RESULT_LIMIT);
+    box.hidden = shown.length === 0;
+    hint.textContent = !found.length
+      ? t("ui.jukebox_search_none", "No song found. Only audio files in Files can be searched; you can still request a title by name below.")
+      : found.length > shown.length
+        ? t("ui.jukebox_search_more", "{shown} of {count} songs shown. Type more to narrow it down.").replace("{shown}", String(shown.length)).replace("{count}", String(found.length))
+        : t("ui.jukebox_search_count", "{count} songs found.").replace("{count}", String(found.length));
+    table.replaceChildren(...shown.map((file) => tableRow([
+      `♪ ${file.name}`,
+      makePartyButton(t("ui.jukebox_add", "Request"), () => runJukeboxAction("jukebox.add", { file_id: file.id })),
+    ])));
   }
 
   async function runJukeboxAction(type, payload) {
@@ -6839,6 +6889,14 @@
     document.getElementById("jukebox-skip")?.addEventListener("click", () => runJukeboxAction("jukebox.next"));
     document.getElementById("jukebox-pause")?.addEventListener("click", () => runJukeboxAction("jukebox.pause", { paused: !state.jukebox?.paused }));
     document.getElementById("jukebox-volume")?.addEventListener("change", (event) => runJukeboxAction("jukebox.volume", { volume: Number(event.target.value) }));
+    document.getElementById("jukebox-search")?.addEventListener("input", renderJukeboxSearch);
+    document.getElementById("jukebox-search")?.addEventListener("keydown", (event) => {
+      // Enter requests the best match.
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      const best = jukeboxMatches(state.jukeboxSongs || [], event.target.value)[0];
+      if (best) runJukeboxAction("jukebox.add", { file_id: best.id });
+    });
     document.getElementById("jukebox-add-form")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       const file = document.getElementById("jukebox-file");

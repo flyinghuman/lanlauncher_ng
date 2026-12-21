@@ -22,6 +22,37 @@ from src.core.service.settings_store import UserSettings
 from src.core.sync.provider import SyncStatus
 
 
+class ApplicationVersionRankTests(unittest.TestCase):
+    def test_suffixed_target_versions_stay_on_the_dotted_scale(self) -> None:
+        rank = Application._version_rank
+        # A pre-release of 0.9.000 must still be newer than the released 0.8.041.
+        self.assertGreater(rank(None, "0.9.000-rc1"), rank(None, "0.8.041"))
+        self.assertEqual(rank(None, "0.8.041-beta"), rank(None, "0.8.041"))
+        self.assertGreater(rank(None, "0.7.842"), rank(None, "0.7.841"))
+        self.assertLess(rank(None, "0.7.842"), rank(None, "9.9.9"))
+        self.assertEqual(rank(None, ""), 0)
+        # A two-part version must not fall below a three-part one.
+        self.assertGreater(rank(None, "0.9"), rank(None, "0.8.041"))
+        self.assertGreater(rank(None, "0.8.041"), rank(None, "0.8.40"))
+
+
+class GameKeyGuardTests(unittest.TestCase):
+    def test_dot_only_game_ids_are_refused_by_metadata_writes(self) -> None:
+        from src.core.service.app import _is_usable_game_key
+
+        self.assertFalse(_is_usable_game_key(".."))
+        self.assertFalse(_is_usable_game_key("."))
+        self.assertFalse(_is_usable_game_key("..."))
+        self.assertTrue(_is_usable_game_key("demo.game-1"))
+        # The guards return before any state is touched, so no instance is needed.
+        for result in (
+            Application._write_local_game_metadata(None, "..", {}),
+            Application._save_game_metadata_file(None, "..", {}),
+        ):
+            self.assertEqual(result["message"], "invalid_game_id")
+            self.assertFalse(result["ok"])
+
+
 class ApplicationDefaultsTests(unittest.TestCase):
     def _sample_settings(
         self, proton_path: str = "", proton_ge_path: str = ""

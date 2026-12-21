@@ -228,7 +228,7 @@ The **Who has what** tab shows for every game which online devices have it insta
 
 ![Jukebox with the current song and the voted queue](../assets/screenshots/en/party-jukebox.webp)
 
-In the **Jukebox** tab everyone requests songs, either an audio file from the file storage (`mp3`, `ogg`, `opus`, `m4a`, `aac`, `flac`, `wav`) or just a title, and votes. The song with the most votes plays next; a second click takes a vote back. Each player can have 5 open requests.
+In the **Jukebox** tab everyone requests songs (**Search songs** finds audio files by name, ignoring case and accents, every word must match; a button per hit requests it, Enter requests the best match), either an audio file from the file storage (`mp3`, `ogg`, `opus`, `m4a`, `aac`, `flac`, `wav`) or just a title, and votes. The song with the most votes plays next; a second click takes a vote back. Each player can have 5 open requests.
 
 The music comes out of one chosen device: press **Play on this device** on the computer with the speakers, the server machine or any other client. That launcher window fetches the files from the server and plays them, so it has to stay open (streaming mode). An admin can send the music to any online device with **Play on**; if the playing device leaves, any device can take over. A headless server (see [LLNG Headless](headless.md)) has no speakers, so a client plays there. Admins (also from their own computer) skip, pause and set the volume. A request without a file is only shown; play it yourself and press **Next song**. The queue is emptied when the server restarts.
 
