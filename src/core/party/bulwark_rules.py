@@ -150,6 +150,80 @@ def wave_queue(wave: int, players: int, rng) -> list[str]:
     return queue
 
 
+# ---- maps (LLNG-527) ----
+# Terrain nobody can build on or walk through: lakes (water) and rocks. Attackers walk around it, flyers cross it,
+# shots fly over it. Around the core (shield radius and a bit more) and in the portal squares there is none, and
+# every portal stays connected to the core (checked for every map by the tests).
+CLEAR_AROUND_CORE = 3.6
+
+
+def _ellipse(cx: float, cy: float, rx: float, ry: float) -> set[tuple[int, int]]:
+    return {(x, y) for x in range(WIDTH) for y in range(HEIGHT)
+            if ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1.0}
+
+
+def _rect(x0: int, y0: int, x1: int, y1: int) -> set[tuple[int, int]]:
+    return {(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)}
+
+
+def _ring(cx: float, cy: float, inner: tuple[float, float], outer: tuple[float, float], causeway: int = 2) -> set[tuple[int, int]]:
+    """A lake ring round a centre with a causeway (``causeway`` cells wide) in each of the four directions."""
+    cells = _ellipse(cx, cy, *outer) - _ellipse(cx, cy, *inner)
+    return {(x, y) for x, y in cells if abs(x + 0.5 - cx) > causeway / 2 and abs(y + 0.5 - cy) > causeway / 2}
+
+
+def _union(*parts: set[tuple[int, int]]) -> set[tuple[int, int]]:
+    return set().union(*parts)
+
+
+def _river() -> set[tuple[int, int]]:
+    # North to south west of the core, with two fords.
+    cells = set()
+    for y in range(HEIGHT):
+        if 8 <= y <= 9 or 14 <= y <= 15:
+            continue
+        shift = 0 if y < 12 else -1
+        cells |= _rect(8 + shift, y, 9 + shift, y)
+    return cells
+
+
+# key -> (lakes, rocks)
+MAP_TERRAIN: dict[str, tuple[set, set]] = {
+    "meadow": (set(), set()),
+    "lakeside": (_union(_ellipse(24, 5.5, 5, 3.5), _ellipse(7, 19, 4, 2.5)), _union(_rect(8, 6, 9, 7), _rect(22, 18, 23, 19))),
+    "twin_lakes": (_union(_ellipse(8, 7, 4, 3), _ellipse(24, 17, 4, 3)), _union(_rect(7, 15, 9, 16), _rect(22, 6, 24, 7))),
+    "river": (_river(), _union(_rect(23, 5, 24, 6), _rect(23, 17, 24, 18), _rect(26, 8, 26, 8))),
+    "boulder_field": (set(), _union(*(_rect(x, y, x + w - 1, y + h - 1) for x, y, w, h in (
+        (6, 5, 2, 1), (10, 8, 1, 1), (4, 9, 1, 2), (7, 15, 2, 1), (11, 18, 1, 2), (3, 17, 1, 1), (22, 4, 2, 1), (26, 7, 1, 2),
+        (23, 9, 1, 1), (24, 15, 2, 1), (20, 18, 1, 1), (27, 19, 2, 1), (9, 12, 1, 1), (6, 21, 1, 1), (21, 12, 1, 1))))),
+    "crossroads": (set(), _union(_rect(5, 5, 9, 7), _rect(22, 5, 26, 7), _rect(5, 16, 9, 18), _rect(22, 16, 26, 18))),
+    "island": (_ring(16, 12, (5.5, 4.5), (8.5, 7)), _union(_rect(5, 5, 6, 5), _rect(25, 18, 26, 18))),
+    "canyon": (set(), _union(_rect(6, 6, 13, 7), _rect(19, 6, 26, 7), _rect(6, 16, 13, 17), _rect(19, 16, 26, 17), _rect(6, 8, 6, 9), _rect(26, 14, 26, 15))),
+    "archipelago": (_union(_ellipse(6, 5, 2.5, 2), _ellipse(26, 6, 3, 2), _ellipse(9, 18, 3, 2), _ellipse(23, 19, 2.5, 2), _ellipse(12, 3.5, 1.5, 1.5)),
+                    _union(_rect(21, 10, 21, 10), _rect(10, 9, 10, 9), _rect(27, 17, 27, 17))),
+    "marsh": (_union(_ellipse(9, 9, 3, 2), _ellipse(23, 14.5, 3, 2.2), _ellipse(11, 17, 2, 1.5), _ellipse(22, 8, 2, 1.5)),
+              _union(_rect(5, 14, 6, 14), _rect(26, 9, 27, 9), _rect(14, 5, 14, 5), _rect(18, 18, 18, 18))),
+    "ruins": (_union(_rect(10, 20, 11, 20)), _union(_rect(6, 4, 13, 4), _rect(20, 4, 25, 4), _rect(6, 19, 12, 19), _rect(19, 19, 25, 19),
+                                                       _rect(5, 6, 5, 9), _rect(5, 14, 5, 17), _rect(26, 6, 26, 9), _rect(26, 15, 26, 18))),
+}
+MAP_KEYS = tuple(MAP_TERRAIN)
+DEFAULT_MAP = "meadow"
+
+
+def terrain(key: str) -> tuple[frozenset, frozenset]:
+    """(lake cells, rock cells) of a map; the free areas of the rules are cut out, so a map can never block them."""
+    lakes, rocks = MAP_TERRAIN.get(key, MAP_TERRAIN[DEFAULT_MAP])
+    free = protected_cells() | set(CORE_CELLS) | {gate for gate, _first in GATES} | {
+        (x, y) for x in range(WIDTH) for y in range(HEIGHT)
+        if math.hypot(x + 0.5 - CORE_CENTRE[0], y + 0.5 - CORE_CENTRE[1]) <= CLEAR_AROUND_CORE}
+    return frozenset(lakes - free), frozenset(rocks - free)
+
+
+def terrain_cells(key: str) -> frozenset:
+    lakes, rocks = terrain(key)
+    return lakes | rocks
+
+
 def spawn_gap(wave: int) -> int:
     """Ticks between two attackers."""
     return max(4, 18 - wave)

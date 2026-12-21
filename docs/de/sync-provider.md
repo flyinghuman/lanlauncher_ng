@@ -324,6 +324,8 @@ Lichtrenner in 3D für 2 bis 8 Fahrer. Jedes Bike zieht eine Lichtwand hinter si
 
 Einer eröffnet eine Runde, andere machen mit, und wer eröffnet hat (oder ein Admin), kann freie Plätze mit **Bots** auffüllen und starten. Nach drei Sekunden Countdown bewegt der Server jedes Bike pro Takt (12 pro Sekunde) um ein Feld und schickt die Bewegungen an alle; der Launcher zeichnet sie nur, sodass niemand mit gefälschten Positionen schummeln kann. Die Arena wächst mit der Zahl der Fahrer. **Revanche** startet den nächsten Lauf mit denselben Fahrern und behält die Siege. Wer die Runde eröffnet hat, kann sie verlassen und den Bots zuschauen.
 
+Goldene **Futterboxen** liegen in der Arena herum. Wer mit seinem Bike darüberfährt, behält die eigene Lichtwand bis zum Ende der Runde 24 Felder länger (höchstens das Dreifache der normalen Länge). Gefressene Boxen werden nach einigen Sekunden ersetzt, es liegen also immer welche herum; Bots steuern sie an.
+
 | Taste | Wirkung |
 |---|---|
 | ← → oder A / D | links / rechts abbiegen (aus Sicht des Bikes) |
@@ -426,6 +428,10 @@ Unter dem Schlachtfeld erledigen Schieberegler und Knöpfe für Winkel, Kraft un
 ![Bollwerk in der ersten Welle: eine Mauer, Türme und Angreifer unterwegs](../assets/screenshots/de/party-bulwark.webp)
 
 Kooperative Turmverteidigung für ein bis acht Spieler in 3D. Alle verteidigen gemeinsam einen **Kern** (20 Punkte) gegen Wellen von Angreifern, die durch die Tore kommen; jeder läuft als eigene Figur herum und schießt. Das Team gewinnt nach 20 Wellen und verliert, wenn der Kern weg ist. Nach jeder überstandenen Welle repariert sich der Kern um 3 Punkte, höchstens bis 20.
+
+Der Gastgeber wählt in der Lobby die **Karte** (die Wahl bleibt für das nächste Spiel): die offene Wiese oder eine von zehn Karten mit Seen und Felsen (Seeufer, Zwillingsseen, Flussübergang, Felsenfeld, Wegkreuz, Inselburg, Schlucht, Inselgruppe, Sumpf, Ruinen). Auf Wasser und Fels kann man weder bauen noch laufen, auch nicht springend; Angreifer laufen darum herum, Flieger überqueren sie, Schüsse fliegen darüber. Um den Kern und an den Portalen ist immer Platz, und jedes Portal bleibt mit dem Kern verbunden.
+
+![Bollwerk auf der Karte Inselgruppe](../assets/screenshots/de/party-bulwark-map.webp)
 
 Zwischen zwei Wellen liegt die **Bauphase** (75 Sekunden vor der ersten Welle, danach 45). Jeder gibt sein eigenes **Mana** für Mauern und Türme aus, und die nächste Welle beginnt, wenn alle **bereit** sind oder die Zeit um ist. Jede überstandene Welle bringt allen neues Mana. Kleine Teams bekommen mehr pro Kopf: ein einzelner Verteidiger das 1,8-Fache der Grundmenge, zwei das 1,6-Fache, drei 1,4, vier 1,2, ab fünf die Grundmenge (80 nach der ersten Welle, mit jeder Welle 10 mehr; 200 zum Start). Der Spielleiter kann die Menge mit **Mana pro Welle** von −50 % bis +200 % ändern, in der Lobby und auch im laufenden Spiel; das gilt ab der nächsten Auszahlung, in der Lobby auch für das Startmana. Ein Boss hat gegen kleine Teams weniger Lebenspunkte.
 

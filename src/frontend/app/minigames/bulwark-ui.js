@@ -116,6 +116,12 @@
       board.routes = data.routes || board.routes;
       board.blocked = new Set(board.structures.keys());
       for (const [x, y] of shared.map?.core || []) board.blocked.add(Core.cellKey(x, y));
+      // Lakes and rocks block like buildings; in the air (a jump) only they and the core do.
+      board.air = new Set(Core.CORE_BLOCKED);
+      for (const [x, y] of [...(shared.map?.lakes || []), ...(shared.map?.rocks || [])]) {
+        board.blocked.add(Core.cellKey(x, y));
+        board.air.add(Core.cellKey(x, y));
+      }
       if (data.players && shared.round) shared.round.players = data.players;
       scene.renderer?.setRoutes(board.routes);
     }
@@ -327,9 +333,10 @@
       ensureLoop();
     }
 
-    // True inside the building-free square of a portal.
+    // True where nothing can be built: the square of a portal, a lake or a rock.
     function inZone(x, y) {
-      return (shared.map?.zones || []).some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+      return (shared.map?.zones || []).some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)
+        || [...(shared.map?.lakes || []), ...(shared.map?.rocks || [])].some(([tx, ty]) => tx === x && ty === y);
     }
 
     function useTool() {
@@ -398,7 +405,7 @@
       scene.last = now;
       if (!playing() || frozen() || !self.known) return dt;
       const [mx, my] = moveFrom(input.held);
-      if (mx || my) [self.x, self.y] = Core.stepAvatar(self.x, self.y, mx, my, dt, now < self.jumpUntil ? Core.CORE_BLOCKED : board.blocked);
+      if (mx || my) [self.x, self.y] = Core.stepAvatar(self.x, self.y, mx, my, dt, now < self.jumpUntil ? board.air || Core.CORE_BLOCKED : board.blocked);
       if (input.mouse) self.aim = Math.atan2(input.mouse[1] - self.y, input.mouse[0] - self.x);
       else if (mx || my) self.aim = Math.atan2(my, mx);
       self.history.push({ time: now, x: self.x, y: self.y });
@@ -427,6 +434,18 @@
       if (round && round.status !== "lobby") Core.shieldModel(glow, shared.rules.shield_radius, round.shield_level, round.shield / round.shield_max, time);
       const leaking = now < scene.leakUntil;
       lights.push({ x: 16, y: 2.4, z: 12, reach: 9, colour: leaking ? [2.4, 0.3, 0.3] : [0.35, 0.95, 1.2] });
+      // Lakes and rocks (LLNG-527).
+      for (const [x, y] of shared.map?.lakes || []) {
+        const shimmer = 0.5 + 0.5 * Math.sin(time * 1.6 + x * 0.7 + y * 0.5);
+        Core.placer(solid, x + 0.5, y + 0.5, 0)("box", 0, 0.03, 0, 1.0, 0.08, 1.0, [0.12 + 0.05 * shimmer, 0.36 + 0.08 * shimmer, 0.7 + 0.1 * shimmer]);
+        if (shimmer > 0.93) Core.placer(glow, x + 0.5, y + 0.5, 0)("box", 0, 0.09, 0, 0.5, 0.02, 0.12, [0.8, 0.95, 1], 0.5);
+      }
+      for (const [x, y] of shared.map?.rocks || []) {
+        const h = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+        const part = Core.placer(solid, x + 0.5, y + 0.5, (h % 628) / 100, 0.9 + (h % 5) / 20);
+        part("sphere", 0, 0.28, 0, 0.95, 0.62 + (h % 3) * 0.1, 0.8, [0.4, 0.4, 0.43]);
+        part("sphere", 0.22, 0.14, 0.18, 0.5, 0.36, 0.45, [0.5, 0.49, 0.5]);
+      }
       // The free zone around each portal: nothing can be built there (LLNG-526).
       for (const [x0, y0, x1, y1] of shared.map?.zones || []) {
         Core.placer(glow, (x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2, 0)("box", 0, 0.04, 0, x1 - x0 + 1, 0.05, y1 - y0 + 1, [1, 0.35, 0.15], 0.16);
@@ -555,6 +574,8 @@
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.strokeStyle = "#47603f";
       context.strokeRect(left, top, cell * Core.WIDTH, cell * Core.HEIGHT);
+      for (const [x, y] of shared.map?.lakes || []) { context.fillStyle = "#2c6fb3"; context.fillRect(left + x * cell, top + y * cell, cell, cell); }
+      for (const [x, y] of shared.map?.rocks || []) { context.fillStyle = "#6a6a70"; context.fillRect(left + x * cell, top + y * cell, cell, cell); }
       for (const [x0, y0, x1, y1] of shared.map?.zones || []) {
         context.fillStyle = "rgba(255,90,40,0.18)";
         context.fillRect(left + x0 * cell, top + y0 * cell, (x1 - x0 + 1) * cell, (y1 - y0 + 1) * cell);
@@ -726,6 +747,18 @@
         }
         for (const option of select.options) option.textContent = incomeText(t, Number(option.value));
         select.value = String(round.income);
+        const maps = node("bulwark-map");
+        if (maps.options.length !== (shared.rules.maps || []).length) {
+          maps.replaceChildren(...(shared.rules.maps || []).map((key) => {
+            const option = document.createElement("option");
+            option.value = key;
+            return option;
+          }));
+        }
+        for (const option of maps.options) option.textContent = t(`ui.bulwark_map_${option.value}`, option.value);
+        maps.value = round.map || "meadow";
+        // A running game keeps its map.
+        maps.disabled = round.status === "running";
       }
       node("bulwark-camera").textContent = t(...CAMERA_TEXT[scene.camera]);
       const share = round && !canSteer() && round.income !== 100 ? `  ·  ${t("ui.bulwark_income", "Mana")} ${incomeText(t, round.income)}` : "";
@@ -744,6 +777,7 @@
       for (const [id, key, fallback] of STATIC_TEXT) if (node(id)) node(id).textContent = t(key, fallback);
       controls?.applyText();
       node("bulwark-income-label").textContent = t("ui.bulwark_income_label", "Mana per wave");
+      node("bulwark-map-label").textContent = t("ui.bulwark_map_label", "Map");
       node("bulwark-canvas").setAttribute("aria-label", t("ui.bulwark_canvas", "Battlefield"));
       render();
     }
@@ -803,6 +837,7 @@
       for (const [name] of WEAPONS) node(`bulwark-weapon-${name}`).addEventListener("click", () => action("arm", { weapon: name }));
       node("bulwark-power").addEventListener("click", () => action("power"));
       node("bulwark-shield").addEventListener("click", () => action("shield"));
+      node("bulwark-map").addEventListener("change", (event) => action("configure", { map: event.target.value }));
       node("bulwark-income").addEventListener("change", (event) => action("configure", { income: Number(event.target.value) }));
       const canvas = node("bulwark-canvas");
       canvas.addEventListener("pointermove", (event) => { pointer(event); if (shared.round?.status !== "running") ensureLoop(); });

@@ -166,6 +166,55 @@ class GlowtrailTests(unittest.TestCase):
         self.assertEqual(ticks[-1]["expired"].get("1"), 1)
         self.assertEqual(self.round()["players"][0]["trail"][0], list(me["trail"][0]))
 
+    @patch.object(G, "TRAIL_CELLS", 6)
+    @patch.object(G, "BOX_BONUS", 10)
+    def test_food_boxes_lie_around_prolong_the_wall_and_come_back(self) -> None:
+        """LLNG-528: eating a box lengthens the own wall; new boxes keep appearing during the heat."""
+        round_id = self.started(self.c)
+        heat = self.arena._round["heat"]
+        game = self.arena._round
+        size = game["size"]
+        self.assertEqual(len(game["boxes"]), G.box_target(2))
+        self.assertEqual(len(self.round()["boxes"]), G.box_target(2))
+        for x, y in game["boxes"]:
+            self.assertEqual(game["grid"][y * size + x], 0)
+        self.place(1, 2, 2, 1)
+        self.place(2, 2, size - 3, 1)
+        game["boxes"] = {(5, 2)}
+        published = []
+        self.arena._service.game_bus.publish = lambda name, data: published.append((name, data))
+        me = next(p for p in game["players"].values() if p["slot"] == 1)
+        for _ in range(3):
+            self.assertTrue(self.arena.step(round_id, heat))
+        self.assertEqual(me["trail_max"], G.TRAIL_CELLS + G.BOX_BONUS)
+        self.assertNotIn((5, 2), game["boxes"])
+        ticks = [data for name, data in published if name == "glowtrail.tick"]
+        self.assertEqual([t["box_taken"] for t in ticks if t["box_taken"]], [[[5, 2, 1]]])
+        # The longer wall really stays longer.
+        for _ in range(G.TRAIL_CELLS + G.BOX_BONUS + 4):
+            self.assertTrue(self.arena.step(round_id, heat))
+        self.assertEqual(len(me["trail"]), G.TRAIL_CELLS + G.BOX_BONUS)
+        # Eaten boxes are replaced after a while, never on a wall or next to a bike.
+        game["boxes"] = set()
+        game["box_wait"] = 1
+        appeared = []
+        self.arena._service.game_bus.publish = lambda name, data: appeared.extend(data["box_new"])
+        self.arena.step(round_id, heat)
+        self.assertEqual(len(appeared), 1)
+        x, y = appeared[0]
+        self.assertEqual(game["grid"][y * size + x], 0)
+        self.assertEqual(game["boxes"], {(x, y)})
+
+    def test_a_new_heat_resets_the_wall_length_and_the_boxes(self) -> None:
+        self.started(self.c)
+        game = self.arena._round
+        for player in game["players"].values():
+            player["trail_max"] = 300
+        game["boxes"] = set()
+        self.arena._begin_locked(game)
+        self.assertTrue(all(p["trail_max"] == G.TRAIL_CELLS for p in game["players"].values()))
+        self.assertEqual(len(game["boxes"]), G.box_target(2))
+
     @patch.object(G, "TRAIL_CELLS", 12)
     def test_boost_drops_two_cells_per_tick(self) -> None:
         round_id = self.started(self.c)

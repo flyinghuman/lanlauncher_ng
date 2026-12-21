@@ -113,8 +113,10 @@ class PartyBulwark:
         }
 
     @staticmethod
-    def _map() -> dict:
+    def _map(key: str = R.DEFAULT_MAP) -> dict:
+        lakes, rocks = R.terrain(key)
         return {
+            "key": key, "lakes": sorted([x, y] for x, y in lakes), "rocks": sorted([x, y] for x, y in rocks),
             "width": R.WIDTH, "height": R.HEIGHT, "core": [list(cell) for cell in R.CORE_CELLS],
             "gates": [[cell[0], cell[1], first] for cell, first in R.GATES],
             "zones": [list(R.protected_zone(cell)) for cell, _first in R.GATES],
@@ -132,7 +134,7 @@ class PartyBulwark:
             "id": game["id"], "status": game["status"], "creator_id": game["creator_id"], "phase": game["phase"],
             "wave": game["wave"], "max_wave": R.MAX_WAVE, "core": game["core"], "core_max": R.CORE_HP,
             "result": game["result"], "phase_ms": round(left * 1000), "tick": game["tick"],
-            "max_players": MAX_PLAYERS, "players": self._players_locked(game),
+            "max_players": MAX_PLAYERS, "map": game["map"], "players": self._players_locked(game),
             "shield": math.ceil(game["shield"]), "shield_max": R.SHIELD_LEVELS[game["shield_level"] - 1]["points"],
             "shield_level": game["shield_level"], "income": game["income"],
             "next_reward": R.wave_reward(game["wave"] + (game["phase"] == "build"), self._team_locked(game), game["income"]),
@@ -160,16 +162,16 @@ class PartyBulwark:
             self._offline_ids.discard(client.client_id)
             game = self._round
             result = {
-                "ok": True, "message": "ok", "round": self._view_locked(), "map": self._map(),
+                "ok": True, "message": "ok", "round": self._view_locked(), "map": self._map(game["map"] if game is not None else R.DEFAULT_MAP),
                 "client_id": client.client_id, "can_manage": self._service.is_manager(client),
                 "rules": {
                     "structures": R.STRUCTURES, "weapons": R.WEAPONS, "max_level": R.MAX_STRUCTURE_LEVEL,
                     "max_power": R.MAX_POWER, "shield_levels": R.SHIELD_LEVELS, "shield_radius": R.SHIELD_RADIUS,
-                    "income_choices": R.INCOME_CHOICES, "avatar_speed": R.AVATAR_SPEED, "avatar_radius": R.AVATAR_RADIUS,
+                    "income_choices": R.INCOME_CHOICES, "maps": list(R.MAP_KEYS), "avatar_speed": R.AVATAR_SPEED, "avatar_radius": R.AVATAR_RADIUS,
                 },
             }
             if game is None:
-                step = R.flow_field(set(R.CORE_CELLS))
+                step = R.flow_field(set(R.CORE_CELLS) | R.terrain_cells(R.DEFAULT_MAP))
                 result["preview"] = {"structures": [], "routes": [[list(c) for c in R.route(step, R.GATES[0][0])]]}
             else:
                 result["board"] = self._board_locked(game)
@@ -229,7 +231,7 @@ class PartyBulwark:
             "id": secrets.token_hex(8), "status": "lobby", "creator_id": creator, "players": players,
             "phase": "build", "phase_until": 0.0, "wave": 0, "core": R.CORE_HP, "result": "", "tick": 0,
             "structures": {}, "enemies": {}, "queue": [], "gates": [], "spawn_wait": 0, "next_enemy": 1,
-            "flow": None, "generation": 0, "income": 100, "paid": [], "team": 1,
+            "flow": None, "generation": 0, "income": 100, "map": R.DEFAULT_MAP, "paid": [], "team": 1,
             "shield": float(R.SHIELD_LEVELS[0]["points"]), "shield_level": 1, "shield_hit": 0, "boxes": {}, "next_box": 1, **gameflow.fresh(),
         }
 
@@ -240,7 +242,7 @@ class PartyBulwark:
             previous = self._round
             self._round = self._new_round(client.client_id, {client.client_id: self._player(client.nickname, 1)})
             if previous is not None:
-                self._round.update(generation=previous["generation"], income=previous["income"])
+                self._round.update(generation=previous["generation"], income=previous["income"], map=previous["map"])
         self._changed()
         return {"ok": True, "message": "ok"}
 
@@ -293,7 +295,7 @@ class PartyBulwark:
             players = {key: self._player(player["name"], player["slot"]) for key, player in old["players"].items()}
             game = self._new_round(old["creator_id"], players)
             # A new id makes every window drop what it showed of the old game.
-            game.update(generation=old["generation"], income=old["income"])
+            game.update(generation=old["generation"], income=old["income"], map=old["map"])
             self._round = game
             generation = self._begin_locked(game)
         self._changed()
@@ -350,11 +352,15 @@ class PartyBulwark:
 
     # -- building -------------------------------------------------------------
     def _blocked_locked(self, game: dict) -> set:
-        return set(game["structures"]) | set(R.CORE_CELLS)
+        return set(game["structures"]) | set(R.CORE_CELLS) | R.terrain_cells(game["map"])
+
+    def _solid_locked(self, game: dict) -> set:
+        """What the attackers walk around: buildings, lakes and rocks."""
+        return set(game["structures"]) | R.terrain_cells(game["map"])
 
     def _flow_locked(self, game: dict) -> dict:
         if game["flow"] is None:
-            game["flow"] = R.flow_field(set(game["structures"]))
+            game["flow"] = R.flow_field(self._solid_locked(game))
         return game["flow"]
 
     @staticmethod
@@ -376,6 +382,8 @@ class PartyBulwark:
             upgrade_wall = old is not None and old["kind"] == "wall" and kind != "wall"
             if cell in R.protected_cells():
                 return {"ok": False, "message": "party_bulwark_protected"}
+            if cell in R.terrain_cells(game["map"]):
+                return {"ok": False, "message": "party_bulwark_terrain"}
             if (old is not None and not upgrade_wall) or cell in R.CORE_CELLS or cell in [gate for gate, _ in R.GATES]:
                 return {"ok": False, "message": "party_bulwark_occupied"}
             price = R.STRUCTURES[kind]["cost"] - (R.STRUCTURES["wall"]["cost"] if upgrade_wall else 0)
@@ -385,7 +393,7 @@ class PartyBulwark:
                 for other in game["players"].values():
                     if R.collides(other["x"], other["y"], {cell}) and not R.collides(other["x"], other["y"], ()):
                         return {"ok": False, "message": "party_bulwark_occupied"}
-                flow = R.flow_field(set(game["structures"]) | {cell})
+                flow = R.flow_field(self._solid_locked(game) | {cell})
                 if any(gate not in flow for gate, _first in R.GATES):
                     return {"ok": False, "message": "party_bulwark_blocks_path"}
                 game["flow"] = flow
@@ -499,14 +507,25 @@ class PartyBulwark:
 
     def _configure(self, client: PartyClient, payload: dict) -> dict:
         """The host sets how much mana the team gets; it counts from the next payout."""
-        income = payload.get("income")
-        if type(income) is not int or income not in R.INCOME_CHOICES:
+        income, map_key = payload.get("income"), payload.get("map")
+        if income is not None and (type(income) is not int or income not in R.INCOME_CHOICES):
+            return {"ok": False, "message": "party_action_invalid"}
+        if map_key is not None and map_key not in R.MAP_KEYS:
+            return {"ok": False, "message": "party_action_invalid"}
+        if income is None and map_key is None:
             return {"ok": False, "message": "party_action_invalid"}
         with self._lock:
             game = self._current_locked(payload, "lobby", "running", "finished")
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
-            game["income"] = income
+            if map_key is not None:
+                # The map is chosen before the game starts (or for the next game); a running game keeps its own.
+                if game["status"] == "running":
+                    return {"ok": False, "message": "party_bulwark_map_locked"}
+                game["map"] = map_key
+                game["flow"] = None
+            if income is not None:
+                game["income"] = income
         self._changed()
         return {"ok": True, "message": "ok"}
 
@@ -644,7 +663,7 @@ class PartyBulwark:
                 player.update(mx=0.0, my=0.0, fire=False)
             if player["mx"] or player["my"]:
                 # In the air only the core is in the way.
-                walls = set(R.CORE_CELLS) if game["tick"] < player["jump_until"] else blocked
+                walls = (set(R.CORE_CELLS) | R.terrain_cells(game["map"])) if game["tick"] < player["jump_until"] else blocked
                 player["x"], player["y"] = R.step_avatar(
                     player["x"], player["y"], player["mx"], player["my"], TICK_SECONDS, walls)
 

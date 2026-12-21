@@ -83,6 +83,11 @@
       if ((data.crashed || []).includes(rider.slot)) rider.alive = false;
       rider.boost = (data.boost || []).includes(rider.slot);
     }
+    // Food boxes: eaten ones vanish, new ones appear (LLNG-528).
+    if (view.boxes) {
+      for (const [x, y] of data.box_taken || []) view.boxes.delete(`${x},${y}`);
+      for (const [x, y] of data.box_new || []) view.boxes.add(`${x},${y}`);
+    }
     view.tick = data.tick;
     return true;
   }
@@ -133,7 +138,7 @@
     const G = window.GlowtrailGL;
     const node = (id) => document.getElementById(id);
     let shared = { round: null, clientId: "", canManage: false };
-    const view = { tick: 0, riders: [], size: 64, tickAt: 0, tickMs: 83 };
+    const view = { tick: 0, riders: [], size: 64, tickAt: 0, tickMs: 83, boxes: new Set() };
     const scene = {
       gl: null, ctx2d: null, frame: 0, camera: "chase", follow: 0, yaw: 0, lastFrame: 0, particles: [],
       programs: null, staticBuffer: null, staticVertices: 0, staticCapacity: 0, borderBuffer: null, borderVertices: 0,
@@ -342,6 +347,14 @@
           const next = G.cellCentre(rider.trail[1]);
           if (Math.hypot(next[0] - tail[0], next[1] - tail[1]) > 0.01) G.pushWall(live, tail, next, G.rgb(G.slotColour(rider.slot)));
         }
+      }
+      // Food boxes: golden, bobbing, with a crossed pair of light panes.
+      for (const key of view.boxes) {
+        const [bx, by] = key.split(",").map(Number);
+        const bob = 0.12 * Math.sin(now / 260 + bx * 1.7 + by);
+        const centre = [bx + 0.5, by + 0.5];
+        G.pushWall(live, [centre[0] - 0.14, centre[1]], [centre[0] + 0.14, centre[1]], [1, 0.82, 0.2], 0.42 + bob, 0.2);
+        G.pushWall(live, [centre[0], centre[1] - 0.14], [centre[0], centre[1] + 0.14], [1, 0.95, 0.55], 0.3 + bob, 0.14);
       }
       const points = updateParticles(now);
       if (live.length) {
@@ -565,6 +578,7 @@
       view.tickMs = round?.tick_ms || view.tickMs;
       view.tickAt = performance.now();
       view.heat = round?.heat || 0;
+      view.boxes = new Set(racing ? (round.boxes || []).map(([x, y]) => `${x},${y}`) : []);
       if (round?.status === "countdown") scene.countdownEnd = performance.now() + (round.countdown_ms || 0);
       scene.resumeEnd = performance.now() + (round?.resume_ms || 0);
       if (racing || ctx.isActive()) {

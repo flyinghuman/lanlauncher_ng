@@ -29,12 +29,23 @@ BOOST_RECHARGE_TICKS = 72
 # A light wall is this many cells long; the tail end fades away behind the bike (LLNG-435).
 # Counted in cells, so a boosting bike leaves a longer-lasting wall per second, not a shorter one.
 TRAIL_CELLS = 120
+# Food boxes (LLNG-528): lie around the arena, a bike that drives over one keeps its wall longer, and new ones keep
+# appearing during the heat.
+BOX_BONUS = 24
+MAX_TRAIL_CELLS = 360
+BOX_SPAWN_TICKS = 36
+BOX_CLEARANCE = 5
 # A crashed bike's wall dissolves quickly, this many cells per tick.
 DEREZ_CELLS = 4
 # Two turns may wait for the next tick, so a quick left-left U-turn works.
 TURN_QUEUE = 2
 DIRECTIONS = ((0, -1), (1, 0), (0, 1), (-1, 0))  # north, east, south, west; y grows downwards
 BOT_NAMES = ("Vector", "Pulse", "Ion", "Flux", "Nyx", "Rho", "Quark")
+
+
+def box_target(players: int) -> int:
+    """How many food boxes lie around at the same time."""
+    return 3 + max(2, players)
 
 
 def arena_size(players: int) -> int:
@@ -93,7 +104,8 @@ class PartyGlowtrail:
         players = []
         for client_id, player in sorted(game["players"].items(), key=lambda item: item[1]["slot"]):
             entry = {key: player[key] for key in ("name", "slot", "bot", "alive", "place", "wins", "x", "y", "dir")}
-            entry.update(client_id=client_id, boost=player["boost_left"] > 0, boost_ready=player["boost_wait"] == 0)
+            entry.update(client_id=client_id, boost=player["boost_left"] > 0, boost_ready=player["boost_wait"] == 0,
+                         tail=player["trail_max"])
             if trails:
                 entry["trail"] = [list(cell) for cell in player["trail"]]
             players.append(entry)
@@ -105,6 +117,7 @@ class PartyGlowtrail:
             "id": game["id"], "status": game["status"], "creator_id": game["creator_id"], "size": game["size"],
             "tick": game["tick"], "tick_ms": round(TICK_SECONDS * 1000), "countdown_ms": round(countdown * 1000),
             "heat": game["heat"], "winner": game["winner"], "recorded": game["recorded"], "players": players,
+            "boxes": [list(cell) for cell in sorted(game.get("boxes", ()))],
         }
 
     def _changed(self) -> None:
@@ -130,7 +143,7 @@ class PartyGlowtrail:
     def _player(name: str, slot: int, bot: bool = False) -> dict:
         return {
             "name": name, "slot": slot, "bot": bot, "alive": True, "place": 0, "wins": 0, "x": 0, "y": 0, "dir": 0,
-            "trail": [], "turns": deque(maxlen=TURN_QUEUE), "boost_left": 0, "boost_wait": 0,
+            "trail": [], "trail_max": TRAIL_CELLS, "turns": deque(maxlen=TURN_QUEUE), "boost_left": 0, "boost_wait": 0,
         }
 
     def _free_slot_locked(self, game: dict) -> int:
@@ -244,12 +257,31 @@ class PartyGlowtrail:
             x, y = round(centre + radius * math.cos(angle)), round(centre + radius * math.sin(angle))
             tangent = (-math.sin(angle), math.cos(angle))
             direction = max(range(4), key=lambda d: DIRECTIONS[d][0] * tangent[0] + DIRECTIONS[d][1] * tangent[1])
-            player.update(alive=True, place=0, x=x, y=y, dir=direction, trail=[(x, y)], boost_left=0, boost_wait=0)
+            player.update(alive=True, place=0, x=x, y=y, dir=direction, trail=[(x, y)], trail_max=TRAIL_CELLS,
+                          boost_left=0, boost_wait=0)
             player["turns"].clear()
             game["grid"][y * size + x] = player["slot"]
+        game.update(boxes=set(), box_wait=BOX_SPAWN_TICKS)
+        while len(game["boxes"]) < box_target(len(players)):
+            if self._spawn_box_locked(game) is None:
+                break
         for client_id, player in game["players"].items():
             if not player["bot"]:
                 self._playing(client_id, TITLE)
+
+    def _spawn_box_locked(self, game: dict) -> tuple[int, int] | None:
+        """A food box on a free cell away from every bike; None when no place was found."""
+        size = game["size"]
+        heads = [(player["x"], player["y"]) for player in game["players"].values() if player["alive"]]
+        for _attempt in range(60):
+            x, y = self._rng.randrange(2, size - 2), self._rng.randrange(2, size - 2)
+            if game["grid"][y * size + x] or (x, y) in game["boxes"]:
+                continue
+            if any(abs(x - hx) + abs(y - hy) < BOX_CLEARANCE for hx, hy in heads):
+                continue
+            game["boxes"].add((x, y))
+            return x, y
+        return None
 
     # -- input --------------------------------------------------------------
     def _driver_locked(self, client: PartyClient, payload: dict) -> dict:
@@ -352,6 +384,7 @@ class PartyGlowtrail:
                 player["dir"] = (player["dir"] + player["turns"].popleft()) % 4
         moves: dict[str, list[list[int]]] = {str(player["slot"]): [] for player in alive.values()}
         crashed: set[str] = set()
+        taken: list[list[int]] = []
         for substep in range(2):
             movers = {key: player for key, player in alive.items()
                       if key not in crashed and (substep == 0 or player["boost_left"] > 0)}
@@ -370,6 +403,10 @@ class PartyGlowtrail:
                 player.update(x=x, y=y)
                 player["trail"].append((x, y))
                 moves[str(player["slot"])].append([x, y])
+                if (x, y) in game["boxes"]:
+                    game["boxes"].discard((x, y))
+                    player["trail_max"] = min(MAX_TRAIL_CELLS, player["trail_max"] + BOX_BONUS)
+                    taken.append([x, y, player["slot"]])
             for key, (x, y) in targets.items():
                 if key not in crashed:
                     grid[y * size + x] = movers[key]["slot"]
@@ -386,6 +423,15 @@ class PartyGlowtrail:
             if not alive[key]["bot"]:
                 self._playing(key, "")
         expired = self._expire_trails_locked(game)
+        # New boxes keep appearing while the heat runs.
+        appeared: list[list[int]] = []
+        game["box_wait"] -= 1
+        if game["box_wait"] <= 0:
+            game["box_wait"] = BOX_SPAWN_TICKS
+            if len(game["boxes"]) < box_target(len(game["players"])):
+                spot = self._spawn_box_locked(game)
+                if spot is not None:
+                    appeared.append(list(spot))
         game["tick"] += 1
         remaining = [key for key in alive if key not in crashed]
         finished = len(remaining) <= 1
@@ -400,7 +446,7 @@ class PartyGlowtrail:
         data = {
             "round": game["id"], "heat": game["heat"], "tick": game["tick"], "moves": moves,
             "crashed": sorted(game["players"][key]["slot"] for key in crashed),
-            "expired": expired,
+            "expired": expired, "box_taken": taken, "box_new": appeared,
             "boost": sorted(player["slot"] for key, player in alive.items() if player["boost_left"] and key not in crashed),
         }
         return data, finished
@@ -415,7 +461,7 @@ class PartyGlowtrail:
         for player in game["players"].values():
             trail = player["trail"]
             if player["alive"]:
-                drop = len(trail) - TRAIL_CELLS
+                drop = len(trail) - player["trail_max"]
             else:
                 # The crash site keeps one cell; the rest dissolves.
                 drop = min(len(trail) - 1, DEREZ_CELLS)
@@ -453,9 +499,12 @@ class PartyGlowtrail:
             dx, dy = DIRECTIONS[direction]
             x, y = player["x"] + dx, player["y"] + dy
             run = 0
+            food = 0
             while run < 12 and self._free(game, x + dx * run, y + dy * run):
+                if (x + dx * run, y + dy * run) in game["boxes"]:
+                    food = 12 - run
                 run += 1
-            score = self._space(game, x, y) * 10 + run + (3 if turn == 0 else 0) + self._rng.random() * 4
+            score = self._space(game, x, y) * 10 + run + (3 if turn == 0 else 0) + food * 4 + self._rng.random() * 4
             options.append((score, turn, run))
         _score, turn, run = max(options)
         if turn:

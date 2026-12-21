@@ -110,6 +110,9 @@ assert.deepEqual(fade.riders[0].tailPrev, [1, 1], "the tail slides from where it
 assert.deepEqual(fade.riders[0].previous, [3, 1], "the head still moves from its last cell");
 assert.deepEqual(fade.riders[1].trail, [[5, 5], [5, 6], [5, 7]]);
 assert.equal(fade.riders[1].expired, 0);
+const food = { tick: 7, riders: [{ slot: 1, trail: [[1, 1]], alive: true }], boxes: new Set(["4,4", "5,5"]) };
+assert.equal(U.applyTick(food, { tick: 8, moves: {}, box_taken: [[4, 4, 1]], box_new: [[9, 9]] }), true);
+assert.deepEqual([...food.boxes].sort(), ["5,5", "9,9"], "an eaten box vanishes, a new one appears");
 U.applyTick(fade, { tick: 3, moves: {}, expired: { "1": 99 } });
 assert.equal(fade.riders[0].trail.length, 1, "never drops the last cell");
 

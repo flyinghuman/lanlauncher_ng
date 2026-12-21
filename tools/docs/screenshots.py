@@ -384,6 +384,19 @@ SHOTS: dict[str, tuple[str, float]] = {
         "await act('bulwark.ready',{round:id});",
         11.0,
     ),
+    # A map with lakes and rocks (LLNG-527); last, because the next game of Bulwark keeps the map.
+    "party-bulwark-map": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="bulwark") + _ACT +
+        "await act('bulwark.create');"
+        "const id=(await act('bulwark.state')).round.id;"
+        "await act('bulwark.reset',{round:id});"
+        "const rid=(await act('bulwark.state')).round.id;"
+        "await act('bulwark.configure',{round:rid,map:'archipelago'});"
+        "await act('bulwark.start',{round:rid});"
+        "document.getElementById('bulwark-camera').click();"
+        "await new Promise(r=>setTimeout(r,1500));",
+        4.0,
+    ),
 }
 
 _CLOSE_DOCK = (

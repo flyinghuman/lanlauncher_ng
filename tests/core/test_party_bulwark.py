@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import random
 import unittest
 
@@ -164,6 +165,52 @@ class BulwarkTests(unittest.TestCase):
         with self.game._lock:
             self.game._thorns_locked(game, 8, 8, wall, effects)
         self.assertEqual(game["enemies"][1]["hp"], 100.0 - R.WALL_THORNS[2])
+
+    def test_every_map_leaves_the_core_and_the_portals_free_and_connected(self) -> None:
+        self.assertEqual(len(R.MAP_KEYS), 11)
+        free = R.protected_cells() | set(R.CORE_CELLS) | {gate for gate, _first in R.GATES}
+        for key in R.MAP_KEYS:
+            lakes, rocks = R.terrain(key)
+            self.assertFalse(lakes & rocks, key)
+            self.assertFalse((lakes | rocks) & free, key)
+            for x, y in lakes | rocks:
+                self.assertTrue(R.inside(x, y), key)
+                self.assertGreater(math.hypot(x + 0.5 - R.CORE_CENTRE[0], y + 0.5 - R.CORE_CENTRE[1]), R.SHIELD_RADIUS, key)
+            flow = R.flow_field(set(lakes | rocks))
+            self.assertTrue(all(gate in flow for gate, _first in R.GATES), f"{key}: a portal is cut off")
+            # The terrain is a real part of the map, but leaves room to build and to fight.
+            if key != "meadow":
+                self.assertGreaterEqual(len(lakes | rocks), 20, key)
+            self.assertLess(len(lakes | rocks), R.WIDTH * R.HEIGHT * 0.25, key)
+        self.assertTrue(any(R.terrain(key)[0] for key in R.MAP_KEYS) and any(R.terrain(key)[1] for key in R.MAP_KEYS))
+
+    def test_the_host_picks_the_map_before_the_start_and_nothing_is_built_on_water_or_rock(self) -> None:
+        self.assertTrue(self.act(self.b, "create")["ok"])
+        round_id = self.round()["id"]
+        self.assertEqual(self.act(self.b, "configure", round=round_id, map="moon")["message"], "party_action_invalid")
+        self.assertTrue(self.act(self.b, "configure", round=round_id, map="lakeside")["ok"])
+        state = self.act(self.b, "state")
+        self.assertEqual((self.round()["map"], state["map"]["key"]), ("lakeside", "lakeside"))
+        lakes, rocks = R.terrain("lakeside")
+        self.assertEqual(len(state["map"]["lakes"]), len(lakes))
+        self.assertIn("lakeside", state["rules"]["maps"])
+        self.assertTrue(self.act(self.b, "start", round=round_id)["ok"])
+        self.now += 100
+        self.player(self.b)["mana"] = 5000
+        lake, rock = sorted(lakes)[0], sorted(rocks)[0]
+        for cell in (lake, rock):
+            self.assertEqual(self.act(self.b, "build", round=round_id, x=cell[0], y=cell[1], kind="wall")["message"],
+                             "party_bulwark_terrain", cell)
+        self.assertEqual(self.act(self.b, "configure", round=round_id, map="river")["message"], "party_bulwark_map_locked")
+        # The attackers' flow field goes round the water.
+        flow = self.game._flow_locked(self.game._round)
+        self.assertNotIn(lake, flow)
+        # Avatars cannot stand in a lake, not even by jumping.
+        blocked = self.game._blocked_locked(self.game._round)
+        self.assertTrue(R.collides(lake[0] + 0.5, lake[1] + 0.5, blocked))
+        # A new game keeps the chosen map.
+        self.act(self.b, "reset", round=round_id)
+        self.assertEqual(self.round()["map"], "lakeside")
 
     def test_a_tower_may_replace_a_wall(self) -> None:
         round_id = self.started()

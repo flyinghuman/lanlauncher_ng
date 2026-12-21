@@ -324,6 +324,8 @@ Light cycles in 3D for 2 to 8 riders. Every bike drags a wall of light behind it
 
 One player opens a round, others join, and the opener (or an admin) can fill free seats with **bots** and start. After a three-second countdown the server moves every bike one cell per tick (12 per second) and sends the moves to all; the launcher only draws them, so nobody can cheat by sending positions. The arena grows with the number of riders. **Rematch** starts the next heat with the same riders and keeps the wins. Whoever opened the round can leave it and watch the bots.
 
+Golden **food boxes** lie around the arena. A bike that drives over one keeps its own wall 24 cells longer (up to three times the normal length) until the heat ends. Eaten boxes are replaced every few seconds, so there are always some around; bots steer towards them.
+
 | Key | Effect |
 |---|---|
 | ← → or A / D | turn left / right (as seen from the bike) |
@@ -426,6 +428,10 @@ Below the battlefield sliders and buttons for angle, power and firing do the sam
 ![Bulwark in the first wave: a wall, towers and attackers on their way](../assets/screenshots/en/party-bulwark.webp)
 
 Cooperative tower defence for one to eight players in 3D. Everybody defends one **core** (20 points) against waves of attackers that come through the gates; each player walks around as their own figure and shoots. The team wins after 20 waves and loses when the core is gone. After every survived wave the core repairs 3 points, up to 20.
+
+The host picks the **map** in the lobby (the choice is kept for the next game): the open Meadow or one of ten maps with lakes and rocks (Lakeside, Twin Lakes, River Crossing, Boulder Field, Crossroads, Island Keep, Canyon, Archipelago, Marsh, Ruins). Water and rock cannot be built on or walked through, not even by jumping; attackers walk around them, flyers cross them, shots fly over. Around the core and at the portals there is always room, and every portal stays connected to the core.
+
+![Bulwark on the map Archipelago](../assets/screenshots/en/party-bulwark-map.webp)
 
 Between two waves is the **build phase** (75 seconds before the first wave, 45 after that). Everybody spends their own **mana** on walls and towers, and the next wave starts when all are **ready** or the time is up. Surviving a wave gives every player new mana. Small teams get more each: a lone defender 1.8 times the base amount, two 1.6, three 1.4, four 1.2, five and more the base (80 after the first wave, 10 more with every wave; 200 to start with). The host can change the amount with **Mana per wave** from −50 % to +200 %, in the lobby and also during a game; it counts from the next payout, and in the lobby also for the starting mana. A boss has fewer hit points against small teams.
 

@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.039
+
+### 2026-12-21
+
+- LLNG-528: Glowtrail has food boxes: eating one keeps the own light wall longer, and new boxes keep appearing during the heat.
+- LLNG-527: Bulwark has ten more maps with lakes and rocks (Lakeside, Twin Lakes, River Crossing, Boulder Field, Crossroads, Island Keep, Canyon, Archipelago, Marsh, Ruins); the host picks the map in the lobby.
+
 ## 0.8.038
 
 ### 2026-12-21
