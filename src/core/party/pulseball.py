@@ -36,6 +36,9 @@ COUNTDOWN_SECONDS = 3.0
 POINT_PAUSE_SECONDS = 1.2
 SERVE_HOLD_SECONDS = 2.0
 WIN_POINTS, WIN_LEAD, WIN_CAP = 11, 2, 15
+# Match length chosen by the host before the start (LLNG-529); the lead of two stays, the hard cap is four above.
+POINT_CHOICES = (11, 21, 25)
+CAP_ABOVE = WIN_CAP - WIN_POINTS
 MAX_TOUCHES = 3
 
 # Physics in arena units: x from 0 to WIDTH, y upwards from the floor at 0.
@@ -193,6 +196,7 @@ class PartyPulseball:
             ("pulseball.switch", self._switch, False),
             ("pulseball.add_bot", self._add_bot, False),
             ("pulseball.remove_bot", self._remove_bot, False),
+            ("pulseball.configure", self._configure, False),
             ("pulseball.start", self._start, False),
             ("pulseball.rematch", self._rematch, False),
             ("pulseball.input", self._input, False),
@@ -232,6 +236,7 @@ class PartyPulseball:
             **gameflow.view(game, now),
             "id": game["id"], "status": game["status"], "creator_id": game["creator_id"], "heat": game["heat"],
             "wins": list(game["wins"]), "winner_team": game["winner_team"], "recorded": game["recorded"],
+            "points": game["points"], "point_choices": list(POINT_CHOICES),
             "countdown_ms": round(countdown * 1000), "tick_ms": round(TICK_SECONDS * 1000), "players": players,
             "snapshot": self._snapshot_locked(game) if game["status"] != "lobby" else None,
         }
@@ -289,9 +294,22 @@ class PartyPulseball:
                 "id": secrets.token_hex(8), "status": "lobby", "creator_id": client.client_id, "heat": 0,
                 "start_at": 0.0, "tick": 0, "phase": "serve", "phase_until": 0.0, "score": [0, 0],
                 "touches": [-1, 0], "serve_team": 0, "serve_turn": [0, 0], "server_slot": 0, "wins": [0, 0],
-                "winner_team": -1, "recorded": False, "ball": self._ball(0.0),
+                "winner_team": -1, "recorded": False, "points": WIN_POINTS, "ball": self._ball(0.0),
                 "players": {client.client_id: self._player(client.nickname, 1, 0)}, **gameflow.fresh(),
             }
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _configure(self, client: PartyClient, payload: dict) -> dict:
+        """The host sets the match length before the start (or before a rematch)."""
+        points = payload.get("points")
+        if type(points) is not int or points not in POINT_CHOICES:
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            game = self._current_locked(payload, "lobby", "finished")
+            if not self._may_steer_locked(client, game):
+                return {"ok": False, "message": "party_manager_required"}
+            game["points"] = points
         self._changed()
         return {"ok": True, "message": "ok"}
 
@@ -419,7 +437,8 @@ class PartyPulseball:
         game["phase_until"] = self._clock() + POINT_PAUSE_SECONDS
         game["point"] = team
         mine, theirs = game["score"][team], game["score"][1 - team]
-        if (mine >= WIN_POINTS and mine - theirs >= WIN_LEAD) or mine >= WIN_CAP:
+        points = game.get("points", WIN_POINTS)
+        if (mine >= points and mine - theirs >= WIN_LEAD) or mine >= points + CAP_ABOVE:
             game["status"] = "finished"
             game["winner_team"] = team
             game["wins"][team] += 1

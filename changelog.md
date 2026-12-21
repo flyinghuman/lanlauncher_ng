@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.040
+
+### 2026-12-21
+
+- LLNG-529: Pulseball: the host chooses 11, 21 or 25 points before the match (lead of two stays); the own dome has a golden rim so it can be told from the team mate.
+
 ## 0.8.039
 
 ### 2026-12-21

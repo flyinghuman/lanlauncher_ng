@@ -17,6 +17,7 @@
 - [ ] LLNG-515 Seating plan: the admin can seat other players and change the plan.
 - [ ] LLNG-517 Arcfall: cooperative mode against bots (players play together against computer opponents).
 - [x] LLNG-520 Jukebox streaming mode: the server names the device that plays; any client (or an admin on its behalf) can be the player, a headless server has none.
+- [x] LLNG-529 Pulseball: match length 11, 21 or 25 points chosen by the host before the start (`pulseball.configure`, lead of two stays, hard cap four above); the own dome has a golden rim and name so it can be told from the team mate.
 - [x] LLNG-528 Glowtrail: food boxes lie around the arena; eating one keeps the own wall 24 cells longer (max 360), new boxes keep appearing during the heat (`box_taken`/`box_new` in the tick event, `boxes` in the round view); bots steer towards them.
 - [x] LLNG-527 Bulwark: ten more maps with lakes and rocks (host picks the map in the lobby, `configure` with `map`; terrain blocks building, walking and jumping, attackers path around it, flyers and shots cross it; tests check that core and portals stay free and connected on every map).
 - [x] LLNG-526 Bulwark: all buildings have three levels (walls too: spikes with contact damage from level 2; towers already gained 1.6x damage per level); a 4x4 building-free zone around every portal, drawn on the map and refused by the server (`party_bulwark_protected`).

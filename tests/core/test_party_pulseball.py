@@ -280,6 +280,30 @@ class PulseballTests(unittest.TestCase):
         self.game._point_locked(capped, 1)
         self.assertEqual(capped["status"], "finished", "15 ends the match")
 
+    def test_the_match_length_is_set_before_the_start_and_keeps_the_lead_of_two(self) -> None:
+        match_id = self.open_match(self.c)
+        self.assertEqual((self.match()["points"], self.match()["point_choices"]), (11, [11, 21, 25]))
+        self.assertEqual(self.act(self.b, "pulseball.configure", round=match_id, points=15)["message"], "party_action_invalid")
+        self.assertEqual(self.act(self.c, "pulseball.configure", round=match_id, points=21)["message"], "party_manager_required")
+        self.assertTrue(self.act(self.b, "pulseball.configure", round=match_id, points=21)["ok"])
+        self.assertEqual(self.match()["points"], 21)
+        heat = self.start(match_id)
+        game = self.game._match
+        self.assertFalse(self.act(self.b, "pulseball.configure", round=match_id, points=25)["ok"], "not during the match")
+        self.assertEqual(self.match()["points"], 21)
+        self.tick(match_id, heat)
+        game["score"] = [20, 20]
+        self.game._point_locked(game, 0)
+        self.assertEqual(game["status"], "running", "21:20 is not enough")
+        self.game._point_locked(game, 0)
+        self.assertEqual((game["status"], game["winner_team"]), ("finished", 0))
+        # The hard cap is four above the chosen length.
+        capped = {"score": [24, 24], "points": 21, "serve_team": 0, "serve_turn": [0, 0], "wins": [0, 0], "players": {}, "status": "running"}
+        self.game._point_locked(capped, 1)
+        self.assertEqual(capped["status"], "finished", "25 ends a match to 21")
+        # A rematch keeps the length.
+        self.assertEqual(self.match()["points"], 21)
+
     def test_bots_play_a_whole_match_and_a_leaver_is_replaced(self) -> None:
         match_id = self.open_match(self.c)
         self.act(self.b, "pulseball.add_bot", round=match_id)

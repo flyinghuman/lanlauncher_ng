@@ -11,12 +11,14 @@
   const VIEW_HEIGHT = 480;
   const FLOOR = 440; // canvas y of the floor in arena units
   const TEAM_COLOURS = ["#22e5ff", "#ff3df2"];
+  const OWN_RIM = "#ffe14a";
   const STATIC_TEXT = [
-    ["pulseball-rules", "ui.pulseball_rules", "Keep the ball off the floor on your side and bounce it over the net. At most three touches per team; every rally scores. First to 11 with a lead of two wins."],
+    ["pulseball-rules", "ui.pulseball_rules", "Keep the ball off the floor on your side and bounce it over the net. At most three touches per team; every rally scores. The first team to reach the chosen number of points with a lead of two wins."],
     ["pulseball-create", "ui.pulseball_create", "Open a match"], ["pulseball-join", "ui.pulseball_join", "Join"],
     ["pulseball-leave", "ui.pulseball_leave", "Leave"], ["pulseball-switch", "ui.pulseball_switch", "Switch team"],
     ["pulseball-add-bot", "ui.pulseball_add_bot", "Add bot"], ["pulseball-start", "ui.pulseball_start", "Start"],
     ["pulseball-rematch", "ui.pulseball_rematch", "Rematch"], ["pulseball-record", "ui.pulseball_record", "Enter into tournament"],
+    ["pulseball-points-label", "ui.pulseball_points_label", "Points to win"],
     ["pulseball-keys", "ui.pulseball_keys", "Left/right or A/D move, up, W or space jumps."],
   ];
   const TEAM_TEXT = [["ui.pulseball_team_left", "Left"], ["ui.pulseball_team_right", "Right"]];
@@ -264,8 +266,9 @@
       g.closePath();
       g.fill();
       g.shadowBlur = 0;
-      g.strokeStyle = own ? "#ffffff" : colour;
-      g.lineWidth = own ? 2.5 : 1.5;
+      // The own dome gets a golden rim so it stands out from the team mate in the same colour.
+      g.strokeStyle = own ? OWN_RIM : colour;
+      g.lineWidth = own ? 3 : 1.5;
       g.stroke();
       // A glowing visor band gives the dome a front.
       g.fillStyle = "rgba(233,251,255,0.85)";
@@ -359,7 +362,7 @@
         g.fill();
         drawDome(g, blob.x, blob.y, TEAM_COLOURS[player.team], own ? 26 : 16, Boolean(own),
           wobbleStep(scene.wobble, player.slot, blob, now));
-        g.fillStyle = "rgba(233,251,255,0.8)";
+        g.fillStyle = own ? OWN_RIM : "rgba(233,251,255,0.8)";
         g.font = "600 13px system-ui, sans-serif";
         g.textAlign = "center";
         g.fillText(player.name, blob.x, FLOOR - blob.y - C.BLOB_R - 8);
@@ -531,6 +534,15 @@
       show("pulseball-switch", Boolean(mine) && open && teams(round)[1 - mine.team].length < 2);
       show("pulseball-add-bot", open && canSteer() && (left.length < 2 || right.length < 2));
       show("pulseball-start", status === "lobby" && canSteer());
+      // The match length is set before the game (or before a rematch); everybody sees it, the host can change it.
+      const points = node("pulseball-points");
+      const choices = round?.point_choices || [];
+      show("pulseball-points-box", open && status !== "" && choices.length > 0);
+      if (points.options.length !== choices.length) {
+        points.replaceChildren(...choices.map((value) => Object.assign(document.createElement("option"), { value: String(value), textContent: String(value) })));
+      }
+      points.value = String(round?.points || 11);
+      points.disabled = !canSteer();
       show("pulseball-rematch", status === "finished" && canSteer());
       const humans = (round?.players || []).filter((player) => !player.bot);
       show("pulseball-record", status === "finished" && shared.canManage && !round.recorded && round.players.length === 2 && humans.length === 2);
@@ -648,6 +660,7 @@
         node(`pulseball-${name}`).addEventListener("click", () => action(name));
       }
       node("pulseball-add-bot").addEventListener("click", () => action("add_bot"));
+      node("pulseball-points").addEventListener("change", (event) => action("configure", { points: Number(event.target.value) }));
       for (const button of document.querySelectorAll("[data-pb-key]")) {
         const key = button.dataset.pbKey;
         const press = (event) => { event.preventDefault(); held.add(key); sendInput(); };
