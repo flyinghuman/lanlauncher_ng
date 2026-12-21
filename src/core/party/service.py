@@ -103,7 +103,10 @@ class PartyService:
         self.bus = bus
         self.game_bus = game_bus or PartyEventBus(GAME_BUS_CAPACITY)
         self._game_actions: set[str] = set()
+        self._server_admin_actions: set[str] = set()
         self._admin_identity = admin_identity
+        # A headless server (LLNG-510) has no player at its own machine: it is never listed as a player.
+        self.headless = False
         self._lock = threading.Lock()
         self._actions: dict[str, tuple[ActionHandler, bool, bool]] = {}
         self._manager_sources: list[Callable[[str], bool]] = []
@@ -133,12 +136,18 @@ class PartyService:
         *,
         admin_only: bool = False,
         manager_only: bool = False,
+        server_admin: bool = False,
     ) -> None:
-        """``admin_only`` means the server machine; ``manager_only`` also admits admin logins."""
+        """``admin_only`` means the server machine; ``manager_only`` also admits admin logins.
+
+        ``server_admin`` is for settings of the server machine itself: the machine's own user, and on a headless
+        server (nobody sits there) also a client logged in with the admin password (LLNG-510)."""
         if not ACTION_NAME_PATTERN.fullmatch(name):
             raise ValueError("party_action_invalid")
         with self._lock:
             self._actions[name] = (handler, admin_only, manager_only)
+            if server_admin:
+                self._server_admin_actions.add(name)
 
     def register_game_action(self, name: str, handler: ActionHandler, *, manager_only: bool = False) -> None:
         """A minigame action: limited separately, so game input never slows down the rest of the party."""
@@ -176,6 +185,10 @@ class PartyService:
             return {"ok": False, "message": "party_admin_required"}
         if manager_only and not self.is_manager(client):
             return {"ok": False, "message": "party_manager_required"}
+        if name in self._server_admin_actions and not (
+            client.admin or (self.headless and self.is_manager(client))
+        ):
+            return {"ok": False, "message": "party_admin_required"}
         try:
             result = handler(client, payload)
         except ValueError as exc:
@@ -273,7 +286,7 @@ class PartyService:
 
     def is_online(self, client_id: str) -> bool:
         if client_id == self.admin().client_id:
-            return True
+            return not self.headless
         with self._lock:
             return client_id in self._streams
 
@@ -281,7 +294,7 @@ class PartyService:
         admin = self.admin()
         with self._lock:
             online = set(self._streams)
-        result = [self._extended({**admin.public(), "online": True})]
+        result = [] if self.headless else [self._extended({**admin.public(), "online": True})]
         for client in self.registry.clients():
             result.append(self._extended({**client.public(), "online": client.client_id in online}))
         return result

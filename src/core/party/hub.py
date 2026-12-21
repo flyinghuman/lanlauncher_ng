@@ -14,6 +14,7 @@ from typing import Callable
 
 from src.core.party.activity import PartyActivity, valid_join_address
 from src.core.party.admin import PartyAdmin
+from src.core.party.server_admin import PartyServerAdmin
 from src.core.party.kids import PartyKids
 from src.core.party.kids_mode import KidsMode
 from src.core.party.cards import PartyCards
@@ -100,6 +101,9 @@ class PartyHub:
         probe_port: int = PARTY_PORT,
         server_factory: Callable[..., PartyLanServer] = PartyLanServer,
         relay_factory: Callable[..., PartyRelay] = PartyRelay,
+        headless: bool = False,
+        server_settings: Callable[[], dict] | None = None,
+        apply_server_settings: Callable[[dict], dict] | None = None,
     ) -> None:
         self._state_dir = Path(state_dir)
         self._device_id = device_id
@@ -130,7 +134,10 @@ class PartyHub:
             self.registry, PartyEventBus(), admin_identity=self.admin_identity,
             game_bus=PartyEventBus(GAME_BUS_CAPACITY),
         )
+        self.service.headless = bool(headless)
         self.admin_rights = PartyAdmin(self.service, self._state_dir)
+        if server_settings is not None and apply_server_settings is not None:
+            self.server_admin = PartyServerAdmin(self.service, read=server_settings, apply=apply_server_settings)
         self.kids = PartyKids(self.service, self._state_dir)
         self.admin_rights.is_child = self.kids.is_child
         self.kids.add_child_listener(self.admin_rights.forget)

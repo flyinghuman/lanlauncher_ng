@@ -1,0 +1,21 @@
+[Unit]
+Description=LLNG Headless (LAN party server without a window)
+Documentation=https://github.com/flyinghuman/lanlauncher_ng
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@PREFIX@
+Environment=LLNG_HEADLESS=1
+Environment="LLNG_HEADLESS_LIBRARY=@LIBRARY@"
+Environment="LLNG_HEADLESS_NICKNAME=@NICKNAME@"
+ExecStart=@PREFIX@/run.sh --headless
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

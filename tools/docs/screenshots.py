@@ -316,6 +316,19 @@ SHOTS: dict[str, tuple[str, float]] = {
         "document.getElementById('party-devices-title').scrollIntoView();",
         1.2,
     ),
+    # The server settings a client shows for a headless server (LLNG-510); the demo is a server, so the box is shown by hand.
+    "settings-headless": (
+        _SETTINGS.format(category="network")
+        + "document.querySelector('[data-settings-more=\"party-admin\"]').open=true;"
+        "await new Promise(r=>setTimeout(r,800));"
+        "const box=document.getElementById('server-remote');box.hidden=false;"
+        "document.getElementById('server-remote-nickname').value='LLNG LAN-Box';"
+        "document.getElementById('server-remote-library').value='/srv/lan';"
+        "document.getElementById('server-remote-autosync').checked=true;"
+        "document.getElementById('server-remote-stats').checked=true;"
+        "document.getElementById('party-manage').hidden=false;box.scrollIntoView();",
+        1.2,
+    ),
     # Bulwark stays last: the host cannot leave a cooperative game before the picture,
     # so it would show up in every later shot.
     # The lobby with the host's mana setting. The Bulwark shots share the host's

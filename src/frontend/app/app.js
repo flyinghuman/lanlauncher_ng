@@ -5169,6 +5169,14 @@
     const server = isPartyServer();
     document.getElementById("party-manage").hidden = !active || !isPartyAdmin();
     document.getElementById("party-limits").hidden = server;
+    // LLNG Headless (LLNG-510): the server has no window, its settings are changed from here.
+    const remote = document.getElementById("server-remote");
+    if (remote) {
+      const show = active && !server && Boolean(state.partyRights?.headless) && Boolean(state.partyRights?.is_manager);
+      const wasHidden = remote.hidden;
+      remote.hidden = !show;
+      if (show && wasHidden) loadServerRemote().catch(() => {});
+    }
     document.getElementById("party-admin-state").hidden = server;
     document.getElementById("party-admin-food-note").hidden = server;
     const manager = Boolean(state.partyRights?.is_manager);
@@ -5289,7 +5297,11 @@
     if (!isPartyActive()) return;
     try {
       const result = await partyAction("admin.state");
-      state.partyRights = { is_manager: Boolean(result.is_manager), password_set: Boolean(result.password_set) };
+      state.partyRights = {
+        is_manager: Boolean(result.is_manager),
+        password_set: Boolean(result.password_set),
+        headless: Boolean(result.headless),
+      };
     } catch (_error) {
       return;
     }
@@ -5382,6 +5394,37 @@
     await loadPartyDevices();
   }
 
+  async function loadServerRemote() {
+    const status = document.getElementById("server-remote-status");
+    try {
+      const { settings } = await partyAction("server.settings_get");
+      document.getElementById("server-remote-nickname").value = settings.nickname || "";
+      document.getElementById("server-remote-library").value = settings.linux_install_path || "";
+      document.getElementById("server-remote-autosync").checked = settings.auto_start_sync !== false;
+      document.getElementById("server-remote-stats").checked = settings.send_lan_statistics !== false;
+      status.textContent = "";
+    } catch (error) {
+      status.textContent = partyErrorText(error);
+    }
+  }
+
+  async function saveServerRemote() {
+    const status = document.getElementById("server-remote-status");
+    try {
+      await partyAction("server.settings_set", {
+        settings: {
+          nickname: document.getElementById("server-remote-nickname").value.trim(),
+          linux_install_path: document.getElementById("server-remote-library").value.trim(),
+          auto_start_sync: document.getElementById("server-remote-autosync").checked,
+          send_lan_statistics: document.getElementById("server-remote-stats").checked,
+        },
+      });
+      status.textContent = t("ui.server_remote_saved", "Server settings saved.");
+    } catch (error) {
+      status.textContent = partyErrorText(error);
+    }
+  }
+
   async function savePartyLimits() {
     const status = document.getElementById("party-limits-status");
     try {
@@ -5452,6 +5495,7 @@
     document.getElementById("kids-games-save")?.addEventListener("click", saveKidsGames);
     document.getElementById("kids-games-search")?.addEventListener("input", renderKidsGames);
     document.getElementById("party-limits-save")?.addEventListener("click", savePartyLimits);
+    document.getElementById("server-remote-save")?.addEventListener("click", saveServerRemote);
     document.getElementById("party-admin-submit")?.addEventListener("click", loginPartyAdmin);
     document.getElementById("party-admin-password")?.addEventListener("keydown", (event) => {
       if (event.key !== "Enter") return;
@@ -7657,6 +7701,13 @@
     ["party-limits-quota-label", "ui.files_quota", "Total space (GB)"],
     ["party-limits-max-label", "ui.files_max_file", "Largest single file (GB)"],
     ["party-limits-save", "ui.files_settings_save", "Save file sharing settings"],
+    ["server-remote-title", "ui.server_remote_title", "Server settings"],
+    ["server-remote-hint", "ui.server_remote_hint", "This server runs without a window (LLNG Headless). Its settings are changed here."],
+    ["server-remote-nickname-label", "ui.server_remote_nickname", "Name of the server"],
+    ["server-remote-library-label", "ui.server_remote_library", "Library folder on the server"],
+    ["server-remote-autosync-label", "ui.server_remote_autosync", "Start sync automatically"],
+    ["server-remote-stats-label", "ui.server_remote_stats", "Send LAN statistics"],
+    ["server-remote-save", "ui.server_remote_save", "Save server settings"],
     ["party-devices-title", "ui.party_devices_title", "Devices"],
     ["kids-games-title", "ui.kids_games_title", "Kids list"],
     ["kids-games-hint", "ui.kids_games_hint", "Devices set as a child only see these games. New games stay hidden until ticked here."],

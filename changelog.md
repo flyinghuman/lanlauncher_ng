@@ -5,6 +5,14 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.034
+
+### 2026-12-21
+
+- LLNG-510: LLNG Headless: `--headless` (also `LLNG_HEADLESS=1`) runs the server services without a window, with library folder and name from options; a start password for the LAN party admin and the approval code are written to private files and the journal; an admin logged in on a client changes the server's name, library folder and sync settings (`server.settings_get`/`server.settings_set`, fixed list of settings).
+- LLNG-511: `tools/scripts/install-headless.sh` installs LLNG Headless as a systemd service that starts at boot (`--print-unit`, `--uninstall`); `run.sh` passes its arguments on.
+- LLNG-512: A headless server is never listed as a player (player list, seating plan, tournaments and the other party features).
+
 ## 0.8.033
 
 ### 2026-12-21

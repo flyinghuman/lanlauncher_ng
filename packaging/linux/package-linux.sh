@@ -153,7 +153,7 @@ if [[ ! -x ".venv-runtime-lin/bin/python" ]]; then
   exit 1
 fi
 export PYTHONPATH="app"
-.venv-runtime-lin/bin/python -m src.core.main --config config/core.json
+.venv-runtime-lin/bin/python -m src.core.main --config config/core.json "$@"
 SH
 
 # LLNG-489: set the rights here too, a source tree without them (a copy, an archive) must not ship.

@@ -1061,6 +1061,16 @@
                                             <button id="party-limits-save" type="button">Save file sharing settings</button>
                                             <p id="party-limits-status" class="settings-hint" role="status"></p>
                                         </div>
+                                        <div id="server-remote" class="files-settings" hidden>
+                                            <strong id="server-remote-title">Server settings</strong>
+                                            <p id="server-remote-hint" class="settings-hint">This server runs without a window (LLNG Headless). Its settings are changed here.</p>
+                                            <label><span id="server-remote-nickname-label">Name of the server</span><input id="server-remote-nickname" type="text" maxlength="32" autocomplete="off" /></label>
+                                            <label><span id="server-remote-library-label">Library folder on the server</span><input id="server-remote-library" type="text" autocomplete="off" /></label>
+                                            <label class="inline-check" for="server-remote-autosync"><input id="server-remote-autosync" type="checkbox" /> <span id="server-remote-autosync-label">Start sync automatically</span></label>
+                                            <label class="inline-check" for="server-remote-stats"><input id="server-remote-stats" type="checkbox" /> <span id="server-remote-stats-label">Send LAN statistics</span></label>
+                                            <button id="server-remote-save" type="button">Save server settings</button>
+                                            <p id="server-remote-status" class="settings-hint" role="status"></p>
+                                        </div>
                                         <strong id="party-devices-title">Devices</strong>
                                         <ul id="party-devices" class="files-upload-list"></ul>
                                         <p id="party-devices-status" class="settings-hint" role="status"></p>

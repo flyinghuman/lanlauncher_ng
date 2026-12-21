@@ -93,6 +93,15 @@ class PartyAdmin:
         finally:
             Path(name).unlink(missing_ok=True)
 
+    def bootstrap_password(self, password: str) -> bool:
+        """Set the first password of a headless server (LLNG-510); never replaces an existing one."""
+        with self._lock:
+            if self._password is not None:
+                return False
+            self._password = hash_password(password)
+            self._save_locked()
+            return True
+
     def has_rights(self, client_id: str) -> bool:
         with self._lock:
             return client_id in self._admins and not self.is_child(client_id)
@@ -111,6 +120,7 @@ class PartyAdmin:
                 "message": "ok",
                 "is_manager": client.admin or client.client_id in self._admins,
                 "password_set": self._password is not None,
+                "headless": self._service.headless,
             }
 
     def _get_state(self, client: PartyClient, _payload: dict) -> dict:

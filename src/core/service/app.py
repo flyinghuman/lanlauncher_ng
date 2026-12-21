@@ -668,8 +668,10 @@ class Application(ShareGamesMixin):
     # The index is read by the watchdogs and, on a first start, by the loading tile's poll.
     _game_index_lock = RLock()
 
-    def __init__(self, config: AppConfig):
+    def __init__(self, config: AppConfig, headless: bool = False):
         self._config = config
+        self._headless = bool(headless)
+        self._headless_announcer = None
         self._feature_flags: FeatureFlags = load_feature_flags(
             config.feature_flags_path
         )
@@ -758,6 +760,9 @@ class Application(ShareGamesMixin):
             route_info=self._party_route_info,
             game_title=self._party_game_title,
             game_size=self._party_game_size,
+            headless=self._headless,
+            server_settings=lambda: {**self._settings_payload(), "version": APP_VERSION},
+            apply_server_settings=self._settings_update,
         )
         self._party_activity_next = 0.0
         self._party_downloads_next = 0.0
@@ -8974,6 +8979,14 @@ class Application(ShareGamesMixin):
         Thread(target=prepare, name="share-firewall", daemon=True).start()
 
     def bootstrap(self) -> None:
+        if self._headless and self._headless_announcer is None:
+            # LLNG Headless (LLNG-510): the start password and the approval code come from the journal and files.
+            from src.core.service.headless import HeadlessAnnouncer  # noqa: PLC0415 - only a headless run needs it
+
+            self._headless_announcer = HeadlessAnnouncer(
+                self._lan_state_dir, admin=self._party.admin_rights, pairing=self._lan_pairing
+            )
+            self._headless_announcer.start()
         bundle_check = run_bundle_checks(
             manifest_path=self._config.tool_manifest_path,
             repo_root=self._config.repo_root,
@@ -9174,6 +9187,8 @@ class Application(ShareGamesMixin):
             self._lan_discovery.close()
             self._lan_discovery = None
         self._netboot.shutdown()
+        if self._headless_announcer is not None:
+            self._headless_announcer.stop()
         self._party.close()
         phase_done("lan_party")
         if self._state.legacy_db_watchdog_stop is not None:

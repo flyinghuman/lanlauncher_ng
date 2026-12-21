@@ -38,6 +38,7 @@ nav:
           - ADR-0007 Distribution over iroh: shared/adr/ADR-0007.md
           - ADR-0008 Network Boot: shared/adr/ADR-0008.md
           - Network Boot: en/netboot.md
+          - LLNG Headless: en/headless.md
           - Development Workflow: en/development.md
           - Local Test Lab: en/test-lab.md
           - LANPage Development Setup: en/lanpage-development.md
@@ -68,6 +69,7 @@ nav:
           - ADR-0007 Verteilung über iroh: shared/adr/ADR-0007.md
           - ADR-0008 Netzwerk-Boot: shared/adr/ADR-0008.md
           - Netzwerk-Boot: de/netboot.md
+          - LLNG Headless: de/headless.md
           - Entwicklungsablauf: de/entwicklung.md
           - Lokales Testlabor: de/testlabor.md
           - LANPage Entwicklungssetup: de/lanpage-entwicklung.md

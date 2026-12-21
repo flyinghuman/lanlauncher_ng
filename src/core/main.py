@@ -58,6 +58,21 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         help="Optional schema version target for automatic backup selection in --rollback-db.",
     )
+    parser.add_argument(
+        "--headless",
+        action="store_true",
+        help="LLNG Headless: run the server services without a window (also LLNG_HEADLESS=1).",
+    )
+    parser.add_argument(
+        "--library",
+        default=None,
+        help="Headless: the library folder (the LAN folder); kept in the settings.",
+    )
+    parser.add_argument(
+        "--nickname",
+        default=None,
+        help="Headless: the name of this server in the LAN party (default: LLNG <host name>).",
+    )
     return parser
 
 
@@ -213,7 +228,27 @@ def main() -> int:
             )
             return 1
 
-    app = Application(config)
+    import os
+
+    from src.core.service import headless as headless_mode
+
+    headless = headless_mode.wanted(bool(getattr(args, "headless", False)))
+    # The systemd unit passes these as environment values (no quoting of names with spaces).
+    if not getattr(args, "library", None):
+        args.library = os.environ.get("LLNG_HEADLESS_LIBRARY", "")
+    if not getattr(args, "nickname", None):
+        args.nickname = os.environ.get("LLNG_HEADLESS_NICKNAME", "")
+    if headless:
+        seeded = headless_mode.seed_settings(
+            config.settings_path,
+            headless_mode.default_user_settings(config),
+            library=str(getattr(args, "library", "") or "").strip(),
+            nickname=str(getattr(args, "nickname", "") or "").strip(),
+        )
+        logging.getLogger(__name__).info(
+            "headless_start nickname=%s library=%s", seeded.nickname, seeded.linux_install_path
+        )
+    app = Application(config, headless=headless)
     shutdown_started = Event()
 
     def _request_shutdown(reason: str) -> None:
@@ -230,15 +265,13 @@ def main() -> int:
     signal.signal(signal.SIGINT, _signal_handler)
     signal.signal(signal.SIGTERM, _signal_handler)
 
-    import os
-
     try:
         # Start serving immediately so static frontend assets are reachable while
         # backend bootstrap (catalog import/scan/sync prep) is still warming up.
         run_thread = Thread(target=app.run, daemon=True)
         run_thread.start()
 
-        if not _follow_window_process(os.environ, _request_shutdown) and (
+        if not headless and not _follow_window_process(os.environ, _request_shutdown) and (
             os.environ.get("LLNG_NO_BROWSER", "0") != "1"
         ):
             from src.core.platform.browser import launch_ui_async
