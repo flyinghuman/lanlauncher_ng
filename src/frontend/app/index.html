@@ -1401,6 +1401,7 @@
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="skidfire">Skidfire</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="arcfall">Arcfall</button>
                 <button id="minigame-tab-bulwark" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="bulwark">Bulwark</button>
+                <button id="minigame-tab-swarmwatch" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="swarmwatch">Swarm Watch</button>
                 <button id="minigame-tab-cards" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="cards">Card games</button>
                 <button id="minigames-fullscreen" type="button" aria-pressed="false">Fullscreen</button>
             </div>
@@ -1668,6 +1669,35 @@
                         <h4 id="bulwark-players-label">Defenders</h4>
                         <ol id="bulwark-players" class="bulwark-players"></ol>
                         <p id="bulwark-keys" class="settings-hint"></p>
+                    </aside>
+                </div>
+            </div>
+            <div id="minigame-swarmwatch" data-minigame-panel="swarmwatch" hidden>
+                <div id="swarmwatch-rooms" class="minigame-rooms"></div>
+                <p id="swarmwatch-rules" class="settings-hint"></p>
+                <div class="party-toolbar">
+                    <button id="swarmwatch-create" type="button">Open a game</button>
+                    <button id="swarmwatch-join" type="button" hidden>Join</button>
+                    <button id="swarmwatch-leave" type="button" hidden>Leave</button>
+                    <button id="swarmwatch-start" type="button" hidden>Start</button>
+                    <button id="swarmwatch-rematch" type="button" hidden>Play again</button>
+                </div>
+                <div id="swarmwatch-controls" class="party-toolbar"></div>
+                <p id="swarmwatch-status" class="settings-hint" role="status"></p>
+                <div class="swarmwatch-area">
+                    <div id="swarmwatch-stage" class="swarmwatch-stage">
+                        <canvas id="swarmwatch-canvas" tabindex="0"></canvas>
+                        <div id="swarmwatch-hud" class="swarmwatch-hud" hidden></div>
+                        <div id="swarmwatch-overlay" class="swarmwatch-overlay" hidden></div>
+                        <div id="swarmwatch-pick" class="swarmwatch-pick" hidden>
+                            <h4 id="swarmwatch-pick-timer"></h4>
+                            <div id="swarmwatch-pick-list" class="swarmwatch-pick-list"></div>
+                        </div>
+                    </div>
+                    <aside class="swarmwatch-side">
+                        <h4 id="swarmwatch-players-label">The watch</h4>
+                        <ol id="swarmwatch-players" class="swarmwatch-players"></ol>
+                        <p id="swarmwatch-keys" class="settings-hint"></p>
                     </aside>
                 </div>
             </div>
@@ -2488,6 +2518,8 @@
         <script src="/app/minigames/bulwark-core.js"></script>
         <script src="/app/minigames/bulwark-render.js"></script>
         <script src="/app/minigames/bulwark-ui.js"></script>
+        <script src="/app/minigames/swarmwatch-core.js"></script>
+        <script src="/app/minigames/swarmwatch-ui.js"></script>
         <script src="/app/minigames/cards-ui.js"></script>
         <script src="/app/minigames/skat-ui.js"></script>
         <script src="/app/minigames/fullscreen.js"></script>

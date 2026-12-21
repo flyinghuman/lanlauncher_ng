@@ -484,6 +484,41 @@ Sucht jemand den Platz für Mauer, Turm, Ausbau oder Verkauf aus, sehen die ande
 
 Die 3D-Ansicht braucht WebGL 2; ohne zeichnet der Launcher eine flache Karte von oben. Auf großen Bildschirmen wird höchstens mit etwa 1920×1080 Bildpunkten gezeichnet und hochskaliert, und der animierte Hintergrund des Launchers ruht während einer Runde. Bollwerk wird mit Tastatur und Maus gespielt.
 
+#### Schwarmwache
+
+![Schwarmwache: die erste Königin mit ihrem Gefolge, das Team verteilt in der Arena](../assets/screenshots/de/party-swarmwatch.webp)
+
+Kooperatives Arena-Spiel für ein bis acht Spieler. Alle stehen gemeinsam in einer Arena, die ganz zu sehen ist, und halten **15 Wellen** Kreaturen stand, die vom Rand hereinkommen. In Welle 5, 10 und 15 führt eine **Königin** den Schwarm an. Größere Teams bekommen mehr Gegner und eine zähere Königin.
+
+Wer sein Leben verliert, liegt am Boden: Stellt sich jemand etwa zwei Sekunden daneben (grüner Kreis), steht er mit 40 % Leben wieder auf. Liegen alle, ist die Partie verloren. Am Ende einer Welle stehen Liegende mit halbem Leben auf, die anderen heilen ein Viertel.
+
+![Auswahl einer Verbesserung nach einer Welle](../assets/screenshots/de/party-swarmwatch-pick.webp)
+
+Nach jeder Welle wählt jeder eine von drei **Verbesserungen**, per Klick oder mit 1 bis 3. Die nächste Welle beginnt, wenn alle gewählt haben, spätestens nach 25 Sekunden (dann wird für die Säumigen gewählt).
+
+| Verbesserung | Wirkung | höchstens |
+|---|---|---|
+| Schaden | Schüsse treffen 25 % härter | – |
+| Schnellfeuer | 18 % schnelleres Feuern | 5 |
+| Fächer | ein Schuss mehr | 3 |
+| Durchschlag | Schüsse gehen durch eine Kreatur mehr | 3 |
+| Sprengkraft | Treffer platzen und treffen die Umstehenden | 3 |
+| Wachkugel | eine Kugel umkreist die Figur | 3 |
+| Zähigkeit | 25 Leben mehr | – |
+| Heilung | langsames Heilen | 3 |
+| Stiefel | 10 % schneller laufen | 4 |
+| Flinker Sprint | Sprint früher bereit | 3 |
+| Sanitäter | schneller und mit mehr Leben aufhelfen | 2 |
+
+| Taste | Aktion |
+| --- | --- |
+| WASD oder Pfeile | laufen |
+| Maus, Taste halten | zielen und feuern |
+| Leertaste | Sprint (kurz unverwundbar) |
+| 1–3 | Verbesserung wählen |
+
+Wer während einer Welle dazukommt, schaut zu und steigt mit der nächsten Auswahl ein, mit so vielen Verbesserungen wie die anderen. Geht jemand offline, bleibt der Platz erhalten, und die anderen spielen weiter. Am Ende ordnet die Liste neben der Arena alle nach erledigten Kreaturen und geleisteter Hilfe. Im Kindermodus sind die Gegner freundliche Knubbel, die man mit Seifenblasen fängt. Schwarmwache wird mit Tastatur und Maus gespielt.
+
 #### Kartenspiele
 
 Im Tab **Kartenspiele** gibt es je Spiel einen Tisch. Einer eröffnet ihn, andere setzen sich dazu, und wer eröffnet hat (oder ein Admin), kann freie Plätze mit **Bots** auffüllen und geben. Der Server mischt, prüft jeden Zug und hält jede Hand geheim; nach dem Spiel werden alle Hände aufgedeckt. Die **Spielliste** zählt alle Spiele zusammen. Steht jemand während eines Spiels auf oder ist 30 Sekunden offline, übernimmt ein Bot den Platz, damit die anderen weiterspielen können. Der Geber wechselt mit jedem Spiel.

@@ -18,6 +18,7 @@ import io
 import tempfile
 import threading
 import time
+import math
 from pathlib import Path
 from typing import Any, Callable
 
@@ -426,6 +427,13 @@ class DemoBackend:
         duel_id = self._act(players["Nova"], "arcfall.state", {"room": duel})["round"]["id"]
         self._act(players["Kestrel"], "arcfall.join", {"room": duel, "round": duel_id})
         self._act(players["Quill"], "cards.create", {"game": "skat"})
+        # A Swarm Watch waiting for players; its team plays by itself once somebody starts it (LLNG-498).
+        watch = self._act(players["Kestrel"], "swarmwatch.create")["room"]
+        watch_id = self._act(players["Kestrel"], "swarmwatch.state", {"room": watch})["round"]["id"]
+        for name in ("Nova", "Byteknight"):
+            self._act(players[name], "swarmwatch.join", {"room": watch, "round": watch_id})
+        team = [players[name] for name in ("Kestrel", "Nova", "Byteknight")] + [host]
+        threading.Thread(target=self._play_swarm, args=(watch, team), daemon=True, name="demo-swarmwatch").start()
         # Lumen's race runs on Lumen's own computer (ADR-0005), registered the normal way.
         self._host_on_player(players["Lumen"], "skidfire")
         # A child's device and the list of games for children (LLNG-475).
@@ -436,6 +444,52 @@ class DemoBackend:
             ("xonotic", "Xonotic"), ("supertuxkart", "SuperTuxKart"), ("0ad", "0 A.D."))], "duration_seconds": 300})
         for client, index in zip(list(players.values()), (0, 0, 1, 0, 2)):
             self._act(client, "vote.cast", {"poll_id": vote["poll"]["id"], "game_id": ("xonotic", "supertuxkart", "0ad")[index]})
+
+    def _play_swarm(self, room: str, team: list) -> None:
+        """Keeps the demo team of Swarm Watch moving and firing while its game runs."""
+        while not self.hub.service.game_bus.closed:
+            time.sleep(0.1)
+            if room not in self.hub.swarmwatch.room_ids():
+                return
+            engine = self.hub.swarmwatch.engine(room)
+            orders = []
+            # The engine's own lock: its loop walks the same dicts.
+            with engine._lock:
+                game = engine._round
+                if game is None or game["status"] != "running":
+                    continue
+                if game["phase"] == "prepare" and not game["wave"]:
+                    # Start with the wave of the first queen and a team that has something to show.
+                    game["wave"] = 4
+                    for player in game["players"].values():
+                        player.update(upgrades={"multi": 2, "damage": 2, "orbit": 2, "vigor": 8}, hp=300.0)
+                if game["phase"] != "wave":
+                    continue
+                if game["tick"] > 360:
+                    # Enough for the picture of the fight: the wave ends and the upgrades are offered.
+                    game["queue"].clear()
+                    game["enemies"].clear()
+                    continue
+                for index, client in enumerate(team):
+                    player = game["players"].get(client.client_id)
+                    enemies = list(game["enemies"].values())
+                    if player is None or not enemies:
+                        continue
+                    near = min(enemies, key=lambda e: math.hypot(e["x"] - player["x"], e["y"] - player["y"]))
+                    # Around a spot of their own, so the team stays spread out.
+                    home = math.tau * index / len(team) + game["tick"] / 90
+                    dx, dy = 480 + 170 * math.cos(home) - player["x"], 320 + 120 * math.sin(home) - player["y"]
+                    length = max(40.0, math.hypot(dx, dy))
+                    orders.append((client, {
+                        "room": room, "round": game["id"], "x": dx / length, "y": dy / length, "fire": True,
+                        "aim": math.atan2(near["y"] - player["y"], near["x"] - player["x"]),
+                    }))
+            # Sent without the lock: the way in takes the room list's lock first.
+            for client, payload in orders:
+                try:
+                    self._act(client, "swarmwatch.input", payload)
+                except RuntimeError:
+                    return
 
     def _host_on_player(self, player, game: str) -> None:
         from src.core.party.events import PartyEventBus

@@ -16,10 +16,10 @@ INDEX = Path("src/frontend/app/index.html")
 GAMES = ("rowstorm", "glowtrail", "pulseball", "cards")
 UI_FILES = {"rowstorm": "rowstorm-ui.js", "glowtrail": "glowtrail-ui.js", "pulseball": "pulseball-ui.js", "cards": "cards-ui.js",
             "skidfire": "skidfire-ui.js", "arcfall": "arcfall-ui.js",
-            "bulwark": "bulwark-ui.js"}
+            "bulwark": "bulwark-ui.js", "swarmwatch": "swarmwatch-ui.js"}
 BACKENDS = {"rowstorm": "rowstorm.py", "glowtrail": "glowtrail.py", "pulseball": "pulseball.py", "cards": "cards.py",
             "skidfire": "skidfire.py", "arcfall": "arcfall.py",
-            "bulwark": "bulwark.py"}
+            "bulwark": "bulwark.py", "swarmwatch": "swarmwatch.py"}
 
 
 class GameflowTests(unittest.TestCase):

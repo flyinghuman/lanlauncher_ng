@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.031
+
+### 2026-12-20
+
+- LLNG-498: New cooperative minigame Swarm Watch: one to eight players hold out against 15 waves in an arena, help each other up and pick an upgrade after every wave; with a harmless look in kids mode.
+
 ## 0.8.030
 
 ### 2026-12-20

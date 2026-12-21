@@ -173,6 +173,26 @@ SHOTS: dict[str, tuple[str, float]] = {
         "document.querySelector('[data-minigame=\"skidfire\"]').click();",
         0.6,
     ),
+    # Swarm Watch: the host joins the waiting demo team and starts; the picture shows the first queen.
+    "party-swarmwatch": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="swarmwatch") + _ACT +
+        "const room=(await act('swarmwatch.rooms')).rooms[0].room;"
+        "const id=(await act('swarmwatch.state',{room})).round.id;"
+        "await act('swarmwatch.join',{room,round:id});"
+        "await act('swarmwatch.start',{room,round:id});"
+        "[...document.querySelectorAll('#swarmwatch-rooms button')].forEach(b=>b.click());"
+        "await new Promise(r=>setTimeout(r,13500));",
+        0.3,
+    ),
+    # The same game after that wave: the choice of an upgrade.
+    "party-swarmwatch-pick": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="swarmwatch") + _ACT +
+        "for(let i=0;i<250;i++){const s=await act('swarmwatch.state');"
+        "if(s.round&&s.round.phase==='pick')break;await new Promise(z=>setTimeout(z,100));}"
+        "document.querySelector('[data-minigame=\"swarmwatch\"]').click();"
+        "await new Promise(r=>setTimeout(r,600));",
+        0.3,
+    ),
     # Glowtrail as it opens: the empty arena before anybody opened a round.
     "party-glowtrail-idle": (_TAB.format(tab="minigames") + _MINIGAME.format(game="glowtrail"), 0.8),
     # Arcfall: the protractor at the own turret while it is the host's turn, wind blowing.

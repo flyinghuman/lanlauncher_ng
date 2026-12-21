@@ -6485,13 +6485,14 @@
       if (window.SkidfireUI && window.SkidfirePhysics) add("skidfire", (ctx) => window.SkidfireUI.create(ctx));
       if (window.ArcfallUI) add("arcfall", (ctx) => window.ArcfallUI.create(ctx));
       if (window.BulwarkUI && window.BulwarkCore && window.BulwarkRender && window.GlowtrailGL) add("bulwark", (ctx) => window.BulwarkUI.create(ctx));
+      if (window.SwarmwatchUI && window.SwarmwatchCore) add("swarmwatch", (ctx) => window.SwarmwatchUI.create(ctx));
       if (window.CardsUI) add("cards", (ctx) => window.CardsUI.create(ctx));
     }
     return minigames;
   }
 
   function applyMinigamesText() {
-    applyStaticTextList([["tab-minigames-label", "ui.minigames_tab", "Minigames"], ["minigame-tab-bulwark", "ui.bulwark_tab", "Bulwark"]]);
+    applyStaticTextList([["tab-minigames-label", "ui.minigames_tab", "Minigames"], ["minigame-tab-bulwark", "ui.bulwark_tab", "Bulwark"], ["minigame-tab-swarmwatch", "ui.swarmwatch_tab", "Swarm Watch"]]);
     window.MinigameFullscreen?.applyText(t);
     for (const game of Object.values(minigameList())) game.applyText();
     renderMinigameBadges();

@@ -484,6 +484,41 @@ While someone picks the place for a wall, tower, upgrade or sale, the others see
 
 The 3D view needs WebGL 2; without it the launcher draws a flat map from above. On large screens at most about 1920×1080 pixels are drawn and scaled up, and the launcher's animated background rests during a round. Bulwark is played with keyboard and mouse.
 
+#### Swarm Watch
+
+![Swarm Watch: the first queen with her brood, the team spread over the arena](../assets/screenshots/en/party-swarmwatch.webp)
+
+A cooperative arena game for one to eight players. Everybody stands in one arena that is visible as a whole and holds out against **15 waves** of creatures coming in from the rim. In waves 5, 10 and 15 a **queen** leads the swarm. Bigger teams face more creatures and a tougher queen.
+
+Whoever runs out of health lies on the floor: if a teammate stands next to them for about two seconds (green circle), they get up with 40 % health. With everybody down the match is lost. At the end of a wave the fallen get up with half their health and the others heal a quarter.
+
+![Picking an upgrade after a wave](../assets/screenshots/en/party-swarmwatch-pick.webp)
+
+After every wave each player picks one of three **upgrades**, by click or with 1 to 3. The next wave starts when everybody has picked, at the latest after 25 seconds (the game then picks for those who did not).
+
+| Upgrade | Effect | at most |
+|---|---|---|
+| Damage | shots hit 25 % harder | – |
+| Rapid fire | 18 % faster firing | 5 |
+| Spread | one more shot | 3 |
+| Piercing | shots go through one more creature | 3 |
+| Blast | hits burst and reach the creatures nearby | 3 |
+| Guard orb | an orb circles the figure | 3 |
+| Vigour | 25 more health | – |
+| Regrowth | slow healing | 3 |
+| Boots | 10 % faster movement | 4 |
+| Quick dash | the dash is ready sooner | 3 |
+| Medic | help up faster and with more health | 2 |
+
+| Key | Action |
+| --- | --- |
+| WASD or arrows | move |
+| Mouse, hold the button | aim and fire |
+| Space | dash (briefly untouchable) |
+| 1–3 | pick an upgrade |
+
+Who joins while a wave is on watches and steps in with the next pick, with as many upgrades as the others have. If somebody goes offline, their place stays and the others play on. At the end the list beside the arena ranks everybody by creatures dealt with and help given. In kids mode the creatures are friendly blobs that are caught with soap bubbles. Swarm Watch is played with keyboard and mouse.
+
 #### Card games
 
 The **Card games** tab has one table per game. Someone opens it, others sit down, and the opener (or an admin) can fill free seats with **bots** and deal. The server shuffles, checks every move and keeps everyone's hand private; after the deal all hands are shown. The **score sheet** adds up every deal. If a player stands up or stays offline for 30 seconds during a deal, a bot takes over the seat so the others can finish. The dealer moves on with every deal.
