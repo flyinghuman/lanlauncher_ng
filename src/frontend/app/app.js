@@ -10319,6 +10319,15 @@
       t("window.update_failed", "The update failed. The previous version is restored where possible."),
       t("window.update_close", "Close"),
       t("window.update_done_stopped", "Update installed. Start LANLauncherNG to use it."),
+      t("window.update_step_start", "Starting the update"),
+      t("window.update_step_verify", "Checking the update package"),
+      t("window.update_step_elevate", "Administrator approval needed: Windows asks whether \"LLNG Updater\" may make changes to this computer. Please confirm that prompt."),
+      t("window.update_step_elevated", "Approved. Continuing with administrator rights"),
+      t("window.update_step_stage", "Unpacking the new version"),
+      t("window.update_step_swap", "Replacing the program files (the old version is kept as a backup)"),
+      t("window.update_step_health", "Checking the new version"),
+      t("window.update_step_rollback", "The new version did not work. Restoring the previous version"),
+      t("window.update_step_done", "Update applied"),
     ].map((text) => String(text).replace(/\n/g, " ")).join("\n"));
   }
 

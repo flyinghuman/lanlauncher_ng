@@ -1,6 +1,6 @@
 [package]
 name = "llng-window"
-version = "0.8.31"
+version = "0.8.32"
 edition = "2024"
 description = "LANLauncherNG window on Windows: the launcher UI in WebView2 with a tray icon (ADR-0006)"
 license = "AGPL-3.0-or-later"
@@ -20,6 +20,7 @@ windows = { version = "0.62", features = [
     "Win32_Security",
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_HiDpi",
     "Win32_UI_Shell",

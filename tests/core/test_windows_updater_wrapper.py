@@ -55,6 +55,22 @@ class WindowsUpdaterWrapperTests(unittest.TestCase):
         for exe in ("python.exe", "pythonw.exe"):
             self.assertIn(f'delete rule name=all dir=in program=""{{app}}\\vendor\\bin\\windows-amd64\\python\\{exe}""', setup)
 
+    def test_elevation_names_llng_updater_and_reports_steps(self) -> None:
+        # LLNG-499: the administrator prompt names the staged "LLNG Updater" program, not
+        # PowerShell, and the update window gets its steps as LLNG-STEP lines.
+        script = self.script_path.read_text(encoding="utf-8-sig")
+        self.assertIn("$env:LLNG_UPDATER_EXE", script)
+        self.assertIn("--elevated-run --log", script)
+        self.assertIn("-Verb RunAs -PassThru", script)
+        for key in ("start", "verify", "elevate", "elevated", "stage", "swap", "health", "rollback", "done"):
+            self.assertIn(f'Write-Step "{key}"', script)
+        for lang in ("en", "de"):
+            catalog = json.loads(
+                (Path.cwd() / "src" / "frontend" / "app" / "locales" / lang / "ui.json").read_text(encoding="utf-8-sig")
+            )
+            for key in ("start", "verify", "elevate", "elevated", "stage", "swap", "health", "rollback", "done"):
+                self.assertTrue(catalog.get(f"window.update_step_{key}"), (lang, key))
+
     def test_elevation_does_not_depend_on_a_folder_next_to_the_install_root(self) -> None:
         # LLNG-402: with UAC the unelevated updater died before the prompt, because it
         # created its journal folder under "Program Files"; and a swapped-in data

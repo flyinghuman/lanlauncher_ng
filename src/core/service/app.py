@@ -7539,6 +7539,33 @@ class Application(ShareGamesMixin):
                 continue
         return keys
 
+    _UPDATE_STEPS = ("start", "verify", "elevate", "elevated", "stage", "swap", "health", "rollback", "done")
+
+    def _window_step_texts(self) -> dict[str, str]:
+        """Texts of the update steps the window shows in its log (LLNG-499).
+
+        Same sources as ``_window_update_texts``: the page's language (lines 10 and on of
+        ``shell-texts.txt``), else the English catalog.
+        """
+        keys = {name: f"window.update_step_{name}" for name in self._UPDATE_STEPS}
+        try:
+            lines = (
+                (Path.cwd() / "data" / "webview2" / "shell-texts.txt").read_text(encoding="utf-8").split("\n")
+            )
+            texts = [line.strip() for line in lines[9 : 9 + len(keys)]]
+            if len(texts) == len(keys) and all(texts):
+                return dict(zip(keys, texts))
+        except (OSError, UnicodeError):
+            pass
+        for base in (Path.cwd() / "app", Path.cwd()):
+            locale_path = base / "src" / "frontend" / "app" / "locales" / "en" / "ui.json"
+            try:
+                catalog = json.loads(locale_path.read_text(encoding="utf-8-sig"))
+                return {name: str(catalog.get(key, key)) for name, key in keys.items()}
+            except (OSError, ValueError):
+                continue
+        return dict(keys)
+
     def _native_update_window_command(
         self, updater_command: list[str], session_id: str, restart: bool = False
     ) -> list[str] | None:
@@ -7559,7 +7586,9 @@ class Application(ShareGamesMixin):
                 / str(session_id).strip()
             )
             staged_dir.mkdir(parents=True, exist_ok=True)
-            staged = staged_dir / source.name
+            # The name is what Windows shows when the updater asks for administrator
+            # approval (LLNG-499): "LLNG Updater" instead of PowerShell.
+            staged = staged_dir / "LLNG Updater.exe"
             shutil.copy2(source, staged)
         except OSError:
             return None
@@ -7580,6 +7609,8 @@ class Application(ShareGamesMixin):
             "--cwd",
             str(Path.cwd()),
         ]
+        for step, text in self._window_step_texts().items():
+            command.extend(["--step", f"{step}={text}"])
         if restart:
             command.extend(["--launch", str(source)])
         for base in (Path.cwd() / "app", Path.cwd()):

@@ -32,6 +32,9 @@ mod updater;
 fn main() {
     // `--update ... -- <command>`: the update window (LLNG-418), not the launcher.
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--elevated-run") {
+        std::process::exit(updater::run_elevated(&args[1..]));
+    }
     if args.first().map(String::as_str) == Some("--update") {
         match updater::parse(&args[1..]) {
             Ok(options) => std::process::exit(updater::run(options)),

@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.032
+
+### 2026-12-21
+
+- LLNG-499: The Windows updater asks for administrator approval as "LLNG Updater" instead of PowerShell, and the update notice at the bottom right is now a console-style log that scrolls to the end and lists the update steps (with a hint about the approval prompt) in the user's language.
+
 ## 0.8.031
 
 ### 2026-12-20

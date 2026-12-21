@@ -307,8 +307,58 @@ function Get-ElevatedArgumentLine {
     return ($parts -join " ")
 }
 
+function Write-Step([string]$key) {
+    # One line for the update window's log (LLNG-499); the window has the texts. The
+    # elevated copy repeats nothing the unelevated one already said.
+    if (-not $env:LLNG_UPDATE_WINDOW) { return }
+    if ($ElevatedChild -and ($key -eq "start" -or $key -eq "verify")) { return }
+    Write-Output "LLNG-STEP:$key"
+}
+
 function Invoke-ElevatedSelf {
-    $process = Start-Process -FilePath "powershell" -ArgumentList (Get-ElevatedArgumentLine) -Verb RunAs -Wait -PassThru -WindowStyle Hidden
+    $window = $env:LLNG_UPDATER_EXE
+    if (-not ($window -and (Test-Path -LiteralPath $window))) {
+        $process = Start-Process -FilePath "powershell" -ArgumentList (Get-ElevatedArgumentLine) -Verb RunAs -Wait -PassThru -WindowStyle Hidden
+        return [int]$process.ExitCode
+    }
+    # The update window program asks for the administrator approval, so Windows names
+    # "LLNG Updater" and not PowerShell (LLNG-499). It writes the elevated copy's output
+    # into a log file, which is passed on here line by line.
+    $log = Join-Path ([System.IO.Path]::GetTempPath()) "llng-updater-$SessionId.log"
+    Set-Content -LiteralPath $log -Value "" -Encoding UTF8
+    $arguments = "--elevated-run --log " + (ConvertTo-QuotedArgument $log) + " -- powershell " + (Get-ElevatedArgumentLine)
+    $process = Start-Process -FilePath $window -ArgumentList $arguments -Verb RunAs -PassThru
+    $read = 0L
+    $pending = ""
+    while ($true) {
+        $finished = $process.WaitForExit(200)
+        try {
+            $stream = [System.IO.File]::Open($log, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+            try {
+                [void]$stream.Seek($read, [System.IO.SeekOrigin]::Begin)
+                $bytes = New-Object byte[] ($stream.Length - $read)
+                $count = $stream.Read($bytes, 0, $bytes.Length)
+                $read += $count
+                $pending += [System.Text.Encoding]::UTF8.GetString($bytes, 0, $count)
+            } finally {
+                $stream.Dispose()
+            }
+        } catch {
+            Start-Sleep -Milliseconds 100
+        }
+        while (($newline = $pending.IndexOf("`n")) -ge 0) {
+            $line = $pending.Substring(0, $newline).TrimEnd("`r").TrimStart([char]0xFEFF)
+            $pending = $pending.Substring($newline + 1)
+            # Not Write-Output: the function result is the exit code.
+            if ($line.Trim()) { [Console]::Out.WriteLine($line); [Console]::Out.Flush() }
+        }
+        if ($finished) {
+            # One more read for what came after the last check.
+            if ($pending.Trim()) { [Console]::Out.WriteLine($pending.Trim()); [Console]::Out.Flush() }
+            break
+        }
+    }
+    Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
     return [int]$process.ExitCode
 }
 
@@ -518,6 +568,8 @@ function Prune-BackupHistory([string]$root, [string]$keepSessionId) {
 }
 
 Write-Output "[updater] start session=$SessionId current=$CurrentVersion target=$TargetVersion"
+Write-Step "start"
+Write-Step "verify"
 if (-not (Test-Path -LiteralPath $ManifestPath)) {
     Write-Output "[updater] manifest missing: $ManifestPath"
     Set-TerminalExit 2 "update failed: manifest missing"
@@ -565,6 +617,7 @@ if ($InstallMode -eq "directory_swap") {
             exit 12
         }
         Write-Output "[updater] requesting elevation for target: $resolvedTargetPath"
+        Write-Step "elevate"
         $elevatedExit = -1
         try {
             $elevatedExit = Invoke-ElevatedSelf
@@ -590,6 +643,7 @@ if ($InstallMode -eq "directory_swap") {
 }
 
 New-Item -ItemType Directory -Path $journalDir -Force | Out-Null
+if ($ElevatedChild) { Write-Step "elevated" }
 if ($ParentProcessId -gt 0) {
     # Self-updates launched from the install root must wait until the app exits
     # or Windows will reject the directory rename during swap.
@@ -620,6 +674,7 @@ Write-Journal -phase "lock" -status "ok" -detail "lock_acquired"
 
 try {
     Write-Journal -phase "verify" -status "ok" -detail "payload_checksum_verified"
+    Write-Step "stage"
     $stagedRoot = Expand-PayloadToStaging -sourcePayload $PayloadPath -targetStagingDir $stagingDir
     Write-Journal -phase "stage" -status "ok" -detail "payload_staged"
 
@@ -636,6 +691,7 @@ try {
             New-Item -ItemType Directory -Path $targetParent -Force | Out-Null
         }
 
+        Write-Step "swap"
         if (Test-Path -LiteralPath $backupCurrent) {
             Remove-Item -LiteralPath $backupCurrent -Recurse -Force
         }
@@ -670,11 +726,13 @@ try {
             Update-LauncherShortcuts $resolvedTargetPath
             Repair-FirewallRules $resolvedTargetPath
             Write-Journal -phase "swap" -status "ok" -detail "directory_swap_complete"
+            Write-Step "health"
             if (Test-PostUpdateHealth -basePath $resolvedTargetPath) {
                 Write-Journal -phase "health" -status "ok" -detail "health_check_passed"
                 Promote-RuntimeMetadataToTarget $resolvedTargetPath
             } else {
                 Write-Journal -phase "health" -status "failed" -detail "health_check_failed"
+                Write-Step "rollback"
                 if (Test-Path -LiteralPath $resolvedTargetPath) {
                     Remove-Item -LiteralPath $resolvedTargetPath -Recurse -Force
                 }
@@ -694,6 +752,7 @@ try {
             $swapError = "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
             Write-Output "[updater] swap failed: $swapError"
             Write-Journal -phase "swap" -status "failed" -detail "directory_swap_failed"
+            Write-Step "rollback"
             try {
                 if ($swapped -and (Test-Path -LiteralPath $resolvedTargetPath)) {
                     Remove-Item -LiteralPath $resolvedTargetPath -Recurse -Force
@@ -725,6 +784,7 @@ try {
     # so stale recovery hints are not triggered by old completed runs.
     Remove-Item -LiteralPath $journalPath -Force -ErrorAction SilentlyContinue
     Write-Output "[updater] update apply complete"
+    Write-Step "done"
     Set-TerminalExit 0 "update completed successfully"
     exit 0
 } finally {

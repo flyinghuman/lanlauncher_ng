@@ -32,12 +32,18 @@ console.log(JSON.stringify(sent));
         return json.loads(result.stdout)
 
     def test_texts_go_to_the_window_program_one_per_line(self) -> None:
-        self.assertEqual(self._run(True), [
-            "llng-window:texts\nÖffnen\nBeenden\nLäuft weiter\nUpdate\n"
-            "Installing the update. Please wait...\nUpdate installed. LANLauncherNG is starting...\n"
-            "The update failed. The previous version is restored where possible.\nClose\n"
-            "Update installed. Start LANLauncherNG to use it."
+        sent = self._run(True)
+        self.assertEqual(len(sent), 1)
+        lines = sent[0].split("\n")
+        self.assertEqual(lines[:10], [
+            "llng-window:texts", "Öffnen", "Beenden", "Läuft weiter", "Update",
+            "Installing the update. Please wait...", "Update installed. LANLauncherNG is starting...",
+            "The update failed. The previous version is restored where possible.", "Close",
+            "Update installed. Start LANLauncherNG to use it.",
         ])
+        # Nine step texts for the update log follow (LLNG-499); the backend reads them by position.
+        self.assertEqual(len(lines), 10 + 9)
+        self.assertEqual(lines[10], "Starting the update")
 
     def test_nothing_is_sent_in_a_browser(self) -> None:
         self.assertEqual(self._run(False), [])

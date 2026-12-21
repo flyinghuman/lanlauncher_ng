@@ -836,7 +836,7 @@ class ApplicationShutdownUpdateTests(unittest.TestCase):
                     app._run_shutdown_update_apply()  # noqa: SLF001
                 cmd = captured["cmd"]
                 staged = Path(cmd[0])
-                self.assertEqual(staged.name, "llng-window.exe")
+                self.assertEqual(staged.name, "LLNG Updater.exe")
                 self.assertTrue(staged.is_file())
                 # The copy runs outside the install folder, which the update renames.
                 self.assertFalse(
@@ -848,6 +848,11 @@ class ApplicationShutdownUpdateTests(unittest.TestCase):
                 self.assertEqual(cmd[cmd.index("--title") + 1], "Update-Titel")
                 self.assertEqual(cmd[cmd.index("--text-close") + 1], "Schließen")
                 self.assertEqual(cmd[cmd.index("--launch") + 1], str(window_exe))
+                # The administrator prompt of Windows shows this name (LLNG-499).
+                steps = [cmd[i + 1] for i, part in enumerate(cmd) if part == "--step"]
+                self.assertEqual(len(steps), 9)
+                self.assertTrue(steps[0].startswith("start="))
+                self.assertTrue(any(step.startswith("elevate=") for step in steps))
                 separator = cmd.index("--")
                 self.assertEqual(cmd[separator + 1], "powershell")
                 self.assertIn("-ParentProcessId", cmd[separator:])

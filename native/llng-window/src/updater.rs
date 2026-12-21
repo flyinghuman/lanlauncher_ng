@@ -1,11 +1,18 @@
 //! Update window (LLNG-418): `llng-window.exe --update ... -- <command>`.
 //!
 //! The backend copies this program out of the install folder (which the update
-//! renames) and starts it with the PowerShell updater command. The updater runs
-//! without a console window. A small toast in the launcher's colours at the bottom right
-//! of the screen says that the launcher is being updated; it never takes the focus.
+//! renames), as "LLNG Updater.exe", and starts it with the PowerShell updater command.
+//! The updater runs without a console window. A toast in the launcher's colours at the
+//! bottom right of the screen shows the steps of the update like a console log (LLNG-499),
+//! scrolled to the end; it never takes the focus. The updater names its steps as
+//! `LLNG-STEP:<key>` lines, the texts come from the backend (`--step key=text`).
 //! When the updater ends, the launcher is started again (the new version, or the
-//! restored one after a rollback). All texts come from the backend.
+//! restored one after a rollback).
+//!
+//! `--elevated-run --log <file> -- <command>` is the second job of this program: the
+//! updater starts it with the "runas" verb, so the administrator prompt of Windows names
+//! "LLNG Updater" and not PowerShell. It runs the command without a window and writes
+//! its output into the log file, which the unelevated updater passes on.
 
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader};
@@ -16,6 +23,7 @@ use std::sync::Mutex;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, SetProcessDpiAwarenessContext};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -30,8 +38,8 @@ const TIMER_CLOSE: usize = 2;
 const AUTO_CLOSE_MS: u32 = 4000;
 const MAX_LINES: usize = 200;
 /// Toast size and margin at 96 dpi.
-const WIDTH: i32 = 380;
-const HEIGHT: i32 = 104;
+const WIDTH: i32 = 480;
+const HEIGHT: i32 = 280;
 const MARGIN: i32 = 16;
 
 #[derive(Default, Clone)]
@@ -45,6 +53,8 @@ pub struct Options {
     /// Program to start when the updater ended.
     pub launch: String,
     pub cwd: String,
+    /// Texts of the update steps: key and text.
+    pub steps: Vec<(String, String)>,
     pub command: Vec<String>,
 }
 
@@ -55,11 +65,19 @@ enum Phase {
     Failed,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Step,
+    /// Something the user has to do (the administrator prompt).
+    Notice,
+    Error,
+}
+
 struct State {
     options: Options,
     phase: Phase,
     tick: u32,
-    lines: Vec<String>,
+    lines: Vec<(String, Kind)>,
     launched: bool,
     dpi: i32,
 }
@@ -90,6 +108,12 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "--icon" => options.icon = value()?,
             "--launch" => options.launch = value()?,
             "--cwd" => options.cwd = value()?,
+            "--step" => {
+                let text = value()?;
+                if let Some((key, text)) = text.split_once('=') {
+                    options.steps.push((key.to_string(), text.to_string()));
+                }
+            }
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -173,6 +197,39 @@ pub fn run(options: Options) -> i32 {
     if code == 0 { 0 } else { 1 }
 }
 
+/// `--elevated-run --log <file> -- <command>`: runs the command hidden and writes what it
+/// prints into the file; the exit code is the command's.
+pub fn run_elevated(args: &[String]) -> i32 {
+    let mut log = None;
+    let mut iter = args.iter();
+    let mut command = Vec::new();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--log" => log = iter.next().cloned(),
+            "--" => {
+                command = iter.cloned().collect();
+                break;
+            }
+            _ => return 2,
+        }
+    }
+    let (Some(log), false) = (log, command.is_empty()) else { return 2 };
+    let Ok(file) = std::fs::OpenOptions::new().create(true).append(true).open(&log) else { return 3 };
+    let Ok(second) = file.try_clone() else { return 3 };
+    let status = Command::new(&command[0])
+        .args(&command[1..])
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(file))
+        .stderr(Stdio::from(second))
+        .env("LLNG_UPDATE_WINDOW", "1")
+        .creation_flags(CREATE_NO_WINDOW.0)
+        .status();
+    match status {
+        Ok(status) => status.code().unwrap_or(1),
+        Err(_) => 4,
+    }
+}
+
 fn spawn_updater(hwnd: HWND, options: &Options) {
     let handle = hwnd.0 as isize;
     let command = options.command.clone();
@@ -186,6 +243,8 @@ fn spawn_updater(hwnd: HWND, options: &Options) {
             .stderr(Stdio::piped())
             // The script then skips its "window closes in 10 seconds" waits.
             .env("LLNG_UPDATE_WINDOW", "1")
+            // The updater asks this program for the administrator approval.
+            .env("LLNG_UPDATER_EXE", std::env::current_exe().unwrap_or_default())
             .creation_flags(CREATE_NO_WINDOW.0);
         // The updater keeps the working folder it was started in: not the install folder,
         // which the update renames.
@@ -249,6 +308,28 @@ fn launch_launcher() {
     }
 }
 
+/// The log line for a line the updater printed: its steps in the user's language with the
+/// time, and failures as they are; the rest is for the updater's own log.
+fn log_entry(options: &Options, line: &str) -> Option<(String, Kind)> {
+    let time = unsafe { GetLocalTime() };
+    let stamp = format!("{:02}:{:02}:{:02}  ", time.wHour, time.wMinute, time.wSecond);
+    if let Some(key) = line.strip_prefix("LLNG-STEP:") {
+        let key = key.trim();
+        let text = options.steps.iter().find(|(name, _)| name == key).map(|(_, text)| text.clone())?;
+        let kind = match key {
+            "elevate" => Kind::Notice,
+            "rollback" => Kind::Error,
+            _ => Kind::Step,
+        };
+        return Some((format!("{stamp}{text}"), kind));
+    }
+    let lower = line.to_lowercase();
+    if lower.contains("failed") || lower.contains("error") || lower.contains("denied") {
+        return Some((format!("{stamp}{}", line.trim_start_matches("[updater] ")), Kind::Error));
+    }
+    None
+}
+
 fn scaled(value: i32, dpi: i32) -> i32 {
     value * dpi / 96
 }
@@ -301,8 +382,52 @@ unsafe fn paint(hwnd: HWND) {
 
             let mut title = RECT { left: k(20), top: k(12), right: client.right - k(14), bottom: k(36) };
             draw(&state.options.title, &mut title, font(15, 600), rgb(0xe8, 0xf4, 0xff), DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-            let mut status_rect = RECT { left: k(20), top: k(38), right: client.right - k(14), bottom: client.bottom - k(26) };
+            let mut status_rect = RECT { left: k(20), top: k(38), right: client.right - k(14), bottom: k(72) };
             draw(status, &mut status_rect, font(12, 400), accent, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+
+            // The log: newest line at the end; when it is full the oldest lines drop off.
+            let area = RECT { left: k(20), top: k(78), right: client.right - k(14), bottom: client.bottom - k(26) };
+            let panel = CreateSolidBrush(rgb(0x08, 0x0d, 0x18));
+            FillRect(buffer, &area, panel);
+            let _ = DeleteObject(panel.into());
+            let inner_width = area.right - area.left - k(12);
+            let mono = CreateFontW(
+                -k(11), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                CLEARTYPE_QUALITY, 0, w!("Consolas"),
+            );
+            let old = SelectObject(buffer, mono.into());
+            let mut shown: Vec<(usize, i32)> = Vec::new();
+            let mut total = 0;
+            for (index, (text, _)) in state.lines.iter().enumerate().rev() {
+                let mut wide: Vec<u16> = text.encode_utf16().collect();
+                let mut probe = RECT { left: 0, top: 0, right: inner_width, bottom: 0 };
+                DrawTextW(buffer, &mut wide, &mut probe, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+                let height = probe.bottom + k(3);
+                if total + height > area.bottom - area.top - k(8) {
+                    break;
+                }
+                total += height;
+                shown.push((index, height));
+            }
+            let mut y = if state.lines.len() == shown.len() { area.top + k(4) } else { area.bottom - k(4) - total };
+            for (index, height) in shown.into_iter().rev() {
+                let (text, kind) = &state.lines[index];
+                let color = match kind {
+                    Kind::Step => rgb(0xc8, 0xe6, 0xff),
+                    Kind::Notice => rgb(0xff, 0xc8, 0x3d),
+                    Kind::Error => rgb(0xff, 0x5c, 0x7a),
+                };
+                SetTextColor(buffer, color);
+                let mut wide: Vec<u16> = text.encode_utf16().collect();
+                let mut line = RECT { left: area.left + k(6), top: y, right: area.right - k(6), bottom: y + height };
+                DrawTextW(buffer, &mut wide, &mut line, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+                y += height;
+            }
+            SelectObject(buffer, old);
+            let _ = DeleteObject(mono.into());
+            let outline = CreateSolidBrush(rgb(0x1c, 0x2c, 0x44));
+            FrameRect(buffer, &area, outline);
+            let _ = DeleteObject(outline.into());
 
             // Progress bar: a travelling segment while working, full when finished.
             let bar = RECT { left: k(20), top: client.bottom - k(16), right: client.right - k(14), bottom: client.bottom - k(12) };
@@ -374,10 +499,13 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
             }
             WM_LINE => {
                 let pending: Vec<String> = std::mem::take(&mut *PENDING.lock().unwrap());
-                // Kept for diagnostics only; the toast shows no log lines.
                 STATE.with(|state| {
                     if let Some(state) = state.borrow_mut().as_mut() {
-                        state.lines.extend(pending);
+                        for line in pending {
+                            if let Some(entry) = log_entry(&state.options, &line) {
+                                state.lines.push(entry);
+                            }
+                        }
                         let excess = state.lines.len().saturating_sub(MAX_LINES);
                         state.lines.drain(..excess);
                     }

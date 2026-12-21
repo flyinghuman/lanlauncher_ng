@@ -7,6 +7,7 @@
 - [x] LLNG-461 Windows: installing from an Ouisync repository failed with `ouisync_repository_mount_failed` although the mount worked; the real error was not logged.
 - [ ] LLNG-462 Faster Ouisync index and download, no throttling for LAN peers. Built and tested locally; transfer rates in a real LAN still to be checked. Open: receive while saving, cheaper index summary updates.
 - [x] LLNG-463 Show the progress of a running installation where the download progress was shown.
+- [x] LLNG-499 Windows updater: the administrator prompt names "LLNG Updater" instead of PowerShell, and the update notice at the bottom right is a self-scrolling console-style log of the update steps, including a hint about the prompt (tested on Windows 10 and 11 in the lab).
 - [x] LLNG-498 Cooperative minigame Swarm Watch (arena, waves, reviving, upgrades between waves), following the other minigames.
 - [x] LLNG-497 Remove an unused import left after the install queue change.
 - [x] LLNG-496 Warn before downloading or installing a game that probably does not fit on the drive; the warning can be overridden.
