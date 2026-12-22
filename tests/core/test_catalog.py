@@ -416,6 +416,51 @@ class CatalogImportTests(unittest.TestCase):
             self.assertTrue(detail["needs_update"])
             db.connection.close()
 
+    def test_installed_version_higher_than_offered_is_no_update(self) -> None:
+        # LLNG-545: only a newer offered version is an update (dates like 20260201 compare as numbers).
+        cases = [
+            ("20251025", "20260201", True),
+            ("20260201", "20251025", False),
+            ("20260201", "20260201", False),
+            ("1.9", "1.10", True),
+            ("1.10", "1.9", False),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            db = open_database(str(Path(tmp) / "target.db"))
+            with db.connection:
+                for index, (installed, offered, _expected) in enumerate(cases):
+                    db.connection.execute(
+                        "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES (?, ?, ?, ?, ?)",
+                        (f"g{index}", f"G{index}", f"G{index}", f"K{index}", offered),
+                    )
+            repo = CatalogRepository(db.connection)
+            for index, (installed, _offered, _expected) in enumerate(cases):
+                repo.set_install_state(f"g{index}", "installed", installed)
+            items = {item["id"]: item for item in repo.list_games(ListQuery(page_size=0))["items"]}
+            for index, (installed, offered, expected) in enumerate(cases):
+                with self.subTest(installed=installed, offered=offered):
+                    self.assertEqual(items[f"g{index}"]["needs_update"], expected)
+                    detail = repo.get_game(f"g{index}", locale="en")
+                    self.assertEqual(detail["needs_update"], expected)
+            updates = repo.list_games(ListQuery(installed="updates", page_size=0))
+            self.assertEqual(sorted(item["id"] for item in updates["items"]), ["g0", "g3"])
+            db.connection.close()
+
+    def test_index_version_lower_than_installed_is_no_update(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = open_database(str(Path(tmp) / "target.db"))
+            with db.connection:
+                db.connection.execute(
+                    "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES ('demo', 'Demo', 'Demo', 'K', '20260201')"
+                )
+            metadata = GameMetadata(game_id="demo", title="Demo", version="20251025", game_provider_type="iroh")
+            repo = CatalogRepository(db.connection, metadata_lookup=lambda _game_id: metadata)
+            repo.set_install_state("demo", "installed", "20260201")
+            self.assertFalse(repo.list_games(ListQuery(page_size=25))["items"][0]["needs_update"])
+            self.assertEqual(repo.list_games(ListQuery(installed="updates", page_size=25))["total"], 0)
+            self.assertFalse(repo.get_game("demo", locale="en")["needs_update"])
+            db.connection.close()
+
     def test_index_version_marks_updates_and_updates_filter_uses_metadata(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             db = open_database(str(Path(tmp) / "target.db"))

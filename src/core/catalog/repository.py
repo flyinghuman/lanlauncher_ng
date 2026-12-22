@@ -13,6 +13,7 @@ from src.core.catalog.metadata import GameMetadata, MetadataStore, _parse_metada
 from src.core.catalog.game_index import ShareAccess
 from src.core.sync.share_provider import TOKEN_PATTERN
 from src.core.catalog.lan_catalog import reconcile_snapshot
+from src.core.catalog.versions import version_is_newer
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,8 @@ class CatalogRepository:
     ):
         self._conn = conn
         self._conn.row_factory = sqlite3.Row
+        # SQL cannot order versions; "installed is higher than offered" is no update.
+        self._conn.create_function("llng_version_newer", 2, version_is_newer, deterministic=True)
         self._lock = Lock()
         self._metadata_store = MetadataStore(metadata_root or Path.cwd() / "metadata")
         self._metadata_lookup = metadata_lookup
@@ -322,8 +325,7 @@ class CatalogRepository:
             installed_version = str(payload.get("installed_version", "") or "")
             payload["needs_update"] = bool(
                 payload.get("install_state") == "installed"
-                and installed_version
-                and installed_version != metadata.version
+                and version_is_newer(metadata.version, installed_version)
             )
         genre = metadata.effective_genre(locale)
         if genre:
@@ -370,9 +372,8 @@ class CatalogRepository:
         elif query.installed == "updates":
             filters.append("COALESCE(i.state, 'missing') = 'installed'")
             if self._metadata_lookup is None:
-                filters.append("COALESCE(i.installed_version, '') != ''")
                 filters.append(
-                    "COALESCE(i.installed_version, '') != COALESCE(g.version, '')"
+                    "llng_version_newer(g.version, i.installed_version)"
                 )
         if query.excluded_ids:
             excluded = [
@@ -496,8 +497,7 @@ class CatalogRepository:
                     COALESCE(i.installed_version, '') AS installed_version,
                     CASE
                         WHEN COALESCE(i.state, 'missing') = 'installed'
-                             AND COALESCE(i.installed_version, '') != ''
-                             AND COALESCE(i.installed_version, '') != COALESCE(g.version, '')
+                             AND llng_version_newer(g.version, i.installed_version)
                         THEN 1
                         ELSE 0
                     END AS needs_update,
@@ -608,8 +608,7 @@ class CatalogRepository:
                     COALESCE(i.installed_version, '') AS installed_version,
                     CASE
                         WHEN COALESCE(i.state, 'missing') = 'installed'
-                             AND COALESCE(i.installed_version, '') != ''
-                             AND COALESCE(i.installed_version, '') != COALESCE(g.version, '')
+                             AND llng_version_newer(g.version, i.installed_version)
                         THEN 1
                         ELSE 0
                     END AS needs_update,
@@ -646,8 +645,7 @@ class CatalogRepository:
                         COALESCE(i.installed_version, '') AS installed_version,
                         CASE
                             WHEN COALESCE(i.state, 'missing') = 'installed'
-                                 AND COALESCE(i.installed_version, '') != ''
-                                 AND COALESCE(i.installed_version, '') != COALESCE(e.version, '')
+                             AND llng_version_newer(e.version, i.installed_version)
                             THEN 1
                             ELSE 0
                         END AS needs_update

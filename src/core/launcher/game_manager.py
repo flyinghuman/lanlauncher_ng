@@ -20,6 +20,7 @@ from typing import Any, Callable
 from src.core.catalog.install_support import InstallSupport
 from src.core.catalog.metadata import GameMetadata, MetadataStore
 from src.core.catalog.repository import CatalogRepository
+from src.core.catalog.versions import version_is_newer
 from src.core.platform.base import PlatformAdapter
 from src.core.service.install_queue import InstallSlot
 
@@ -960,7 +961,7 @@ class GameLifecycleManager:
         installed_version = self._read_installed_version(game_id)
         db_version = self._db_version(game_id)
         needs_update = bool(
-            db_version and installed_version and db_version != installed_version
+            version_is_newer(db_version, installed_version)
         )
 
         return GameActionResult(

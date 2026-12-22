@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.047
+
+### 2026-12-23
+
+- LLNG-545: "Update available" is shown only when the offered version is newer than the installed one; before, any difference counted, so a higher installed version (for example 20260201 against an offered 20251025) was flagged.
+
 ## 0.8.046
 
 ### 2026-12-22
