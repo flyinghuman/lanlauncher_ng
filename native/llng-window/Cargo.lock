@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "llng-window"
-version = "0.8.45"
+version = "0.8.46"
 dependencies = [
  "webview2-com",
  "windows",

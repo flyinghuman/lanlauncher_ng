@@ -43,7 +43,7 @@ Use a stable, lowercase `game_id`; it is the folder name and the sync key and mu
 
 ```ini
 [version]
-version=1.2.0
+version=20261221
 ```
 
 Raise the version for every change; clients only take higher versions.
@@ -74,12 +74,46 @@ For games that connect to a host, add `game_start.join_args` to the metadata: `"
 ```json
 {
   "game_id": "example-game",
-  "title": "Example Game",
-  "description": "Short description for the library.",
-  "version": "1.2.0",
+  "title": { "en": "Example Game", "de": "Beispielspiel" },
+  "description": { "en": "Short description.", "de": "Kurze Beschreibung.", "fr": "Courte description." },
+  "publisher": "Example Studio",
+  "release_year": 2024,
+  "genre": { "en": "Racing", "de": "Rennspiel" },
+  "genre_id": 4,
+  "category": "Racing",
+  "kind": "game",
+  "version": "20261221",
   "lan_supported": true,
+  "max_players": "8",
+  "master_required": false,
+  "size_gb": 1.8,
   "runner": "native",
-  "game_start": { "args": [] },
+  "runtime_support": ["native", "windows"],
+  "game_provider_type": "iroh",
+  "website_url": "https://example.org/",
+  "community_url": "https://example.org/forum",
+  "discord_url": "https://example.org/discord",
+  "download_url": "https://example.org/download",
+  "page_url": "https://example.org/game",
+  "media": {
+    "image_url": "https://example.org/cover.jpg",
+    "image_source_url": "https://example.org/",
+    "video_url": "https://www.youtube.com/watch?v=example",
+    "video_title": "Example Game trailer"
+  },
+  "image": "cover.jpg",
+  "video": "trailer.mp4",
+  "links": [
+    { "label": { "en": "Website", "de": "Webseite" }, "url": "https://example.org/" }
+  ],
+  "game_start": {
+    "file": "",
+    "args": [],
+    "join_args": ["--server", "${SERVER_ADDRESS}"]
+  },
+  "installer_tasks": [
+    { "name": "protontricks", "args": "vcrun2019" }
+  ],
   "distribution": {
     "schema_version": 1,
     "archive": {
@@ -91,10 +125,24 @@ For games that connect to a host, add `game_start.join_args` to the metadata: `"
   },
   "llng": {
     "schema_version": 1,
-    "distribution": { "provider": "iroh", "editable_files": ["settings.ini"] }
+    "distribution": {
+      "provider": "iroh",
+      "token": "llng1:<128 hex>",
+      "editable_files": ["game_start.sh", "game_start.cmd", "settings.ini"]
+    }
   }
 }
 ```
+
+Only `game_id`, `title`, `version`, `distribution` and `llng` are needed for a working package; everything else is optional and shown in the library or the catalog. The example lists every field so you can pick what applies:
+
+- `title`, `description`, `genre`, link `label`: a plain string or a locale map (`en`, `de`, `fr`); `description` falls back to English.
+- `kind`: `game` (default) or `tool` (for example a network boot image; tools need no archive).
+- `runner`: `native`, `wine`, `proton`, `proton-ge`, `auto`, `windows` or empty; `runtime_support` lists the platforms the package covers. `size_gb` is the unpacked size.
+- `media.*` are external source URLs for the catalog; `image` and `video` are local files next to `metadata.json`.
+- `game_start.file`/`args` override the default `game_start.sh`/`.cmd` discovery; `join_args` is used by **Play too** (`${SERVER_ADDRESS}` is replaced).
+- `installer_tasks`: Windows dependencies installed on first start (Wine/Proton only).
+- `llng.distribution.token` is the read-only `llng1:` token that `llng-share publish` prints. Add it after publishing; leave it out in a LAN-only folder. `editable_files` are files players may change without losing them on an update. Never put an owner token or key here.
 
 Compute the checksum with `sha256sum example-game.tar.gz`. `runner` is a hint for Linux: `native`, `wine`, `proton`, `proton-ge`. Windows-only games set `proton`. Check the folder with `python tools/scripts/lint_game_metadata.py <folder-containing-the-game-folders>` from the LLNG source tree.
 

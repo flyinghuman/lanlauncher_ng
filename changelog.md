@@ -5,6 +5,14 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.046
+
+### 2026-12-22
+
+- LLNG-544: The game detail shows "Start Server" as soon as an install finishes while it stays open; before, the game had to be deselected and selected again.
+- LLNG-543: Game tiles show a cover that arrives or changes after the list was drawn (for example with the catalog sync) without a restart: the status poll reports each picture's version and the tile reloads its image.
+- LLNG-541: The game packaging guide's example `metadata.json` now shows every supported field with a short explanation (EN/DE).
+
 ## 0.8.044
 
 ### 2026-12-22

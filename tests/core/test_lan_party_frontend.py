@@ -125,6 +125,49 @@ for (const odd of ["|", "|\n|", "**", "[](", "# ", "-", "> "]) render(odd);
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js is needed for frontend logic tests")
+class DetailServerButtonFrontendTests(unittest.TestCase):
+    """LLNG-544: the server button appears when the install finishes, without reselecting."""
+
+    def test_server_start_is_read_again_when_the_install_state_changes(self) -> None:
+        source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
+        start = source.index("  async function refreshSelectedGameServerStart(gameId) {")
+        end = source.index("  async function loadSelectedGameSyncStatus() {", start)
+        script = r'''
+const assert = require("assert");
+const state = { selectedGameId: "bar", selectedGameStatus: { server_start_exists: false } };
+let answer = { result: { details: { server_start_exists: true } } };
+let fail = false;
+const apiGet = async (path) => { if (fail) throw new Error("x"); apiGet.last = path; return answer; };
+''' + source[start:end] + r'''
+(async () => {
+  await refreshSelectedGameServerStart("bar");
+  assert.equal(state.selectedGameStatus.server_start_exists, true);
+  assert.equal(apiGet.last, "/catalog/games/bar/status-local");
+  // Another game was selected while the request ran: its state stays untouched.
+  state.selectedGameId = "other"; state.selectedGameStatus.server_start_exists = false;
+  await refreshSelectedGameServerStart("bar");
+  assert.equal(state.selectedGameStatus.server_start_exists, false);
+  // A failed request hides the button instead of keeping a stale one.
+  state.selectedGameId = "bar"; state.selectedGameStatus.server_start_exists = true; fail = true;
+  await refreshSelectedGameServerStart("bar");
+  assert.equal(state.selectedGameStatus.server_start_exists, false);
+})().catch((e) => { console.error(e); process.exit(1); });
+'''
+        result = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_install_state_change_refreshes_the_server_button(self) -> None:
+        source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
+        start = source.index("  async function loadSelectedGameSyncStatus() {")
+        body = source[start:source.index("\n  }\n", start)]
+        changed = body.index("previousInstallState !== state.selectedGame.install_state")
+        self.assertIn("await refreshSelectedGameServerStart(state.selectedGameId);", body[changed:])
+        self.assertLess(changed, body.index("await refreshSelectedGameServerStart("))
+        # The detail view reads it through the same helper.
+        self.assertIn("await refreshSelectedGameServerStart(gameId);", source)
+
+
+@unittest.skipUnless(shutil.which("node"), "Node.js is needed for frontend logic tests")
 class SharedFilesFrontendTests(unittest.TestCase):
     def test_rate_limited_upload_check_is_retried_but_other_errors_are_not(self) -> None:
         source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
@@ -871,6 +914,16 @@ const channel = api.create({ url: "ws://h/party/ws", WebSocketImpl: FakeSocket, 
         self.assertIn("const chunkSize = 40;", body)
         self.assertIn("/catalog/games/sync-status?ids=", body)
         self.assertNotIn("/sync-status`, { timeoutMs: POLL_TIMEOUT_MS }", body)
+
+    def test_tiles_reload_a_cover_that_appears_later(self) -> None:
+        # LLNG-543: the status poll carries the picture's version; the tile swaps its image.
+        source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
+        self.assertIn("image_version: Number(result.image_version || 0)", source)
+        start = source.index("  function applyTileImage(li, item) {")
+        body = source[start:source.index("\n  }\n", start)]
+        self.assertIn('image.dataset.fallbackApplied = "0";', body)
+        self.assertIn("gameImageUrl(item.id, version)", body)
+        self.assertIn("applyTileImage(card, item);", source)
 
     def test_server_search_can_be_cancelled_for_a_manual_address(self) -> None:
         source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")

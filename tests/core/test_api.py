@@ -1164,6 +1164,20 @@ class ApiServerTests(unittest.TestCase):
         status, payload = self._get_json("/catalog/games/sync-status")
         self.assertEqual(payload["results"], {})
 
+    def test_sync_status_reports_the_cover_version(self) -> None:
+        # LLNG-543: the list reloads a tile's picture when this value changes.
+        _status, payload = self._get_json("/catalog/games/demo/sync-status")
+        self.assertEqual(payload["result"]["image_version"], 0)
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        image = Path(holder.name) / "demo.jpg"
+        image.write_bytes(b"cover")
+        self.image_path = str(image)
+        _status, payload = self._get_json("/catalog/games/sync-status?ids=demo")
+        self.assertEqual(payload["results"]["demo"]["image_version"], image.stat().st_mtime_ns)
+        _status, payload = self._get_json("/catalog/games/demo/sync-status")
+        self.assertEqual(payload["result"]["image_version"], image.stat().st_mtime_ns)
+
     def test_game_launch_settings_get_endpoint(self) -> None:
         status, payload = self._get_json("/catalog/games/demo/launch-settings")
         self.assertEqual(status, 200)

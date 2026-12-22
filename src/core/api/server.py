@@ -858,6 +858,9 @@ def make_handler(
                         results[game_id] = game_sync_status(game_id)
                     except Exception:  # noqa: BLE001 one broken game must not fail the rest
                         continue
+                    # The tile reloads its picture when this changes: a cover that arrives with
+                    # the catalog sync or is replaced shows up without a restart (LLNG-543).
+                    results[game_id]["image_version"] = _media_version(game_image_path, game_id)
                 self._send_json({"results": results})
                 return
 
@@ -954,7 +957,9 @@ def make_handler(
                             status=HTTPStatus.NOT_FOUND,
                         )
                         return
-                    self._send_json({"result": game_sync_status(base_id)})
+                    result = game_sync_status(base_id)
+                    result["image_version"] = _media_version(game_image_path, base_id)
+                    self._send_json({"result": result})
                     return
                 if game_id.endswith("/sync-start"):
                     base_id = game_id.replace("/sync-start", "")
@@ -1326,6 +1331,15 @@ def make_handler(
 
 # How long the window may reuse a tile image without asking again.
 MEDIA_MAX_AGE_SECONDS = 60
+
+
+def _media_version(path_for: Callable[[str], str], game_id: str) -> int:
+    """Modification time of a game's picture in nanoseconds, 0 while there is none."""
+    try:
+        path = Path(path_for(game_id))
+        return path.stat().st_mtime_ns if path.is_file() else 0
+    except (OSError, ValueError):
+        return 0
 
 
 class _ApiHttpServer(ExclusiveThreadingHTTPServer):

@@ -1531,8 +1531,27 @@
     );
   }
 
-  function gameImageUrl(gameId) {
-    return `/media/image/${encodeURIComponent(gameId)}`;
+  // The version (picture's modification time, from the sync-status poll) is part of the URL so
+  // that a cover which appears or changes later is fetched again (LLNG-543).
+  function gameImageUrl(gameId, version) {
+    const base = `/media/image/${encodeURIComponent(gameId)}`;
+    return version ? `${base}?v=${encodeURIComponent(version)}` : base;
+  }
+
+  function listImageVersion(gameId) {
+    return Number(state.listSyncStatus?.[String(gameId || "")]?.image_version || 0);
+  }
+
+  // Swaps the picture of an existing tile in place when a newer one is reported.
+  function applyTileImage(li, item) {
+    const image = li.querySelector(".game-card-image, .game-thumb");
+    const version = listImageVersion(item?.id);
+    if (!image || String(version) === (image.dataset.imageVersion || "0")) {
+      return;
+    }
+    image.dataset.imageVersion = String(version);
+    image.dataset.fallbackApplied = "0";
+    image.src = gameImageUrl(item.id, version);
   }
 
   function placeholderImageUrl() {
@@ -12172,6 +12191,7 @@
       install_waiting: Boolean(result.install_waiting),
       install_queue_position: result.install_queue_position ?? null,
       download_only: Boolean(result.download_only),
+      image_version: Number(result.image_version || 0),
     };
   }
 
@@ -12349,6 +12369,7 @@
         const card = el.gameList.querySelector(`[data-game-id="${CSS.escape(String(item.id))}"]`);
         if (card) {
           applyTileProgress(card, item);
+          applyTileImage(card, item);
         }
       }
       highlightSelectedGameInList();
@@ -12392,7 +12413,8 @@
       const image = document.createElement("img");
       image.className =
         state.viewMode === "grid" ? "game-card-image" : "game-thumb";
-      image.src = gameImageUrl(item.id);
+      image.dataset.imageVersion = String(listImageVersion(item.id));
+      image.src = gameImageUrl(item.id, listImageVersion(item.id));
       image.alt = `${item.title} artwork`;
       image.loading = "lazy";
       image.decoding = "async";
@@ -12756,6 +12778,23 @@
     }
   }
 
+  // Whether the game folder has a server start script. It appears while the archive is unpacked,
+  // so it must be read again when the install finishes, not only when the detail opens (LLNG-544).
+  async function refreshSelectedGameServerStart(gameId) {
+    let exists = false;
+    try {
+      const payload = await apiGet(
+        `/catalog/games/${encodeURIComponent(gameId)}/status-local`,
+      );
+      exists = Boolean(payload?.result?.details?.server_start_exists);
+    } catch (_err) {
+      exists = false;
+    }
+    if (state.selectedGameId === gameId && state.selectedGameStatus) {
+      state.selectedGameStatus.server_start_exists = exists;
+    }
+  }
+
   async function loadSelectedGameSyncStatus() {
     if (!state.selectedGameId) {
       state.selectedGameSync = {
@@ -12829,6 +12868,7 @@
           previousInstallState !== state.selectedGame.install_state ||
           previousNeedsUpdate !== state.selectedGame.needs_update
         ) {
+          await refreshSelectedGameServerStart(state.selectedGameId);
           await loadCatalog();
         }
       }
@@ -12940,24 +12980,14 @@
       el.detailImage.dataset.fallbackApplied = "0";
       el.detailImage.src = isRemoteHttpUrl(metadataImage)
         ? metadataImage
-        : gameImageUrl(payload.id);
+        : gameImageUrl(payload.id, listImageVersion(payload.id));
       el.detailImage.alt = `${payload.title} artwork`;
       updateDetailArtworkState();
       applyImageFallback(el.detailImage);
       el.detailGameTitle.textContent = payload.title;
       await ensureWinetricksCatalogLoaded();
       loadSelectedGameWinetricksPackages();
-      try {
-        const localStatusPayload = await apiGet(
-          `/catalog/games/${encodeURIComponent(gameId)}/status-local`,
-        );
-        const details = localStatusPayload?.result?.details || {};
-        state.selectedGameStatus.server_start_exists = Boolean(
-          details.server_start_exists,
-        );
-      } catch (_err) {
-        state.selectedGameStatus.server_start_exists = false;
-      }
+      await refreshSelectedGameServerStart(gameId);
       updateDetailBadges();
       el.detailGenre.textContent = `${t("ui.genre", "Genre")}: ${payload.genre || "-"}`;
       await loadSelectedGameLaunchSettings();
