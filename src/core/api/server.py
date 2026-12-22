@@ -11,6 +11,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
+from email.utils import formatdate
 from urllib.parse import parse_qs, quote, urlparse
 
 from src.core.api.http_server import ExclusiveThreadingHTTPServer
@@ -239,13 +240,36 @@ def make_handler(
                     return candidate
             return None
 
-        def _send_file(self, file_path: Path) -> None:
+        def _send_file(self, file_path: Path, *, cacheable: bool = False) -> None:
+            validators: dict[str, str] = {}
+            if cacheable:
+                # Tile images: the page asks for all of them again whenever it redraws, and while
+                # a download keeps the library drive busy every read of them waited (LLNG-542).
+                # A match of the validators is answered from the file's metadata alone.
+                try:
+                    info = file_path.stat()
+                except OSError:
+                    info = None
+                if info is not None:
+                    validators = {
+                        "ETag": f'"{info.st_mtime_ns:x}-{info.st_size:x}"',
+                        "Last-Modified": formatdate(info.st_mtime, usegmt=True),
+                        "Cache-Control": f"private, max-age={MEDIA_MAX_AGE_SECONDS}",
+                    }
+                    if self.headers.get("If-None-Match") == validators["ETag"]:
+                        self.send_response(HTTPStatus.NOT_MODIFIED)
+                        for name, value in validators.items():
+                            self.send_header(name, value)
+                        self.end_headers()
+                        return
             content = file_path.read_bytes()
             content_type = (
                 mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
             )
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", content_type)
+            for name, value in validators.items():
+                self.send_header(name, value)
             self.send_header("Content-Length", str(len(content)))
             self.end_headers()
             try:
@@ -750,7 +774,7 @@ def make_handler(
                 game_id = route.replace("/media/image/", "", 1)
                 path = Path(game_image_path(game_id))
                 if path.exists() and path.is_file():
-                    self._send_file(path)
+                    self._send_file(path, cacheable=True)
                     return
                 self._send_json(
                     {"error": "not_found", "message": "Image not found"},
@@ -1298,6 +1322,10 @@ def make_handler(
             return
 
     return ApiHandler
+
+
+# How long the window may reuse a tile image without asking again.
+MEDIA_MAX_AGE_SECONDS = 60
 
 
 class _ApiHttpServer(ExclusiveThreadingHTTPServer):

@@ -4,9 +4,11 @@ import json
 import socket
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from src.core.sync.share_provider import ShareError, ShareSyncProvider, channel_name
 
@@ -47,6 +49,13 @@ for line in sys.stdin:
 """
 
 
+# Answers "status" slowly once released by a marker file, to model a busy program.
+SLOW_STATUS_DAEMON = FAKE_DAEMON.replace(
+    '    elif command["cmd"] == "status":\n        reply["channels"] = list(channels.values())',
+    '    elif command["cmd"] == "status":\n        import time\n        if pathlib.Path(__file__).with_name("slow").exists():\n            time.sleep(1.5)\n        reply["channels"] = list(channels.values())',
+)
+
+
 class ShareProviderTests(unittest.TestCase):
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
@@ -85,6 +94,32 @@ class ShareProviderTests(unittest.TestCase):
         self.assertEqual(len(subscribes), 2)
         self.assertEqual(subscribes[-1]["name"], channel_name(self.folder))
         self.assertEqual(subscribes[-1]["token"], TOKEN)
+
+    def test_a_slow_status_reply_does_not_hold_up_the_other_askers(self) -> None:
+        # LLNG-542: every request of the window asks for the status; behind a slow reply they
+        # queued up and used all of the browser's connections to the launcher.
+        script = self.root / "daemon.py"
+        script.write_text(SLOW_STATUS_DAEMON, encoding="utf-8")
+        provider = self.provider()
+        provider.start()
+        provider.ensure_folder_synced(self.folder, TOKEN)
+        self.assertIsNotNone(provider.channel_status(self.folder))  # the answer to keep
+        (self.root / "slow").write_text("1")
+        provider._status_at = 0.001  # stale, but not "never asked"
+        first = threading.Thread(target=provider.channel_status, args=(self.folder,))
+        first.start()
+        time.sleep(0.3)
+        began = time.monotonic()
+        stale = provider.channel_status(self.folder)
+        self.assertLess(time.monotonic() - began, 0.5)
+        self.assertEqual(stale["phase"], "complete")
+        first.join(5)
+
+    def test_the_program_is_started_with_a_lower_priority(self) -> None:
+        provider = self.provider()
+        with patch("src.core.sync.share_provider.process_priority.lower") as lower:
+            provider.start()
+        lower.assert_called_once()
 
     def test_channels_count_connected_peers_and_list_all(self) -> None:
         provider = self.provider()

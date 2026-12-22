@@ -37,6 +37,7 @@ class ApiServerTests(unittest.TestCase):
             )
         self.metadata_root = Path(self.temp.name) / "metadata"
         self.metadata_root.mkdir()
+        self.image_path = ""
 
         repo = CatalogRepository(self.conn, metadata_root=self.metadata_root)
         self.shutdown_requested = False
@@ -261,7 +262,7 @@ class ApiServerTests(unittest.TestCase):
                 "progress_percent": 0,
             },
             game_video_path=lambda _game_id: "",
-            game_image_path=lambda _game_id: "",
+            game_image_path=lambda _game_id: self.image_path,
             settings_read=lambda: {
                 "nickname": "Player",
                 "theme": "dark",
@@ -1427,6 +1428,27 @@ class ApiServerTests(unittest.TestCase):
             urlopen(f"http://127.0.0.1:{self.port}/media/video/demo")  # noqa: S310 local server
         self.assertEqual(ctx.exception.code, 404)
         ctx.exception.close()
+
+    def test_tile_image_is_cacheable_and_answers_a_match_without_a_body(self) -> None:
+        # LLNG-542: during a fast download every read of the library drive waits; the window
+        # must not fetch all tile images again whenever it redraws.
+        image = Path(self.temp.name) / "demo.jpg"
+        image.write_bytes(b"\xff\xd8tile")
+        self.image_path = str(image)
+        url = f"http://127.0.0.1:{self.port}/media/image/demo"
+        with urlopen(url) as response:  # noqa: S310 local server
+            self.assertEqual(response.read(), b"\xff\xd8tile")
+            etag = response.headers["ETag"]
+            self.assertIn("max-age=", response.headers["Cache-Control"])
+            self.assertTrue(response.headers["Last-Modified"])
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(Request(url, headers={"If-None-Match": etag}))  # noqa: S310 local server
+        self.assertEqual(ctx.exception.code, 304)
+        self.assertEqual(ctx.exception.read(), b"")
+        ctx.exception.close()
+        image.write_bytes(b"\xff\xd8new tile")  # a changed file is sent again
+        with urlopen(Request(url, headers={"If-None-Match": etag})) as response:  # noqa: S310 local server
+            self.assertEqual(response.read(), b"\xff\xd8new tile")
 
     def test_image_not_found_endpoint(self) -> None:
         with self.assertRaises(HTTPError) as ctx:

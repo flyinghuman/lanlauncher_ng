@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, TypeVar
 
+from src.core.sync import process_priority
 from src.core.sync.provider import SyncMetrics, SyncStatus
 
 PROVIDER = "llng-share"
@@ -96,6 +97,7 @@ class ShareSyncProvider:
         self._timeout = max(0.1, float(request_timeout_seconds))
         self._lock = threading.RLock()
         self._write_lock = threading.Lock()
+        self._poll_lock = threading.Lock()
         self._calls: dict[int, _Call] = {}
         self._next_id = 0
         self._process: subprocess.Popen | None = None
@@ -187,8 +189,10 @@ class ShareSyncProvider:
                 stdout=subprocess.PIPE,
                 stderr=self._log,
                 env=environment,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | process_priority.creation_flags(),
             )
+            # A fast download must not starve the launcher of the drive it shares (LLNG-542).
+            process_priority.lower(self._process)
         except OSError as exc:
             logging.getLogger(__name__).warning("share_start_failed error=%s", exc)
             raise ShareError("share_start_failed") from exc
@@ -340,7 +344,13 @@ class ShareSyncProvider:
         )
 
     def _poll(self) -> dict[str, dict[str, Any]]:
-        with self._lock:
+        if time.monotonic() - self._status_at < STATUS_CACHE_SECONDS:
+            return self._channels
+        # One asker at a time. The others take the last answer at once instead of queueing up
+        # behind a slow reply, each holding one of the browser's few connections (LLNG-542).
+        if not self._poll_lock.acquire(blocking=self._status_at == 0.0):
+            return self._channels
+        try:
             now = time.monotonic()
             if now - self._status_at < STATUS_CACHE_SECONDS:
                 return self._channels
@@ -362,6 +372,8 @@ class ShareSyncProvider:
                 )
             self._rate_sample = (now, downloaded, uploaded)
             return self._channels
+        finally:
+            self._poll_lock.release()
 
     def metrics(self) -> SyncMetrics:
         if not self._alive():

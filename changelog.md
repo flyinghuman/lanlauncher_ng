@@ -9,6 +9,7 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ### 2026-12-22
 
+- LLNG-542: A fast download no longer makes the window sluggish: the transfer program runs with lower CPU and disk priority, tile images are cached by the window and revalidated without reading the file, and requests no longer queue behind a slow status reply of the transfer program.
 - LLNG-541: The upgrade tree of Bulwark and Swarm Watch opens in a dialog from a button that shows the points, instead of taking vertical space on the game page.
 - LLNG-540: New documentation page on packaging a game for LLNG Share (iroh), English and German.
 

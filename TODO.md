@@ -17,6 +17,7 @@
 - [x] LLNG-515 Seating plan: the admin can seat other players and change the plan.
 - [x] LLNG-517 Arcfall: cooperative mode against bots (players play together against computer opponents).
 - [x] LLNG-520 Jukebox streaming mode: the server names the device that plays; any client (or an admin on its behalf) can be the player, a headless server has none.
+- [x] LLNG-542 A fast LAN download (1 Gbit) made the window sluggish and left tile images unloaded: llng-share now runs with lower CPU and disk priority, tile images are cacheable (validators, 304 without reading the file), and concurrent status askers no longer queue behind one slow reply of the transfer program.
 - [x] LLNG-541 Upgrade tree opens in a dialog (button shows the points) instead of a block on the Bulwark and Swarm Watch pages.
 - [x] LLNG-540 Docs: guide for packaging a game for LLNG Share (iroh), EN and DE (layout, metadata, start scripts, three distribution routes, key handling without secrets).
 - [x] LLNG-539 Settings: Library and Network & LAN show all fields (no "More"); the LAN party admin (with the kids list) moved to the LAN server category; the list of local game folders offered for sharing leaves out games LLNG already knows (shared ones stay); Available games gets a search field and sits next to the kids list.
