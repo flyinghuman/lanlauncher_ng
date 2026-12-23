@@ -6218,6 +6218,9 @@ class Application(ShareGamesMixin):
             state = "stopped"
             pid: int | None = None
             last_error = ""
+            # A provider whose program is not there has no widget in the header.
+            binary_available = getattr(selected, "binary_available", None)
+            installed = bool(binary_available()) if callable(binary_available) else True
             if selected is not None:
                 web_ui_url = getattr(selected, "web_ui_url", None)
                 if callable(web_ui_url):
@@ -6271,6 +6274,7 @@ class Application(ShareGamesMixin):
                     "iframe_url": iframe_url or url,
                     "open_url": url,
                     "available": running if provider_type == "iroh" else bool(url),
+                    "installed": installed,
                     "running": running,
                     "state": state,
                     "pid": pid,

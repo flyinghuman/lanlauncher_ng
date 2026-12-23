@@ -1451,6 +1451,9 @@ class ResilioSyncProvider:
         limit = max(self.API_STARTUP_SECONDS, self._startup_retry_seconds)
         return started_at > 0 and time.monotonic() - started_at <= limit
 
+    def binary_available(self) -> bool:
+        return self._binary_path.is_file()
+
     def start(self) -> SyncStatus:
         if not self._binary_path.is_file():
             self._state.last_error = f"binary_missing:{self._binary_path}"

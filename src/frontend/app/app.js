@@ -875,7 +875,8 @@
       option.textContent = label;
       el.topLinksSelect.append(option);
     }
-    el.topLinksSelect.disabled = links.length === 0;
+    // Without a single usable link there is nothing to choose: only the placeholder is left.
+    el.topLinksSelect.hidden = el.topLinksSelect.children.length < 2;
     el.topLinksSelect.value = "";
   }
 
@@ -2785,6 +2786,7 @@
           open_url: String(item?.open_url || "").trim(),
           running: Boolean(item?.running),
           available: Boolean(item?.available),
+          installed: item?.installed !== false,
           state: String(item?.state || "").trim().toLowerCase(),
           pid:
             item?.pid === null || item?.pid === undefined
@@ -9232,7 +9234,8 @@
     if (!el.topProviderBadges) {
       return;
     }
-    const providers = providerInterfaceList();
+    // Resilio is optional: without its program there is nothing to show (LLNG-589).
+    const providers = providerInterfaceList().filter((item) => item.installed);
     if (!renderChanged("top-provider-badges", JSON.stringify([providers, state.locale]))) {
       return;
     }

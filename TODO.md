@@ -168,6 +168,8 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-578 Kids mode shows a toy rocket, friendly aliens and biscuit planets. Use gentle retry effects and retain all instrument markings.
 - [x] LLNG-586 LLNG Headless: a manual updater (`update-headless.sh`) with checks and rollback, and a step-by-step installation guide with the required packages.
 - [x] LLNG-587 An admin client runs a headless server completely: LAN settings, passwords, file share, pairing, game downloads and network boot; unit values no longer undo remote changes. A shared own game no longer disappears from the server's folder list. The console shows the DHCP exchange again.
+- [x] LLNG-588 The LAN links menu in the header is hidden while there are no links.
+- [x] LLNG-589 The header shows no Resilio widget when the Resilio program is not there.
 - [x] LLNG-585 Glowtrail: in the overview and top-down views, steering can be switched to directions on the map.
 - [x] LLNG-584 Remove the minigame Raft Colony completely (replaces LLNG-581).
 - [x] LLNG-583 Metro Link: zoom the map with the mouse wheel and allow parallel lines of different colours between the same stops.

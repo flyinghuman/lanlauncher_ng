@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.055
+
+### 2026-12-23
+
+- LLNG-588: The LAN links menu in the header only appears when the server offers at least one link.
+- LLNG-589: The header no longer shows a Resilio widget when the Resilio program is not available.
+
 ## 0.8.054
 
 ### 2026-12-23
