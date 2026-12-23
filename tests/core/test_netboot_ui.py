@@ -46,6 +46,7 @@ const ui = require({json.dumps(str(NETBOOT_JS))});
 console.log(JSON.stringify([
   ui.statusKey({{ supported: false }}),
   ui.statusKey({{ supported: true, running: true }}),
+  ui.statusKey({{ supported: true, running: true, boot: false }}),
   ui.statusKey({{ supported: true, running: false, error: "netboot_privileges_missing" }}),
   ui.statusKey({{ supported: true, enabled: true }}),
   ui.statusKey({{ supported: true }}),
@@ -59,6 +60,7 @@ console.log(JSON.stringify([
             [
                 "netboot.status_unsupported",
                 "netboot.status_running",
+                "netboot.status_services",
                 "netboot.error.privileges_missing",
                 "netboot.status_starting",
                 "netboot.status_stopped",

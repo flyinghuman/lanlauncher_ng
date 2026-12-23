@@ -5,7 +5,9 @@ and six jokers, 13 cards each. A turn is: draw (stock or discard), meld, lay off
 or swap jokers, then discard. Melds are sets (same rank, three or four
 different suits) or runs (three or more of one suit, ace low or high), with
 never more jokers than natural cards and no two jokers side by side. The first
-meld needs 40 points; only after it may a player lay off and swap jokers. A
+meld needs 30 points without any joker; only after it may a player lay off and
+swap jokers. Whoever is not on turn may knock for the open discard: unless the
+player on turn takes it, the knocker gets it and two cards from the stock. A
 joker leaves a set only once the set is complete. The last card must be
 discarded, a joker only when there is nothing else to discard. Deliberately
 simpler than the tournament order: plain penalty points (doubled after a
@@ -25,7 +27,9 @@ SUITS = "CSHD"
 RANKS = "23456789TJQKA"
 JOKERS = 6
 HAND_SIZE = 13
-FIRST_MELD = 40
+FIRST_MELD = 30
+# Cards from the stock that come with a discard claimed by knocking.
+KNOCK_CARDS = 2
 MIN_PLAYERS, MAX_PLAYERS = 2, 6
 # Without a winner after this many reshuffles the deal is counted as it stands.
 MAX_RESHUFFLES = 3
@@ -186,6 +190,10 @@ class Romme:
         self.blocked = False
         self.hand_win = False
         self.log: list[dict] = []
+        # The open discard can be knocked for until somebody takes it; never by who threw it.
+        self.open_top = True
+        self.discarder: int | None = None
+        self.knocker: int | None = None
         self._begin((dealer + 1) % players)
 
     def _begin(self, seat: int) -> None:
@@ -205,7 +213,7 @@ class Romme:
         return {
             "top": self.pile[-1] if self.pile else "", "stock": len(self.stock), "turn": self.current(),
             "phase": "done" if self.finished else self.phase, "counts": [len(hand) for hand in self.hands],
-            "opened": list(self.opened), "first_meld": FIRST_MELD,
+            "opened": list(self.opened), "first_meld": FIRST_MELD, "knocker": None if self.finished else self.knocker,
             "melds": [{key: meld[key] for key in ("kind", "cards", "faces", "owner")} for meld in self.melds],
             "winner": self.winner, "blocked": self.blocked, "hand_win": self.hand_win, "log": self.log[-8:],
             "hands": [list(hand) for hand in self.hands] if self.finished else None,
@@ -213,7 +221,8 @@ class Romme:
 
     def private_view(self, seat: int) -> dict:
         mine = seat == self.turn
-        return {"hand": list(self.hands[seat]), "drawn": self.drawn if mine else "", "taken": self.taken if mine else ""}
+        return {"hand": list(self.hands[seat]), "drawn": self.drawn if mine else "", "taken": self.taken if mine else "",
+                "can_knock": self.may_knock(seat)}
 
     def result(self) -> list[int]:
         """Penalty points per seat for this deal (the winner scores 0)."""
@@ -227,6 +236,9 @@ class Romme:
     def apply(self, seat: int, move: dict) -> None:
         if self.finished:
             raise ValueError("party_cards_round_over")
+        if move.get("type") == "knock":
+            self._knock(seat)
+            return
         if seat != self.turn:
             raise ValueError("party_cards_not_your_turn")
         kind = move.get("type")
@@ -249,12 +261,37 @@ class Romme:
         self.hands[seat].append(card)
         self.hands[seat].sort(key=_sort_key)
 
+    def may_knock(self, seat: int) -> bool:
+        # The stock must hold the knocker's two cards and the one the player on turn may still draw.
+        if self.finished or seat in (self.turn, self.discarder) or not self.open_top or not self.pile:
+            return False
+        # After the player on turn, whoever knocked first has the claim.
+        return len(self.stock) > KNOCK_CARDS and self.knocker is None
+
+    def _knock(self, seat: int) -> None:
+        if not self.may_knock(seat):
+            raise ValueError("party_romme_no_knock")
+        self._note(seat, "knock")
+        if self.phase == "draw":
+            self.knocker = seat  # the player on turn decides first
+        else:
+            self._claim(seat)
+
+    def _claim(self, seat: int) -> None:
+        card = self.pile.pop()
+        self._give(seat, card)
+        for _ in range(KNOCK_CARDS):
+            self._give(seat, self.stock.pop())
+        self.open_top, self.knocker = False, None
+        self._note(seat, "claim", card=card)
+
     def _draw(self, seat: int, source: object) -> None:
         if source == "discard":
             # With one card left, the discard may not be what finishes the game.
             if not self.pile or len(self.hands[seat]) < 2:
                 raise ValueError("party_cards_move_invalid")
             card = self.taken = self.pile.pop()
+            self.open_top, self.knocker = False, None
             self._note(seat, "take", card=card)
         elif source == "stock":
             if not self.stock:
@@ -268,6 +305,8 @@ class Romme:
             raise ValueError("party_cards_move_invalid")
         self._give(seat, card)
         self.drawn, self.phase = card, "play"
+        if source == "stock" and self.knocker is not None:
+            self._claim(self.knocker)
 
     def _reshuffle(self) -> None:
         self.reshuffles += 1
@@ -303,6 +342,8 @@ class Romme:
         if len(cards) >= len(self.hands[seat]):
             raise ValueError("party_romme_keep_one")
         points = sum(meld["points"] for meld in melds)
+        if not self.opened[seat] and any(is_joker(card) for card in cards):
+            raise ValueError("party_romme_first_joker")
         if not self.opened[seat] and points < FIRST_MELD:
             raise ValueError("party_romme_first_meld")
         self.hands[seat] = [card for card in self.hands[seat] if card not in cards]
@@ -357,6 +398,7 @@ class Romme:
             raise ValueError("party_romme_joker_discard")
         self.hands[seat].remove(card)
         self.pile.append(card)
+        self.open_top, self.discarder, self.knocker = True, seat, None
         self._note(seat, "discard", card=card)
         if self.hands[seat]:
             self._begin((seat + 1) % self.players)
@@ -384,7 +426,8 @@ class Romme:
                         best_melds(hand + [top], by_points=False)[1] > best_melds(hand, by_points=False)[1]):
                     return {"type": "draw", "from": "discard"}
             return {"type": "draw", "from": "stock"}
-        points, used, melds = best_melds(hand, by_points=not self.opened[seat])
+        usable = hand if self.opened[seat] else [card for card in hand if not is_joker(card)]
+        points, used, melds = best_melds(usable, by_points=not self.opened[seat])
         if used == len(hand):
             melds = _keep_one(melds)
             points = sum(classify(group)["points"] for group in melds)

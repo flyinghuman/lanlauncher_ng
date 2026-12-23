@@ -24,6 +24,7 @@ class NetbootConfigError(ValueError):
 @dataclass(frozen=True)
 class NetbootSettings:
     enabled: bool = False
+    autostart: bool = True  # start with the launcher, also after a stop; off: only by hand (LLNG-593)
     interface: str = ""  # empty: the interface of the default route
     image_id: str = ""  # catalog id of the netboot-image tool
     dhcp_mode: str = "proxy"  # proxy: the router assigns addresses; full: this server does
@@ -112,6 +113,7 @@ def normalize_settings(raw: object, base: NetbootSettings | None = None) -> Netb
 
     settings = NetbootSettings(
         enabled=bool(pick("enabled", base.enabled)),
+        autostart=bool(pick("autostart", base.autostart)),
         interface=interface,
         image_id=image_id,
         dhcp_mode=mode,
@@ -165,6 +167,7 @@ def render_dnsmasq_config(
     tftp_root: str,
     state_dir: str,
     log_path: str,
+    boot: bool = True,
 ) -> str:
     """The dnsmasq configuration for ``settings`` (ADR-0008).
 
@@ -188,16 +191,19 @@ def render_dnsmasq_config(
         "# Nothing from the host: no /etc/hosts, no resolv.conf unless DNS is used.",
         "no-hosts",
         "no-poll",
-        "enable-tftp",
-        f"tftp-root={tftp_root}",
-        "tftp-no-fail",
-        "# Which client asks: iPXE (second stage), BIOS or UEFI x64 (first stage).",
-        "dhcp-match=set:ipxe,175",
-        "dhcp-userclass=set:ipxe,iPXE",
-        "dhcp-match=set:bios,option:client-arch,0",
-        "dhcp-match=set:efi64,option:client-arch,7",
-        "dhcp-match=set:efi64,option:client-arch,9",
     ]
+    if boot:
+        lines += [
+            "enable-tftp",
+            f"tftp-root={tftp_root}",
+            "tftp-no-fail",
+            "# Which client asks: iPXE (second stage), BIOS or UEFI x64 (first stage).",
+            "dhcp-match=set:ipxe,175",
+            "dhcp-userclass=set:ipxe,iPXE",
+            "dhcp-match=set:bios,option:client-arch,0",
+            "dhcp-match=set:efi64,option:client-arch,7",
+            "dhcp-match=set:efi64,option:client-arch,9",
+        ]
     if settings.dhcp_mode == "full":
         lines += [
             f"dhcp-range={settings.dhcp_range_start},{settings.dhcp_range_end},{_netmask(network)},{settings.dhcp_lease}",
@@ -213,12 +219,13 @@ def render_dnsmasq_config(
             lines.append("dhcp-option=option:dns-server," + ",".join(settings.dns_upstream))
         if settings.dns_enabled:
             lines.append(f"dhcp-option=option:domain-name,{settings.dns_domain}")
-        lines += [
-            f"dhcp-boot=tag:ipxe,{url},,{ip}",
-            f"dhcp-boot=tag:!ipxe,tag:bios,undionly.kpxe,,{ip}",
-            f"dhcp-boot=tag:!ipxe,tag:efi64,ipxe.efi,,{ip}",
-        ]
-    else:
+        if boot:
+            lines += [
+                f"dhcp-boot=tag:ipxe,{url},,{ip}",
+                f"dhcp-boot=tag:!ipxe,tag:bios,undionly.kpxe,,{ip}",
+                f"dhcp-boot=tag:!ipxe,tag:efi64,ipxe.efi,,{ip}",
+            ]
+    elif boot:
         # proxyDHCP: the address range names the network only; the router stays the DHCP server.
         lines += [
             f"dhcp-range={network.network.network_address},proxy",

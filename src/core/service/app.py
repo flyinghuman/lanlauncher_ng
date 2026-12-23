@@ -791,6 +791,8 @@ class Application(ShareGamesMixin):
         )
         self._party_activity_next = 0.0
         self._party_downloads_next = 0.0
+        self._server_catalog_next = 0.0
+        self._server_catalog_seen: tuple | None = None
         self._server = create_server(
             config.bind_host,
             config.bind_port,
@@ -1593,6 +1595,18 @@ class Application(ShareGamesMixin):
         except Exception as exc:  # noqa: BLE001 - the watchdog must keep running
             logging.getLogger(__name__).warning("party_downloads_report_failed error=%s", exc)
 
+    def _server_catalog_tick(self) -> None:
+        """Every 10 s, tell the admins' forms when the games of this server changed (LLNG-590)."""
+        if self._party.role != "server" or time.monotonic() < self._server_catalog_next:
+            return
+        self._server_catalog_next = time.monotonic() + 10.0
+        games = tuple(tuple(sorted(item.items())) for item in self._lan_server_assets_read())
+        # An empty list is also what a failed read returns; it is not announced.
+        if not games or games == self._server_catalog_seen:
+            return
+        self._server_catalog_seen = games
+        self._party.service.bus.publish("server.catalog_changed", {})
+
     def _party_activity_tick(self) -> None:
         """Every 5 s, detect the running game and report it to the party server."""
         if self._party.role == "off" or time.monotonic() < self._party_activity_next:
@@ -1987,6 +2001,9 @@ class Application(ShareGamesMixin):
             if self._netboot.running:
                 self._netboot.stop()
             return
+        # An image that arrived while only DNS and DHCP run is taken up by a restart.
+        if time.monotonic() >= self._netboot_retry_at and self._netboot.image_waiting():
+            self._netboot.stop()
         if self._netboot.settings().enabled and not self._netboot.running and time.monotonic() >= self._netboot_retry_at:
             if not self._netboot.start().get("ok"):
                 self._netboot_retry_at = time.monotonic() + 30
@@ -8222,6 +8239,7 @@ class Application(ShareGamesMixin):
                 self._refresh_lan_discovery()
                 self._party_activity_tick()
                 self._party_downloads_tick()
+                self._server_catalog_tick()
                 self._try_import_lan_settings()
                 self._try_import_lan_catalog()
             except (OSError, ValueError, sqlite3.Error) as exc:

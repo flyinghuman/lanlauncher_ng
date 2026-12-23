@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable
 
@@ -119,6 +120,10 @@ class NetbootService:
         self._settings_path = self._data_dir / "netboot.json"
         self._state_dir = self._data_dir / "netboot"
         self._settings = self._load()
+        # What happens at this start of the launcher (LLNG-593): with autostart a set-up network boot runs, also
+        # after it was stopped, so DNS and DHCP are there after a reboot; without it only a click starts it.
+        configured = bool(self._settings.image_id) or self._serves_network(self._settings)
+        self._settings = replace(self._settings, enabled=self._settings.autostart and configured)
         self._process: subprocess.Popen | None = None
         self._http: NetbootHttpServer | None = None
         self._image: NetbootImage | None = None
@@ -131,6 +136,11 @@ class NetbootService:
         self._tail_stop = threading.Event()
 
     # --- settings -----------------------------------------------------------------------------------------
+
+    @staticmethod
+    def _serves_network(settings: NetbootSettings) -> bool:
+        """DNS and an own DHCP server run without an image too (LLNG-594)."""
+        return settings.dns_enabled or settings.dhcp_mode == "full"
 
     @property
     def supported(self) -> bool:
@@ -164,6 +174,16 @@ class NetbootService:
 
     def settings(self) -> NetbootSettings:
         return self._settings
+
+    def image_waiting(self) -> bool:
+        """True while DNS or DHCP run without the chosen image although it is usable by now."""
+        if not self.running or self._image is not None or not self._settings.image_id:
+            return False
+        try:
+            self._resolve_image(self._settings)
+        except NetbootConfigError:
+            return False
+        return True
 
     def update_settings(self, raw: dict) -> dict:
         """Stores new settings; a running service restarts with them, a switch to ``enabled`` starts it."""
@@ -240,7 +260,14 @@ class NetbootService:
                 self._verify_binary()
                 network = self._resolve_network(settings)
                 check_range_in_network(settings, network)
-                image = self._resolve_image(settings)
+                image = None
+                try:
+                    image = self._resolve_image(settings)
+                except NetbootConfigError as exc:
+                    if not self._serves_network(settings):
+                        raise
+                    if settings.image_id:
+                        self._warnings.append(str(exc))
                 if not has_capabilities(self.dnsmasq_path):
                     raise NetbootConfigError("netboot_privileges_missing")
                 if settings.dhcp_mode == "full":
@@ -254,14 +281,16 @@ class NetbootService:
                 log_path = self._data_dir / "logs" / "dnsmasq.log"
                 log_path.parent.mkdir(parents=True, exist_ok=True)
                 config = render_dnsmasq_config(
-                    settings, network, tftp_root=str(self.tftp_root), state_dir=str(self._state_dir), log_path=str(log_path)
+                    settings, network, tftp_root=str(self.tftp_root), state_dir=str(self._state_dir), log_path=str(log_path),
+                    boot=image is not None,
                 )
                 config_path = self._state_dir / "dnsmasq.conf"
                 config_path.write_text(config, encoding="utf-8")
                 log_path.write_text("", encoding="utf-8")
-                self._http = NetbootHttpServer(network.address, settings, lambda: self._image, events=self.events)
                 self._image = image
-                self._http.start()
+                if image is not None:
+                    self._http = NetbootHttpServer(network.address, settings, lambda: self._image, events=self.events)
+                    self._http.start()
                 self._process = subprocess.Popen(
                     [str(self.dnsmasq_path), "--keep-in-foreground", f"--conf-file={config_path}"],
                     stdin=subprocess.DEVNULL,
@@ -425,6 +454,7 @@ class NetbootService:
             "supported": self.supported,
             "enabled": settings.enabled,
             "running": self.running,
+            "boot": self.running and self._image is not None,
             "settings": settings.as_dict(),
             "interfaces": interfaces,
             "image": image_info,

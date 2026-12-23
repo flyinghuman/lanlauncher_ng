@@ -8,6 +8,7 @@
       image_id: String(form.image_id || ""),
       interface: String(form.interface || ""),
       dhcp_mode: full ? "full" : "proxy",
+      autostart: form.autostart !== false,
       ...(full
         ? {
             dhcp_range_start: String(form.dhcp_range_start || "").trim(),
@@ -30,7 +31,7 @@
   // The text key that says what the server is doing, or why it is not.
   function statusKey(state) {
     if (!state?.supported) return "netboot.status_unsupported";
-    if (state.running) return "netboot.status_running";
+    if (state.running) return state.boot === false ? "netboot.status_services" : "netboot.status_running";
     if (state.error) return `netboot.error.${String(state.error).replace(/^netboot_/, "")}`;
     return state.enabled ? "netboot.status_starting" : "netboot.status_stopped";
   }
@@ -177,6 +178,7 @@
         dhcp_gateway: value("netboot-gateway"),
         dhcp_lease: value("netboot-lease"),
         dhcp_dns: value("netboot-dhcp-dns"),
+        autostart: checked("netboot-autostart"),
         dns_enabled: checked("netboot-dns"),
         dns_upstream: value("netboot-dns-upstream"),
         dns_domain: value("netboot-dns-domain"),
@@ -292,14 +294,22 @@
         const stored = (state.settings?.dns_records || []).map((record) => ({ ...record }));
         box.append(recordsEditor(ui.records || stored));
       }
+      box.append(checkbox("netboot-autostart", t("netboot.autostart", "Start automatically with the server"), form ? form.autostart : settings.autostart !== false));
+      box.append(el("p", "settings-hint", t("netboot.autostart_hint", "DNS, DHCP and network boot are then there after every start of the server, also if you stopped them before. Off: start by hand. Save after changing.")));
       const actions = el("div", "netboot-actions");
       const save = el("button", "", t("netboot.save", "Save"));
       save.type = "button";
       save.disabled = ui.busy;
       save.addEventListener("click", () => run("settings", payloadFromForm(readForm())));
-      const toggle = el("button", state.running ? "" : "primary", state.running ? t("netboot.stop", "Stop network boot") : t("netboot.start", "Start network boot"));
+      // DNS and an own DHCP server also start without an image.
+      const services = form ? form.dns_enabled || form.dhcp_mode === "full" : settings.dns_enabled || settings.dhcp_mode === "full";
+      const noImage = state.running ? state.boot === false : services && !(form ? form.image_id : settings.image_id);
+      const label = state.running
+        ? (noImage ? t("netboot.stop_services", "Stop DNS/DHCP") : t("netboot.stop", "Stop network boot"))
+        : (noImage ? t("netboot.start_services", "Start DNS/DHCP") : t("netboot.start", "Start network boot"));
+      const toggle = el("button", state.running ? "" : "primary", label);
       toggle.type = "button";
-      toggle.disabled = ui.busy || (!state.running && images.length === 0 && !settings.image_id);
+      toggle.disabled = ui.busy || (!state.running && !services && images.length === 0 && !settings.image_id);
       toggle.addEventListener("click", () => run(state.running ? "stop" : "start-with-form", {}));
       actions.append(save, toggle);
       box.append(actions);

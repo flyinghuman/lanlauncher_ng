@@ -170,6 +170,11 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-587 An admin client runs a headless server completely: LAN settings, passwords, file share, pairing, game downloads and network boot; unit values no longer undo remote changes. A shared own game no longer disappears from the server's folder list. The console shows the DHCP exchange again.
 - [x] LLNG-588 The LAN links menu in the header is hidden while there are no links.
 - [x] LLNG-589 The header shows no Resilio widget when the Resilio program is not there.
+- [x] LLNG-590 The list of available games of a server follows changes of its catalog, also at an admin client.
+- [x] LLNG-591 The text above the launcher mode says when new devices connect without approval.
+- [x] LLNG-592 Rommé: first meld of 30 points without jokers; knocking for the discard brings it with two stock cards.
+- [x] LLNG-593 A server starts its network boot (with DNS and DHCP) automatically by default; an option keeps it manual.
+- [x] LLNG-594 DNS and DHCP of the server start without a netboot image.
 - [x] LLNG-585 Glowtrail: in the overview and top-down views, steering can be switched to directions on the map.
 - [x] LLNG-584 Remove the minigame Raft Colony completely (replaces LLNG-581).
 - [x] LLNG-583 Metro Link: zoom the map with the mouse wheel and allow parallel lines of different colours between the same stops.

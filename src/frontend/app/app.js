@@ -2736,6 +2736,7 @@
     const appears = el.lanPairServerSection.hidden && !hidden;
     el.lanPairServerSection.hidden = hidden;
     if (appears) loadLanPairOpen();
+    renderLanModeHint();
   }
 
   const netbootUi = window.LLNGNetboot.create({
@@ -3027,7 +3028,10 @@
     if (normalized === "files" || (normalized === "settings" && (currentLanMode() === "server" || isPartyAdmin()))) {
       loadFiles().catch(() => {});
     }
-    if (normalized === "settings") loadPartyDevices().catch(() => {});
+    if (normalized === "settings") {
+      loadPartyDevices().catch(() => {});
+      refreshLanServerAssets().catch(() => {});
+    }
     if (normalized === "info") loadPages().catch(() => {});
     if (normalized === "tournament") loadTournaments().catch(() => {});
     if (normalized === "seats") loadSeats().catch(() => {});
@@ -5656,6 +5660,7 @@
     }
     onPartyEvent("kids.changed", () => { if (state.activeTab === "settings") loadKidsAdmin().catch(() => {}); });
     // Published by the own core once the server's answer is stored.
+    for (const type of ["server.catalog_changed", "party.resync"]) onPartyEvent(type, () => refreshLanServerAssets().catch(() => {}));
     onPartyEvent("kids.local_changed", () => refreshKidsMode().catch(() => {}));
     onPartyEvent("party.resync", () => refreshKidsMode().catch(() => {}));
     document.getElementById("kids-games-save")?.addEventListener("click", saveKidsGames);
@@ -8917,6 +8922,12 @@
     const disabled = new Set(
       (Array.isArray(settings.disable_games) ? settings.disable_games : []).map((id) => String(id).toLowerCase()),
     );
+    renderLanServerAssets(disabled);
+    el.lanServerSettingsSave.classList.remove("is-dirty");
+    document.getElementById("lan-server-assets-save")?.classList.remove("is-dirty");
+  }
+
+  function renderLanServerAssets(disabled) {
     el.lanServerAssetsList.replaceChildren();
     for (const asset of state.lanServerSettings.assets) {
       const gameId = String(asset?.game_id || "").trim();
@@ -8937,8 +8948,23 @@
       el.lanServerAssetsList.append(label);
     }
     filterLanServerAssets();
-    el.lanServerSettingsSave.classList.remove("is-dirty");
-    document.getElementById("lan-server-assets-save")?.classList.remove("is-dirty");
+  }
+
+  // The server's games changed (LLNG-590): only the list is loaded again, so that unsaved input stays.
+  async function refreshLanServerAssets() {
+    if ((currentLanMode() !== "server" && !netbootRemote()) || !state.lanServerSettings.settings) return;
+    const remote = serverKey();
+    const payload = await serverApi("lan_get", () => apiGet("/settings/lan-server"));
+    const result = payload?.result || {};
+    // The answer may arrive after another server was chosen.
+    if (!result.ok || !Array.isArray(result.assets) || remote !== serverKey() || !state.lanServerSettings.settings) return;
+    const ticks = new Map(Array.from(el.lanServerAssetsList.querySelectorAll("input[data-game-id]"))
+      .map((box) => [box.dataset.gameId.toLowerCase(), box.checked]));
+    const saved = new Set((state.lanServerSettings.settings.disable_games || []).map((id) => String(id).toLowerCase()));
+    const unsaved = document.getElementById("lan-server-assets-save")?.classList.contains("is-dirty");
+    state.lanServerSettings.assets = result.assets;
+    renderLanServerAssets(new Set(result.assets.map((asset) => String(asset?.game_id || "").trim().toLowerCase())
+      .filter((id) => (unsaved && ticks.has(id) ? !ticks.get(id) : saved.has(id)))));
   }
 
   // The search only hides rows: ticks that are not saved yet stay as they are.
@@ -9073,6 +9099,15 @@
     }
   }
 
+  // The text above the launcher mode says how new devices get in (LLNG-591).
+  function renderLanModeHint() {
+    if (!el.lanModeHint) return;
+    const open = Boolean(el.lanPairOpen?.checked) && !el.lanPairServerSection?.hidden;
+    el.lanModeHint.textContent = open
+      ? t("settings.lan_mode_hint_open", "Client mode manages game downloads on request. Server mode includes these client features and also shares selected folders; new devices are added automatically when they find only this server.")
+      : t("settings.lan_mode_hint", "Client mode manages game downloads on request. Server mode shares selected folders; new devices require explicit approval.");
+  }
+
   // Exactly one server answered and it allows pairing without a code (LLNG-514).
   function lanPairWithoutCode() {
     return lanServers.length === 1 && lanServers[0].pair_open === true;
@@ -9095,6 +9130,7 @@
       el.lanPairServerStatus.textContent = t("settings.lan_pair_open_failed", "The setting could not be saved. Check that LLNG Share is running.");
     } finally {
       el.lanPairOpen.disabled = false;
+      renderLanModeHint();
     }
   }
 
@@ -9103,6 +9139,7 @@
     try {
       const payload = await lanPairingApi({ action: "pairing_state" });
       el.lanPairOpen.checked = payload?.result?.open === true;
+      renderLanModeHint();
     } catch (_err) {
       /* the setting stays as it is */
     }
@@ -11254,12 +11291,7 @@
         "Server",
       );
     }
-    if (el.lanModeHint) {
-      el.lanModeHint.textContent = t(
-        "settings.lan_mode_hint",
-        "Client mode manages game downloads on request. Server mode shares selected folders; new devices require explicit approval.",
-      );
-    }
+    renderLanModeHint();
     if (el.lanDiscoveryAddressLabel) el.lanDiscoveryAddressLabel.textContent = t("settings.lan_discovery_address", "Server IPv4 address (optional)");
     if (el.lanDiscoveryScan) el.lanDiscoveryScan.textContent = t("settings.lan_discovery_scan", "Find LAN servers");
     if (el.lanDiscoveryCancel) el.lanDiscoveryCancel.textContent = t("settings.lan_discovery_cancel", "Cancel search");

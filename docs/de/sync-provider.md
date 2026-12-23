@@ -610,11 +610,12 @@ Der Spielwert ist Grundwert × (Spitzen mit/ohne + 1 Spiel + Hand + Schneider + 
 
 - **Ziehen:** vom Stapel oder die oberste Karte der Ablage (nicht gleich wieder abwerfen).
 - **Meldungen:** ein Satz aus 3–4 Karten eines Werts in verschiedenen Farben oder eine Folge aus mindestens 3 Karten einer Farbe. Das Ass zählt unten (A-2-3, 1 Auge) oder oben (D-K-A, 11 Augen). Joker füllen Lücken, aber nie mehr Joker als echte Karten in einer Meldung und in einer Folge nie zwei nebeneinander.
-- **Erstmeldung:** mindestens 40 Augen, auch aus mehreren Gruppen. Karten anklicken, **Gruppe vormerken**, dann **Auslegen**; die Knöpfe zeigen die Augen.
+- **Erstmeldung:** mindestens 30 Augen **ohne Joker**, auch aus mehreren Gruppen. Karten anklicken, **Gruppe vormerken**, dann **Auslegen**; die Knöpfe zeigen die Augen.
+- **Klopfen:** Wer nicht am Zug ist, kann um die offene Ablagekarte klopfen (nicht um die selbst abgeworfene). Wer dran ist, hat Vorrang: nimmt er die Karte, verfällt das Klopfen; zieht er vom Stapel, bekommt der Klopfer die Ablagekarte und **zwei Karten vom Stapel**. Klopfen mehrere, gilt nach dem Vorrang des Spielers am Zug, wer zuerst geklopft hat. Die Zugreihenfolge bleibt. Liegen nur noch zwei Karten oder weniger im Stapel, geht es nicht.
 - **Danach:** Wähle eine Karte und klicke eine Meldung auf dem Tisch an, um **anzulegen** oder einen Joker gegen die Karte zu **tauschen**, die er darstellt. Aus einem Satz wird der Joker erst frei, wenn der Satz mit vier Karten voll ist.
 - **Ende:** Wer alle Karten ausgelegt und angelegt hat und die **letzte abwirft**, gewinnt; einen Joker darf man nur abwerfen, wenn nichts anderes bleibt. Die anderen schreiben ihre Handkarten als Strafpunkte auf (2–10 Augenwert, Bild 10, Ass 11, Joker 20). Wer in einem Zug fertig wird, ohne vorher gemeldet zu haben (**Hand-Rommé**), verdoppelt sie. Ist der Stapel leer, wird die Ablage neu gemischt; nach dem dritten Mal wird das Spiel so gewertet.
 
-Grundlage ist die Rommé-Ordnung des Deutschen Skatverbands. Vereinfacht sind die Abrechnung (Strafpunkte statt Wertungspunkte, kein Super-Rommé), das Neumischen bei leerem Stapel und dass ein getauschter Joker nicht sofort wieder gelegt werden muss.
+Grundlage ist die Rommé-Ordnung des Deutschen Skatverbands; die 30 Augen ohne Joker und das Klopfen sind Hausregeln. Vereinfacht sind die Abrechnung (Strafpunkte statt Wertungspunkte, kein Super-Rommé), das Neumischen bei leerem Stapel und dass ein getauschter Joker nicht sofort wieder gelegt werden muss.
 
 ### Sitzplan
 

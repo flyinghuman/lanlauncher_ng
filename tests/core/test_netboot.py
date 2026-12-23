@@ -347,6 +347,29 @@ class ServiceTests(unittest.TestCase):
                     self.assertTrue(service.stop()["ok"])
                     self.assertFalse(service.running)
 
+    def test_dns_and_dhcp_run_without_an_image(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            service = self.make(tmp)
+            with patch("src.core.netboot.service.list_interfaces", return_value=[NetworkInfo("eth0", "127.0.0.1", 24)]), patch(
+                "src.core.netboot.service.has_capabilities", return_value=True
+            ):
+                result = service.update_settings({"enabled": True, "interface": "eth0", "dns_enabled": True})
+                self.assertTrue(result["ok"], result)
+                state = service.status()
+                self.assertEqual((state["running"], state["boot"], state["warnings"]), (True, False, []))
+                config = (Path(tmp) / "data/netboot/dnsmasq.conf").read_text(encoding="utf-8")
+                self.assertIn("port=53", config)
+                for absent in ("enable-tftp", "dhcp-boot", "pxe-service", "dhcp-range"):
+                    self.assertNotIn(absent, config)
+                self.assertTrue(self.make(tmp).settings().enabled, "starts again with the server")
+                # A chosen image that is not there yet does not hold the services back.
+                self.assertTrue(service.update_settings({"image_id": "later", "http_port": 28393})["ok"])
+                self.assertEqual(service.status()["warnings"], ["netboot_image_missing"])
+                self.assertFalse(service.image_waiting())
+                make_image(Path(tmp) / "library" / "later" / ".iroh", version="1.0")
+                self.assertTrue(service.image_waiting())
+                service.stop()
+
     def test_a_corrupt_or_missing_program_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             service = self.make(tmp)
@@ -373,6 +396,17 @@ class ServiceTests(unittest.TestCase):
             again = self.make(tmp)
             self.assertEqual(again.settings().image_id, "boot-image")
             self.assertEqual(again.settings().dns_upstream, ("1.1.1.1",))
+
+    def test_a_set_up_network_boot_starts_with_the_server_unless_switched_off(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(self.make(tmp).settings().enabled, "nothing is set up yet")
+            service = self.make(tmp)
+            service.update_settings({"image_id": "boot-image"})
+            service.update_settings({"enabled": False})  # stopped by hand
+            self.assertTrue(self.make(tmp).settings().enabled)
+            service.update_settings({"autostart": False, "enabled": True})  # fails to start here, stays stored
+            again = self.make(tmp)
+            self.assertEqual((again.settings().autostart, again.settings().enabled), (False, False))
 
 
 if __name__ == "__main__":

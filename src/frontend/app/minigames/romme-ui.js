@@ -66,7 +66,7 @@
   const myTurn = (h) => h.table().status === "playing" && h.table().public.turn === h.mySeat() && !h.table().paused;
 
   const ROMME = {
-    rules: ["ui.cards_romme_rules", "Draw, meld, discard. Sets are 3–4 cards of one rank in different suits, runs 3 or more in a row of one suit; jokers fill gaps. The first meld needs 40 points. Then you may take the discard, add cards to melds and swap jokers. Whoever gets rid of the last card wins; the rest score their hands (fewer is better)."],
+    rules: ["ui.cards_romme_rules", "Draw, meld, discard. Sets are 3–4 cards of one rank in different suits, runs 3 or more in a row of one suit; jokers fill gaps. The first meld needs 30 points without jokers. Out of turn you may knock for the discard: you get it with two stock cards unless the player on turn takes it. Then you may take the discard, add cards to melds and swap jokers. Whoever gets rid of the last card wins; the rest score their hands (fewer is better)."],
     seatTags(pub, index, t) {
       return pub?.opened?.[index] ? [t("ui.romme_opened", "melded")] : [];
     },
@@ -144,13 +144,15 @@
         render();
       }));
       if (table().status !== "playing") return;
+      if (mine.can_knock && !table().paused) controls.append(button(t("ui.romme_knock", "Knock (discard + 2 cards)"), () => move({ type: "knock" })));
       const selected = groupPoints(ui.selected);
       const keep = button(fill(t("ui.romme_keep", "Set group aside ({n})"), { n: selected }), () => {
         ui.aside = [...(ui.aside || []), ui.selected];
         ui.selected = [];
         render();
       });
-      keep.disabled = !selected;
+      // The first meld is made without jokers.
+      keep.disabled = !selected || ui.selected.some(isJoker);
       if (!opened) controls.append(keep);
       const total = asideTotal(ui) + selected;
       const groups = [...(ui.aside || []), ...(selected ? [ui.selected] : [])];
@@ -160,7 +162,7 @@
       });
       // Cards chosen but forming no group would silently stay behind.
       meld.disabled = !playing || pub.phase !== "play" || !groups.length || (ui.selected.length > 0 && !selected)
-        || (!opened && total < pub.first_meld)
+        || (!opened && (total < pub.first_meld || groups.flat().some(isJoker)))
         // The last card has to be discarded.
         || groups.flat().length >= mine.hand.length;
       controls.append(meld);
@@ -189,6 +191,7 @@
         meld: ["ui.romme_log_meld", "{name} melds {n} cards ({points})"], layoff: ["ui.romme_log_layoff", "{name} adds {card}"],
         swap: ["ui.romme_log_swap", "{name} swaps {card} for a joker"], discard: ["ui.romme_log_discard", "{name} discards {card}"],
         win: entry.hand ? ["ui.romme_log_hand", "{name}: Hand-Rommé!"] : ["ui.romme_log_win", "{name} is out"],
+        knock: ["ui.romme_log_knock", "{name} knocks"], claim: ["ui.romme_log_claim", "{name} gets {card} and two stock cards"],
         blocked: ["ui.romme_blocked", "The stock is used up: the deal is counted as it stands."],
       }[entry.action];
       return keys ? fill(t(...keys), { name, card, n: entry.count ?? "", points: entry.points ?? "" }) : "";
@@ -198,13 +201,16 @@
       const pub = table.public;
       if (!pub) return "";
       if (pub.phase === "done") return resultText(pub, h.nameOf, h.t);
-      if (pub.turn !== h.mySeat()) return "";
+      if (pub.turn !== h.mySeat()) {
+        return pub.knocker === h.mySeat() && pub.knocker !== null
+          ? h.t("ui.romme_knocked", "You knocked: unless the discard is taken, you get it with two stock cards.") : "";
+      }
       if (pub.phase === "draw") {
         return h.t("ui.romme_step_draw", "Your turn: draw from the stock or take the discard.");
       }
       return pub.opened[h.mySeat()]
         ? h.t("ui.romme_step_play", "Meld, or choose one card and click a meld to add it. Then discard one card.")
-        : h.t("ui.romme_step_first", "Meld at least 40 points (choose cards, set groups aside), or choose one card and discard it.");
+        : h.t("ui.romme_step_first", "Meld at least 30 points without jokers (choose cards, set groups aside), or choose one card and discard it.");
     },
 
     historyText(entry, nameOf, t) {

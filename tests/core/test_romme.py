@@ -63,6 +63,49 @@ class MeldTests(unittest.TestCase):
         self.assertEqual((game.winner, game.hand_win), (0, True))
         self.assertEqual(game.result(), [0, 6], "a Hand-Rommé doubles the others")
 
+    def test_the_first_meld_needs_30_points_without_jokers(self) -> None:
+        game = table_with([["HK0", "SK0", "XX0", "CK0", "H20"], ["D30"]])
+        with self.assertRaisesRegex(ValueError, "party_romme_first_joker"):
+            game.apply(0, {"type": "meld", "melds": [["HK0", "SK0", "XX0"]]})
+        self.assertNotIn("XX0", sum(game.bot_move(0).get("melds", []), []))
+        game.apply(0, {"type": "meld", "melds": [["HK0", "SK0", "CK0"]]})
+        self.assertTrue(game.opened[0])
+        short = table_with([["H80", "H90", "H70", "D20"], ["D30"]])
+        with self.assertRaisesRegex(ValueError, "party_romme_first_meld"):
+            short.apply(0, {"type": "meld", "melds": [["H70", "H80", "H90"]]})
+
+    def test_knocking_brings_the_discard_and_two_stock_cards(self) -> None:
+        hands = [["C20", "C30"], ["D30", "D40"], ["S20", "S30"]]
+        stock = ["S90", "S80", "S70", "S60", "S50"]
+        game = table_with(hands, top="HK0", stock=stock, phase="draw")
+        with self.assertRaisesRegex(ValueError, "party_romme_no_knock"):
+            game.apply(0, {"type": "knock"})  # on turn
+        game.apply(2, {"type": "knock"})
+        with self.assertRaisesRegex(ValueError, "party_romme_no_knock"):
+            game.apply(1, {"type": "knock"})  # whoever knocked first keeps the claim
+        self.assertEqual(game.knocker, 2)
+        self.assertFalse(game.private_view(1)["can_knock"])
+        game.apply(0, {"type": "draw"})
+        self.assertEqual((len(game.hands[2]), len(game.hands[0]), game.pile, game.turn), (5, 3, [], 0))
+        self.assertIn("HK0", game.hands[2])
+        game.apply(0, {"type": "discard", "card": "C20"})
+        self.assertFalse(game.private_view(0)["can_knock"], "not for the own discard")
+        self.assertFalse(game.private_view(1)["can_knock"], "the stock is nearly used up")
+
+    def test_taking_the_discard_beats_a_knock_and_a_late_knock_counts(self) -> None:
+        hands = [["C20", "C30"], ["D30", "D40"], ["S20", "S30"]]
+        stock = ["S90", "S80", "S70", "S60", "S50"]
+        game = table_with(hands, top="HK0", stock=list(stock), phase="draw")
+        game.apply(2, {"type": "knock"})
+        game.apply(0, {"type": "draw", "from": "discard"})
+        self.assertEqual((game.knocker, len(game.hands[2])), (None, 2))
+        with self.assertRaisesRegex(ValueError, "party_romme_no_knock"):
+            game.apply(2, {"type": "knock"})  # the card below is not up for grabs
+        game = table_with(hands, top="HK0", stock=list(stock), phase="draw")
+        game.apply(0, {"type": "draw"})
+        game.apply(2, {"type": "knock"})  # after the player on turn passed it up
+        self.assertEqual((len(game.hands[2]), game.pile), (5, []))
+
     def test_layoff_and_joker_swap(self) -> None:
         game = table_with([["H80", "H40", "H60", "C20"], ["D30"]], opened=True)
         game.melds = [{**R.classify(["H50", "XX0", "H70"]), "owner": 1}]

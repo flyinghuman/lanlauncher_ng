@@ -155,7 +155,7 @@ Ein Headless-Server hat keine Lautsprecher. Im Tab **Jukebox** drückt ein Clien
 
 ## Netzwerk-Boot
 
-Netzwerk-Boot läuft auf einem Headless-Server wie auf jedem Linux-Server. Die systemd-Unit gibt dem Dienst die drei Netzwerkrechte, die `dnsmasq` braucht (Ambient Capabilities), sodass kein Passwortdialog nötig ist. Ein als Admin angemeldeter Client sieht **Tools → Netzwerk-Boot** mit denselben Einstellungen, Start/Stopp, Vergaben, DNS-Einträgen und der Konsole wie der Server selbst. Das Abbild lädt der Server selbst: **Auf den Server herunterladen**. Netzwerkdienste erlauben (`pkexec`) bleibt eine lokale Aktion.
+Netzwerk-Boot läuft auf einem Headless-Server wie auf jedem Linux-Server. Die systemd-Unit gibt dem Dienst die drei Netzwerkrechte, die `dnsmasq` braucht (Ambient Capabilities), sodass kein Passwortdialog nötig ist. Ein als Admin angemeldeter Client sieht **Tools → Netzwerk-Boot** mit denselben Einstellungen, Start/Stopp, Vergaben, DNS-Einträgen und der Konsole wie der Server selbst. Das Abbild lädt der Server selbst: **Auf den Server herunterladen**. Netzwerkdienste erlauben (`pkexec`) bleibt eine lokale Aktion. DNS, der eigene DHCP-Server und ein gewähltes Abbild starten standardmäßig mit dem Dienst (**Automatisch mit dem Server starten**), DNS und DHCP auch ohne Abbild.
 
 ## Vom Client aus konfigurieren
 
@@ -167,6 +167,8 @@ Ein Client, der als Admin an einem Headless-Server angemeldet ist, bedient diese
 | **Einstellungen → LAN-Server → Spiele auf dem Server** | Spiele auf den Server herunterladen oder den Download stoppen |
 | **Einstellungen → Netzwerk & LAN** | Freigabecode anzeigen oder erneuern, Koppeln ohne Code |
 | **Tools → Netzwerk-Boot** | Abbild auf den Server herunterladen, DHCP (auch als eigener DHCP-Server) und DNS mit eigenen Einträgen einrichten, starten, vergebene Adressen sehen, DHCP-, DNS- und TFTP-Meldungen in der Konsole mitlesen. Der Server braucht dafür Zugriff auf den Katalog, sonst gibt es kein Abbild zur Auswahl. |
+
+Die Liste der verfügbaren Spiele folgt dem Katalog des Servers: ändert er sich, erscheint die neue Liste am Client nach wenigen Sekunden, noch nicht gespeicherte Haken bleiben.
 
 Ein neues Admin-Kennwort beendet alle anderen Anmeldungen; wer es ändert, bleibt angemeldet. Aus der Ferne lässt es sich nicht entfernen. `admin-password.txt` enthält nur das Startkennwort und gilt nach einer Änderung nicht mehr. Die Fernsteuerung gibt es nur bei Headless-Servern; ein Server mit Fenster wird an seinem eigenen Bildschirm bedient. Die lokale API des Servers wird nie ins LAN geöffnet, weitergereicht werden nur die genannten Funktionen.
 

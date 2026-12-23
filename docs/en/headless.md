@@ -155,7 +155,7 @@ A headless server has no speakers. In the **Jukebox** tab a client presses **Pla
 
 ## Network boot
 
-Network boot runs on a headless server like on any Linux server. The systemd unit gives the service the three network rights `dnsmasq` needs (ambient capabilities), so no password dialog is needed. A client logged in as admin sees **Tools → Network boot** with the same settings, start/stop, leases, DNS entries and console as the server itself. The server fetches the image itself: **Download to the server**. Allowing network services (`pkexec`) stays a local action.
+Network boot runs on a headless server like on any Linux server. The systemd unit gives the service the three network rights `dnsmasq` needs (ambient capabilities), so no password dialog is needed. A client logged in as admin sees **Tools → Network boot** with the same settings, start/stop, leases, DNS entries and console as the server itself. The server fetches the image itself: **Download to the server**. Allowing network services (`pkexec`) stays a local action. DNS, the own DHCP server and a chosen image start with the service by default (**Start automatically with the server**), DNS and DHCP also without an image.
 
 ## Configure from a client
 
@@ -167,6 +167,8 @@ A client that is logged in as admin of a headless server runs that server (from 
 | **Settings → LAN server → Games on the server** | Download games to the server or stop a download |
 | **Settings → Network & LAN** | Show or renew the approval code, pairing without a code |
 | **Tools → Network boot** | Download the image to the server, set up DHCP (also as its own DHCP server) and DNS with own entries, start it, see the assigned addresses, read the DHCP, DNS and TFTP messages in the console. The server needs its catalog for this, otherwise there is no image to choose. |
+
+The list of available games follows the server's catalog: when it changes, the new list appears on the client after a few seconds, and ticks not saved yet stay.
 
 A new admin password ends all other logins; whoever changes it stays logged in. It cannot be removed remotely. `admin-password.txt` holds only the start password and no longer works after a change. Remote control exists for headless servers only; a server with a window is run at its own screen. The local API of the server is never opened to the LAN, only the functions named here are passed on.
 

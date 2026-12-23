@@ -5,6 +5,19 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.056
+
+### 2026-12-24
+
+- LLNG-594: DNS and the own DHCP server run without a boot image. Network boot joins them once the chosen image is there.
+- LLNG-593: A server now starts what is set up (DNS, DHCP, network boot) by itself at every start, also after it was stopped. A new option switches back to starting by hand.
+
+### 2026-12-23
+
+- LLNG-592: Rommé: the first meld needs 30 points and may not contain jokers. Out of turn a player can knock for the discard and gets it with two stock cards unless the player on turn takes it.
+- LLNG-590: The list of available games in the LAN server settings now follows the server: when its games change, an admin client gets the new list without reconnecting. Unsaved ticks stay.
+- LLNG-591: While a server allows connecting without a code, the text above the launcher mode says that new devices are added automatically.
+
 ## 0.8.055
 
 ### 2026-12-23

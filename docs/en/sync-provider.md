@@ -610,11 +610,12 @@ The game value is base value × (matadors with/without + 1 game + hand + schneid
 
 - **Draw:** from the stock or the top discard (not discard it again right away).
 - **Melds:** a set of 3–4 cards of one rank in different suits, or a run of at least 3 cards of one suit. The ace counts low (A-2-3, 1 point) or high (Q-K-A, 11 points). Jokers fill gaps, but a meld never holds more jokers than real cards, and a run never two side by side.
-- **First meld:** at least 40 points, possibly from several groups. Click the cards, **Set group aside**, then **Meld**; the buttons show the points.
+- **First meld:** at least 30 points **without jokers**, possibly from several groups. Click the cards, **Set group aside**, then **Meld**; the buttons show the points.
+- **Knocking:** whoever is not on turn may knock for the open discard (not for one they threw themselves). The player on turn comes first: if they take the card, the knock lapses; if they draw from the stock, the knocker gets the discard and **two stock cards**. After the player on turn, whoever knocked first has the claim. The turn order stays. With two cards or fewer in the stock it is not possible.
 - **After that:** choose a card and click a meld on the table to **add** it, or to **swap** a joker for the card it stands for. A joker leaves a set only once the set is complete with four cards.
 - **End:** whoever has melded and added everything and **discards the last card** wins; a joker may only be discarded when nothing else is left. The others score their hands as penalty points (2–10 face value, picture 10, ace 11, joker 20). Going out in one turn without having melded before (**Hand-Rommé**) doubles them. When the stock is empty the discards are reshuffled; after the third time the deal is counted as it stands.
 
-The rules follow the Rommé order of the German Skat association. Simplified are the scoring (penalty points instead of game points, no Super-Rommé), the reshuffle of an empty stock, and that a swapped joker need not be played at once.
+The rules follow the Rommé order of the German Skat association; the 30 points without jokers and knocking are house rules. Simplified are the scoring (penalty points instead of game points, no Super-Rommé), the reshuffle of an empty stock, and that a swapped joker need not be played at once.
 
 ### Seat plan
 
