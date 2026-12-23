@@ -35,6 +35,14 @@ class ListQuery:
     kind: str = "game"
 
 
+def _needs_update(row: sqlite3.Row) -> bool:
+    # Not an SQL function: a Python callback on the connection shared by all request threads
+    # deadlocks between SQLite's connection mutex and the GIL (LLNG-546).
+    return row["install_state"] == "installed" and version_is_newer(
+        row["version"], row["installed_version"]
+    )
+
+
 class CatalogRepository:
     def __init__(
         self,
@@ -44,8 +52,6 @@ class CatalogRepository:
     ):
         self._conn = conn
         self._conn.row_factory = sqlite3.Row
-        # SQL cannot order versions; "installed is higher than offered" is no update.
-        self._conn.create_function("llng_version_newer", 2, version_is_newer, deterministic=True)
         self._lock = Lock()
         self._metadata_store = MetadataStore(metadata_root or Path.cwd() / "metadata")
         self._metadata_lookup = metadata_lookup
@@ -371,10 +377,6 @@ class CatalogRepository:
                 filters.append("COALESCE(i.state, 'missing') != 'installed'")
         elif query.installed == "updates":
             filters.append("COALESCE(i.state, 'missing') = 'installed'")
-            if self._metadata_lookup is None:
-                filters.append(
-                    "llng_version_newer(g.version, i.installed_version)"
-                )
         if query.excluded_ids:
             excluded = [
                 str(game_id or "").strip()
@@ -415,10 +417,9 @@ class CatalogRepository:
         params.append("tool" if str(query.kind).strip().lower() == "tool" else "game")
 
         where_clause = " AND ".join(filters)
-        metadata_update_filter = (
-            query.installed == "updates" and self._metadata_lookup is not None
-        )
-        unpaged = query.page_size <= 0 or metadata_update_filter
+        # Versions are ordered in Python, so "updates" is filtered and paged after the query.
+        updates_only = query.installed == "updates"
+        unpaged = query.page_size <= 0 or updates_only
         offset = max(query.page - 1, 0) * query.page_size if not unpaged else 0
         games_source = """
             (
@@ -495,12 +496,6 @@ class CatalogRepository:
                     g.tool_type,
                     COALESCE(i.state, 'missing') AS install_state,
                     COALESCE(i.installed_version, '') AS installed_version,
-                    CASE
-                        WHEN COALESCE(i.state, 'missing') = 'installed'
-                             AND llng_version_newer(g.version, i.installed_version)
-                        THEN 1
-                        ELSE 0
-                    END AS needs_update,
                     ge.name_en,
                     ge.name_de,
                     g.is_manual_sync,
@@ -540,7 +535,7 @@ class CatalogRepository:
                     "tool_type": str(row["tool_type"] or ""),
                     "install_state": row["install_state"],
                     "installed_version": row["installed_version"],
-                    "needs_update": bool(row["needs_update"]),
+                    "needs_update": _needs_update(row),
                     "genre": (
                         row["name_de"] if query.locale == "de" else row["name_en"]
                     )
@@ -551,7 +546,7 @@ class CatalogRepository:
             )
             self._apply_metadata_overrides(str(row["id"] or ""), items[-1], locale)
 
-        if metadata_update_filter:
+        if updates_only:
             items = [item for item in items if item.get("needs_update")]
             total = len(items)
             offset = max(query.page - 1, 0) * query.page_size if query.page_size > 0 else 0
@@ -606,12 +601,6 @@ class CatalogRepository:
                     g.version,
                     COALESCE(i.state, 'missing') AS install_state,
                     COALESCE(i.installed_version, '') AS installed_version,
-                    CASE
-                        WHEN COALESCE(i.state, 'missing') = 'installed'
-                             AND llng_version_newer(g.version, i.installed_version)
-                        THEN 1
-                        ELSE 0
-                    END AS needs_update,
                     ge.name_en,
                     ge.name_de
                 FROM game_catalog g
@@ -642,13 +631,7 @@ class CatalogRepository:
                         e.hidden,
                     e.version,
                         COALESCE(i.state, 'missing') AS install_state,
-                        COALESCE(i.installed_version, '') AS installed_version,
-                        CASE
-                            WHEN COALESCE(i.state, 'missing') = 'installed'
-                             AND llng_version_newer(e.version, i.installed_version)
-                            THEN 1
-                            ELSE 0
-                        END AS needs_update
+                        COALESCE(i.installed_version, '') AS installed_version
                     FROM extra_sync_items e
                     LEFT JOIN install_state i ON i.game_id = e.game_id
                     WHERE e.game_id = ?
@@ -672,7 +655,7 @@ class CatalogRepository:
                 "version": row["version"],
                 "install_state": row["install_state"],
                 "installed_version": row["installed_version"],
-                "needs_update": bool(row["needs_update"]),
+                "needs_update": _needs_update(row),
                 "genre": "Manueller Sync" if locale == "de" else "Manual Sync",
             }
             self._apply_metadata_overrides(str(row["id"]), payload, locale)
@@ -693,7 +676,7 @@ class CatalogRepository:
             "version": row["version"],
             "install_state": row["install_state"],
             "installed_version": row["installed_version"],
-            "needs_update": bool(row["needs_update"]),
+            "needs_update": _needs_update(row),
             "genre": row["name_de"] if locale == "de" else row["name_en"],
         }
         self._apply_metadata_overrides(str(row["id"]), payload, locale)

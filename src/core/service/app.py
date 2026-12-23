@@ -664,6 +664,7 @@ class AppState:
     current_game_id: str = ""
     desired_sync_running: bool = False
     sync_watchdog_paused: bool = False
+    sync_autostart_until: float = 0.0
     sync_watchdog_last_restart_at: float = 0.0
     # Providers the watchdog has seen running; a later start of one of them is a restart.
     sync_watchdog_seen_running: set[str] | None = None
@@ -1940,6 +1941,23 @@ class Application(ShareGamesMixin):
                     "lan_discovery_start_failed error=%s", exc
                 )
 
+    def _sync_autostart_pending(self, provider_type: str) -> bool:
+        """Whether the automatic start of this provider is still to come or under way."""
+        # The watchdog starts the providers one after the other and retries a slow first
+        # start, so "stopped" in this window would be wrong (LLNG-547).
+        if (
+            not self._state.desired_sync_running
+            or self._state.sync_watchdog_paused
+            or time.monotonic() >= self._state.sync_autostart_until
+            or provider_type in (self._state.sync_watchdog_seen_running or ())
+        ):
+            return False
+        # Resilio is only started once a library is set up.
+        return provider_type != "resilio" or bool(
+            self._state.user_settings is not None
+            and self._state.user_settings.library_path_initialized
+        )
+
     def _sync_status_payload(self, status: SyncStatus) -> dict:
         return {
             "provider": status.provider,
@@ -2141,7 +2159,12 @@ class Application(ShareGamesMixin):
                 "game_running": self._game_running,
             }
         status = self._state.sync_provider.status()
-        return {**self._sync_status_payload(status), "game_running": self._game_running}
+        payload = self._sync_status_payload(status)
+        if payload["state"] == "stopped" and any(
+            self._sync_autostart_pending(name) for name in ("iroh", "resilio")
+        ):
+            payload["state"] = "starting"
+        return {**payload, "game_running": self._game_running}
 
     def _refresh_game_running(self) -> None:
         """Whether a library game runs now; looked at every few seconds, whatever the sync settings are."""
@@ -6155,6 +6178,13 @@ class Application(ShareGamesMixin):
                             exc,
                         )
 
+            if (
+                selected is not None
+                and state == "stopped"
+                and self._sync_autostart_pending(provider_type)
+            ):
+                state = "starting"
+
             interfaces.append(
                 {
                     "provider_type": provider_type,
@@ -9135,6 +9165,8 @@ class Application(ShareGamesMixin):
         self._prepare_share_start()
         self._state.desired_sync_running = self._state.user_settings.auto_start_sync
         self._state.sync_watchdog_paused = False
+        # Longer than bootstrap plus a failed first start and its retry.
+        self._state.sync_autostart_until = time.monotonic() + 120.0
         effective_library_path = self._effective_library_path()
         self._state.install_support = InstallSupport(
             scripts_root=self._config.install_scripts_root,

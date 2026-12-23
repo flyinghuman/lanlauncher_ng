@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
+import subprocess
+import sys
 import tempfile
 from dataclasses import replace
 import unittest
@@ -445,6 +447,45 @@ class CatalogImportTests(unittest.TestCase):
             updates = repo.list_games(ListQuery(installed="updates", page_size=0))
             self.assertEqual(sorted(item["id"] for item in updates["items"]), ["g0", "g3"])
             db.connection.close()
+
+    def test_catalog_queries_do_not_deadlock_the_shared_connection(self) -> None:
+        # LLNG-546: runs in a child process, because a deadlock holds the GIL and no timeout
+        # inside this process could fire.
+        script = """
+import sys, threading
+from src.core.catalog.repository import CatalogRepository, ListQuery
+from src.core.db.store import open_database
+db = open_database(sys.argv[1])
+with db.connection:
+    db.connection.executemany(
+        "INSERT INTO game_catalog(id, title_en, title_de, key, version) VALUES (?, 'T', 'T', 'K', '2')",
+        [(f"g{i}",) for i in range(200)])
+    db.connection.executemany(
+        "INSERT INTO install_state(game_id, state, installed_version, updated_at) VALUES (?, 'installed', '1', '')",
+        [(f"g{i}",) for i in range(200)])
+repo = CatalogRepository(db.connection)
+done = threading.Event()
+def catalog():
+    for _ in range(100):
+        repo.list_games(ListQuery(page_size=0))
+    done.set()
+def unlocked():
+    # Like the service's direct queries, without the repository lock, as long as the catalog runs.
+    while not done.is_set():
+        db.connection.execute("SELECT id, version FROM game_catalog WHERE id > ?", ("",)).fetchall()
+threads = [threading.Thread(target=f) for f in (catalog, unlocked, unlocked, unlocked)]
+for t in threads: t.start()
+for t in threads: t.join()
+db.connection.close()
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                [sys.executable, "-c", script, str(Path(tmp) / "target.db")],
+                cwd=Path(__file__).resolve().parents[2],
+                capture_output=True,
+                timeout=60,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
 
     def test_index_version_lower_than_installed_is_no_update(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

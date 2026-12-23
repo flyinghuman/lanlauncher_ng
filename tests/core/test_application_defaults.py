@@ -6,6 +6,7 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from src.core.config.loader import AppConfig
@@ -266,6 +267,49 @@ class ApplicationDefaultsTests(unittest.TestCase):
         finally:
             if app._state.database is not None:  # noqa: SLF001
                 app._state.database.connection.close()  # noqa: SLF001
+
+    def test_providers_report_starting_until_the_autostart_had_its_turn(self) -> None:
+        app = Application(AppConfig(bind_port=0))
+
+        class _Provider:
+            def status(self) -> SyncStatus:
+                return SyncStatus(provider="dual", running=False, state="stopped")
+
+        class _Router(_Provider):
+            def provider_for_type(self, _provider_type: str):
+                return _Provider()
+
+        def states() -> list[str]:
+            payload = app._provider_interfaces_payload()  # noqa: SLF001
+            return [item["state"] for item in payload] + [app._sync_status()["state"]]  # noqa: SLF001
+
+        state = app._state  # noqa: SLF001
+        state.sync_provider = _Router()
+        state.user_settings = SimpleNamespace(library_path_initialized=True)
+        state.desired_sync_running = True
+        state.sync_autostart_until = float("inf")
+        self.assertEqual(states(), ["starting", "starting", "starting"])
+
+        # Without a library Resilio is not started, LLNG Share is.
+        state.user_settings = SimpleNamespace(library_path_initialized=False)
+        self.assertEqual(states(), ["starting", "stopped", "starting"])
+        state.user_settings = SimpleNamespace(library_path_initialized=True)
+
+        # Once a provider has run, "stopped" means stopped.
+        state.sync_watchdog_seen_running = {"iroh"}
+        self.assertEqual(states(), ["stopped", "starting", "starting"])
+        state.sync_watchdog_seen_running = None
+
+        for name, value in (
+            ("sync_watchdog_paused", True),
+            ("desired_sync_running", False),
+            ("sync_autostart_until", 0.0),
+        ):
+            with self.subTest(name=name):
+                before = getattr(state, name)
+                setattr(state, name, value)
+                self.assertEqual(states(), ["stopped", "stopped", "stopped"])
+                setattr(state, name, before)
 
     def test_log_timeline_infers_provider_sources_from_logger_names(self) -> None:
         app = Application(AppConfig(bind_port=0))

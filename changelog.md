@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.048
+
+### 2026-12-23
+
+- LLNG-546: Fixed a freeze introduced in 0.8.047: the program stopped answering shortly after start, so game details could not be opened, tile images were missing and transfers stalled.
+- LLNG-547: While the programs for transfers are still starting, the LLNG Share and Resilio widgets show "starting" instead of "stopped".
+
 ## 0.8.047
 
 ### 2026-12-23
