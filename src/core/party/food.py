@@ -97,7 +97,6 @@ class PartyFood:
             ("food.state", self._get_state, False),
             ("food.login", self._login, False),
             ("food.logout", self._logout, False),
-            ("food.set_password", self._set_password, True),
             ("food.open", self._open, False),
             ("food.close", self._close, False),
             ("food.set_notice", self._set_notice, False),
@@ -110,6 +109,7 @@ class PartyFood:
             ("food.flyer_delete", self._flyer_delete, False),
         ):
             service.register_action(name, handler, admin_only=admin_only)
+        service.register_action("food.set_password", self._set_password, server_admin=True)
         service.register_upload("flyers", self.store_flyer)
         service.register_download("flyers", self.read_flyer)
 

@@ -234,11 +234,11 @@ def main() -> int:
 
     headless = headless_mode.wanted(bool(getattr(args, "headless", False)))
     # The systemd unit passes these as environment values (no quoting of names with spaces).
-    if not getattr(args, "library", None):
-        args.library = os.environ.get("LLNG_HEADLESS_LIBRARY", "")
-    if not getattr(args, "nickname", None):
-        args.nickname = os.environ.get("LLNG_HEADLESS_NICKNAME", "")
     if headless:
+        for key in ("library", "nickname"):
+            if not getattr(args, key, None):
+                value = os.environ.get(f"LLNG_HEADLESS_{key.upper()}", "")
+                setattr(args, key, headless_mode.first_value(config.settings_path, key, value))
         seeded = headless_mode.seed_settings(
             config.settings_path,
             headless_mode.default_user_settings(config),

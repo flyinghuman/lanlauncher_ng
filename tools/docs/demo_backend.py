@@ -482,7 +482,7 @@ class DemoBackend:
         duel_id = self._act(players["Nova"], "arcfall.state", {"room": duel})["round"]["id"]
         self._act(players["Kestrel"], "arcfall.join", {"room": duel, "round": duel_id})
         self._act(players["Quill"], "cards.create", {"game": "skat"})
-        for game in ("metrolink", "raftcolony"):
+        for game in ("metrolink",):
             room = self._act(players["Nova"], game + ".create")["room"]
             rid = self._act(players["Nova"], game + ".state", {"room": room})["round"]["id"]
             self._act(host, game + ".join", {"room": room, "round": rid})

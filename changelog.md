@@ -5,6 +5,18 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.054
+
+### 2026-12-23
+
+- LLNG-587: A client logged in as admin of a headless server can run it completely: LAN settings and links, admin and food admin passwords, file share, own games of the server (share and describe), pairing code, game downloads and the network boot with its image and console. Name and library changed from a client survive a restart. The installation can allow pairing without a code.
+- LLNG-587: The network boot console shows the DHCP exchange of the computers again (request, offer, confirmation).
+- LLNG-587: A server's own game folder stays in the list after it has been shared, so it can be taken back.
+- LLNG-586: LLNG Headless gets a manual update command that checks the signed package, installs it and returns to the old version if the new one does not serve. The documentation lists the required packages and installs a headless server step by step.
+- LLNG-585: In Glowtrail's overview and top-down views the steering can be switched so that the keys mean up, left, down and right on the map.
+- LLNG-584: The minigame Raft Colony is removed.
+- LLNG-583: Metro Link lets lines of different colours run side by side between the same stops, and its map zooms with the mouse wheel and can be dragged.
+
 ## 0.8.053
 
 ### 2026-12-23

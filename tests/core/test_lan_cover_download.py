@@ -72,10 +72,10 @@ class CoverDownloadTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 download_cover(url)
 
-    def test_local_action_requires_server_and_returns_bounded_data(self):
+    def test_local_action_checks_the_url_and_returns_bounded_data(self):
         app = Application(AppConfig(bind_port=0))
         self.addCleanup(app._server.server_close)
-        self.assertEqual(app._lan_game_share_update({"action": "download_cover"})["message"], "server_mode_required")
+        self.assertEqual(app._lan_game_share_update({"action": "download_cover"})["message"], "lan_cover_download_failed")
         app._state.user_settings = UserSettings(
             nickname="Tester", theme="dark", log_level="WARNING", auto_start_sync=True,
             library_path_initialized=True, windows_game_drive_letter="D",

@@ -25,6 +25,7 @@ import tempfile
 import time
 import uuid
 from contextlib import closing
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -786,6 +787,7 @@ class Application(ShareGamesMixin):
             server_settings=lambda: {**self._settings_payload(), "version": APP_VERSION},
             apply_server_settings=self._settings_update,
             netboot_call=self._netboot_call,
+            server_calls=self._server_calls(),
         )
         self._party_activity_next = 0.0
         self._party_downloads_next = 0.0
@@ -1009,7 +1011,8 @@ class Application(ShareGamesMixin):
             if (
                 not GAME_ID_RE.fullmatch(game_id)
                 or game_id.casefold() in {"locallansync", "ng_provider"}
-                or child.name.casefold() in excluded
+                # A shared folder is in the catalog of its own provider; it stays listed to be taken back.
+                or (child.name.casefold() in excluded and child.name.casefold() not in shared_ids)
                 or (
                     child.name.casefold() in known
                     and child.name.casefold() not in shared_ids
@@ -1039,8 +1042,7 @@ class Application(ShareGamesMixin):
 
     def _lan_game_share_update(self, payload: dict) -> dict:
         if payload.get("action") == "download_cover":
-            if self._lan_mode() != "server":
-                return {"ok": False, "message": "server_mode_required"}
+            # Also on a client: its editor prepares covers for folders of a headless server (LLNG-587).
             try:
                 mime, data = download_cover(str(payload.get("url") or "").strip())
             except (OSError, ValueError, UnicodeError, http.client.HTTPException):
@@ -1862,6 +1864,72 @@ class Application(ShareGamesMixin):
             "tcp_port": 28384,
         }
 
+    def _server_calls(self) -> dict:
+        """What an admin client may do on a headless server beyond the party actions (LLNG-587)."""
+
+        def pairing(body: dict) -> dict:
+            action = body.get("action")
+            if action not in ("pairing_state", "begin_pairing", "renew_pairing", "set_open_pairing"):
+                return {"ok": False, "message": "party_action_invalid"}
+            return self._lan_game_share_update({"action": action, "enabled": body.get("enabled") is True})
+
+        def game(body: dict, action: Callable[[str], dict]) -> dict:
+            wanted = self._catalog_id(body)
+            return action(wanted) if wanted else {"ok": False, "message": "game_not_found"}
+
+        def folder(body: dict, action: Callable[[str], dict]) -> dict:
+            # A client names a folder of the server's own list; paths from the network are never used.
+            listed = self._lan_server_game_inventory_read().get("folders", [])
+            path = next((item["path"] for item in listed if item["name"] == body.get("name")), "")
+            return action(path) if path else {"ok": False, "message": "lan_game_folder_invalid"}
+
+        return {
+            "folders": lambda _body: {"ok": True, "message": "ok", "lan": self._lan_server_game_inventory_read()},
+            "folder_share": lambda body: folder(
+                body, lambda path: self._lan_game_share_update({"folder_path": path, "shared": body.get("shared") is True})
+            ),
+            "folder_metadata": lambda body: folder(
+                body, lambda path: self._save_server_folder_metadata({"folder_path": path, "item": body.get("item")})
+            ),
+            "lan_get": lambda _body: self._lan_server_settings_read(),
+            "lan_set": self._lan_server_settings_update,
+            "pairing": pairing,
+            "games": lambda _body: {"ok": True, "message": "ok", "games": self._server_games()},
+            "game_download": lambda body: game(body, self._game_download_start),
+            "game_stop": lambda body: game(body, self._game_sync_stop),
+        }
+
+    def _catalog_items(self) -> list[dict]:
+        repo = self._state.repository
+        if repo is None:
+            return []
+        return [
+            item
+            for kind in ("game", "tool")
+            for item in repo.list_games(ListQuery(page_size=0, kind=kind)).get("items", [])
+        ]
+
+    def _catalog_id(self, body: dict) -> str:
+        """Only ids of the catalog reach the sync actions: they become folder names."""
+        wanted = str(body.get("id") or "")
+        return wanted if any(str(item["id"]) == wanted for item in self._catalog_items()) else ""
+
+    def _server_games(self) -> list[dict]:
+        games = []
+        for item in self._catalog_items():
+            status = self._game_sync_status(str(item["id"]))
+            games.append(
+                {
+                    "id": item["id"],
+                    "title": item["title"],
+                    "size_gb": item.get("size_gb", 0),
+                    "state": str(status.get("sync_state", "")),
+                    "active": bool(status.get("active", False)),
+                    "progress": int(status.get("progress_percent", 0) or 0),
+                }
+            )
+        return games
+
     def _netboot_tools(self) -> list[dict]:
         """The netboot images of the catalog, with whether their files are complete."""
         repo = self._state.repository
@@ -1881,7 +1949,12 @@ class Application(ShareGamesMixin):
                     ready = True
                 except ValueError:
                     ready = False
-            tools.append({"id": item["id"], "title": item["title"], "ready": ready, "version": version})
+            entry = {"id": item["id"], "title": item["title"], "ready": ready, "version": version}
+            if not ready:
+                status = self._game_sync_status(str(item["id"]))
+                entry["active"] = bool(status.get("active", False))
+                entry["progress"] = int(status.get("progress_percent", 0) or 0)
+            tools.append(entry)
         return tools
 
     def _netboot_call(self, method: str, action: str, body: dict) -> dict:
@@ -1900,6 +1973,11 @@ class Application(ShareGamesMixin):
             return self._netboot.events_since(body.get("since", 0))
         if action == "delete-lease":
             return self._netboot.delete_lease(str(body.get("mac", "")))
+        if action == "download":
+            wanted = str(body.get("id") or "")
+            if not any(str(tool["id"]) == wanted for tool in self._netboot_tools()):
+                return {"ok": False, "message": "netboot_image_missing"}
+            return self._game_download_start(wanted)
         if action == "setup-privileges":
             return self._netboot.setup_privileges()
         return {"ok": False, "message": "not_found"}

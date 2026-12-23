@@ -2774,6 +2774,7 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .glowtrail-stage canvas { display: block; width: 100%; height: 100%; outline: none; }
 .glowtrail-overlay { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: clamp(2.5rem, 7vw, 5rem); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #e9fbff; text-shadow: 0 0 18px var(--hud-accent, #22e5ff), 0 0 42px var(--hud-accent, #22e5ff); }
 .glowtrail-pad { position: absolute; left: 50%; bottom: 0.8rem; transform: translateX(-50%); display: flex; gap: 0.6rem; }
+.glowtrail-pad button[hidden] { display: none; }
 .glowtrail-pad button { min-width: 3.4rem; min-height: 3rem; font-size: 1.3rem; background: rgba(3, 6, 13, 0.7); }
 .glowtrail-players { list-style: none; margin: 0 0 0.6rem; padding: 0; display: grid; gap: 0.3rem; }
 .glowtrail-rider { display: flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.45rem; border-left: 3px solid var(--rider); background: linear-gradient(90deg, color-mix(in srgb, var(--rider) 18%, transparent), transparent); }
@@ -3070,6 +3071,9 @@ button.is-ready { border-color: var(--accent-2); box-shadow: 0 0 0.6rem color-mi
 /* Shared expedition and network boards */
 .coop-stage { position:relative; width:min(100%, 1100px, max(620px, 98vh)); aspect-ratio:2; margin:auto; container-type:inline-size; }
 .coop-stage canvas { width:100%;height:100%;border-radius:1rem; }
+.coop-stage.coop-zoomable { overflow:hidden; border-radius:1rem; }
+.coop-stage.coop-zoomed { touch-action:none; cursor:grab; }
+.coop-world { position:absolute; inset:0; transform-origin:0 0; }
 .coop-stage button[data-site] { position:absolute; z-index:2; transform:translate(-50%,-50%); padding:.55em .7em; color:#f4fafb; background:#142539; border:2px solid #78c9c1; border-radius:1em; box-shadow:0 4px 0 #08132180; white-space:pre-line; max-width:18%; max-height:24%; overflow:auto; font-size:clamp(10px,1.48cqw,18px); font-weight:650; }
 .coop-stage button[data-site]:disabled { opacity:.84; }
 .coop-stage button[data-site][hidden] { display:none; }
@@ -3077,13 +3081,6 @@ button.is-ready { border-color: var(--accent-2); box-shadow: 0 0 0.6rem color-mi
 .coop-stage button[data-site].mine, .coop-stage button[data-site]:enabled:hover { outline:3px solid #ffdb75; }
 .coop-stage button[data-site].danger { border-color:#ff7f67; }
 .coop-tools button[aria-pressed=true] { outline:2px solid var(--accent); background:var(--accent); color:#101520; }
-.coop-guide { margin:.4rem 0; padding:.45rem .8rem; min-height:4.6rem; border-left:5px solid #ffdb75; border-radius:.4rem; background:#142539cc; color:#f4fafb; font-variant-numeric:tabular-nums; }
-.coop-guide[hidden] { display:none; }
-.coop-now { font-size:1.15rem; font-weight:700; color:#ffdb75; }
-.coop-then, .coop-voyage { font-size:.82rem; opacity:.85; }
-.coop-tools button.coop-next, .coop-stage button[data-site].coop-next { outline:3px solid #ffdb75; outline-offset:2px; animation:coop-next 1.2s ease-in-out infinite alternate; }
-@keyframes coop-next { to { box-shadow:0 0 1rem .25rem #ffdb75cc; } }
-@media (prefers-reduced-motion:reduce) { .coop-tools button.coop-next, .coop-stage button[data-site].coop-next { animation:none; } }
 .coop-train-list { display:flex; flex-wrap:wrap; gap:.4rem; margin:.4rem 0; }
 .coop-train-list[hidden] { display:none; }
 .coop-train-row { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; padding:.25rem .5rem; border-radius:.4rem; background:#14253999; color:#f4fafb; font-size:.85rem; font-variant-numeric:tabular-nums; }
@@ -3098,3 +3095,5 @@ button.is-ready { border-color: var(--accent-2); box-shadow: 0 0 0.6rem color-mi
 .coop-kids .coop-cars i.coop-loco { border-radius:1.4cqw 1.4cqw .5cqw .5cqw; }
 .coop-load { position:absolute; translate:-50% 1.8cqw; padding:0 .4cqw; border-radius:.4cqw; background:#08131fd9; color:#fff; font-size:clamp(10px,1.35cqw,16px); white-space:nowrap; }
 .coop-status { margin:.6rem 0; font-variant-numeric:tabular-nums; line-height:1.55; }
+.server-games { max-height: 20rem; overflow: auto; }
+.server-games li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }

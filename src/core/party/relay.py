@@ -188,6 +188,8 @@ class PartyRelay:
             access = self._access
         if access is None:
             return {"ok": False, "message": "party_not_connected"}
+        if name in ("server.call", "netboot.call"):
+            timeout = max(timeout, 60.0)  # starting network boot or reading a big library takes longer
         body = json.dumps({"type": name, "payload": payload or {}}).encode("utf-8")
         # The server applies the smaller limit to devices without admin rights.
         if len(body) > MAX_MANAGER_REQUEST_BYTES:

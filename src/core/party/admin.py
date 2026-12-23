@@ -51,9 +51,9 @@ class PartyAdmin:
             ("admin.state", self._get_state, False),
             ("admin.login", self._login, False),
             ("admin.logout", self._logout, False),
-            ("admin.set_password", self._set_password, True),
         ):
             service.register_action(name, handler, admin_only=admin_only)
+        service.register_action("admin.set_password", self._set_password, server_admin=True)
         service.add_manager_source(self.has_rights)
         service.add_presence_extension(lambda client_id: {"manager": self.has_rights(client_id)})
         service.add_revoke_listener(self._forget)
@@ -177,10 +177,15 @@ class PartyAdmin:
             )
         ):
             return {"ok": False, "message": "party_admin_password_invalid"}
+        if not password and not client.admin:
+            # Without a password nobody could ever manage a headless server again.
+            return {"ok": False, "message": "party_admin_password_invalid"}
         with self._lock:
             self._password = hash_password(password) if password else None
             # Every login made with the old password ends.
             self._admins.clear()
+            if not client.admin:
+                self._admins.add(client.client_id)  # whoever changes it stays logged in
             self._failures.clear()
             self._save_locked()
         self._announce()

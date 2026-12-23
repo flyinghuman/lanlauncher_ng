@@ -33,6 +33,9 @@ const el = {
   lanPairServerSection: {hidden: true}, lanPairBegin: {disabled: false}, lanPairRenew: {disabled: false}, lanPairServerStatus: {textContent: ""},
 };
 const apiPost = async (path, payload) => { calls.push({path, payload}); return await response; };
+let remoteServer = false;
+const netbootRemote = () => remoteServer;
+const lanPairingApi = (body) => remoteServer ? Promise.resolve({result: {open: true}}) : apiPost("/lan/games", body);
 ''' + source[start:end] + r'''
 (async () => {
   response = Promise.resolve({result: {servers: [{name: "<server>", address: "192.168.1.7", device_id: "ABC"}]}});

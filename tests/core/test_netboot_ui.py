@@ -88,6 +88,10 @@ console.log(JSON.stringify([
         self.assertEqual(out[4], "Network boot started on 10.0.0.1")
         self.assertEqual(out[5], "Network boot could not start: NO RIGHTS")
 
+    def test_typed_settings_are_saved_before_an_action_reloads_the_form(self) -> None:
+        source = Path("src/frontend/app/netboot-ui.js").read_text(encoding="utf-8")
+        self.assertIn('if (action === "start-with-form" || (ui.dirty && (action === "download" || action === "delete-lease")))', source)
+
     def test_console_and_remote_texts_exist_in_both_languages(self) -> None:
         for lang in ("en", "de"):
             text = (REPO_ROOT / "src/frontend/app/locales" / lang / "ui.json").read_text(encoding="utf-8-sig")

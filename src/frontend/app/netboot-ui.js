@@ -70,7 +70,7 @@
       .replace("{detail}", detailKey ? t(detailKey, detail) : detail);
   }
 
-  function create({ apiGet, apiPost, t }) {
+  function create({ apiGet, apiPost, t, remote }) {
     const ui = { state: null, timer: 0, busy: false, message: "", dirty: false, records: null };
     const log = { seq: 0, lines: [], hidden: new Set(), paused: false, timer: 0, built: false };
     const root = () => document.getElementById("tools-netboot");
@@ -202,6 +202,7 @@
       target.textContent = "";
       const box = el("div", "netboot-box");
       box.append(el("h3", "", t("netboot.title", "Network boot")));
+      if (remote?.()) box.append(el("p", "settings-hint netboot-remote", t("netboot.remote", "You are controlling the network boot of the server, not of this computer.")));
       box.append(el("p", "settings-hint", t("netboot.intro", "Computers on this network can start a prepared Linux with LANLauncherNG, Wine and Proton from this server (PXE). The image is a tool from the catalog.")));
       if (!state.supported) {
         box.append(el("p", "netboot-status is-off", t("netboot.status_unsupported", "Network boot needs a Linux server.")));
@@ -220,7 +221,10 @@
       }
       if (ui.message) box.append(el("p", "settings-hint", ui.message));
 
-      if (!state.privileges?.granted) {
+      // Granting is done on the server itself: it asks for that machine's password.
+      if (!state.privileges?.granted && remote?.()) {
+        box.append(el("p", "settings-hint", t("netboot.privileges_remote", "The server does not have the rights for the network ports yet. Allow them on the server; the systemd service of LLNG Headless already has them.")));
+      } else if (!state.privileges?.granted) {
         const row = el("div", "netboot-privileges");
         row.append(el("p", "settings-hint", t("netboot.privileges_hint", "The network services use ports below 1024. Allow this once; LANLauncherNG itself keeps running without administrator rights.")));
         const grant = el("button", "", t("netboot.privileges_button", "Allow network services"));
@@ -255,6 +259,19 @@
         ),
       );
       box.append(grid);
+      // The server fetches its image itself, also when it is controlled from a client (LLNG-587).
+      for (const tool of (state.tools || []).filter((item) => !item.ready)) {
+        const row = el("div", "netboot-actions");
+        if (tool.active) row.append(el("span", "settings-hint", `${tool.title}: ${tool.progress || 0} %`));
+        else {
+          const get = el("button", "", `${t("netboot.download", "Download to the server")}: ${tool.title}`);
+          get.type = "button";
+          get.disabled = ui.busy;
+          get.addEventListener("click", () => run("download", { id: tool.id }));
+          row.append(get);
+        }
+        box.append(row);
+      }
       if ((form ? form.dhcp_mode : settings.dhcp_mode) === "full") {
         const dhcp = el("div", "netboot-grid");
         dhcp.append(field(t("netboot.range_start", "First address"), input("netboot-range-start", settings.dhcp_range_start, "192.168.1.100")));
@@ -333,8 +350,8 @@
       render();
       let verb = action;
       let payload = body;
-      if (action === "start-with-form") {
-        // Save what is in the form first, then switch on.
+      // The state is reloaded afterwards, so anything typed is saved first: before switching on and before a download.
+      if (action === "start-with-form" || (ui.dirty && (action === "download" || action === "delete-lease"))) {
         const saved = await apiPost("/netboot/settings", payloadFromForm(readForm())).catch(() => null);
         if (!saved?.result?.ok) {
           ui.message = t(`netboot.error.${String(saved?.result?.message || "start_failed").replace(/^netboot_/, "")}`, "Network boot could not be started.");
@@ -342,8 +359,10 @@
           render();
           return;
         }
-        verb = "start";
-        payload = {};
+        if (action === "start-with-form") {
+          verb = "start";
+          payload = {};
+        }
       }
       const answer = await apiPost(`/netboot/${verb}`, payload).catch(() => null);
       const result = answer?.result;

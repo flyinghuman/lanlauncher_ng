@@ -2698,7 +2698,47 @@
     }
   }
 
+  // An admin login at a headless server runs that server from here (LLNG-587): same forms, other target.
+  // Which server the server forms show: empty for this computer's own.
+  function serverKey() {
+    return netbootRemote() ? `remote:${state.party?.server || ""}` : "";
+  }
+
+  // Requests to a party server are limited to 256 KiB, so a large cover is scaled down first.
+  async function fitCover(item) {
+    let data = String(item.game_image_data_url || "");
+    if (data.length <= 180000) return item;
+    const bitmap = await createImageBitmap(await (await fetch(data)).blob());
+    for (let side = 1000; side >= 250 && data.length > 180000; side -= 150) {
+      const scale = Math.min(1, side / bitmap.width, side / bitmap.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      data = canvas.toDataURL("image/jpeg", 0.8);
+    }
+    return { ...item, game_image_data_url: data, game_image_name: "cover.jpg" };
+  }
+
+  async function serverApi(call, local, body) {
+    if (!netbootRemote()) return local();
+    return { result: await partyAction("server.call", { call, body: body || {} }) };
+  }
+
+  function lanPairingApi(body) {
+    return serverApi("pairing", () => apiPost("/lan/games", body), body);
+  }
+
+  function renderPairingSection() {
+    if (!el.lanPairServerSection) return;
+    const hidden = currentLanMode() === "client" && !netbootRemote();
+    const appears = el.lanPairServerSection.hidden && !hidden;
+    el.lanPairServerSection.hidden = hidden;
+    if (appears) loadLanPairOpen();
+  }
+
   const netbootUi = window.LLNGNetboot.create({
+    remote: () => netbootRemote(),
     apiGet: (path) => netbootApi("GET", path),
     apiPost: (path, payload) => netbootApi("POST", path, payload),
     t: (key, fallback) => t(key, fallback),
@@ -3243,17 +3283,24 @@
       };
       renderLanGameSharePanel();
     }
+    const remote = serverKey();
     try {
       const suffix = serverRolePreview ? "?role=server" : "";
-      const payload = await apiGet(`/lan/games${suffix}`);
+      const payload = remote
+        ? await partyAction("server.call", { call: "folders" })
+        : await apiGet(`/lan/games${suffix}`);
       const inventory = payload?.lan || {};
+      if (serverKey() !== remote) return; // another computer's list by now
       state.lanGameInventory = {
+        remote,
         root_path: String(inventory.root_path || ""),
         folders: Array.isArray(inventory.folders) ? inventory.folders : [],
         message: String(inventory.message || ""),
       };
     } catch (_err) {
+      if (serverKey() !== remote) return;
       state.lanGameInventory = {
+        remote,
         root_path: "",
         folders: [],
       };
@@ -3280,8 +3327,8 @@
     if (!el.lanDiscoverySection) return;
     const client = currentLanMode() === "client";
     el.lanDiscoverySection.hidden = !client;
-    el.lanPairServerSection.hidden = client;
-    if (!client) loadLanPairOpen();
+    el.lanPairServerSection.hidden = client && !netbootRemote();
+    if (!el.lanPairServerSection.hidden) loadLanPairOpen();
     lanPairGeneration += 1;
     clearTimeout(lanPairExpiryTimer);
     el.lanPairServerStatus.textContent = "";
@@ -3662,8 +3709,7 @@
       partyAction("vote.state").catch(() => ({})),
       partyAction("admin.state").catch(() => ({})),
     ]);
-    state.partyRights = { is_manager: Boolean(rights.is_manager), password_set: Boolean(rights.password_set) };
-    renderPartyAdminBox();
+    applyPartyRights(rights);
     state.partyVote.poll = votes.poll || null;
     state.partyVote.ready = votes.ready || null;
     reportReadyInstallState();
@@ -5353,21 +5399,28 @@
     await loadPartyDevices();
   }
 
+  // Every place that learns the rights applies all of them: what a headless server's admin sees follows from it.
+  function applyPartyRights(rights) {
+    state.partyRights = {
+      is_manager: Boolean(rights.is_manager),
+      password_set: Boolean(rights.password_set),
+      headless: Boolean(rights.headless),
+    };
+    // The Tools tab (network boot of a headless server) follows the admin login.
+    toolsUi.load({ forceVisible: toolsForceVisible() }).catch(() => {});
+    renderPartyAdminBox();
+    renderPairingSection();
+    renderLanServerSettingsVisibility();
+    if (!el.settingsSearch?.value) applySettingsFilter();
+  }
+
   async function refreshPartyRights() {
     if (!isPartyActive()) return;
     try {
-      const result = await partyAction("admin.state");
-      state.partyRights = {
-        is_manager: Boolean(result.is_manager),
-        password_set: Boolean(result.password_set),
-        headless: Boolean(result.headless),
-      };
-      // The Tools tab (network boot of a headless server) follows the admin login.
-      toolsUi.load({ forceVisible: toolsForceVisible() }).catch(() => {});
+      applyPartyRights(await partyAction("admin.state"));
     } catch (_error) {
       return;
     }
-    renderPartyAdminBox();
     renderPartyDock();
     renderPartyLobby();
     renderPartyChat();
@@ -5464,6 +5517,8 @@
       document.getElementById("server-remote-library").value = settings.linux_install_path || "";
       document.getElementById("server-remote-autosync").checked = settings.auto_start_sync !== false;
       document.getElementById("server-remote-stats").checked = settings.send_lan_statistics !== false;
+      document.getElementById("server-remote-synconly").checked = settings.sync_only_mode === true;
+      document.getElementById("server-remote-pause").checked = settings.pause_sync_while_playing === true;
       status.textContent = "";
     } catch (error) {
       status.textContent = partyErrorText(error);
@@ -5479,12 +5534,59 @@
           linux_install_path: document.getElementById("server-remote-library").value.trim(),
           auto_start_sync: document.getElementById("server-remote-autosync").checked,
           send_lan_statistics: document.getElementById("server-remote-stats").checked,
+          sync_only_mode: document.getElementById("server-remote-synconly").checked,
+          pause_sync_while_playing: document.getElementById("server-remote-pause").checked,
         },
       });
       status.textContent = t("ui.server_remote_saved", "Server settings saved.");
     } catch (error) {
       status.textContent = partyErrorText(error);
     }
+  }
+
+  // What the server holds of the catalog; a headless server downloads nothing by itself.
+  let serverGamesTimer = 0;
+  async function loadServerGames() {
+    clearTimeout(serverGamesTimer);
+    const list = document.getElementById("server-games");
+    const status = document.getElementById("server-games-status");
+    if (!netbootRemote()) {
+      list.replaceChildren();
+      return;
+    }
+    try {
+      const { games } = await partyAction("server.call", { call: "games" });
+      list.replaceChildren(...games.map(serverGameRow));
+      status.textContent = "";
+      if (games.some((game) => game.active && game.progress < 100)) serverGamesTimer = setTimeout(loadServerGames, 5000);
+    } catch (error) {
+      status.textContent = partyErrorText(error);
+    }
+  }
+
+  function serverGameRow(game) {
+    const row = document.createElement("li");
+    const done = game.progress >= 100 || ["installed", "ready_to_install"].includes(game.state);
+    const label = document.createElement("span");
+    const what = game.active && !done ? `${game.progress} %` : done
+      ? t("ui.server_games_complete", "complete")
+      : t("ui.server_games_missing", "not downloaded");
+    label.textContent = `${game.title} – ${what}`;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = game.active ? t("ui.server_games_stop", "Stop") : t("ui.server_games_download", "Download");
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await partyAction("server.call", { call: game.active ? "game_stop" : "game_download", body: { id: game.id } });
+        await loadServerGames();
+      } catch (error) {
+        document.getElementById("server-games-status").textContent = partyErrorText(error);
+        button.disabled = false;
+      }
+    });
+    row.append(label, button);
+    return row;
   }
 
   async function savePartyLimits() {
@@ -5558,6 +5660,7 @@
     document.getElementById("kids-games-search")?.addEventListener("input", renderKidsGames);
     document.getElementById("party-limits-save")?.addEventListener("click", savePartyLimits);
     document.getElementById("server-remote-save")?.addEventListener("click", saveServerRemote);
+    document.getElementById("server-games-refresh")?.addEventListener("click", loadServerGames);
     document.getElementById("party-admin-submit")?.addEventListener("click", loginPartyAdmin);
     document.getElementById("party-admin-password")?.addEventListener("keydown", (event) => {
       if (event.key !== "Enter") return;
@@ -7888,6 +7991,10 @@
     ["server-remote-autosync-label", "ui.server_remote_autosync", "Start sync automatically"],
     ["server-remote-stats-label", "ui.server_remote_stats", "Send LAN statistics"],
     ["server-remote-save", "ui.server_remote_save", "Save server settings"],
+    ["server-remote-synconly-label", "ui.server_remote_sync_only", "Only download, never install"],
+    ["server-remote-pause-label", "ui.server_remote_pause", "Pause sync while playing"],
+    ["server-games-title", "ui.server_games_title", "Games on the server"],
+    ["server-games-refresh", "ui.server_games_show", "Show or refresh the list"],
     ["party-devices-title", "ui.party_devices_title", "Devices"],
     ["kids-games-title", "ui.kids_games_title", "Kids list"],
     ["kids-games-hint", "ui.kids_games_hint", "Devices set as a child only see these games. New games stay hidden until ticked here."],
@@ -8735,8 +8842,28 @@
 
   function renderLanServerSettingsVisibility() {
     if (!el.lanServerSettingsSection) return;
-    const visible = currentLanMode() === "server";
+    const remote = netbootRemote();
+    const key = serverKey();
+    const visible = currentLanMode() === "server" || remote;
     el.lanServerSettingsSection.hidden = !visible;
+    // Never keep one server's values in the form of another.
+    if (state.lanServerSettings.settings && state.lanServerSettings.remote !== key) {
+      state.lanServerSettings = { settings: null, assets: [] };
+    }
+    if ((state.lanGameInventory?.remote || "") !== key) {
+      // Marked before loading, so that several rights refreshes ask only once.
+      state.lanGameInventory = { remote: key, root_path: "", folders: [] };
+      renderLanGameSharePanel();
+      if (visible) loadLanGameInventory({ serverRolePreview: !remote }).catch(() => {});
+    }
+    // The server refuses to remove its password from a distance, so the button is not offered.
+    const removePassword = document.getElementById("lan-party-admin-remove");
+    if (removePassword) removePassword.hidden = remote;
+    if (el.lanServerSettingsHint) {
+      el.lanServerSettingsHint.textContent = remote
+        ? t("settings.lan_server_remote_hint", "You are changing the settings of the headless server you are logged in to.")
+        : t("settings.lan_server_settings_hint", "These settings are shared with every connected client.");
+    }
     const assetsBlock = document.getElementById("lan-server-assets-block");
     if (assetsBlock) assetsBlock.hidden = !visible;
     syncGameListsSection();
@@ -8827,15 +8954,17 @@
   }
 
   async function loadLanServerSettings() {
-    if (currentLanMode() !== "server") return;
+    if (currentLanMode() !== "server" && !netbootRemote()) return;
     setLanServerStatus(t("settings.lan_server_loading", "Loading LAN server settings..."));
     try {
-      const payload = await apiGet("/settings/lan-server");
+      const remote = serverKey();
+      const payload = await serverApi("lan_get", () => apiGet("/settings/lan-server"));
       const result = payload?.result || {};
       if (!result.ok) throw new Error(String(result.message || "lan_server_settings_unavailable"));
       state.lanServerSettings = {
         settings: result.settings || {},
         assets: Array.isArray(result.assets) ? result.assets : [],
+        remote,
       };
       renderLanServerSettings();
       setLanServerStatus("");
@@ -8845,8 +8974,11 @@
   }
 
   async function saveLanServerSettings() {
-    if (currentLanMode() !== "server") return;
-    if (String(state.settings.lan_mode || "client").toLowerCase() !== "server") {
+    const remote = netbootRemote();
+    if (currentLanMode() !== "server" && !remote) return;
+    // Values that were loaded from somewhere else are not saved here.
+    if (!state.lanServerSettings.settings || state.lanServerSettings.remote !== serverKey()) return;
+    if (!remote && String(state.settings.lan_mode || "client").toLowerCase() !== "server") {
       setLanServerStatus(t("settings.lan_server_save_server_first", "Save Server mode before publishing these settings."));
       return;
     }
@@ -8866,7 +8998,7 @@
     if (assetsSave) assetsSave.disabled = true;
     setLanServerStatus(t("settings.lan_server_saving", "Saving and sharing LAN server settings..."));
     try {
-      const payload = await apiPost("/settings/lan-server", {
+      const values = {
         lan_title: String(el.lanServerTitle.value || "").trim(),
         lan_url: String(el.lanServerUrl.value || "").trim(),
         stats_url: String(el.lanServerStatsUrl.value || "").trim(),
@@ -8874,7 +9006,8 @@
         ts3_server: String(el.lanServerTs3Server.value || "").trim(),
         links,
         disable_games: disabled,
-      });
+      };
+      const payload = await serverApi("lan_set", () => apiPost("/settings/lan-server", values), values);
       const result = payload?.result || {};
       if (!result.ok) throw new Error(String(result.message || "lan_settings_save_failed"));
       state.lanServerSettings.settings = result.settings || {};
@@ -8953,7 +9086,7 @@
     const wanted = el.lanPairOpen.checked;
     el.lanPairOpen.disabled = true;
     try {
-      const payload = await apiPost("/lan/games", { action: "set_open_pairing", enabled: wanted });
+      const payload = await lanPairingApi({ action: "set_open_pairing", enabled: wanted });
       el.lanPairOpen.checked = payload?.result?.open === true;
     } catch (_err) {
       el.lanPairOpen.checked = !wanted;
@@ -8964,9 +9097,9 @@
   }
 
   async function loadLanPairOpen() {
-    if (currentLanMode() !== "server" || !el.lanPairOpen) return;
+    if ((currentLanMode() !== "server" && !netbootRemote()) || !el.lanPairOpen) return;
     try {
-      const payload = await apiPost("/lan/games", { action: "pairing_state" });
+      const payload = await lanPairingApi({ action: "pairing_state" });
       el.lanPairOpen.checked = payload?.result?.open === true;
     } catch (_err) {
       /* the setting stays as it is */
@@ -8983,20 +9116,19 @@
   }
 
   async function beginLanPairing(renew = false) {
-    if (currentLanMode() !== "server") return;
+    const remote = netbootRemote();
+    if (currentLanMode() !== "server" && !remote) return;
     const generation = ++lanPairGeneration;
     clearTimeout(lanPairExpiryTimer);
     el.lanPairServerStatus.textContent = "";
-    if (String(state.settings.lan_mode || "client").toLowerCase() !== "server") {
+    if (!remote && String(state.settings.lan_mode || "client").toLowerCase() !== "server") {
       el.lanPairServerStatus.textContent = t("settings.lan_pair_save_server", "Save server mode first.");
       return;
     }
     const button = renew ? el.lanPairRenew : el.lanPairBegin;
     button.disabled = true;
     try {
-      const payload = await apiPost("/lan/games", {
-        action: renew ? "renew_pairing" : "begin_pairing",
-      });
+      const payload = await lanPairingApi({ action: renew ? "renew_pairing" : "begin_pairing" });
       if (generation !== lanPairGeneration) return;
       const code = String(payload?.result?.code || "");
       if (!/^[0-9]{4}$/.test(code)) throw new Error("invalid code");
@@ -9062,12 +9194,14 @@
     button.classList.add("is-loading");
     button.setAttribute("aria-busy", "true");
     try {
-      const payload = await apiPost("/lan/games", {
-        folder_path: String(folder?.path || ""),
-        shared,
-      });
+      const payload = await serverApi(
+        "folder_share",
+        () => apiPost("/lan/games", { folder_path: String(folder?.path || ""), shared }),
+        { name: String(folder?.name || ""), shared },
+      );
       const inventory = payload?.result?.lan || payload?.lan || {};
       state.lanGameInventory = {
+        remote: serverKey(),
         root_path: String(inventory.root_path || ""),
         folders: Array.isArray(inventory.folders) ? inventory.folders : [],
         message: String(inventory.message || ""),
@@ -9342,7 +9476,7 @@
     if (!el.statusLanGamesSection || !el.statusLanGamesList) {
       return;
     }
-    const isServer = currentLanMode() === "server";
+    const isServer = currentLanMode() === "server" || netbootRemote();
     if (!isServer) {
       el.statusLanGamesSection.hidden = true;
       el.statusLanGamesList.innerHTML = "";
@@ -9875,11 +10009,15 @@
       const payload = buildLocalGamePayload(imageDataUrl, imageName);
       const serverEdit = state.serverFolderEditing;
       const response = serverEdit
-        ? await apiPost("/lan/games", { action: "save_metadata", folder_path: serverEdit.folder.path, item: payload.item })
+        ? await serverApi(
+          "folder_metadata",
+          () => apiPost("/lan/games", { action: "save_metadata", folder_path: serverEdit.folder.path, item: payload.item }),
+          { name: serverEdit.folder.name, item: netbootRemote() ? await fitCover(payload.item) : payload.item },
+        )
         : await apiPost("/catalog/games/local-settings", payload);
       if (response?.result?.ok) {
         if (serverEdit) {
-          state.lanGameInventory = response.result.lan || state.lanGameInventory;
+          if (response.result.lan) state.lanGameInventory = { ...response.result.lan, remote: serverKey() };
           closeLocalGameModal();
           renderStatusPanel();
           if (serverEdit.shareAfter) await onLanGameShareToggle(serverEdit.folder, true, serverEdit.button);

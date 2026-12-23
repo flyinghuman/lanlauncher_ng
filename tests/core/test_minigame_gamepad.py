@@ -43,7 +43,7 @@ console.log(JSON.stringify([
         self.assertEqual(out[0], ["ArrowLeft"])
         self.assertEqual(out[1], [])  # inside the dead zone
         self.assertEqual(out[2], [" ", "ArrowRight"])
-        self.assertEqual(out[3], [])  # the game has no down key
+        self.assertEqual(out[3], ["ArrowDown"])  # for steering by the map
         self.assertEqual(out[4], [" "])
         self.assertTrue(out[5])
         self.assertEqual(out[6], ["ArrowUp", "p"])
@@ -75,7 +75,7 @@ console.log(JSON.stringify(g.diff(new Set(["ArrowLeft", " "]), new Set([" ", "Ar
         # The games read event.key in lower case; a typo here would silently do nothing.
         known = {
             "rowstorm": {"arrowleft", "arrowright", "arrowup", "arrowdown", "z", "c", " ", "p"},
-            "glowtrail": {"arrowleft", "arrowright", " ", "v", "f", "p"},
+            "glowtrail": {"arrowleft", "arrowright", "arrowup", "arrowdown", " ", "v", "f", "p"},
             "pulseball": {"arrowleft", "arrowright", "arrowup", " ", "p"},
             "skidfire": {"arrowleft", "arrowright", "arrowup", "arrowdown", " ", "q", "e", "v", "p"},
             "arcfall": {"arrowleft", "arrowright", "arrowup", "arrowdown", " ", "1", "2", "3", "4", "5", "p"},

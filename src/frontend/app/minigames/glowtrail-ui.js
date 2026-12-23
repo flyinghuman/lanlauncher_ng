@@ -13,13 +13,16 @@
     ["glowtrail-start", "ui.glowtrail_start", "Start"], ["glowtrail-rematch", "ui.glowtrail_rematch", "Rematch"],
     ["glowtrail-record", "ui.glowtrail_record", "Enter into tournament"],
     ["glowtrail-players-label", "ui.glowtrail_players", "Riders"],
-    ["glowtrail-keys", "ui.glowtrail_keys", "Left/right or A/D turn, space or up boosts, V switches the camera (chase, overview, top-down), F follows another rider."],
+    ["glowtrail-keys", "ui.glowtrail_keys", "Left/right or A/D turn, space or up boosts, V switches the camera (chase, overview, top-down), F follows another rider. In the overview and top-down views the steering can be switched to map directions: arrows or WASD then drive up, left, down, right; boost with space."],
   ];
   const CAMERA_TEXT = {
     chase: ["ui.glowtrail_camera_chase", "Chase camera"], overview: ["ui.glowtrail_camera_overview", "Overview"],
     top: ["ui.glowtrail_camera_top", "Top-down view"],
   };
   const CAMERAS = Object.keys(CAMERA_TEXT);
+  // In the two views with north up, keys may mean directions on the map instead of left and right.
+  const STEERING_KEY = "llng.glowtrail.steering";
+  const PAD_HEADINGS = { up: 0, right: 1, down: 2, left: 3 };
 
   const VERTEX = `
     attribute vec3 aPos; attribute vec4 aColour;
@@ -145,6 +148,8 @@
       dynamicBuffer: null, sizedAt: 0, finishedAt: 0, ratio: 1, accent: [0.13, 0.9, 1], bikeBuffers: new Map(), floorBuffer: null, message: "", resumeEnd: 0, shownCount: "",
     };
     let controls = null;
+    let steerByMap = window.localStorage?.getItem(STEERING_KEY) === "map";
+    const byMap = () => steerByMap && scene.camera !== "chase";
     const t = (key, fallback) => ctx.t(key, fallback);
     const me = () => shared.round?.players.find((player) => player.client_id === shared.clientId) || null;
     const canSteer = () => Boolean(shared.round) && (shared.round.creator_id === shared.clientId || shared.canManage);
@@ -546,6 +551,13 @@
       show("glowtrail-record", status === "finished" && shared.canManage && !round.recorded && round.players.length === 2 && humans.length === 2);
       node("glowtrail-camera").textContent = t(...CAMERA_TEXT[scene.camera]);
       node("glowtrail-pad").hidden = !riding();
+      const steering = node("glowtrail-steering");
+      steering.hidden = scene.camera === "chase";
+      steering.textContent = steerByMap
+        ? t("ui.glowtrail_steering_map", "Steering: map directions")
+        : t("ui.glowtrail_steering_rider", "Steering: left/right");
+      steering.setAttribute("aria-pressed", String(steerByMap));
+      for (const button of document.querySelectorAll('[data-gt-move="up"], [data-gt-move="down"]')) button.hidden = !byMap();
       node("glowtrail-status").textContent = scene.message || statusLine(t, round, shared.clientId);
       node("glowtrail-stage").hidden = false; // the arena shows as soon as the game is opened
       const active = ["countdown", "running"].includes(status);
@@ -651,6 +663,7 @@
       for (const button of document.querySelectorAll("[data-gt-move]")) {
         const [key, fallback] = {
           left: ["ui.glowtrail_turn_left", "Turn left"], boost: ["ui.glowtrail_boost", "Boost"], right: ["ui.glowtrail_turn_right", "Turn right"],
+          up: ["ui.glowtrail_turn_up", "Go up"], down: ["ui.glowtrail_turn_down", "Go down"],
         }[button.dataset.gtMove];
         button.title = t(key, fallback);
         button.setAttribute("aria-label", button.title);
@@ -677,21 +690,29 @@
         ensureLoop();
       });
       node("glowtrail-follow").addEventListener("click", () => { scene.follow += 1; ensureLoop(); });
+      node("glowtrail-steering").addEventListener("click", () => {
+        steerByMap = !steerByMap;
+        window.localStorage?.setItem(STEERING_KEY, steerByMap ? "map" : "rider");
+        render();
+      });
       for (const button of document.querySelectorAll("[data-gt-move]")) {
         button.addEventListener("pointerdown", (event) => {
           event.preventDefault();
           const move = button.dataset.gtMove;
           if (move === "boost") steer("boost");
-          else steer("turn", { turn: move });
+          else steer("turn", byMap() ? { heading: PAD_HEADINGS[move] } : { turn: move });
         });
       }
       document.addEventListener("keydown", (event) => {
         if (!ctx.isActive() || !shared.round || event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
         if (event.target.closest?.("input, textarea, select")) return;
         const key = event.key.toLowerCase();
-        const turn = G.turnFor(key);
-        if (turn) steer("turn", { turn });
-        else if (key === " " || key === "arrowup" || key === "w") steer("boost");
+        const heading = byMap() ? G.headingFor(key) : -1;
+        const turn = byMap() ? "" : G.turnFor(key);
+        if (heading >= 0) steer("turn", { heading });
+        else if (turn) steer("turn", { turn });
+        // A controller pushed up (a synthetic key) is no boost: it has a button for that.
+        else if (key === " " || (!byMap() && event.isTrusted !== false && (key === "arrowup" || key === "w"))) steer("boost");
         else if (key === "v") node("glowtrail-camera").click();
         else if (key === "f") node("glowtrail-follow").click();
         else return;

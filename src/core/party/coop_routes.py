@@ -54,12 +54,13 @@ class Network(Board):
 
     def __init__(self, nodes, **state):
         super().__init__(
-            nodes, cash=32, plans={}, pins={}, score=0, traffic=[], **state
+            nodes, cash=32, plans={}, pins={}, brush={}, score=0, traffic=[], **state
         )
 
     def release(self, uid):
         self.data["plans"].pop(uid, None)
         self.data["pins"].pop(uid, None)
+        self.data["brush"].pop(uid, None)
 
     def connect(self, uid, tool, i):
         d = self.data
@@ -72,6 +73,8 @@ class Network(Board):
             d["pins"][uid] = i
             return
         require(tool in (*LINES, "remove", "track"))
+        if tool != "remove":
+            d["brush"][uid] = tool
         start = plans.get(uid)
         if not start or start[1] != tool:
             require(all(p[0] != i for p in plans.values()))
@@ -81,13 +84,16 @@ class Network(Board):
         if a == i:
             del plans[uid]
             return
-        edge = next((e for e in d["links"] if a in e and i in e), None)
+        between = [e for e in d["links"] if a in e and i in e]
         if tool == "remove":
-            require(edge)
-            d["links"].remove(edge)
+            require(between)
+            # Of parallel lines: the colour this player drew with last, else the newest.
+            own = [e for e in between if e[2] == d["brush"].get(uid)]
+            d["links"].remove((own or between)[-1])
             d["cash"] += 1
         else:
-            require(not edge)
+            # Lines of other colours may run side by side.
+            require(all(e[2] != tool for e in between))
             self.pay(cash=2)
             d["links"].append([a, i, tool])
 

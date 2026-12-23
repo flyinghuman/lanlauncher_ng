@@ -18,6 +18,7 @@ function element(){
   return {style:{}, dataset:{},classList:{toggle(){}},children:[],
     addEventListener(k,f){this[k]=f},setAttribute(){},append(b){this.children.push(b)},
     prepend(){},replaceChildren(){this.children=[]},querySelector(){return null},
+    getBoundingClientRect(){return {left:0,top:0,width:100,height:50}},
     getContext(){return new Proxy({createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})}, {get:(a,k)=>a[k]||(()=>{})})}};
 }
 async function render(name,board,kids,dict){
@@ -32,18 +33,21 @@ async function render(name,board,kids,dict){
   const game=window.CoopGames.create(name,ctx);
   game.bind();
   await game.load();
-  assert.equal(boxes[name+"-guide"]?.hidden===false, name==="raftcolony");
-  const sites=boxes[name+"-stage"].children.filter(b=>b.dataset.site!==undefined);
+  const sites=boxes[name+"-stage"].children.flatMap(b=>[b,...b.children]).filter(b=>b.dataset.site!==undefined);
   assert.equal(sites.length,board.nodes.length);
   sites[0].onclick();
   return {calls,sites:sites.map(b=>[b.style,b.disabled]),rules:boxes[name+"-rules"].textContent};
 }
 (async()=>{
-  for(const board of data.extra)
-    for(const dict of data.locales){
-      await render("raftcolony",board,false,dict);
-      await render("raftcolony",board,true,dict);
-    }
+  const {zoomAt,laneOffset}=window.CoopGames;
+  // The point under the pointer stays; the map never leaves the frame; 1x to 3x.
+  const zoomed=zoomAt({s:1,x:0,y:0},0.5,0.5,2);
+  assert.deepEqual(zoomed,{s:2,x:-0.5,y:-0.5});
+  assert.deepEqual(zoomAt(zoomed,0,0,10),{s:3,x:-0.75,y:-0.75});
+  assert.deepEqual(zoomAt(zoomed,1,1,0.1),{s:1,x:0,y:0});
+  const map={nodes:[{x:10,y:50},{x:60,y:50}],links:[[0,1,"blue"],[1,0,"gold"]]};
+  assert.deepEqual([laneOffset(map,0,1,"blue").y,laneOffset(map,1,0,"gold").y],[-8,8]);
+  assert.deepEqual(laneOffset({...map,links:[[0,1,"blue"]]},0,1,"blue"),{x:0,y:0});
   for(const name of window.CoopGames.names){
     for(const dict of data.locales){
       const a=await render(name,data.games[name],false,dict),b=await render(name,data.games[name],true,dict);
@@ -73,17 +77,6 @@ class CoopUITests(unittest.TestCase):
                 board.data["time"] = 1
                 board.step()
             games[key] = board.data
-        # Raft in its other states, so that every label and task text is looked up.
-        sea = GAMES["raftcolony"]()
-        sea.join(["a"])
-        sea.data.update(sail=True, stop=1, wood=0, wind=1, heading=-1)
-        sea.data["nodes"][6]["broken"] = True
-        sea.refresh()
-        over = GAMES["raftcolony"]()
-        over.join(["a"])
-        over.data["result"] = "won"
-        over.refresh()
-        extra = [sea.data, over.data]
         locales = [
             json.loads((APP / "locales" / lang / "ui.json").read_text())
             for lang in ("de", "en")
@@ -93,5 +86,5 @@ class CoopUITests(unittest.TestCase):
             cwd=APP,
             text=True,
             check=True,
-            input=json.dumps(dict(games=games, locales=locales, extra=extra)),
+            input=json.dumps(dict(games=games, locales=locales)),
         )

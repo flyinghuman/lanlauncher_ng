@@ -249,10 +249,10 @@ class PartyFiles:
             "used_bytes": sum(item["size"] for item in self._state["files"]),
             "quota_bytes": self._state["quota_bytes"],
             "max_file_bytes": self._state["max_file_bytes"],
-            "is_admin": client.admin,
+            "is_admin": self._service.is_server_admin(client),
             "revision": self._state["revision"],
         }
-        if client.admin:
+        if self._service.is_server_admin(client):
             # The server's local path is not shown to other participants.
             result["storage_dir"] = str(self._storage_dir_locked())
         return result
@@ -508,14 +508,16 @@ class PartyFiles:
             payload.get("storage_dir"),
         )
         # Only the server machine decides where it writes; admin logins change limits.
-        if not client.admin and raw_dir is not None:
+        server_admin = self._service.is_server_admin(client)
+        if not server_admin and raw_dir is not None:
             return {"ok": False, "message": "party_admin_required"}
         if (
             type(quota) is not int
             or type(max_file) is not int
             or not MIB <= quota <= MAX_QUOTA_BYTES
             or not MIB <= max_file <= MAX_QUOTA_BYTES
-            or (client.admin and (not isinstance(raw_dir, str) or len(raw_dir) > MAX_STORAGE_PATH_LENGTH))
+            or (client.admin and not isinstance(raw_dir, str))
+            or (raw_dir is not None and (not isinstance(raw_dir, str) or len(raw_dir) > MAX_STORAGE_PATH_LENGTH))
         ):
             return {"ok": False, "message": "party_files_settings_invalid"}
         storage_dir = ""
@@ -534,7 +536,7 @@ class PartyFiles:
                 storage_dir = str(candidate)
         with self._lock:
             # Existing files stay where they are; each record keeps its folder.
-            if client.admin:
+            if raw_dir is not None:  # a change of the limits alone keeps the folder
                 self._state["storage_dir"] = storage_dir
             self._state.update(quota_bytes=quota, max_file_bytes=max_file)
             self._changed_locked()

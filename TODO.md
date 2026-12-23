@@ -166,6 +166,11 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-576 Run engine tests, fuel the rocket and coordinate launch checks. Allow roles to change hands and a solo player to complete every check.
 - [x] LLNG-577 Coordinate steering, thrust and landing on a lunar mission. Show fuel, approach speed and landing targets and allow a retry after a missed landing.
 - [x] LLNG-578 Kids mode shows a toy rocket, friendly aliens and biscuit planets. Use gentle retry effects and retain all instrument markings.
+- [x] LLNG-586 LLNG Headless: a manual updater (`update-headless.sh`) with checks and rollback, and a step-by-step installation guide with the required packages.
+- [x] LLNG-587 An admin client runs a headless server completely: LAN settings, passwords, file share, pairing, game downloads and network boot; unit values no longer undo remote changes. A shared own game no longer disappears from the server's folder list. The console shows the DHCP exchange again.
+- [x] LLNG-585 Glowtrail: in the overview and top-down views, steering can be switched to directions on the map.
+- [x] LLNG-584 Remove the minigame Raft Colony completely (replaces LLNG-581).
+- [x] LLNG-583 Metro Link: zoom the map with the mouse wheel and allow parallel lines of different colours between the same stops.
 - [x] LLNG-582 Add Rommé (German rules, 2 to 6 players, bots) to the card games.
 - [x] LLNG-580 Remove the minigames Tiny Trains, Island Zero, Rocket Factory and Whiteout Valley completely.
 - [x] LLNG-581 Raft Colony: make clear what to do (task guide with highlighted tile and button, one tool for field work, only fitting buttons, prices and effects shown, speed explained) and keep salvaged driftwood gone.

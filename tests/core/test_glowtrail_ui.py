@@ -57,6 +57,7 @@ assert.ok(G.smoothAngle(3, -3, 0.1, 0.45) > 3, "takes the short way round, acros
 assert.equal(G.turnFor("ArrowLeft"), "left");
 assert.equal(G.turnFor("d"), "right");
 assert.equal(G.turnFor("x"), "");
+assert.deepEqual(["ArrowUp", "d", "s", "ArrowLeft", "x"].map(G.headingFor), [0, 1, 2, 3, -1]);
 assert.deepEqual(G.rgb("#ff8000"), [1, 128 / 255, 0]);
 assert.equal(G.slotColour(9), G.slotColour(1));
 const overview = G.camera("overview", null, 0, 40);

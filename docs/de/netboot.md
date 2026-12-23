@@ -31,7 +31,7 @@ Veröffentliche den Ordner wie ein Spiel: in die Spielebibliothek unter einer ei
 
 ## Server einrichten
 
-1. **Tools → Netzwerk-Boot** (nur auf einem Linux-Server im Server-Modus sichtbar). Lade zuerst das Abbild in der Liste herunter.
+1. **Tools → Netzwerk-Boot** (nur auf einem Linux-Server im Server-Modus sichtbar). Lade zuerst das Abbild in der Liste herunter. Im Abschnitt selbst geht das auch mit **Auf den Server herunterladen**, ebenso von einem Client aus, der als Admin an einem [Headless-Server](headless.md) angemeldet ist.
 2. **Netzwerkdienste erlauben**, einmalig. Die Dienste nutzen Ports unter 1024; der Knopf fragt nach einem Administratorpasswort (`pkexec`) und gibt nur dem mitgelieferten `dnsmasq` das Recht, sie zu öffnen. LLNG selbst läuft weiter ohne Administratorrechte. Nach einem Update, das `dnsmasq` ersetzt, erscheint der Knopf erneut.
 3. **Abbild** und **Netzwerkschnittstelle** wählen (automatisch nimmt die Standardroute).
 4. Festlegen, wie Adressen vergeben werden:
@@ -62,7 +62,7 @@ Einträge im Bootmenü (Taste am Lader halten): Starten (Vorgabe), ohne Nvidia-T
 | Symptom | Ursache und Abhilfe |
 | --- | --- |
 | Der Rechner bekommt keinen Lader | Firewall (UDP 67/69/4011), ein anderer PXE-Server im Netzwerk oder Secure Boot ist an. |
-| `netboot_privileges_missing` | Einmal **Netzwerkdienste erlauben** drücken. |
+| `netboot_privileges_missing` | Am Server einmal **Netzwerkdienste erlauben** drücken. Der systemd-Dienst von LLNG Headless hat die Rechte bereits; fehlen sie dort, `install-headless.sh` erneut ausführen. |
 | `netboot_dhcp_conflict` | Ein anderer DHCP-Server antwortet; ausschalten oder proxyDHCP nutzen. |
 | Boot stoppt mit „no network address“ | Die Netzwerkkarte hat keinen Treiber im Initramfs; Karte melden. |
 | Einstellungen nach Neustart weg | Es wurde keine beschreibbare lokale Platte gefunden (das Boot-Protokoll `/run/llng/boot.log` nennt „kept in RAM“). |

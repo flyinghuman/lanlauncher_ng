@@ -1236,8 +1236,14 @@
                                 <label><span id="server-remote-library-label">Library folder on the server</span><input id="server-remote-library" type="text" autocomplete="off" /></label>
                                 <label class="inline-check" for="server-remote-autosync"><input id="server-remote-autosync" type="checkbox" /> <span id="server-remote-autosync-label">Start sync automatically</span></label>
                                 <label class="inline-check" for="server-remote-stats"><input id="server-remote-stats" type="checkbox" /> <span id="server-remote-stats-label">Send LAN statistics</span></label>
+                                <label class="inline-check" for="server-remote-synconly"><input id="server-remote-synconly" type="checkbox" /> <span id="server-remote-synconly-label">Only download, never install</span></label>
+                                <label class="inline-check" for="server-remote-pause"><input id="server-remote-pause" type="checkbox" /> <span id="server-remote-pause-label">Pause sync while playing</span></label>
                                 <button id="server-remote-save" type="button">Save server settings</button>
                                 <p id="server-remote-status" class="settings-hint" role="status"></p>
+                                <strong id="server-games-title">Games on the server</strong>
+                                <button id="server-games-refresh" type="button">Show or refresh the list</button>
+                                <ul id="server-games" class="files-upload-list server-games"></ul>
+                                <p id="server-games-status" class="settings-hint" role="status"></p>
                             </div>
                             <strong id="party-devices-title">Devices</strong>
                             <ul id="party-devices" class="files-upload-list"></ul>
@@ -1439,7 +1445,6 @@
                 <button id="minigame-tab-bulwark" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="bulwark">Bulwark</button>
                 <button id="minigame-tab-swarmwatch" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="swarmwatch">Swarm Watch</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="metrolink"></button>
-                <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="raftcolony"></button>
                 <button id="minigame-tab-cards" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="cards">Card games</button>
                 <button id="minigames-fullscreen" type="button" aria-pressed="false">Fullscreen</button>
             </div>
@@ -1526,6 +1531,7 @@
                     <button id="glowtrail-record" type="button" hidden>Enter into tournament</button>
                     <button id="glowtrail-camera" type="button">Chase camera</button>
                     <button id="glowtrail-follow" type="button">Follow next</button>
+                    <button id="glowtrail-steering" type="button" hidden>Steering: left/right</button>
                 </div>
                 <div id="glowtrail-controls" class="party-toolbar"></div>
                 <p id="glowtrail-status" class="settings-hint" role="status"></p>
@@ -1535,6 +1541,8 @@
                         <div id="glowtrail-overlay" class="glowtrail-overlay" hidden></div>
                         <div id="glowtrail-pad" class="glowtrail-pad" hidden>
                             <button type="button" data-gt-move="left">◀</button>
+                            <button type="button" data-gt-move="up" hidden>▲</button>
+                            <button type="button" data-gt-move="down" hidden>▼</button>
                             <button type="button" data-gt-move="boost">⚡</button>
                             <button type="button" data-gt-move="right">▶</button>
                         </div>
@@ -1775,16 +1783,6 @@
                 <div id="metrolink-status" role="status" class="coop-status"></div>
                 <div id="metrolink-stage" class="coop-stage" hidden></div>
                 <div id="metrolink-trains" class="coop-train-list" hidden></div>
-            </div>
-            <div id="minigame-raftcolony" data-minigame-panel="raftcolony" hidden>
-                <div id="raftcolony-rooms" class="minigame-rooms"></div>
-                <div id="raftcolony-toolbar" class="party-toolbar"></div>
-                <div id="raftcolony-controls" class="party-toolbar"></div>
-                <p id="raftcolony-rules" class="settings-hint"></p>
-                <div id="raftcolony-tools" class="party-toolbar coop-tools"></div>
-                <div id="raftcolony-guide" class="coop-guide" role="status" hidden></div>
-                <div id="raftcolony-status" role="status" class="coop-status"></div>
-                <div id="raftcolony-stage" class="coop-stage" hidden></div>
             </div>
             <div id="minigame-cards" data-minigame-panel="cards" hidden>
                 <div class="party-toolbar cards-games" role="tablist">

@@ -183,9 +183,15 @@
     return "";
   }
 
+  // The direction on the map a key stands for (north, east, south, west), or -1.
+  function headingFor(key) {
+    const lower = String(key || "").toLowerCase();
+    return [["arrowup", "w"], ["arrowright", "d"], ["arrowdown", "s"], ["arrowleft", "a"]].findIndex((keys) => keys.includes(lower));
+  }
+
   const api = {
     FLOATS_PER_VERTEX, WALL_VERTICES, COLOURS, DIRECTIONS, rgb, slotColour, perspective, lookAt, multiply, transformPoint, placement,
-    yawOf, angleTowards, smoothAngle, cellCentre, pushWall, trailWalls, borderWalls, bikeBox, interpolate, camera, turnFor,
+    yawOf, angleTowards, smoothAngle, cellCentre, pushWall, trailWalls, borderWalls, bikeBox, interpolate, camera, turnFor, headingFor,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.GlowtrailGL = api;

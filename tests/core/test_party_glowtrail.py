@@ -274,6 +274,24 @@ class GlowtrailTests(unittest.TestCase):
         self.arena.step(round_id, heat)
         self.assertEqual(self.round()["players"][0]["dir"], 3)
 
+    def test_steering_by_the_map_counts_the_waiting_turns(self) -> None:
+        round_id = self.started(self.c)
+        self.place(1, 10, 10, 0)
+        me = self.arena._round["players"][self.b.client_id]
+
+        def go(heading):
+            return self.act(self.b, "glowtrail.turn", round=round_id, heading=heading)
+
+        go(0)  # straight on
+        go(2)  # reversing is ignored
+        self.assertEqual(list(me["turns"]), [])
+        go(3)
+        go(2)  # west, then south: two left turns wait
+        self.assertEqual(list(me["turns"]), [-1, -1])
+        go(0)  # the queue is full: replaces the newest, counted from west
+        self.assertEqual(list(me["turns"]), [-1, 1])
+        self.assertFalse(go(4)["ok"])
+
     def test_wall_crash_ends_round_and_counts_win(self) -> None:
         round_id = self.started(self.c)
         heat = self.arena._round["heat"]

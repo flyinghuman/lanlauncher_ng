@@ -390,6 +390,11 @@ class ConsoleTests(unittest.TestCase):
             parse_dnsmasq_line("Dec 21 10:00:00 dnsmasq-dhcp[7]: DHCPACK(eth0) 10.0.0.9 52:54:00:00:00:01 pc")[0:3:2],
             ("dhcp", "10.0.0.9"),
         )
+        # The form dnsmasq really writes with log-dhcp: a transaction number first.
+        self.assertEqual(
+            parse_dnsmasq_line("Dec 21 10:00:00 dnsmasq-dhcp[7]: 2901834 DHCPOFFER(eth0) 10.0.0.9 52:54:00:00:00:01"),
+            ("dhcp", "DHCPOFFER(eth0) 10.0.0.9 52:54:00:00:00:01", "10.0.0.9"),
+        )
         self.assertEqual(parse_dnsmasq_line("dnsmasq-tftp[7]: sent /srv/ipxe.efi to 10.0.0.9"), ("tftp", "sent /srv/ipxe.efi to 10.0.0.9", "10.0.0.9"))
         # Noise stays out: answers, cache notes, option lists.
         for noise in ("dnsmasq[7]: config pc.lan is 10.0.0.5", "dnsmasq-dhcp[7]: tags: eth0", "dnsmasq[7]: cleared cache", "other: x", ""):

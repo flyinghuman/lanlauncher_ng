@@ -195,8 +195,7 @@ SHOTS: dict[str, tuple[str, float]] = {
             + _MINIGAME.format(game=game) + _LATER.get(game, ""), 1.4
         )
         for game, moves in {
-            "metrolink": [["blue", 0], ["blue", 1], ["gold", 1], ["gold", 2], ["pink", 2], ["pink", 4], ["blue", 3], ["blue", 2]],
-            "raftcolony": [["filter", 6], ["garden", 7]],
+            "metrolink": [["blue", 0], ["blue", 1], ["gold", 1], ["gold", 2], ["pink", 2], ["pink", 4], ["blue", 3], ["blue", 2], ["gold", 0], ["gold", 1]],
         }.items()
     },
     "party-swarmwatch": (
@@ -374,7 +373,12 @@ SHOTS: dict[str, tuple[str, float]] = {
         "document.getElementById('server-remote-library').value='/srv/lan';"
         "document.getElementById('server-remote-autosync').checked=true;"
         "document.getElementById('server-remote-stats').checked=true;"
-        "document.getElementById('party-manage').hidden=false;box.scrollIntoView();",
+        "document.getElementById('party-manage').hidden=false;"
+        "const de=document.documentElement.lang==='de';"
+        "document.getElementById('server-games').innerHTML=[['SuperTuxKart',de?'vollständig':'complete'],"
+        "['Xonotic','42 %'],['0 A.D.',de?'nicht heruntergeladen':'not downloaded']].map(([n,w])=>"
+        "`<li><span>${n} – ${w}</span><button type=button>${w==='42 %'?(de?'Stoppen':'Stop'):(de?'Herunterladen':'Download')}</button></li>`).join('');"
+        "box.scrollIntoView();",
         1.2,
     ),
     # Bulwark stays last: the host cannot leave a cooperative game before the picture,

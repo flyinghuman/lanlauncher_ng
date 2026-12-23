@@ -14,7 +14,7 @@
   // once per key press); buttons: button -> key; aim: right stick moves the cursor, fire: buttons that press it.
   const PROFILES = {
     rowstorm: { move: ["left", "right", "up", "down"], repeat: ["ArrowLeft", "ArrowRight", "ArrowDown"], buttons: { 0: "ArrowUp", 1: "z", 2: "c", 3: " ", 5: " ", ...PAUSE } },
-    glowtrail: { move: ["left", "right"], buttons: { 0: " ", 5: " ", 3: "v", 2: "f", ...PAUSE } },
+    glowtrail: { move: ["left", "right", "up", "down"], buttons: { 0: " ", 5: " ", 3: "v", 2: "f", ...PAUSE } },
     pulseball: { move: ["left", "right", "up"], buttons: { 0: "ArrowUp", 1: " ", 2: " ", ...PAUSE } },
     skidfire: { move: ["left", "right", "up", "down"], buttons: { 0: " ", 2: "q", 1: "e", 3: "v", ...PAUSE } },
     arcfall: {

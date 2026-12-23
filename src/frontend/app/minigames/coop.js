@@ -3,13 +3,36 @@
   // Per game: tools that need a tile, direct actions, numbers in the status line.
   const games = {
     metrolink: ["blue gold pink remove pin", "bus0 bus1 bus2 grant wagon", "cash score overload"],
-    raftcolony: ["grab extend garden filter stove recycle", "ready depart west east supply", "wood food water"],
   };
   const colors = { blue: "#54c8ff", gold: "#ffcc51", pink: "#ff77ae" };
-  const buildings = ["garden", "filter", "stove"];
-  const symbols = { station: "●", deck: "▤", drift: "🪵", garden: "🌱", filter: "💧", stove: "🍳" };
-  const toys = { station: "🐾", drift: "🦆", deck: "🛟" };
+  const symbols = { station: "●" };
+  const toys = { station: "🐾" };
   const words = (s) => (s ? s.split(" ") : []);
+  const ZOOM_MAX = 3;
+  // View of the map: scale and offset as shares of the stage, which may change its size.
+  function clampView({ s, x, y }) {
+    const scale = Math.min(ZOOM_MAX, Math.max(1, s));
+    const inside = (v) => Math.min(0, Math.max(1 - scale, v));
+    return { s: scale, x: inside(x), y: inside(y) };
+  }
+  // Zoom so that the point under the pointer (px, py: shares of the stage) stays there.
+  function zoomAt(view, px, py, factor) {
+    const s = Math.min(ZOOM_MAX, Math.max(1, view.s * factor)),
+      k = s / view.s;
+    return clampView({ s, x: px - (px - view.x) * k, y: py - (py - view.y) * k });
+  }
+  // Sideways offset (board units, 1200 × 600) of one colour among the lines between two stops.
+  function laneOffset(d, a, b, colour, extra = []) {
+    const [i, j] = a < b ? [a, b] : [b, a];
+    const found = [...d.links, ...extra].filter(([p, q]) => (p === i && q === j) || (p === j && q === i)).map((l) => l[2]);
+    const lanes = ["blue", "gold", "pink"].filter((k) => found.includes(k));
+    if (lanes.length < 2 || !lanes.includes(colour)) return { x: 0, y: 0 };
+    const dx = (d.nodes[j].x - d.nodes[i].x) * 12,
+      dy = (d.nodes[j].y - d.nodes[i].y) * 6,
+      length = Math.hypot(dx, dy) || 1,
+      off = (lanes.indexOf(colour) - (lanes.length - 1) / 2) * 16;
+    return { x: (-dy / length) * off, y: (dx / length) * off };
+  }
   function create(name, ctx) {
     const [targeted, direct, metrics] = games[name].map(words);
     const el = (key) => document.getElementById(name + "-" + key);
@@ -23,7 +46,12 @@
       tool = targeted[0],
       message = "",
       lastRoom = "",
-      busy = false;
+      busy = false,
+      // The part of the map that is zoomed, and everything on it.
+      view = { s: 1, x: 0, y: 0 },
+      world = null,
+      drag = null,
+      dragged = false;
     const buttons = {},
       tools = {};
     function button(container, key, fn) {
@@ -56,6 +84,8 @@
         tool = targeted[0];
         message = "";
         stage.replaceChildren();
+        world = null;
+        view = { s: 1, x: 0, y: 0 };
       }
       lastRoom = ctx.room();
       if (round?.id === next?.id && next && ctx.isActive()) {
@@ -84,163 +114,55 @@
     function stats(d) {
       const values = metrics.map((k) => t(k) + " " + d[k]);
       values.unshift("◷ " + d.time);
-      if (d.convoys) {
-        values.push(t("depot_wagons") + " " + d.depot);
-        values.push(t("week") + " " + (1 + Math.floor(d.time / 60)));
-        if (d.rush) values.push(t("rush"));
-        if (d.closed >= 0) values.push(t("closed") + " " + (d.closed + 1));
-        if (d.upgrade) values.push(t(d.upgrade));
-      }
+      values.push(t("depot_wagons") + " " + d.depot);
+      values.push(t("week") + " " + (1 + Math.floor(d.time / 60)));
+      if (d.rush) values.push(t("rush"));
+      if (d.closed >= 0) values.push(t("closed") + " " + (d.closed + 1));
+      if (d.upgrade) values.push(t(d.upgrade));
       return values.join("  ·  ");
-    }
-    // ---- Raft Colony: one tool works out what a tile needs ----
-    const afloat = (n) => n.kind !== "sea" && n.kind !== "drift";
-    const beside = (i, j) => Math.abs((i % 5) - (j % 5)) + Math.abs(Math.floor(i / 5) - Math.floor(j / 5)) === 1;
-    function raftAction(d, i) {
-      if (tool !== "grab") return tool;
-      // The guide points at a meal: that goes first, also on a damaged tile.
-      const task = d.tasks?.[0];
-      if (task?.key === "feed" && task.node === i) return "meal";
-      const n = d.nodes[i];
-      if (n.broken) return "repair";
-      if (n.kind === "drift") return "collect";
-      const hungry = Object.values(d.crew).some((p) => p.at === i && p.energy < 5);
-      if (hungry && d.food && d.water && d.nodes.some((v) => v.kind === "stove" && !v.broken)) return "meal";
-      return "move";
-    }
-    function extendable(d, i) {
-      return (
-        !afloat(d.nodes[i]) &&
-        d.nodes.some((v, j) => afloat(v) && beside(i, j)) &&
-        d.nodes.filter((v) => !afloat(v)).length > 1
-      );
-    }
-    function canTarget(d, i) {
-      if (!d.crew) return true;
-      const n = d.nodes[i],
-        me = d.crew[uid];
-      switch (raftAction(d, i)) {
-        case "collect":
-          return n.kind === "drift";
-        case "repair":
-          return n.broken && d.wood >= 1;
-        case "meal":
-          return true;
-        case "move":
-          return !!me?.energy && afloat(n) && beside(i, me.at);
-        case "extend":
-          return d.wood >= 1 && extendable(d, i);
-        case "recycle":
-          return buildings.includes(n.kind);
-        default:
-          return n.kind === "deck" && !n.broken && d.wood >= 2;
-      }
-    }
-    // The first task of the server's list; "ready" turns into waiting once this player is.
-    function nextTask(d) {
-      const task = d.tasks?.[0];
-      if (task?.key === "ready" && d.crew[uid]?.ready) return { key: "wait_crew", tool: "", node: -1 };
-      return task;
-    }
-    function renderGuide(d, running) {
-      const box = el("guide");
-      box.hidden = !running;
-      if (!running) return;
-      if (!box.parts) {
-        box.parts = ["coop-now", "coop-then", "coop-voyage"].map((cls) => {
-          const line = document.createElement("div");
-          line.className = cls;
-          box.append(line);
-          return line;
-        });
-      }
-      const [now, then, voyage] = box.parts;
-      const task = nextTask(d);
-      const waiting = round.players.filter((p) => !d.crew[p.client_id]?.ready).map((p) => p.name);
-      now.textContent = task
-        ? "➤ " + t("next") + ": " + t("task_" + task.key) + (task.key === "wait_crew" ? " " + waiting.join(", ") : "")
-        : "";
-      then.textContent = d.tasks
-        .slice(1, 3)
-        .map((x) => t("then") + ": " + t("short_" + x.key))
-        .join("  ·  ");
-      const island = t("island") + " " + (d.stop + 1) + "/3: " + (100 * (d.stop + 1) - d.distance) + " " + t("miles_left");
-      voyage.textContent = (
-        d.sail
-          ? [
-              island,
-              t("speed") + " " + d.speed + " (" + t("base") + " 2, " + t("tail") + " +" + d.tail + ", " +
-                t("damage") + " −" + d.damage + ", " + t("tilt") + " −" + d.tilt + ")",
-              t("wind") + (d.wind > 0 ? " →" : " ←") + " (" + d.next_wind + " s)",
-              t("storm") + " " + d.next_storm + " s",
-            ]
-          : [t("dock"), island, t("storm") + " " + d.next_storm + " s"]
-      ).join("  ·  ");
-    }
-    function tileLabel(d, i, kids) {
-      const n = d.nodes[i],
-        icon = (kids && toys[n.kind]) || symbols[n.kind];
-      if (n.broken) return "⚠ " + icon + " " + t("broken");
-      if (n.kind === "drift") return icon + " " + t("drift") + " +2";
-      if (n.kind === "sea") return "+ " + t("deck");
-      return icon + " " + t("tile_" + n.kind);
     }
     function draw(d, enabled) {
       const kids = ctx.kids();
       stage.classList.toggle("coop-kids", kids);
+      // Metro Link can be zoomed: its map lives in one layer that is moved and scaled.
+      if (!world) {
+        world = document.createElement("div");
+        world.className = "coop-world";
+        stage.append(world);
+        stage.classList.toggle("coop-zoomable", true);
+        applyView();
+      }
       const art = stage.querySelector("canvas") || document.createElement("canvas");
-      art.width = 1200;
-      art.height = 600;
+      // Twice the board units, so that lines stay sharp when zoomed in.
+      const density = 2;
+      art.width = 1200 * density;
+      art.height = 600 * density;
       const g = art.getContext("2d");
-      const water = d.crew;
+      g.scale(density, density);
       const grad = g.createLinearGradient(0, 0, 1200, 600);
-      grad.addColorStop(0, water ? "#074e70" : "#193544");
-      grad.addColorStop(1, kids ? "#9165be" : water ? "#119d9b" : "#102034");
+      grad.addColorStop(0, "#193544");
+      grad.addColorStop(1, kids ? "#9165be" : "#102034");
       g.fillStyle = grad;
       g.fillRect(0, 0, 1200, 600);
       for (let j = 0; j < 320; j++) {
         g.fillStyle = "#aadada12";
-        const x = water ? (j * 137) % 1200 : (j % 25) * 50,
-          y = water ? (j * 73) % 600 : Math.floor(j / 25) * 50;
-        g.fillRect(x, y, water ? 27 : 42, water ? 3 : 42);
+        g.fillRect((j % 25) * 50, Math.floor(j / 25) * 50, 42, 42);
       }
-      if (d.convoys) {
-        g.beginPath();
-        g.moveTo(420, -15);
-        g.bezierCurveTo(500, 255, 90, 280, 140, 615);
-        g.lineWidth = 44;
-        g.strokeStyle = "#26789c";
-        g.stroke();
-        g.lineWidth = 30;
-        g.strokeStyle = "#235c80";
-        g.stroke();
-        for (let i = 0; i < 48; i++) {
-          const x = (i * 167) % 1200,
-            y = (i * 97) % 600;
-          g.fillStyle = "#8acbe723";
-          g.fillRect(x, y, 16, 30);
-          g.fillRect(x + 20, y + 10, 13, 20);
-        }
-      }
-      if (d.wind) {
-        for (const n of d.nodes) {
-          if (["sea", "drift"].includes(n.kind)) continue;
-          const x = n.x * 12 - 114,
-            y = n.y * 6 - 78;
-          g.fillStyle = "#372533";
-          g.fillRect(x, y, 228, 162);
-          for (let row = 0; row < 5; row++) {
-            g.fillStyle = n.broken ? "#995341" : row % 2 ? "#c9945d" : "#dfaf70";
-            g.fillRect(x + 3, y + row * 31, 222, 29);
-            g.fillStyle = "#755135";
-            for (const end of [13, 215]) g.fillRect(x + end, y + row * 31 + 12, 5, 5);
-          }
-        }
-        g.fillStyle = "#cafff3";
-        g.fillRect(90, 35, 1020, 4);
-        g.font = "36px sans-serif";
-        for (const x of [430, 770, 1110]) g.fillText(kids ? "🏝" : "⚑", x - 14, 50);
-        g.fillText("⛵", 70 + Math.min(300, d.distance) * 3.4, 48);
+      g.beginPath();
+      g.moveTo(420, -15);
+      g.bezierCurveTo(500, 255, 90, 280, 140, 615);
+      g.lineWidth = 44;
+      g.strokeStyle = "#26789c";
+      g.stroke();
+      g.lineWidth = 30;
+      g.strokeStyle = "#235c80";
+      g.stroke();
+      for (let i = 0; i < 48; i++) {
+        const x = (i * 167) % 1200,
+          y = (i * 97) % 600;
+        g.fillStyle = "#8acbe723";
+        g.fillRect(x, y, 16, 30);
+        g.fillRect(x + 20, y + 10, 13, 20);
       }
       function line(a, b, k, preview = false) {
         const p = d.nodes[a],
@@ -248,70 +170,56 @@
         g.strokeStyle = colors[k] || "#ffffff";
         g.lineWidth = 10;
         g.setLineDash(preview ? [15, 12] : []);
+        const lane = laneOffset(d, a, b, k, preview ? [[a, b, k]] : []);
         g.beginPath();
-        g.moveTo(p.x * 12, p.y * 6);
-        g.lineTo(q.x * 12, q.y * 6);
+        g.moveTo(p.x * 12 + lane.x, p.y * 6 + lane.y);
+        g.lineTo(q.x * 12 + lane.x, q.y * 6 + lane.y);
         g.stroke();
       }
       for (const link of d.links) line(...link);
       for (const [a, key, , b] of Object.values(d.plans || {})) line(a, b, key, true);
-      if (!art.parentElement) stage.prepend(art);
-      if (d.convoys) drawConvoys(d);
-      const task = d.crew && round.status === "running" ? nextTask(d) : null;
+      if (!art.parentElement) world.prepend(art);
+      drawConvoys(d);
       d.nodes.forEach((n, i) => {
         let b = stage.querySelector('[data-site="' + i + '"]');
         if (!b) {
           b = document.createElement("button");
           b.type = "button";
           b.dataset.site = i;
-          b.onclick = () => {
-            const board = round?.board;
-            act("play", { tool: board?.crew ? raftAction(board, i) : tool, node: i });
-          };
+          b.onclick = () => act("play", { tool, node: i });
           b.onpointerenter = () => {
             const plan = round?.board.plans?.[uid];
             if (plan && plan[1] === tool && plan[3] !== i && !b.disabled)
               ctx.partyAction(name + ".play", { round: round.id, tool: "preview", node: i }).catch(() => {});
           };
-          stage.append(b);
+          world.append(b);
         }
         b.style.left = n.x + "%";
         b.style.top = n.y + "%";
         const here = round.players.filter(
-          (p) =>
-            d.crew?.[p.client_id]?.at === i || d.plans?.[p.client_id]?.[0] === i || d.pins?.[p.client_id] === i,
+          (p) => d.plans?.[p.client_id]?.[0] === i || d.pins?.[p.client_id] === i,
         );
-        // Open water shows only where something can be done.
-        b.hidden = !!d.crew && n.kind === "sea" && !(tool === "extend" && extendable(d, i));
-        const danger = n.broken || i === d.closed || n.queue?.length >= 18;
-        b.disabled = !enabled || !canTarget(d, i);
-        b.classList.toggle("danger", !!danger);
-        b.classList.toggle("coop-next", task?.node === i);
+        const danger = i === d.closed || n.queue.length >= 18;
+        b.disabled = !enabled;
+        b.classList.toggle("danger", danger);
         b.classList.toggle(
           "mine",
           here.some((p) => p.client_id === uid),
         );
-        let label = d.crew
-          ? tileLabel(d, i, kids)
-          : i + 1 + " " + ((kids && toys[n.kind]) || symbols[n.kind]) + " " + n.queue.length;
-        if (n.queue?.length) label += " →" + (1 + n.queue[0]) + (n.delay ? " · " + t(n.delay) : "");
+        let label = i + 1 + " " + ((kids && toys[n.kind]) || symbols[n.kind]) + " " + n.queue.length;
+        if (n.queue.length) label += " →" + (1 + n.queue[0]) + (n.delay ? " · " + t(n.delay) : "");
         if (here.length)
           label +=
             "\n" +
             here
               .map(
                 (p) =>
-                  (d.pins?.[p.client_id] === i
-                    ? "⚑"
-                    : d.plans?.[p.client_id]
-                      ? t(d.plans[p.client_id][1]) + " "
-                      : "") +
-                  p.name.slice(0, 5) +
-                  (d.crew ? " ⚡" + d.crew[p.client_id].energy : ""),
+                  (d.pins?.[p.client_id] === i ? "⚑" : d.plans?.[p.client_id] ? t(d.plans[p.client_id][1]) + " " : "") +
+                  p.name.slice(0, 5),
               )
               .join(" ");
-        b.textContent = (danger && !n.broken ? "⚠ " : "") + label;
-        b.title = n.queue ? n.queue.map((v) => v + 1).join(", ") : label;
+        b.textContent = (danger ? "⚠ " : "") + label;
+        b.title = n.queue.map((v) => v + 1).join(", ");
       });
     }
     // Loco and wagons glide between the positions of two server ticks (CSS transition).
@@ -321,7 +229,7 @@
       if (!layer) {
         layer = document.createElement("div");
         layer.className = "coop-trains";
-        stage.append(layer);
+        world.append(layer);
       }
       d.convoys.forEach((train, i) => {
         let box = layer.children[i];
@@ -340,8 +248,14 @@
         const a = d.nodes[train.at],
           b = d.nodes[train.to],
           part = train.progress / train.duration;
-        box.style.left = a.x + (b.x - a.x) * part + "%";
-        box.style.top = a.y + (b.y - a.y) * part + "%";
+        // A train keeps to its own line where several run side by side.
+        if (train.to !== train.at) {
+          const lane = laneOffset(d, train.at, train.to, ["blue", "gold", "pink"][train.line]);
+          box.dataset.dx = lane.x / 12;
+          box.dataset.dy = lane.y / 6;
+        }
+        box.style.left = a.x + (b.x - a.x) * part + Number(box.dataset.dx || 0) + "%";
+        box.style.top = a.y + (b.y - a.y) * part + Number(box.dataset.dy || 0) + "%";
         // Heading of the link, or of the last one while standing. The board is twice as wide as high.
         if (train.to !== train.at) box.dataset.angle = (Math.atan2(b.y - a.y, 2 * (b.x - a.x)) * 180) / Math.PI;
         const angle = Number(box.dataset.angle || 0),
@@ -426,23 +340,10 @@
         stop: running && owner,
         reset: owner && r.status !== "lobby",
       });
-      const task = d?.crew && running ? nextTask(d) : null;
       for (const [k, b] of Object.entries(tools)) {
         b.hidden = !running || !mine;
         b.disabled = !active;
-        if (d?.crew) {
-          // Only what makes sense here: the dock has other buttons than the open sea.
-          if (["ready", "depart"].includes(k)) b.hidden = b.hidden || d.sail;
-          if (["west", "east"].includes(k)) {
-            b.hidden = b.hidden || !d.sail;
-            b.setAttribute("aria-pressed", String(d.heading === (k === "east" ? 1 : -1)));
-          }
-          if (k === "supply") b.hidden = b.hidden || d.sail || !d.stop || !!d.taken;
-          if (active && k === "ready") b.disabled = !!d.crew[uid]?.ready;
-          if (active && k === "depart") b.disabled = !Object.values(d.crew).every((p) => p.ready);
-        }
-        b.classList.toggle("coop-next", task?.tool === k);
-        if (active && d.convoys && k.startsWith("bus")) {
+        if (active && k.startsWith("bus")) {
           const line = Number(k.slice(3)),
             colour = ["blue", "gold", "pink"][line];
           b.textContent = t(k) + " (" + d.prices.train + ")";
@@ -453,11 +354,6 @@
         }
         if (targeted.includes(k)) b.setAttribute("aria-pressed", String(k === tool));
       }
-      if (name === "raftcolony") {
-        renderGuide(d, !!running);
-        // While a round runs the guide says what to do; the rules would only push the raft down.
-        el("rules").hidden = !!running;
-      }
       stage.hidden = !r;
       if (name === "metrolink") {
         el("trains").hidden = !r || !d.convoys.length;
@@ -465,15 +361,8 @@
       }
       const people = r?.players
         .map(({ client_id: id, name: n }) => {
-          const p = d.crew?.[id],
-            vote = d.votes?.[id];
-          return (
-            (id === uid ? "◆ " : "") +
-            n +
-            (p?.ready ? " ✓" : "") +
-            (p ? " ⚡" + p.energy : "") +
-            (vote ? " " + t(vote) : "")
-          );
+          const vote = d.votes?.[id];
+          return (id === uid ? "◆ " : "") + n + (vote ? " " + t(vote) : "");
         })
         .join(" · ");
       el("status").textContent = [
@@ -487,7 +376,56 @@
         .join("   |   ");
       if (d) draw(d, active);
     }
+    function applyView() {
+      if (world) world.style.transform = `translate(${view.x * 100}%, ${view.y * 100}%) scale(${view.s})`;
+      // Touch scrolls the page unless the map is zoomed.
+      stage.classList.toggle("coop-zoomed", view.s > 1);
+    }
+    // Mouse wheel zooms around the pointer, dragging moves the zoomed map.
+    function bindZoom() {
+      const at = (event) => {
+        const box = stage.getBoundingClientRect();
+        return [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height, box];
+      };
+      stage.addEventListener(
+        "wheel",
+        (event) => {
+          if (!world || (view.s === 1 && event.deltaY > 0)) return; // the page scrolls on
+          event.preventDefault();
+          const [px, py] = at(event);
+          view = zoomAt(view, px, py, event.deltaY < 0 ? 1.2 : 1 / 1.2);
+          applyView();
+        },
+        { passive: false },
+      );
+      stage.addEventListener("pointerdown", (event) => {
+        dragged = false;
+        if (event.button === 0 && view.s > 1) drag = { x: event.clientX, y: event.clientY, view };
+      });
+      stage.addEventListener("pointermove", (event) => {
+        if (!drag) return;
+        const [, , box] = at(event),
+          dx = event.clientX - drag.x,
+          dy = event.clientY - drag.y;
+        if (!dragged && Math.hypot(dx, dy) < 5) return;
+        if (!dragged) stage.setPointerCapture?.(event.pointerId);
+        dragged = true;
+        view = clampView({ s: view.s, x: drag.view.x + dx / box.width, y: drag.view.y + dy / box.height });
+        applyView();
+      });
+      for (const type of ["pointerup", "pointercancel"]) stage.addEventListener(type, () => (drag = null));
+      // A drag that ends on a station is not a click on it.
+      stage.addEventListener(
+        "click",
+        (event) => {
+          if (dragged) event.stopPropagation();
+          dragged = false;
+        },
+        true,
+      );
+    }
     function bind() {
+      if (name === "metrolink") bindZoom();
       for (const k of words("create join leave start rematch")) buttons[k] = button("toolbar", k, () => act(k));
       for (const k of [...targeted, ...direct]) {
         tools[k] = button("tools", k, () => {
@@ -518,5 +456,5 @@
     }
     return { bind, applyText, load };
   }
-  window.CoopGames = { names: Object.keys(games), create };
+  window.CoopGames = { names: Object.keys(games), create, zoomAt, laneOffset };
 })();

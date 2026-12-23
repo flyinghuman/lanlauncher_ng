@@ -166,6 +166,10 @@ class PartyService:
         """True for the server machine and for clients with the global admin login."""
         return client.admin or any(source(client.client_id) for source in self._manager_sources)
 
+    def is_server_admin(self, client: PartyClient) -> bool:
+        """Who may run the server machine: its own user, and on a headless server an admin login."""
+        return client.admin or (self.headless and self.is_manager(client))
+
     def add_revoke_listener(self, listener: Callable[[str], None]) -> None:
         self._revoke_listeners.append(listener)
 
@@ -185,9 +189,7 @@ class PartyService:
             return {"ok": False, "message": "party_admin_required"}
         if manager_only and not self.is_manager(client):
             return {"ok": False, "message": "party_manager_required"}
-        if name in self._server_admin_actions and not (
-            client.admin or (self.headless and self.is_manager(client))
-        ):
+        if name in self._server_admin_actions and not self.is_server_admin(client):
             return {"ok": False, "message": "party_admin_required"}
         try:
             result = handler(client, payload)

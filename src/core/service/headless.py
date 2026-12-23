@@ -11,6 +11,7 @@ player would see on screen goes to the journal and to small files in the state f
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import secrets
@@ -73,6 +74,23 @@ def seed_settings(settings_path: str, defaults: UserSettings, *, library: str = 
     merged = replace(merged, library_path_initialized=True)
     store.save(merged)
     return merged
+
+
+def first_value(settings_path: str, key: str, value: str) -> str:
+    """A value from the unit file counts when it is new; later changes from a client stay (LLNG-587)."""
+    if not value:
+        return ""
+    path = Path(settings_path).parent / "lan" / STATE_SUBDIR / "seeded.json"
+    try:
+        seeded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        seeded = {}
+    if not isinstance(seeded, dict):
+        seeded = {}
+    if seeded.get(key) == value:
+        return ""
+    _write_private(path, json.dumps({**seeded, key: value}))
+    return value
 
 
 def _write_private(path: Path, text: str) -> None:

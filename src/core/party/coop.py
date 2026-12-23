@@ -8,9 +8,8 @@ import time
 
 from src.core.party import gameflow
 from src.core.party.coop_routes import Metro
-from src.core.party.coop_raft import Raft
 
-GAMES = {game.key: game for game in (Metro, Raft)}
+GAMES = {game.key: game for game in (Metro,)}
 
 
 class CoopRoom:

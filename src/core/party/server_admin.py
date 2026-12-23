@@ -26,7 +26,14 @@ REMOTE_SETTINGS = (
 
 # What a remote admin may ask of the network boot service of the server (LLNG-518). Not "setup-privileges": that
 # opens a password dialog on the server's own screen; a headless server gets its rights from the systemd unit.
-NETBOOT_REMOTE = {("GET", "state"), ("POST", "settings"), ("POST", "start"), ("POST", "stop"), ("POST", "delete-lease"), ("POST", "events")}
+NETBOOT_REMOTE = {
+    ("GET", "state"), ("POST", "settings"), ("POST", "start"), ("POST", "stop"), ("POST", "delete-lease"), ("POST", "events"),
+    ("POST", "download"),
+}
+# The other things the window of a server does, by name; the local API itself stays closed to the LAN.
+SERVER_CALLS = (
+    "lan_get", "lan_set", "pairing", "games", "game_download", "game_stop", "folders", "folder_share", "folder_metadata",
+)
 
 
 class PartyServerAdmin:
@@ -37,15 +44,26 @@ class PartyServerAdmin:
         read: Callable[[], dict],
         apply: Callable[[dict], dict],
         netboot: Callable[[str, str, dict], dict] | None = None,
+        calls: dict[str, Callable[[dict], dict]] | None = None,
     ) -> None:
         self._service = service
         self._read = read
         self._apply = apply
         self._netboot = netboot
+        self._calls = {name: handler for name, handler in (calls or {}).items() if name in SERVER_CALLS}
         service.register_action("server.settings_get", self._get, server_admin=True)
         service.register_action("server.settings_set", self._set, server_admin=True)
+        if self._calls:
+            service.register_action("server.call", self._server_call, server_admin=True)
         if netboot is not None:
             service.register_action("netboot.call", self._netboot_call, server_admin=True)
+
+    def _server_call(self, _client: PartyClient, payload: dict) -> dict:
+        name, body = payload.get("call"), payload.get("body") or {}
+        handler = self._calls.get(name) if isinstance(name, str) else None
+        if handler is None or not isinstance(body, dict):
+            return {"ok": False, "message": "party_action_unknown"}
+        return handler(body)
 
     def _netboot_call(self, _client: PartyClient, payload: dict) -> dict:
         method, path, body = payload.get("method"), payload.get("path"), payload.get("body") or {}

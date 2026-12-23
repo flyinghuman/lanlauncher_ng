@@ -31,7 +31,7 @@ Publish the folder like a game: put it in the game library under its own ID and 
 
 ## Set up the server
 
-1. **Tools → Network boot** (only visible on a Linux server in server mode). Download the image in the list first.
+1. **Tools → Network boot** (only visible on a Linux server in server mode). Download the image in the list first. The section itself offers **Download to the server** too, also on a client logged in as admin of a [headless server](headless.md).
 2. **Allow network services** once. The services use ports below 1024; the button asks for an administrator password (`pkexec`) and gives only the bundled `dnsmasq` the right to open them. LLNG itself keeps running without administrator rights. After an update that replaces `dnsmasq` the button appears again.
 3. Choose the **image** and the **network interface** (automatic uses the default route).
 4. Choose how addresses are given:
@@ -62,7 +62,7 @@ Boot menu entries (hold a key at the loader): start (default), without the Nvidi
 | Symptom | Cause and remedy |
 | --- | --- |
 | The computer does not get a loader | Firewall (UDP 67/69/4011), another PXE server on the network, or Secure Boot is on. |
-| `netboot_privileges_missing` | Use **Allow network services** once. |
+| `netboot_privileges_missing` | Use **Allow network services** once on the server. The systemd service of LLNG Headless already has the rights; if they are missing there, run `install-headless.sh` again. |
 | `netboot_dhcp_conflict` | Another DHCP server answers; switch it off or use proxyDHCP. |
 | Boot stops with "no network address" | The network card has no driver in the initramfs; report the card. |
 | Settings are lost after a restart | No writable local disk was found (the boot log `/run/llng/boot.log` says "kept in RAM"). |

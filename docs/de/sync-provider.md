@@ -333,6 +333,8 @@ Goldene **Futterboxen** liegen in der Arena herum. Wer mit seinem Bike darüberf
 | V | Kamera: Verfolger, Übersicht oder Draufsicht (senkrecht von oben auf die ganze Arena, Norden oben) |
 | F | beim Zuschauen dem nächsten Fahrer folgen |
 
+**Steuerung in Übersicht und Draufsicht:** Der Knopf **Steuerung** wechselt zwischen links/rechts aus Fahrersicht und den Richtungen auf der Karte. Mit Kartenrichtungen fährt Pfeil oder W nach oben, A nach links, S nach unten, D nach rechts; die Gegenrichtung wird ignoriert, den Turbo zündet die Leertaste. Die Wahl bleibt auf diesem Rechner gespeichert.
+
 Die Arena nimmt die Höhe, die das Fenster darunter noch hat; ein großes Fenster zeigt also eine große Arena statt eines flachen Streifens. Auf Touchscreens erscheinen unter der Arena Tasten für links, Turbo und rechts. Die Ansicht nutzt WebGL; ohne WebGL zeigt der Launcher eine flache Draufsicht. Für ein Duell zweier Personen kann ein Admin wie bei Rowstorm **Ins Turnier eintragen** drücken, für ein Turnier mit dem Spielnamen `Glowtrail`.
 
 #### Pulseball
@@ -559,6 +561,8 @@ Wer während einer Welle dazukommt, schaut zu und steigt mit der nächsten Auswa
 
 Alle dürfen das gesamte Netz bearbeiten. Jede Verbindung kostet zwei Münzen. Eine gestrichelte Vorschau zeigt den anderen das geplante Ziel, der Startpunkt bleibt zwölf Sekunden reserviert. Markiert Engpässe mit einer Fahne. Die Zahl nach dem Stationssymbol zählt Wartende, der Pfeil zeigt das nächste Ziel. Mit der Maus über dem Halt seht ihr alle Ziele. Fehlt ein Weg, verbindet die Stationen.
 
+- **Parallele Linien:** Verschiedene Farben dürfen dieselben zwei Halte verbinden und liegen dann nebeneinander. **Abbauen** nimmt dort zuerst die Farbe weg, mit der du zuletzt gebaut hast, sonst die neueste.
+- **Karte:** Das Mausrad zoomt bis dreifach auf die Stelle unter dem Zeiger, gezogen wird die Karte verschoben.
 - **Züge:** Sobald eine Farbe ihre erste Verbindung hat, fährt dort ein Zug. Er braucht vier Sekunden je Strecke, kehrt nur an Endhalten um und wählt an Abzweigen den Weg, den er am längsten nicht gefahren ist. Weitere Züge kosten fünf Münzen, höchstens drei je Farbe. Ein getrennter Abschnitt derselben Farbe braucht einen eigenen Zug: Dort steht **Kein Zug**, und der nächste gekaufte Zug dieser Farbe fährt auf ihm.
 - **Mitfahren:** Fahrgäste steigen ein, wenn der nächste Halt sie ihrem Ziel näher bringt, sonst steigen sie um. Die Zahl am Zug zeigt Belegung und Plätze: Die Lok nimmt vier Personen mit, jeder Waggon sechs.
 - **Waggons:** Nach jeder Spielwoche (60 Sekunden) steht ein freier Waggon bereit. Hängt ihn in der Zugliste mit **+ Waggon** an, höchstens vier je Zug.
@@ -566,19 +570,6 @@ Alle dürfen das gesamte Netz bearbeiten. Jede Verbindung kostet zwei Münzen. E
 - **Umbauen:** Entfernt ihr die befahrene Verbindung, kehrt der Zug mit seinen Fahrgästen zum letzten Halt zurück.
 
 Befördert 140 Fahrgäste. Warten mindestens 18 an einem Halt, habt ihr 20 Sekunden, um alle Schlangen unter 18 zu bringen. In jeder Spielwoche gibt es eine Stoßzeit und eine Sperrung; gesperrte Halte fahren die Züge nicht an. Stimmt für zusätzliches Geld oder einen Extra-Waggon. Bei Gleichstand gibt es Geld.
-
-##### Raft Colony
-
-![Raft Colony](../assets/screenshots/de/party-raftcolony.webp)
-
-Segelt 300 Meilen mit Halt an drei Inseln. Der gelbe Kasten über dem Floß sagt, was **jetzt** dran ist und was danach kommt; das passende Feld und der passende Knopf leuchten.
-
-- **Am Steg:** Baut Beet (liefert Essen), Filter (liefert Wasser) und Herd, je 2 Holz. Dafür den Bau-Knopf wählen und ein freies Deckfeld anklicken. Dann drücken alle **Bereit**, und eine Person drückt **Ablegen**.
-- **Anpacken** erledigt, was das angeklickte Feld braucht: Treibholz bergen (+2 Holz), Sturmschaden reparieren (1 Holz), erschöpfte Crew dort versorgen (1 Essen + 1 Wasser, braucht den Herd) oder auf ein Nachbarfeld gehen.
-- **Auf See:** Stellt mit **← West** und **Ost →** das Segel in Windrichtung (+2 Tempo). Jedes beschädigte Feld und ein schief gebautes Deck bremsen. Der Kasten zeigt, woraus sich das Tempo zusammensetzt und wann Wind und Sturm wechseln. Alle zwölf Sekunden kostet die Fahrt jede Person einen Energiepunkt (⚡); hat niemand mehr Energie, steht das Floß.
-- **An den Inseln** (100 und 200 Meilen) gibt es einmalig **Nachschub**. Danach melden sich wieder alle bereit.
-
-**Deck bauen** (1 Holz) schafft Platz oder gleicht eine Schieflage aus, **Zerlegen** gibt das Holz einer Anlage zurück.
 
 #### Kartenspiele
 

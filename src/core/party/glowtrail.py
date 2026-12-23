@@ -293,11 +293,21 @@ class PartyGlowtrail:
 
     def _turn(self, client: PartyClient, payload: dict) -> dict:
         turn = {"left": -1, "right": 1}.get(payload.get("turn"))
-        if turn is None:
+        heading = payload.get("heading")  # steering by the map: index into DIRECTIONS
+        if turn is None and heading not in (0, 1, 2, 3):
             return {"ok": False, "message": "party_action_invalid"}
         with self._lock:
             player = self._driver_locked(client, payload)
-            player["turns"].append(turn)
+            turns = player["turns"]
+            if turn is None:
+                # Measured from the direction after the waiting turns, which only the server
+                # knows for sure. A full queue gives up its newest turn for this one. Straight
+                # on needs no turn, and reversing would run into the own wall.
+                if len(turns) == turns.maxlen:
+                    turns.pop()
+                turn = {1: 1, 3: -1}.get((int(heading) - player["dir"] - sum(turns)) % 4)
+            if turn is not None:
+                turns.append(turn)
         return {"ok": True, "message": "ok"}
 
     def _boost(self, client: PartyClient, payload: dict) -> dict:

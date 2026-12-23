@@ -335,6 +335,8 @@ Golden **food boxes** lie around the arena. A bike that drives over one keeps it
 
 The arena takes the height the window has left below it, so a large window shows a large arena instead of a flat strip. On touch screens buttons for left, boost and right appear under the arena. The view uses WebGL; without it the launcher shows a flat top view. For a duel of two people an admin can press **Enter into tournament**, as with Rowstorm, for a tournament whose game is named `Glowtrail`.
 
+**Steering in the overview and top-down views:** The **Steering** button switches between left/right as the rider sees it and directions on the map. With map directions, the up arrow or W drives up, A left, S down, D right; reversing is ignored and space boosts. The choice is remembered on this computer.
+
 #### Pulseball
 
 ![Pulseball, two against two, at the serve](../assets/screenshots/en/party-pulseball.webp)
@@ -559,6 +561,8 @@ Open a room and start alone or together. Join at any time, including after a dis
 
 Everybody may edit the whole network. Every link costs two credits. A dashed preview shows the others the planned target, and the start stays reserved for twelve seconds. Mark bottlenecks with a flag. The number after the station symbol counts people waiting, the arrow shows the next destination. Hover a stop to see all destinations. If there is no way, connect the stations.
 
+- **Parallel lines:** Different colours may link the same two stops and then run side by side. **Remove** takes the colour you built with last first, otherwise the newest.
+- **Map:** The mouse wheel zooms up to three times onto the point under the pointer; drag to move the map.
 - **Trains:** As soon as a colour has its first link, a train runs there. It takes four seconds per link, turns back only at an end and at a junction takes the way it has not used for the longest time. More trains cost five credits, at most three per colour. A separate segment of the same colour needs its own train: it shows **No train**, and the next train bought in that colour runs there.
 - **Riding:** Passengers board if the next stop brings them closer to their destination, otherwise they change trains. The number at a train shows load and seats: the engine carries four people, every wagon six.
 - **Wagons:** After every game week (60 seconds) a spare wagon is ready. Attach it with **+ Wagon** in the train list, at most four per train.
@@ -566,19 +570,6 @@ Everybody may edit the whole network. Every link costs two credits. A dashed pre
 - **Rebuilding:** If you remove the link a train is on, it returns with its passengers to the last stop.
 
 Carry 140 passengers. If 18 or more wait at one stop, you have 20 seconds to bring every queue below 18. Every game week has a rush hour and a closure; trains do not call at a closed stop. Vote for extra money or an extra wagon. A tie gives money.
-
-##### Raft Colony
-
-![Raft Colony](../assets/screenshots/en/party-raftcolony.webp)
-
-Sail 300 miles, stopping at three islands. The yellow box above the raft says what to do **now** and what comes next; the matching tile and button glow.
-
-- **At the dock:** Build a planter (gives food), a filter (gives water) and a stove, 2 wood each. Pick the building button and click an empty deck tile. Then everybody presses **Ready** and one person presses **Set sail**.
-- **Do it** handles whatever the clicked tile needs: salvage driftwood (+2 wood), repair storm damage (1 wood), feed an exhausted crew there (1 food + 1 water, needs the stove) or walk to a neighbouring tile.
-- **At sea:** Use **← West** and **East →** to set the sail to the wind (+2 speed). Every damaged tile and a lopsided deck slow you down. The box shows what the speed is made of and when wind and storm change. Every twelve seconds of sailing costs each person one energy point (⚡); with no energy left at all, the raft stops.
-- **At the islands** (100 and 200 miles) you can fetch **Supplies** once. Then everybody gets ready again.
-
-**Build deck** (1 wood) makes room or counters a list, **Take apart** returns the wood of a building.
 
 #### Card games
 

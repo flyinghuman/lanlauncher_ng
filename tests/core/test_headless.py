@@ -8,6 +8,7 @@ import subprocess
 import stat
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -194,7 +195,7 @@ class SystemdUnitTests(unittest.TestCase):
 
 
 class RemoteSettingsTests(unittest.TestCase):
-    def _hub(self, tmp: str, *, is_headless: bool, store: dict) -> PartyHub:
+    def _hub(self, tmp: str, *, is_headless: bool, store: dict, calls: dict | None = None) -> PartyHub:
         def apply(changes: dict) -> dict:
             store.update(changes)
             return {"ok": True, "message": "ok"}
@@ -204,7 +205,7 @@ class RemoteSettingsTests(unittest.TestCase):
             join_game=lambda *_: None, game_install_state=lambda *_: {},
             route_info=lambda *_: {}, game_title=lambda game_id: game_id, game_size=lambda _game_id: 0.0,
             headless=is_headless, server_settings=lambda: dict(store, platform="linux", version="9"),
-            apply_server_settings=apply,
+            apply_server_settings=apply, server_calls=calls,
         )
 
     def _login(self, hub: PartyHub) -> PartyClient:
@@ -259,6 +260,121 @@ class RemoteSettingsTests(unittest.TestCase):
             finally:
                 hub.close()
 
+    def test_a_headless_admin_runs_the_rest_of_the_server_too(self) -> None:
+        """LLNG-587: passwords, file folder and the named server calls."""
+        seen: list = []
+        with tempfile.TemporaryDirectory() as tmp:
+            hub = self._hub(tmp, is_headless=True, store={}, calls={"lan_set": lambda body: seen.append(body) or {"ok": True}})
+            try:
+                client = self._login(hub)
+
+                def call(action, /, **payload):
+                    return hub.service.perform(client, action, payload)
+
+                self.assertTrue(call("server.call", call="lan_set", body={"lan_title": "Party"})["ok"])
+                self.assertEqual(seen, [{"lan_title": "Party"}])
+                self.assertEqual(call("server.call", call="shutdown")["message"], "party_action_unknown")
+                self.assertEqual(call("admin.set_password", password="")["message"], "party_admin_password_invalid")
+                self.assertTrue(call("admin.set_password", password="other-secret")["is_manager"])
+                self.assertTrue(call("food.set_password", password="food-secret")["ok"])
+                folder = str(Path(tmp) / "shared")
+                limits = {"quota_bytes": 1 << 30, "max_file_bytes": 1 << 21}
+                self.assertEqual(call("files.set_settings", storage_dir=folder, **limits)["files"]["storage_dir"], folder)
+                # A change of the limits alone keeps the folder.
+                self.assertEqual(call("files.set_settings", **limits)["files"]["storage_dir"], folder)
+                hub.registry.issue(_cid("E"))
+                player = hub.registry.get(_cid("E"))
+                for action in ("server.call", "admin.set_password", "food.set_password"):
+                    self.assertEqual(hub.service.perform(player, action, {"password": "x" * 8})["message"], "party_admin_required", action)
+            finally:
+                hub.close()
+
+    def test_on_a_server_with_a_window_these_stay_at_its_own_screen(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            hub = self._hub(tmp, is_headless=False, store={}, calls={"lan_set": lambda _body: {"ok": True}})
+            try:
+                client = self._login(hub)
+                for action in ("server.call", "admin.set_password", "food.set_password"):
+                    result = hub.service.perform(client, action, {"call": "lan_set", "password": "x" * 8})
+                    self.assertEqual(result["message"], "party_admin_required", action)
+            finally:
+                hub.close()
+
+    def test_unit_values_count_once_so_that_remote_changes_stay(self) -> None:
+        from src.core.service import headless
+
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = str(Path(tmp) / "settings.json")
+            self.assertEqual(headless.first_value(settings, "library", "/srv/lan"), "/srv/lan")
+            self.assertEqual(headless.first_value(settings, "library", "/srv/lan"), "")
+            self.assertEqual(headless.first_value(settings, "nickname", "Box"), "Box")
+            self.assertEqual(headless.first_value(settings, "library", "/mnt/new"), "/mnt/new")
+            self.assertEqual(headless.first_value(settings, "library", ""), "")
+
+    def test_the_server_calls_reach_the_real_application(self) -> None:
+        from src.core.service.app import Application
+
+        app = Application.__new__(Application)
+        app._lan_mode = lambda: "server"
+        app._lan_pairing = mock.Mock(open=True)
+        app._state = mock.Mock(repository=None)
+        calls = app._server_calls()
+        self.assertTrue(calls["pairing"]({"action": "set_open_pairing", "enabled": True})["open"])
+        app._lan_pairing.set_open.assert_called_once_with(True)
+        self.assertEqual(calls["pairing"]({"action": "pair_server"})["message"], "party_action_invalid")
+        self.assertEqual(calls["game_download"]({"id": "../etc"})["message"], "game_not_found")
+
+    def test_a_client_names_a_folder_of_the_servers_list_and_never_a_path(self) -> None:
+        from src.core.service.app import Application
+
+        app = Application.__new__(Application)
+        app._lan_server_game_inventory_read = lambda: {"folders": [{"name": "Own Game", "path": "/srv/lan/Own Game"}]}
+        app._lan_game_share_update = mock.Mock(return_value={"ok": True})
+        app._save_server_folder_metadata = mock.Mock(return_value={"ok": True})
+        calls = app._server_calls()
+        for name in ("/etc", "../Own Game", "", None):
+            self.assertEqual(calls["folder_share"]({"name": name, "shared": True})["message"], "lan_game_folder_invalid")
+            self.assertEqual(calls["folder_metadata"]({"name": name, "item": {}})["message"], "lan_game_folder_invalid")
+        app._lan_game_share_update.assert_not_called()
+        app._save_server_folder_metadata.assert_not_called()
+        self.assertTrue(calls["folder_share"]({"name": "Own Game", "shared": True, "folder_path": "/etc"})["ok"])
+        app._lan_game_share_update.assert_called_once_with({"folder_path": "/srv/lan/Own Game", "shared": True})
+
+    def test_a_new_password_outlives_the_headless_start_password(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            hub = self._hub(tmp, is_headless=True, store={})
+            try:
+                client = self._login(hub)
+                self.assertTrue(hub.service.perform(client, "admin.set_password", {"password": "new-secret-1"})["ok"])
+            finally:
+                hub.close()
+            hub = self._hub(tmp, is_headless=True, store={})
+            try:
+                # What the headless server does at each start.
+                self.assertFalse(hub.admin_rights.bootstrap_password("secret-pass"))
+                hub.registry.issue(_cid("F"))
+                other = hub.registry.get(_cid("F"))
+                self.assertFalse(hub.service.perform(other, "admin.login", {"password": "secret-pass"})["ok"])
+                self.assertTrue(hub.service.perform(other, "admin.login", {"password": "new-secret-1"})["ok"])
+            finally:
+                hub.close()
+
+    def test_a_shared_folder_stays_in_the_list_although_the_catalog_knows_it(self) -> None:
+        from src.core.service.app import Application
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("Own", "FromIndex"):
+                (Path(tmp) / name).mkdir()
+            app = Application.__new__(Application)
+            app._effective_library_path = lambda: tmp
+            app._lan_mode = lambda: "server"
+            app._lan_shares = mock.Mock(read=lambda: ["Own"])
+            # Publishing puts the shared game into the catalog with the sync provider.
+            repo = mock.Mock(non_lan_share_game_ids=lambda: {"own", "fromindex"}, known_game_ids=lambda: {"own", "fromindex"})
+            app._state = mock.Mock(repository=repo)
+            folders = app._lan_game_inventory_read()["folders"]
+            self.assertEqual([(item["name"], item["shared"]) for item in folders], [("Own", True)])
+
 
 class RemoteSettingsFrontendTests(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[2] / "src" / "frontend" / "app"
@@ -268,8 +384,15 @@ class RemoteSettingsFrontendTests(unittest.TestCase):
         js = (self.ROOT / "app.js").read_text(encoding="utf-8")
         for element in ("server-remote", "server-remote-nickname", "server-remote-library", "server-remote-save"):
             self.assertIn(f'id="{element}"', html)
-        for call in ('"server.settings_get"', '"server.settings_set"', "headless: Boolean(result.headless)"):
+        for call in ('"server.settings_get"', '"server.settings_set"', "headless: Boolean(rights.headless)"):
             self.assertIn(call, js)
+        # The flag was once dropped when the page loaded, which hid everything remote.
+        self.assertEqual(js.count("state.partyRights = {"), 1)
+        # LLNG-587: the server's own forms work against the headless server too.
+        for call in ('serverApi("lan_get"', 'serverApi("lan_set"', 'serverApi("pairing"', 'call: "games"', '"game_download"', 'call: "folders"', '"folder_share"', '"folder_metadata"'):
+            self.assertIn(call, js)
+        for element in ("server-games", "server-remote-synconly", "server-remote-pause"):
+            self.assertIn(f'id="{element}"', html)
         # The box only shows for an admin login at a headless server, never on the server itself.
         self.assertIn("Boolean(state.partyRights?.headless) && Boolean(state.partyRights?.is_manager)", js)
 

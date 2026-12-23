@@ -32,6 +32,8 @@ def parse_dnsmasq_line(line: str) -> tuple[str, str, str] | None:
     if not message:
         return None
     if part == "dhcp":
+        # With log-dhcp every line of an exchange starts with its transaction number.
+        message = re.sub(r"^\d+\s+", "", message)
         if message.startswith(_DHCP_MESSAGES):
             # "DHCPACK(eth0) 10.77.0.90 52:54:00:..." the address of the computer is the second word.
             words = message.split()

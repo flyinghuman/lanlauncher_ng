@@ -372,11 +372,22 @@ extract_payload_to_staging() {
 
   case "$PAYLOAD_PATH" in
     *.zip)
-      if ! command -v unzip >/dev/null 2>&1; then
+      if command -v unzip >/dev/null 2>&1; then
+        unzip -q "$PAYLOAD_PATH" -d "$EXTRACT_ROOT"
+      elif command -v python3 >/dev/null 2>&1; then
+        # A minimal server has no unzip (LLNG-586). Keep the executable bits.
+        python3 -I - "$PAYLOAD_PATH" "$EXTRACT_ROOT" >&2 <<'PY'
+import os, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as package:
+    for entry in package.infolist():
+        path = package.extract(entry, sys.argv[2])
+        if not entry.is_dir() and (entry.external_attr >> 16) & 0o111:
+            os.chmod(path, os.stat(path).st_mode | 0o111)
+PY
+      else
         echo "[updater] unzip not available"
         exit 13
       fi
-      unzip -q "$PAYLOAD_PATH" -d "$EXTRACT_ROOT"
       ;;
     *.tar|*.tar.gz|*.tgz)
       if ! command -v tar >/dev/null 2>&1; then
@@ -390,6 +401,10 @@ extract_payload_to_staging() {
       exit 15
       ;;
   esac
+  # A system-wide installation must not be writable for everybody, however the package was built.
+  if [ "$(id -u)" -eq 0 ]; then
+    chmod -R go-w "$EXTRACT_ROOT"
+  fi
   resolve_staged_root "$EXTRACT_ROOT"
 }
 
