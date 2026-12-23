@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.052
+
+### 2026-12-23
+
+- LLNG-549–578: Update package with the six cooperative minigames of 0.8.051; no further changes.
+
 ## 0.8.051
 
 ### 2026-12-23
