@@ -114,6 +114,38 @@ class ResilioProviderTests(unittest.TestCase):
                 del images[8076]
                 self.assertEqual(provider._is_running(), (False, None))
 
+    def test_a_slow_start_of_our_own_process_is_not_a_failure(self) -> None:
+        # LLNG-548: Resilio on Windows answers later than start() waits.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            provider = ResilioSyncProvider(
+                binary_path=str(base / "btsync.exe"), config_path=str(base / "config.json"),
+                pid_path=str(base / "rslsync.pid"), log_path=str(base / "resilio.log"),
+                license_key_path=str(base / "llng.btskey"), api_url="http://127.0.0.1:13338/api", api_key="",
+                request_timeout_seconds=0.1, retry_count=1, startup_retry_seconds=8,
+            )
+            clock = [100.0]
+            answers = [False]
+            with patch("src.core.sync.resilio_provider.time.monotonic", side_effect=lambda: clock[0]), patch.object(
+                provider, "_is_running", return_value=(True, 4711)
+            ), patch.object(provider, "_api_port_open", return_value=True), patch.object(
+                provider, "_is_api_reachable", side_effect=lambda *_a: answers[0]
+            ), patch.object(provider, "stop") as stop:
+                provider._state.launch_started_at = clock[0]
+                clock[0] += 30
+                self.assertEqual(provider.status().state, "starting")
+                self.assertEqual(provider.recover_if_unhealthy().state, "starting")
+                stop.assert_not_called()
+                clock[0] += provider.API_STARTUP_SECONDS
+                self.assertEqual(provider.status().state, "failed")
+
+                # Once it has answered, a later outage counts at once.
+                provider._state.launch_started_at = clock[0]
+                answers[0] = True
+                self.assertEqual(provider.status().state, "running")
+                answers[0] = False
+                self.assertEqual(provider.status().state, "failed")
+
     def test_missing_optional_binary_is_blocked_without_launching(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

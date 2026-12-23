@@ -1313,6 +1313,10 @@ class ResilioSyncProvider:
 
     # How long "nothing listens on the API port" is believed without asking again.
     API_PORT_CLOSED_SECONDS = 10.0
+    # How long a process of ours may take to answer before it counts as failed. Longer than
+    # startup_retry_seconds, which is how long start() blocks: Resilio on Windows often needs
+    # more than that (LLNG-548).
+    API_STARTUP_SECONDS = 60.0
     _api_closed_until = 0.0
 
     def _api_port_open(self) -> bool:
@@ -1440,6 +1444,12 @@ class ResilioSyncProvider:
                 pass
 
         return _set_child_max_open_files
+
+    def _launch_pending(self) -> bool:
+        """True while a process we started has not answered yet and may still do so."""
+        started_at = self._state.launch_started_at
+        limit = max(self.API_STARTUP_SECONDS, self._startup_retry_seconds)
+        return started_at > 0 and time.monotonic() - started_at <= limit
 
     def start(self) -> SyncStatus:
         if not self._binary_path.is_file():
@@ -1759,6 +1769,8 @@ class ResilioSyncProvider:
         # port first: Windows needs about 2 s per refused attempt, and the API retries.
         api_reachable = (running or self._api_port_open()) and self._is_api_reachable()
         if api_reachable:
+            # The launch is over: a later outage is a failure, not a slow start.
+            self._state.launch_started_at = 0.0
             self._state.last_error = ""
             return SyncStatus(
                 provider="resilio",
@@ -1788,7 +1800,7 @@ class ResilioSyncProvider:
                 pid=pid,
                 last_error=self._state.last_error or "sync_license_activation_failed",
             )
-        if running and self._startup_grace_active():
+        if running and (self._startup_grace_active() or self._launch_pending()):
             return SyncStatus(
                 provider="resilio",
                 running=False,

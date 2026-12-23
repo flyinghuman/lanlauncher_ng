@@ -529,6 +529,37 @@ class ApplicationSyncWatchdogTests(unittest.TestCase):
         finally:
             app._server.server_close()  # noqa: SLF001 explicit cleanup for bound test server
 
+    def test_extra_sync_items_are_applied_when_a_slow_start_comes_up(self) -> None:
+        app = Application(AppConfig(bind_port=0))
+        provider = _FakeDualRouter()
+        resilio = provider.resilio
+        resilio.running = False
+        state = ["stopped"]
+
+        def status() -> SyncStatus:
+            return SyncStatus(provider="resilio", running=state[0] == "running", state=state[0])
+
+        def start() -> SyncStatus:
+            state[0] = "starting"
+            return status()
+
+        resilio.status = status
+        resilio.start = start
+        app._state.sync_provider = provider  # noqa: SLF001
+        logger = logging.getLogger("test")
+        try:
+            with patch.object(app, "_apply_all_extra_sync_items") as apply, patch.object(
+                app, "_share_manage_lan_cycle"
+            ), patch.object(app, "_run_auto_install_watchdog_cycle"), patch.object(app, "_share_watch_ng_provider"):
+                app._run_sync_watchdog_provider_cycle(provider, logger)  # noqa: SLF001
+                apply.assert_not_called()
+                state[0] = "running"
+                app._run_sync_watchdog_provider_cycle(provider, logger)  # noqa: SLF001
+                app._run_sync_watchdog_provider_cycle(provider, logger)  # noqa: SLF001
+                apply.assert_called_once()
+        finally:
+            app._server.server_close()  # noqa: SLF001 explicit cleanup for bound test server
+
     def test_sync_watchdog_recovers_failed_resilio_with_live_pid(self) -> None:
         app = Application(AppConfig(bind_port=0))
         provider = _FakeDualRouter()

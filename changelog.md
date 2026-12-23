@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.049
+
+### 2026-12-23
+
+- LLNG-548: Resilio shows "starting" instead of briefly "failed" while it takes longer to come up, as happens on Windows.
+
 ## 0.8.048
 
 ### 2026-12-23

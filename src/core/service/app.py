@@ -668,6 +668,7 @@ class AppState:
     sync_watchdog_last_restart_at: float = 0.0
     # Providers the watchdog has seen running; a later start of one of them is a restart.
     sync_watchdog_seen_running: set[str] | None = None
+    sync_watchdog_awaiting: set[str] | None = None
     metadata_root: Path = Path.cwd() / "metadata"
     metadata_store: MetadataStore | None = None
     local_metadata_stores: dict[str, MetadataStore] | None = None
@@ -8272,6 +8273,11 @@ class Application(ShareGamesMixin):
             if status.running:
                 any_running = True
                 seen_running.add(provider_type)
+                awaiting = self._state.sync_watchdog_awaiting
+                if awaiting and provider_type in awaiting and run_game_tasks:
+                    # A slow start came up after start() had returned (LLNG-548).
+                    awaiting.discard(provider_type)
+                    self._apply_all_extra_sync_items()
                 if provider_type == "iroh" and run_game_tasks:
                     self._share_watch_ng_provider()
                 continue
@@ -8317,6 +8323,10 @@ class Application(ShareGamesMixin):
                 self._state.sync_watchdog_last_restart_at = 0.0
                 if run_game_tasks and provider_type in {"resilio", "iroh"}:
                     self._apply_all_extra_sync_items()
+            elif restart_status.state == "starting":
+                if self._state.sync_watchdog_awaiting is None:
+                    self._state.sync_watchdog_awaiting = set()
+                self._state.sync_watchdog_awaiting.add(provider_type)
             elif restart_status.last_error:
                 logger.warning(
                     "sync_watchdog_provider_restart_failed provider=%s state=%s pid=%s last_error=%s",
