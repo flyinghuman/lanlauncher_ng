@@ -5,6 +5,15 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.053
+
+### 2026-12-23
+
+- LLNG-582: The card games now include Rommé for two to six players, with bots.
+- LLNG-580: The minigames Tiny Trains, Island Zero, Rocket Factory and Whiteout Valley are removed.
+- LLNG-581: Raft Colony now says what to do next and highlights where, shows prices, effects and what slows the raft, and offers only the buttons that fit. Salvaged driftwood no longer reappears at once.
+- LLNG-579: Metro Link now shows trains running along the lines. Every game week brings a wagon to attach, each engine and wagon carries a set number of passengers, and trains can be upgraded for speed and with double-deck wagons.
+
 ## 0.8.052
 
 ### 2026-12-23

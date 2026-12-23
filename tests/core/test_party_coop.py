@@ -1,11 +1,12 @@
 """Cooperative LAN games, from shared rooms to playable winning paths."""
 
+import random
 import unittest
 from unittest.mock import patch
 
 from src.core.party.coop import CoopRoom, GAMES
-from src.core.party.coop_routes import Metro, Trains, next_stop
-from src.core.party.coop_expeditions import Island, Raft, Rocket
+from src.core.party.coop_routes import SITES, Metro
+from src.core.party.coop_raft import Raft
 from src.core.party.events import PartyEventBus
 from src.core.party.identity import PartyClient, PartyClientRegistry
 from src.core.party.rooms import PartyGameRooms
@@ -22,6 +23,28 @@ def advance(game, count=1):
 
 def play(game, tool, i=-1, who="a"):
     game.play(who, tool, i, ["a", "b"])
+
+
+def link(game, tool, a, b):
+    play(game, tool, a)
+    play(game, tool, b)
+
+
+def follow(game, task, uid):
+    """Do what the guide says, as a player who only reads its first line would."""
+    tool, node = task["tool"], task["node"]
+    if not tool:
+        return
+    if tool == "grab":
+        n = game.data["nodes"][node]
+        if task["key"] == "feed":
+            tool = "meal"
+        else:
+            tool = "repair" if n["broken"] else "collect"
+    if tool == "ready" and game.data["crew"][uid]["ready"]:
+        return
+    # Not play(): that would add a second player to a solo crew.
+    game.play(uid, tool, node, game.data["crew"])
 
 
 class GameTests(unittest.TestCase):
@@ -49,12 +72,7 @@ class GameTests(unittest.TestCase):
 
                 payload["room"] = call("create")["room"]
                 payload["round"] = call("state")["round"]["id"]
-                if key == "whiteoutvalley":
-                    self.assertFalse(call("start", mission="unknown")["ok"])
-                    self.assertFalse(call("start", guest, mission="expedition")["ok"])
-                    self.assertTrue(call("start", mission="expedition")["ok"])
-                else:
-                    self.assertTrue(call("start")["ok"])
+                self.assertTrue(call("start")["ok"])
                 self.assertFalse(call("play", guest, tool="move", node=1)["ok"])
                 self.assertTrue(call("join", guest)["ok"])
                 self.assertEqual(call("state")["round"], call("state", guest)["round"])
@@ -67,10 +85,6 @@ class GameTests(unittest.TestCase):
                 self.assertTrue(call("pause", paused=False)["ok"])
                 self.assertTrue(call("stop")["ok"])
                 self.assertTrue(call("rematch")["ok"])
-                if key == "whiteoutvalley":
-                    self.assertEqual(
-                        call("state")["round"]["board"]["mission"], "expedition"
-                    )
                 self.assertFalse(call("stop")["ok"])
                 payload["round"] = call("state")["round"]["id"]
                 self.assertTrue(call("reset")["ok"])
@@ -79,36 +93,135 @@ class GameTests(unittest.TestCase):
                 rooms._offline(uid)
                 self.assertIsNone(call("state")["round"])
 
-    def test_metro_edits_transfers_and_vote(self):
+    def test_metro_trains_ride_and_passengers_change(self):
         game = Metro()
         d = game.data
-        play(game, "blue", 0)
-        with self.assertRaises(ValueError):
-            play(game, "pink", 0, "b")
-        game.release("a")
-        play(game, "pink", 0, "b")
-        play(game, "pink", 1, "b")
-        play(game, "blue", 1)
-        with self.assertRaises(ValueError):
-            play(game, "blue", 0)
-        play(game, "blue", 1)  # cancel rejected duplicate
-        self.assertEqual(d["cash"], 30)
-        for i in range(2, 5):
-            play(game, "blue", 1)
-            play(game, "blue", i)
-        play(game, "capacity")
-        play(game, "bus0")
-        advance(game, 60)
-        self.assertEqual(d["bonus"], 1)
-        self.assertGreater(d["score"], 0)
-        for i in (5, 6):
-            play(game, "gold", 1)
-            play(game, "gold", i)
-        advance(game, 60)
-        self.assertEqual(d["result"], "won")
+        link(game, "blue", 0, 1)
+        link(game, "gold", 1, 2)
+        self.assertEqual([(c["line"], c["at"], c["seats"]) for c in d["convoys"]], [(0, 0, 4), (1, 1, 4)])
+        blue, gold = d["convoys"]
+        d["nodes"][0]["queue"] = [2]
+        advance(game)
+        # Station 2 is only on the gold line: ride blue to the interchange.
+        self.assertEqual((blue["to"], blue["progress"], blue["riders"]), (1, 1, [2]))
+        self.assertEqual(d["nodes"][0]["queue"], [])
+        advance(game, 3)
+        self.assertEqual((blue["at"], blue["progress"]), (1, 0))
+        d["nodes"][1]["queue"], blue["riders"], gold["riders"] = [], [2], []
+        gold.update(at=1, to=1, progress=0)
+        d["time"], d["nodes"][0]["queue"] = 10, []
+        game.depart(blue)  # turns back: the rider leaves to change
+        game.depart(gold)
+        self.assertEqual(gold["riders"], [2])
+        score = d["score"]
+        advance(game, 3)
+        self.assertEqual(d["score"], score + 1)
+
+    def test_metro_wagons_upgrades_and_capacity(self):
         game = Metro()
-        advance(game, 150)
-        self.assertEqual(game.data["result"], "lost")
+        d = game.data
+        with self.assertRaises(ValueError):
+            play(game, "bus0")  # no blue track yet
+        link(game, "blue", 0, 1)
+        train = d["convoys"][0]
+        for tool in ("wagon0", "speed1", "wagonx", "speed"):
+            with self.subTest(tool), self.assertRaises(ValueError):
+                play(game, tool)
+        advance(game, 60)
+        self.assertEqual((d["depot"], d["upgrade"]), (1, "grant"))
+        play(game, "wagon0")
+        self.assertEqual((d["depot"], train["wagons"], train["seats"]), (0, 1, 10))
+        d["cash"] = 29
+        play(game, "double0")
+        self.assertEqual(train["seats"], 16)
+        play(game, "speed0")
+        play(game, "speed0")
+        self.assertEqual((d["cash"], train["speed"]), (5, 2))
+        for tool in ("speed0", "double0"):
+            with self.subTest(tool), self.assertRaises(ValueError):
+                play(game, tool)
+        train.update(progress=0, to=train["at"], riders=[], last=-1)
+        other = 1 - train["at"]
+        d["nodes"][train["at"]]["queue"] = [other] * 20
+        game.depart(train)
+        self.assertEqual((len(train["riders"]), train["duration"]), (16, 2))
+        self.assertEqual(len(d["nodes"][train["at"]]["queue"]), 4)
+        self.assertEqual(d["nodes"][train["at"]]["delay"], "full")
+        play(game, "bus0")
+        self.assertEqual((len(d["convoys"]), d["cash"]), (2, 0))
+
+    def test_metro_separate_segment_gets_its_own_train(self):
+        game = Metro()
+        d = game.data
+        link(game, "blue", 0, 1)
+        link(game, "blue", 2, 3)
+        d["nodes"][2]["queue"] = [3]
+        advance(game)
+        self.assertEqual(len(d["convoys"]), 1)
+        self.assertEqual(d["nodes"][2]["delay"], "notrain")
+        play(game, "bus0")
+        self.assertIn(d["convoys"][1]["at"], (2, 3))
+        score = d["score"]
+        advance(game, 12)
+        self.assertGreater(d["score"], score)
+        self.assertEqual(game.unserved(0), set())
+
+    def test_metro_vote_brings_an_extra_wagon_and_a_removed_link_returns_the_train(self):
+        game = Metro()
+        d = game.data
+        link(game, "blue", 0, 1)
+        play(game, "wagon")
+        advance(game, 60)
+        self.assertEqual((d["depot"], d["upgrade"]), (2, "wagon"))
+        train = d["convoys"][0]
+        train.update(at=0, to=1, progress=2, riders=[1])
+        link(game, "remove", 0, 1)
+        self.assertEqual((train["to"], train["progress"], train["riders"]), (train["at"], 0, [1]))
+        advance(game, 8)
+        self.assertEqual(train["progress"], 0)
+
+    def test_metro_is_won_with_upgrades_and_lost_without(self):
+        def session(upgrades):
+            game = Metro()
+            d = game.data
+            for colour, a, b in (("blue", 0, 1), ("blue", 1, 2), ("gold", 0, 4), ("pink", 2, 3)):
+                link(game, colour, a, b)
+            linked = {0, 1, 2, 3, 4}
+            while not d["result"]:
+                advance(game)
+                for n, node in enumerate(d["nodes"]):
+                    if n not in linked and d["cash"] >= 2:
+                        near = min(linked, key=lambda m: (SITES[m][0] - node["x"]) ** 2 + (SITES[m][1] - node["y"]) ** 2)
+                        colour = min(
+                            (e[2] for e in d["links"] if near in e[:2]),
+                            key=lambda c: sum(e[2] == c for e in d["links"]),
+                        )
+                        link(game, colour, near, n)
+                        linked.add(n)
+                if upgrades and not d["result"]:
+                    upgrade(game)
+            return d["result"]
+
+        def upgrade(game):
+            d = game.data
+            convoys = d["convoys"]
+            free = [i for i, c in enumerate(convoys) if c["wagons"] < 4]
+            if d["depot"] and free:
+                play(game, f"wagon{max(free, key=lambda i: len(d['nodes'][convoys[i]['at']]['queue']))}")
+            for line in range(3):
+                if d["cash"] >= 7 and len(game.of_line(line)) < 2:
+                    play(game, f"bus{line}")
+            for i, train in enumerate(convoys):
+                if not train["double"] and train["wagons"] and d["cash"] >= 10:
+                    play(game, f"double{i}")
+                if train["speed"] < 2 and d["cash"] >= game.SPEED_COST[train["speed"]] + 2:
+                    play(game, f"speed{i}")
+
+        self.assertEqual(session(upgrades=True), "won")
+        self.assertEqual(session(upgrades=False), "lost")
+        idle = Metro()
+        advance(idle, 150)
+        self.assertEqual(idle.data["result"], "lost")
 
     def test_preview_expiry_and_stale_edits(self):
         game = Metro()
@@ -127,49 +240,6 @@ class GameTests(unittest.TestCase):
             play(game, "gold", 1, "b")
         self.assertEqual(game.data["links"], [[1, 2, "pink"]])
         self.assertEqual(game.data["cash"], 30)
-
-    def test_switch_and_alternate_route(self):
-        game = Trains()
-        for a, b in [(0, 1), (0, 2), (1, 2)]:
-            play(game, "track", a)
-            play(game, "track", b)
-        play(game, "switch", 0)
-        play(game, "train", 0)
-        advance(game, 2)
-        self.assertEqual(game.data["trains"][0]["at"], 1)
-        play(game, "remove", 0)
-        play(game, "remove", 1)
-        self.assertFalse(game.data["switches"])
-        advance(game, 4)
-        self.assertEqual(game.data["nodes"][2]["stock"], 1)
-        advance(game, 240)
-        self.assertEqual(game.data["result"], "lost")
-
-    def test_island_warning_and_forced_return(self):
-        game = Island()
-        play(game, "move", 1)
-        advance(game, 45)
-        self.assertEqual(game.data["warning"], 1)
-        advance(game, 15)
-        self.assertEqual(game.data["crew"]["a"]["at"], 0)
-        with self.assertRaises(ValueError):
-            play(game, "move", 1)
-        play(game, "move", 2)
-        advance(game, 120)
-        self.assertEqual(game.data["result"], "lost")
-
-    def test_train_contract_and_signal(self):
-        game = Trains()
-        for a, b in [(0, 2), (2, 5), (5, 7)]:
-            play(game, "track", a)
-            play(game, "track", b)
-            play(game, "train", a)
-        play(game, "signal", 2)
-        advance(game, 8)
-        self.assertTrue(game.data["trains"][0]["blocked"])
-        play(game, "signal", 2)
-        advance(game, 240)
-        self.assertEqual(game.data["result"], "won")
 
     def test_raft_crew(self):
         game = Raft()
@@ -196,51 +266,107 @@ class GameTests(unittest.TestCase):
                 advance(game)
         self.assertEqual(game.data["result"], "won")
 
-    def test_island_escape(self):
-        game = Island()
-        d = game.data
-        advance(game, 60)
-        self.assertTrue(d["nodes"][1]["closed"])
-        advance(game, 20)
-        for site, count in [("fruit", 3), ("forest", 7), ("cave", 3), ("camp", 0)]:
-            dest = next(i for i, n in enumerate(d["nodes"]) if n["kind"] == site)
-            while (at := d["crew"].get("a", {}).get("at", 0)) != dest:
-                play(game, "move", next_stop(d, at, dest))
-            for _ in range(count):
-                play(game, "gather")
-            if site == "forest":
-                play(game, "craft")
-        for _ in range(3):
-            play(game, "build")
-        play(game, "ready")
-        play(game, "ready", who="b")
-        play(game, "depart")
-        self.assertEqual(d["result"], "won")
+    def test_raft_following_the_first_task_wins(self):
+        for crew in (("a",), ("a", "b")):
+            with self.subTest(crew):
+                random.seed(3)
+                game = Raft()
+                game.join(crew)
+                d = game.data
+                seen = set()
+                for _ in range(600):
+                    for uid in crew:
+                        if not d["tasks"]:
+                            break
+                        task = d["tasks"][0]
+                        seen.add(task["key"])
+                        follow(game, task, uid)
+                    if d["result"]:
+                        break
+                    game.data["time"] += 1
+                    game.step()
+                self.assertEqual(d["result"], "won")
+                self.assertLessEqual(
+                    {"build_garden", "ready", "depart", "supply", "cruise"}, seen
+                )
 
-    def test_launch_retry_and_land(self):
-        game = Rocket()
+    def test_raft_collected_wood_stays_until_the_next_drift(self):
+        game = Raft()
+        play(game, "collect", 0)
+        advance(game, 5)
+        self.assertEqual(game.data["nodes"][0]["kind"], "sea")
+        advance(game)
+        self.assertIn("drift", [n["kind"] for n in game.data["nodes"]])
+
+    def test_raft_tasks_cover_the_dead_ends(self):
+        game = Raft()
+        game.join(("a",))
         d = game.data
-        for i in [0, 1, 1, 2]:
-            play(game, "produce", i)
-        advance(game, 12)
-        with self.assertRaises(ValueError):
-            play(game, "engine", 3)
-        for i, part in enumerate(["payload", "tank", "tank", "engine"], 3):
-            play(game, part, i)
-        play(game, "test")
-        for attempt in range(2):
-            for tool in ("fuel", "check", "launch"):
-                play(game, tool)
-            if not attempt:
-                advance(game, 20)
-                self.assertEqual(d["phase"], "retry")
-                continue
-            for _ in range(5):
-                play(game, "west")
-            for _ in range(45):
-                if d["result"]:
-                    break
-                if d["speed"] >= 4:
-                    play(game, "burn", who="b")
-                advance(game)
-        self.assertEqual(d["result"], "won")
+
+        def first():
+            return d["tasks"][0]["key"], d["tasks"][0]["node"]
+
+        d["wood"] = 0
+        game.refresh()
+        self.assertEqual(first(), ("wood", 0))
+        d["wood"] = 1
+        for i in (6, 7, 8):
+            d["nodes"][i]["broken"] = True
+        game.refresh()
+        self.assertEqual(first(), ("repair", 6))
+        for i in (6, 7, 8):
+            d["nodes"][i].update(broken=False, kind="garden")
+        game.refresh()
+        self.assertEqual(first()[0], "extend")
+        game.join(("a", "b"))
+        play(game, "ready")
+        self.assertIn("ready", [task["key"] for task in d["tasks"]])
+
+    def test_raft_never_waits_for_food_that_cannot_come(self):
+        game = Raft()
+        game.join(("a",))
+        d = game.data
+        d.update(sail=True, food=0)
+        d["crew"]["a"]["energy"] = 2
+        for i, kind in ((6, "filter"), (7, "garden"), (8, "stove")):
+            d["nodes"][i]["kind"] = kind
+        d["nodes"][7]["broken"] = True
+        game.refresh()
+        self.assertEqual((d["tasks"][0]["key"], d["tasks"][0]["node"]), ("repair", 7))
+        d["nodes"][7].update(kind="deck", broken=False)
+        game.refresh()
+        self.assertEqual(d["tasks"][0]["key"], "build_garden")
+        d.update(food=2, wood=0)
+        d["nodes"][7]["broken"] = True
+        game.refresh()
+        self.assertEqual((d["tasks"][0]["key"], d["tasks"][0]["node"]), ("feed", 7))
+        follow(game, d["tasks"][0], "a")
+        self.assertEqual(d["crew"]["a"]["energy"], 5)
+
+    def test_raft_guide_leads_out_of_any_state(self):
+        for seed in range(400):
+            with self.subTest(seed):
+                random.seed(seed)
+                game = Raft()
+                crew = ("a", "b")[: 1 + seed % 2]
+                game.join(crew)
+                d = game.data
+                d.update(
+                    sail=random.random() < 0.5,
+                    **{k: random.randint(0, 2) for k in ("wood", "food", "water")},
+                )
+                for p in d["crew"].values():
+                    p["energy"] = random.randint(0, 5)
+                for i in (6, 7, 8):
+                    kind = random.choice(("deck", "filter", "garden", "stove"))
+                    d["nodes"][i].update(kind=kind, broken=random.random() < 0.4)
+                game.refresh()
+                for _ in range(900):
+                    for uid in crew:
+                        if d["tasks"]:
+                            follow(game, d["tasks"][0], uid)
+                    if d["result"]:
+                        break
+                    d["time"] += 1
+                    game.step()
+                self.assertEqual(d["result"], "won")

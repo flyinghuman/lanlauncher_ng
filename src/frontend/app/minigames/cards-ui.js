@@ -6,7 +6,7 @@
   const NODE = typeof module !== "undefined" && module.exports;
   const Controls = NODE ? require("./controls.js") : window.MinigameControls;
   const playSound = (name) => { if (!NODE) window.MinigameSound?.play(name); };
-  const SUIT_SYMBOLS = { C: "♣", S: "♠", H: "♥", D: "♦" };
+  const SUIT_SYMBOLS = { C: "♣", S: "♠", H: "♥", D: "♦", X: "★" };
   const SUIT_NAMES = { C: ["ui.cards_suit_C", "Clubs"], S: ["ui.cards_suit_S", "Spades"], H: ["ui.cards_suit_H", "Hearts"], D: ["ui.cards_suit_D", "Diamonds"] };
   const RANK_NAMES = { T: ["ui.cards_rank_T", "10"], J: ["ui.cards_rank_J", "J"], Q: ["ui.cards_rank_Q", "Q"], K: ["ui.cards_rank_K", "K"], A: ["ui.cards_rank_A", "A"] };
   const STATIC_TEXT = [
@@ -24,6 +24,7 @@
   }
 
   function cardLabel(card, t) {
+    if (card[0] === "X") return `★${t("ui.romme_joker", "Joker")}`;
     return `${SUIT_SYMBOLS[card[0]] || "?"}${rankLabel(card[1], t)}`;
   }
 
@@ -95,8 +96,9 @@
       result.classList.toggle("is-playable", playable);
       result.classList.toggle("is-small", small);
       result.classList.toggle("is-selected", selected);
-      result.append(element("span", rankLabel(card[1], t), "playing-card-rank"), element("span", SUIT_SYMBOLS[card[0]], "playing-card-suit"));
-      result.title = `${suitName(card[0], t)} ${rankLabel(card[1], t)}`;
+      const joker = card[0] === "X";
+      result.append(element("span", joker ? "★" : rankLabel(card[1], t), "playing-card-rank"), element("span", SUIT_SYMBOLS[card[0]], "playing-card-suit"));
+      result.title = joker ? t("ui.romme_joker", "Joker") : `${suitName(card[0], t)} ${rankLabel(card[1], t)}`;
       result.setAttribute("aria-label", result.title);
       if (onClick) {
         result.setAttribute("role", "button");
@@ -227,14 +229,17 @@
         for (const card of mine.hand) hand.append(cardNode(card));
         return;
       }
-      for (const card of mine.hand) {
+      for (const card of GAMES[game].order?.(mine.hand, ui) || mine.hand) {
         const handler = GAMES[game].handClick
           ? () => GAMES[game].handClick(card, helpers())
           : playable.has(card) ? () => maumauPlay(card) : null;
-        hand.append(cardNode(card, {
+        const shown = cardNode(card, {
           playable: playable.has(card) || Boolean(GAMES[game].selectable?.(table().public, mine, card)),
           selected: ui.selected.includes(card), onClick: handler,
-        }));
+        });
+        const extra = GAMES[game].cardClass?.(card, mine);
+        if (extra) shown.classList.add(extra);
+        hand.append(shown);
       }
     }
 
@@ -342,8 +347,12 @@
         tableSounds(previous, shared.table);
         // A new deal or a changed hand clears what was half chosen.
         if (!previous || previous.deal !== shared.table?.deal || previous.status !== shared.table?.status) {
-          Object.assign(ui, { mau: false, wishFor: "", selected: [], ouvert: false, schneider: false, schwarz: false });
+          Object.assign(ui, { mau: false, wishFor: "", selected: [], aside: [], ouvert: false, schneider: false, schwarz: false });
         }
+        // Cards that have left the hand are no longer chosen or set aside.
+        const held = new Set(shared.table?.mine?.hand || []);
+        ui.selected = ui.selected.filter((card) => held.has(card));
+        ui.aside = (ui.aside || []).filter((group) => group.every((card) => held.has(card)));
       } catch (error) {
         ui.message = ctx.partyErrorText(error);
       }

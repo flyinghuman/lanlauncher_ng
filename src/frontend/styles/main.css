@@ -2920,6 +2920,7 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .playing-card.is-playable:hover, .playing-card.is-playable:focus-visible { transform: translateY(-0.4rem); outline: none; }
 .playing-card.is-selected { transform: translateY(-0.7rem); box-shadow: 0 0 0 3px #ffb020, 0 0 16px rgba(255, 176, 32, 0.7); }
 .cards-hand .playing-card:not(.is-playable):not(.is-selected) { filter: brightness(0.82); }
+.cards-side { min-width: 0; overflow-x: auto; }
 .cards-scores { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-bottom: 0.7rem; }
 .cards-scores th, .cards-scores td { padding: 0.15rem 0.3rem; text-align: right; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
 .cards-scores th:first-child, .cards-scores td:first-child { text-align: left; opacity: 0.7; }
@@ -2936,6 +2937,16 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .skat-games { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; flex-basis: 100%; }
 .skat-option { display: inline-flex; align-items: center; gap: 0.25rem; }
 .cards-centre:has(.skat-info) { flex-wrap: wrap; }
+.cards-centre:has(.romme-melds) { flex-wrap: wrap; }
+.romme-piles { display: flex; gap: 1.6rem; align-items: center; justify-content: center; flex-basis: 100%; }
+.romme-melds { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; flex-basis: 100%; max-height: 7.6rem; overflow: auto; }
+.romme-meld { display: flex; gap: 0.12rem; padding: 0.2rem; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; }
+.romme-meld.is-playable { cursor: pointer; border-color: var(--hud-accent, #22e5ff); box-shadow: 0 0 10px rgba(var(--hud-accent-rgb, 34, 229, 255), 0.6); }
+.romme-face { position: absolute; left: 0; right: 0; bottom: 0; font-size: 0.72rem; font-weight: 700; text-align: center; }
+.romme-meld .playing-card.suit-X .playing-card-suit { visibility: hidden; }
+.romme-aside { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; justify-content: center; flex-basis: 100%; }
+.playing-card.suit-X { color: #7a2ec9; }
+.playing-card.is-drawn { outline: 2px dashed #ffb020; outline-offset: 2px; }
 /* Pulseball (LLNG-386) */
 .pulseball-area { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 0.8rem; align-items: start; }
 .pulseball-stage { position: relative; aspect-ratio: 5 / 3; max-height: 68vh; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.35); background: #02040a; overflow: hidden; }
@@ -3059,10 +3070,31 @@ button.is-ready { border-color: var(--accent-2); box-shadow: 0 0 0.6rem color-mi
 /* Shared expedition and network boards */
 .coop-stage { position:relative; width:min(100%, 1100px, max(620px, 98vh)); aspect-ratio:2; margin:auto; container-type:inline-size; }
 .coop-stage canvas { width:100%;height:100%;border-radius:1rem; }
-.coop-stage button[data-site] { position:absolute; transform:translate(-50%,-50%); padding:.55em .7em; color:#f4fafb; background:#142539; border:2px solid #78c9c1; border-radius:1em; box-shadow:0 4px 0 #08132180; white-space:pre-line; max-width:18%; max-height:24%; overflow:auto; font-size:clamp(10px,1.48cqw,18px); font-weight:650; }
+.coop-stage button[data-site] { position:absolute; z-index:2; transform:translate(-50%,-50%); padding:.55em .7em; color:#f4fafb; background:#142539; border:2px solid #78c9c1; border-radius:1em; box-shadow:0 4px 0 #08132180; white-space:pre-line; max-width:18%; max-height:24%; overflow:auto; font-size:clamp(10px,1.48cqw,18px); font-weight:650; }
 .coop-stage button[data-site]:disabled { opacity:.84; }
+.coop-stage button[data-site][hidden] { display:none; }
 .coop-stage.coop-kids button[data-site] { color:#212355; background:#fff1cd; border-color:#ffa5c6; }
 .coop-stage button[data-site].mine, .coop-stage button[data-site]:enabled:hover { outline:3px solid #ffdb75; }
 .coop-stage button[data-site].danger { border-color:#ff7f67; }
 .coop-tools button[aria-pressed=true] { outline:2px solid var(--accent); background:var(--accent); color:#101520; }
+.coop-guide { margin:.4rem 0; padding:.45rem .8rem; min-height:4.6rem; border-left:5px solid #ffdb75; border-radius:.4rem; background:#142539cc; color:#f4fafb; font-variant-numeric:tabular-nums; }
+.coop-guide[hidden] { display:none; }
+.coop-now { font-size:1.15rem; font-weight:700; color:#ffdb75; }
+.coop-then, .coop-voyage { font-size:.82rem; opacity:.85; }
+.coop-tools button.coop-next, .coop-stage button[data-site].coop-next { outline:3px solid #ffdb75; outline-offset:2px; animation:coop-next 1.2s ease-in-out infinite alternate; }
+@keyframes coop-next { to { box-shadow:0 0 1rem .25rem #ffdb75cc; } }
+@media (prefers-reduced-motion:reduce) { .coop-tools button.coop-next, .coop-stage button[data-site].coop-next { animation:none; } }
+.coop-train-list { display:flex; flex-wrap:wrap; gap:.4rem; margin:.4rem 0; }
+.coop-train-list[hidden] { display:none; }
+.coop-train-row { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; padding:.25rem .5rem; border-radius:.4rem; background:#14253999; color:#f4fafb; font-size:.85rem; font-variant-numeric:tabular-nums; }
+.coop-train-row button { padding:.15rem .5rem; font-size:.8rem; }
+.coop-trains { position:absolute; inset:0; pointer-events:none; }
+.coop-train { position:absolute; width:0; height:0; z-index:1; transition:left 1s linear, top 1s linear; }
+.coop-cars { position:absolute; display:flex; align-items:flex-end; gap:.2cqw; translate:-50% -50%; }
+.coop-cars i { display:block; width:3.3cqw; height:2.1cqw; border:.18cqw solid #08131f; border-radius:.3cqw; background:linear-gradient(#0000 18%, #eaf8ff 18% 48%, #0000 48%), currentColor; box-shadow:0 .25cqw 0 #08131f; }
+.coop-cars i.coop-loco { width:3.9cqw; height:2.6cqw; border-radius:.9cqw .9cqw .3cqw .3cqw; }
+.coop-cars i.double { height:3.6cqw; background:linear-gradient(#0000 12%, #eaf8ff 12% 34%, #0000 34% 56%, #eaf8ff 56% 78%, #0000 78%), currentColor; }
+.coop-kids .coop-cars i { border-color:#fff1cd; border-radius:.8cqw; }
+.coop-kids .coop-cars i.coop-loco { border-radius:1.4cqw 1.4cqw .5cqw .5cqw; }
+.coop-load { position:absolute; translate:-50% 1.8cqw; padding:0 .4cqw; border-radius:.4cqw; background:#08131fd9; color:#fff; font-size:clamp(10px,1.35cqw,16px); white-space:nowrap; }
 .coop-status { margin:.6rem 0; font-variant-numeric:tabular-nums; line-height:1.55; }

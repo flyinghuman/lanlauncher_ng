@@ -38,6 +38,17 @@ def next_stop(d, start, end):
     return None
 
 
+def hops(d, start, end):
+    """Number of links between two stops, None without a way."""
+    node, count = start, 0
+    while node != end:
+        node = next_stop(d, node, end)
+        if node is None:
+            return None
+        count += 1
+    return count
+
+
 class Network(Board):
     limit = 12
 
@@ -89,34 +100,183 @@ class Network(Board):
 
 
 class Metro(Network):
+    """Passengers ride trains that visibly run along the lines of their colour."""
+
     key, title = "metrolink", "Metro Link"
+    # Seconds per link for the three speed levels, and what the next level costs.
+    RIDE = (4, 3, 2)
+    SPEED_COST = (6, 10)
+    TRAIN_COST, DOUBLE_COST = 5, 8
+    ENGINE_SEATS, WAGON_SEATS = 4, 6
+    MAX_WAGONS, MAX_TRAINS = 4, 3
 
     def __init__(self):
         super().__init__(
             [dict(x=x, y=y, kind="station", queue=[]) for x, y in SITES[:5]],
-            fleet=[1, 1, 1],
+            convoys=[],
+            depot=0,
             closed=-1,
             rush=False,
             overload=20,
             votes={},
-            bonus=0,
             upgrade="",
+            prices=dict(
+                train=self.TRAIN_COST,
+                speed=list(self.SPEED_COST),
+                double=self.DOUBLE_COST,
+                wagons=self.MAX_WAGONS,
+                trains=self.MAX_TRAINS,
+            ),
         )
 
     def release(self, uid):
         super().release(uid)
         self.data["votes"].pop(uid, None)
 
+    def add_train(self, line, at):
+        d = self.data
+        d["convoys"].append(
+            dict(
+                line=line,
+                at=at,
+                to=at,
+                last=-1,
+                progress=0,
+                duration=self.RIDE[0],
+                wagons=0,
+                speed=0,
+                double=False,
+                seats=self.ENGINE_SEATS,
+                riders=[],
+                seen={},
+            )
+        )
+
+    def of_line(self, line):
+        return [c for c in self.data["convoys"] if c["line"] == line]
+
+    def stops(self, line):
+        """Neighbours of every station on one colour."""
+        result = {}
+        for a, b, colour in self.data["links"]:
+            if colour == LINES[line]:
+                result.setdefault(a, []).append(b)
+                result.setdefault(b, []).append(a)
+        return result
+
+    def unserved(self, line):
+        """Stops of one colour on a segment that none of its trains can reach."""
+        stops = self.stops(line)
+        reached = {c["at"] for c in self.of_line(line) if c["at"] in stops}
+        pending = list(reached)
+        while pending:
+            for n in stops[pending.pop()]:
+                if n not in reached:
+                    reached.add(n)
+                    pending.append(n)
+        return set(stops) - reached
+
     def play(self, uid, tool, i, members):
         d = self.data
-        if tool in ("grant", "capacity"):
+        if tool in ("grant", "wagon"):
             d["votes"][uid] = tool
         elif tool in ("bus0", "bus1", "bus2"):
-            self.pay(cash=5)
-            d["fleet"][int(tool[-1])] += 1
+            line = int(tool[-1])
+            stops = self.stops(line)
+            require(stops and len(self.of_line(line)) < self.MAX_TRAINS)
+            self.pay(cash=self.TRAIN_COST)
+            # A segment without a train first; at an end, so that it runs through all of it.
+            where = self.unserved(line) or stops
+            self.add_train(line, min(where, key=lambda n: (len(stops[n]), n)))
+        elif tool.startswith(("wagon", "speed", "double")):
+            self.improve(tool)
         else:
             require(i >= 0 and tool in (*LINES, "remove", "pin", "preview"))
             self.connect(uid, tool, i)
+            self.settle()
+
+    def improve(self, tool):
+        name = tool.rstrip("0123456789")
+        number = tool[len(name) :]
+        convoys = self.data["convoys"]
+        require(number.isdigit() and int(number) < len(convoys))
+        train = convoys[int(number)]
+        if name == "wagon":
+            require(train["wagons"] < self.MAX_WAGONS)
+            self.pay(depot=1)
+            train["wagons"] += 1
+        elif name == "speed":
+            require(train["speed"] < len(self.SPEED_COST))
+            self.pay(cash=self.SPEED_COST[train["speed"]])
+            # Takes effect on the next link: the train on its way keeps its pace.
+            train["speed"] += 1
+        else:
+            require(name == "double" and not train["double"])
+            self.pay(cash=self.DOUBLE_COST)
+            train["double"] = True
+        per_wagon = self.WAGON_SEATS * (2 if train["double"] else 1)
+        train["seats"] = self.ENGINE_SEATS + train["wagons"] * per_wagon
+
+    def settle(self):
+        """Keep the trains on the track after links were added or removed."""
+        d = self.data
+        for line in range(len(LINES)):
+            stops = self.stops(line)
+            if stops and not self.of_line(line):
+                self.add_train(line, min(stops, key=lambda n: (len(stops[n]), n)))
+        for train in d["convoys"]:
+            stops = self.stops(train["line"])
+            if train["progress"] and train["to"] not in stops.get(train["at"], ()):
+                train.update(to=train["at"], progress=0)
+            if not train["progress"] and stops and train["at"] not in stops:
+                # Its station left the line: on to one that is still part of it.
+                train["at"] = train["to"] = min(stops)
+                train["last"] = -1
+
+    def depart(self, train):
+        """Choose the next stop, let passengers change trains and set off."""
+        d = self.data
+        a = train["at"]
+        ahead = [n for n in self.stops(train["line"]).get(a, []) if n != d["closed"]]
+        if not ahead:
+            return
+        # Turn back only at an end; otherwise the stop not visited for the longest time.
+        ahead = [n for n in ahead if n != train["last"]] or ahead
+        b = min(ahead, key=lambda n: (train["seen"].get(str(n), -1), n))
+        distance = {}
+
+        def closer(dest):
+            if dest not in distance:
+                here = hops(d, a, dest)
+                there = hops(d, b, dest)
+                distance[dest] = there is not None and (here is None or there < here)
+            return distance[dest]
+
+        node = d["nodes"][a]
+        if a != d["closed"]:
+            node["queue"] += [v for v in train["riders"] if not closer(v)]
+            train["riders"] = [v for v in train["riders"] if closer(v)]
+            waiting = []
+            for dest in node["queue"]:
+                if closer(dest) and len(train["riders"]) < train["seats"]:
+                    train["riders"].append(dest)
+                else:
+                    if closer(dest):
+                        node["delay"] = "full"
+                    waiting.append(dest)
+            node["queue"] = waiting
+        train.update(to=b, duration=self.RIDE[train["speed"]], progress=1)
+
+    def arrive(self, train):
+        d = self.data
+        train.update(last=train["at"], at=train["to"], progress=0)
+        train["seen"][str(train["at"])] = d["time"]
+        for dest in train["riders"]:
+            if dest == train["at"]:
+                d["score"] += 1
+                if d["score"] % 8 == 0:
+                    d["cash"] += 1
+        train["riders"] = [v for v in train["riders"] if v != train["at"]]
 
     def step(self):
         self.expire()
@@ -127,159 +287,47 @@ class Metro(Network):
             x, y = SITES[len(nodes)]
             nodes.append(dict(x=x, y=y, kind="station", queue=[]))
         if t % 60 == 0:
+            d["depot"] += 1
             votes = list(d["votes"].values())
             d["upgrade"] = (
-                "capacity"
-                if votes.count("capacity") > votes.count("grant")
-                else "grant"
+                "wagon" if votes.count("wagon") > votes.count("grant") else "grant"
             )
-            if d["upgrade"] == "capacity":
-                d["bonus"] += 1
+            if d["upgrade"] == "wagon":
+                d["depot"] += 1
             else:
                 d["cash"] += 10
             d["votes"].clear()
         d["closed"] = t // 60 % len(nodes) if t % 60 >= 54 else -1
         d["rush"] = 35 <= t % 60 < 50
-        if t % 4 == 0:
+        if t % 5 == 0:
             for a, node in enumerate(nodes):
-                node["queue"] += [(a + 1 + t // 4 % (len(nodes) - 1)) % len(nodes)] * (
+                node["queue"] += [(a + 1 + t // 5 % (len(nodes) - 1)) % len(nodes)] * (
                     2 if d["rush"] else 1
                 )
-        if t % 2 == 0:
-            seats = {
-                tuple(sorted((a, b))): d["fleet"][LINES.index(line)] + d["bonus"]
-                for a, b, line in d["links"]
-            }
-            arrivals = [[] for _ in nodes]
-            for a, node in enumerate(nodes):
-                node["delay"] = ""
-                for dest in node["queue"]:
-                    b = next_stop(d, a, dest) if a != d["closed"] else None
-                    if b is None or not seats[tuple(sorted((a, b)))]:
-                        node["delay"] = "unlinked" if b is None else "full"
-                        arrivals[a].append(dest)
-                    else:
-                        seats[tuple(sorted((a, b)))] -= 1
-                        if [a, b] not in d["traffic"]:
-                            d["traffic"].append([a, b])
-                        if b == dest:
-                            d["score"] += 1
-                            if d["score"] % 8 == 0:
-                                d["cash"] += 1
-                        else:
-                            arrivals[b].append(dest)
-            for node, q in zip(nodes, arrivals):
-                node["queue"] = q
+        for node in nodes:
+            node["delay"] = ""
+        for train in d["convoys"]:
+            if not train["progress"]:
+                self.depart(train)
+            elif train["progress"] < train["duration"]:
+                train["progress"] += 1
+            # One tick at the station before leaving again, so the arrival is seen.
+            if train["progress"] >= train["duration"]:
+                self.arrive(train)
+        lines = [(self.stops(i), self.unserved(i)) for i in range(len(LINES))]
+        for a, node in enumerate(nodes):
+            if any(hops(d, a, dest) is None for dest in set(node["queue"])):
+                node["delay"] = "unlinked"
+            elif (
+                node["queue"]
+                and any(a in stops for stops, _ in lines)
+                and all(a in unserved for stops, unserved in lines if a in stops)
+            ):
+                node["delay"] = "notrain"
         d["overload"] = (
             d["overload"] - 1 if max(len(n["queue"]) for n in nodes) >= 18 else 20
         )
         if d["score"] >= 140:
             d["result"] = "won"
         elif not d["overload"]:
-            d["result"] = "lost"
-
-
-class Trains(Network):
-    key, title = "tinytrains", "Tiny Trains"
-
-    def __init__(self):
-        kinds = "forest yard mill yard yard factory yard town"
-        super().__init__(
-            [
-                dict(x=x, y=y, kind=k, stock=0, level=1, signal=False)
-                for (x, y), k in zip(SITES, kinds.split())
-            ],
-            trains=[],
-            switches={},
-            orders=0,
-            waits=0,
-            deadline=240,
-        )
-
-    def play(self, uid, tool, i, members):
-        require(i >= 0)
-        d = self.data
-        n = d["nodes"][i]
-        if tool == "switch":
-            exits = sorted(b if a == i else a for a, b, _ in d["links"] if i in (a, b))
-            require(len(exits) >= 2)
-            options = [-1, *exits]
-            current = d["switches"].get(str(i), -1)
-            d["switches"][str(i)] = options[(options.index(current) + 1) % len(options)]
-        elif tool == "signal":
-            n["signal"] = not n["signal"]
-        elif tool == "upgrade":
-            self.pay(cash=3)
-            n["level"] += 1
-        elif tool == "train":
-            require(n["kind"] in ("forest", "mill", "factory") and len(d["trains"]) < 9)
-            self.pay(cash=3)
-            d["trains"].append(
-                dict(
-                    number=len(d["trains"]) + 1,
-                    at=i,
-                    source=i,
-                    target={0: 2, 2: 5, 5: 7}[i],
-                    load=0,
-                    blocked=False,
-                )
-            )
-        elif tool == "depot":
-            require(n["kind"] == "yard")
-            self.pay(cash=2)
-            n["kind"] = "depot"
-            n["level"] = 3
-        else:
-            require(tool in ("track", "remove", "pin", "preview"))
-            self.connect(uid, tool, i)
-            if tool == "remove":
-                for key, exit_node in list(d["switches"].items()):
-                    if not any(int(key) in e and exit_node in e for e in d["links"]):
-                        del d["switches"][key]
-
-    def step(self):
-        self.expire()
-        d = self.data
-        nodes = d["nodes"]
-        if d["time"] % 2 == 0:
-            nodes[0]["stock"] = min(20, nodes[0]["stock"] + 1)
-            reserved = set()
-            for train in d["trains"]:
-                a = train["at"]
-                n = nodes[a]
-                train["blocked"] = False
-                if a == train["target"] and train["load"]:
-                    n["stock"] += train["load"]
-                    d["cash"] += train["load"]
-                    if a == 7:
-                        d["score"] += train["load"]
-                    train["load"] = 0
-                if a == train["source"] and not train["load"]:
-                    train["load"] = min(n["stock"], n["level"] + 1)
-                    n["stock"] -= train["load"]
-                    if not train["load"]:
-                        continue
-                b = next_stop(
-                    d, a, train["target"] if train["load"] else train["source"]
-                )
-                manual = d["switches"].get(str(a), -1)
-                if manual >= 0 and train["load"]:
-                    b = manual
-                if (
-                    b is None
-                    or nodes[b]["signal"]
-                    or (b, a) in reserved
-                    or (a, b) in reserved
-                    or sum(y == b for _, y in reserved) >= nodes[b]["level"]
-                ):
-                    d["waits"] += 1
-                    train["blocked"] = True
-                    continue
-                reserved.add((a, b))
-                train["at"] = b
-                d["traffic"].append([a, b])
-        d["orders"] = sum(d["score"] >= goal for goal in (5, 12, 20))
-        if d["score"] >= 20:
-            d["result"] = "won"
-        elif d["time"] >= d["deadline"]:
             d["result"] = "lost"

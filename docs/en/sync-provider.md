@@ -557,48 +557,28 @@ Open a room and start alone or together. Join at any time, including after a dis
 
 ![Metro Link](../assets/screenshots/en/party-metrolink.webp)
 
-Everyone can edit the whole network. Each link costs two credits. A dashed preview shows teammates your proposed route. The starting point stays reserved for twelve seconds. Flag bottlenecks with a pin. The number after the station symbol counts passengers waiting. The arrow shows the next destination. Hover to see all destinations. Connect missing routes and buy extra vehicles in the matching colour for five credits when lines fill up.
+Everybody may edit the whole network. Every link costs two credits. A dashed preview shows the others the planned target, and the start stays reserved for twelve seconds. Mark bottlenecks with a flag. The number after the station symbol counts people waiting, the arrow shows the next destination. Hover a stop to see all destinations. If there is no way, connect the stations.
 
-Carry 140 passengers. When 18 or more wait at one stop, bring all queues below 18 within 20 seconds. Each game week (60 seconds) includes rush hour and a closure. Vote for funds or more seats across all lines. A tie awards funds.
+- **Trains:** As soon as a colour has its first link, a train runs there. It takes four seconds per link, turns back only at an end and at a junction takes the way it has not used for the longest time. More trains cost five credits, at most three per colour. A separate segment of the same colour needs its own train: it shows **No train**, and the next train bought in that colour runs there.
+- **Riding:** Passengers board if the next stop brings them closer to their destination, otherwise they change trains. The number at a train shows load and seats: the engine carries four people, every wagon six.
+- **Wagons:** After every game week (60 seconds) a spare wagon is ready. Attach it with **+ Wagon** in the train list, at most four per train.
+- **Upgrades per train:** **Faster** cuts the ride to three seconds (6 credits), then two (10 credits). **Double deck** (8 credits) doubles the seats of all wagons of the train, including ones attached later.
+- **Rebuilding:** If you remove the link a train is on, it returns with its passengers to the last stop.
 
-##### Whiteout Valley
-
-![Whiteout Valley](../assets/screenshots/en/party-whiteoutvalley.webp)
-
-The host chooses a goal for one to eight players. Survive five minutes in **Five-day winter**. In **Radio expedition**, repair the radio three times within the same time limit. Each repair needs one part from the wreck, two wood and one coal. Pickup arrives 30 seconds after the last repair. Gather around the fire on tile 8. You win once pickup has arrived and everyone is back. **Play again** keeps the goal. **Reset** returns to the choice.
-
-- **Move** one tile horizontally or vertically. **Gather** brings three wood in a forest, two coal at a mine, four food at a lake or one part at the wreck during the expedition. Everyone shares supplies.
-- **Warmth** (♨) falls faster at night and in storms. Orange tiles restore warmth. Hover over a heat source to see which tiles it reaches. During storms the fire loses its upwind tile. Heaters still warm all four neighbours. **Add fuel** uses one coal for 60 seconds or, if none is left, one wood for 25 seconds.
-- On your snow tile build a shelter against cold, a heater or a kitchen. Select **Meal** and an occupied tile to restore warmth and energy (⚡) to everyone there who needs it. Each portion costs one food.
-- Anyone out of warmth or energy needs help. Move to their tile, select **Carry** and click a warm destination. They will recover there. If the entire team is exhausted, the round ends.
-
-In kids mode the valley hosts a winter festival. Bring snowmen cocoa and use gifts to build the concert stage. Tile numbers, costs and times stay the same on every device.
-
-##### Tiny Trains
-
-![Tiny Trains](../assets/screenshots/en/party-tinytrains.webp)
-
-Connect forest, mill, factory and town (1 → 3 → 6 → 8). Use **Train** on each of the first three suppliers. Trains shuttle automatically. The train number precedes the load and the arrow points to its destination. Cycle a switch through exits for loaded trains and back to automatic routing. Red signals block entry. Depots allow more simultaneous arrivals. Upgrading a source increases carrying capacity. Meet the three delivery targets at 5, 12 and 20 total loads within 240 seconds.
+Carry 140 passengers. If 18 or more wait at one stop, you have 20 seconds to bring every queue below 18. Every game week has a rush hour and a closure; trains do not call at a closed stop. Vote for extra money or an extra wagon. A tie gives money.
 
 ##### Raft Colony
 
 ![Raft Colony](../assets/screenshots/en/party-raftcolony.webp)
 
-Collect driftwood and extend the raft beside a deck tile. Gardens and filters supply food and water every ten seconds. Build a stove and use **Meal** on a crew tile to restore everyone there for one food and one water. Move one square horizontally or vertically. Recycle spare installations to recover wood.
+Sail 300 miles, stopping at three islands. The yellow box above the raft says what to do **now** and what comes next; the matching tile and button glow.
 
-Everyone marks ready before each departure. Follow the wind, balance the deck and repair storm damage. Resupply once at each island at 100 and 200 miles. Reach the harbour at 300 miles.
+- **At the dock:** Build a planter (gives food), a filter (gives water) and a stove, 2 wood each. Pick the building button and click an empty deck tile. Then everybody presses **Ready** and one person presses **Set sail**.
+- **Do it** handles whatever the clicked tile needs: salvage driftwood (+2 wood), repair storm damage (1 wood), feed an exhausted crew there (1 food + 1 water, needs the stove) or walk to a neighbouring tile.
+- **At sea:** Use **← West** and **East →** to set the sail to the wind (+2 speed). Every damaged tile and a lopsided deck slow you down. The box shows what the speed is made of and when wind and storm change. Every twelve seconds of sailing costs each person one energy point (⚡); with no energy left at all, the raft stops.
+- **At the islands** (100 and 200 miles) you can fetch **Supplies** once. Then everybody gets ready again.
 
-##### Island Zero
-
-![Island Zero](../assets/screenshots/en/party-islandzero.webp)
-
-Click neighbouring sites to explore and reveal shared resources. Gather fruit for food and wood at the beach or forest. Craft tools with two wood to mine ore at the reef and cave. Orange trails warn of closures, turquoise marks alternatives. Anyone trapped returns to camp. Build three sections there for four wood and two ore each. Once everyone is ready at camp, depart before the 180 seconds run out.
-
-##### Rocket Factory
-
-![Rocket Factory](../assets/screenshots/en/party-rocketfactory.webp)
-
-Order one payload, two tanks and an engine on the left. One part finishes every three seconds. Choose a part and click a matching socket on the right. Test the engine, refuel, check and launch. Anyone can take over any task. Steer west or east in steps of five. Brake at speed four to counter acceleration. Land at speed four or less within four units of the pad centre. After a miss, refuel, check and launch again.
+**Build deck** (1 wood) makes room or counters a list, **Take apart** returns the wood of a building.
 
 #### Card games
 
@@ -630,6 +610,20 @@ Exactly three seats (fill with bots), international Skat rules, four-colour card
 4. **Tricks:** forehand leads; follow suit (in suit games and grand the jacks belong to the trumps). The declarer needs 61 of 120 points, the skat counts for the declarer; in null the declarer must not take a single trick.
 
 The game value is base value × (matadors with/without + 1 game + hand + schneider + schneider announced + schwarz + schwarz announced + ouvert). If it stays below the bid, the game is overbid and lost, with the smallest multiple of the base value that reaches the bid. The score sheet adds the value of a won game and subtracts twice the value of a lost one. Hover over a row to see what was played.
+
+##### Rommé
+
+![Rommé table with melds laid out](../assets/screenshots/en/party-romme.webp)
+
+2 to 6 players, two decks of 52 cards and six jokers, 13 cards each. A turn: **draw**, meld, **discard**. The status line names the next step.
+
+- **Draw:** from the stock or the top discard (not discard it again right away).
+- **Melds:** a set of 3–4 cards of one rank in different suits, or a run of at least 3 cards of one suit. The ace counts low (A-2-3, 1 point) or high (Q-K-A, 11 points). Jokers fill gaps, but a meld never holds more jokers than real cards, and a run never two side by side.
+- **First meld:** at least 40 points, possibly from several groups. Click the cards, **Set group aside**, then **Meld**; the buttons show the points.
+- **After that:** choose a card and click a meld on the table to **add** it, or to **swap** a joker for the card it stands for. A joker leaves a set only once the set is complete with four cards.
+- **End:** whoever has melded and added everything and **discards the last card** wins; a joker may only be discarded when nothing else is left. The others score their hands as penalty points (2–10 face value, picture 10, ace 11, joker 20). Going out in one turn without having melded before (**Hand-Rommé**) doubles them. When the stock is empty the discards are reshuffled; after the third time the deal is counted as it stands.
+
+The rules follow the Rommé order of the German Skat association. Simplified are the scoring (penalty points instead of game points, no Super-Rommé), the reshuffle of an empty stock, and that a swapped joker need not be played at once.
 
 ### Seat plan
 

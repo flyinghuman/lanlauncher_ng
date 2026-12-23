@@ -59,6 +59,18 @@ _ACT = (
     "const act=(type,payload={})=>fetch('/party/action',{method:'POST',headers:{'Content-Type':'application/json'},"
     "body:JSON.stringify({type,payload})}).then(r=>r.json()).then(j=>j.result);"
 )
+# Metro Link: the first wagon arrives after a game week; attach it and show the running trains.
+_LATER = {
+    "metrolink": (
+        "await new Promise(r=>setTimeout(r,62000));"
+        "for(const tool of ['wagon0','double0','speed1','bus0']) await act('metrolink.play',{...p,tool,node:-1});"
+        "for(const [tool,node] of [['pink',4],['pink',5],['gold',2],['gold',6]])"
+        " await act('metrolink.play',{...p,tool,node});"
+        "await new Promise(r=>setTimeout(r,3500));"
+        "for(let i=0;i<300;i++){const c=(await act('metrolink.state')).round.board.convoys[0];"
+        "if(c.progress===1&&c.duration>2)break;await new Promise(r=>setTimeout(r,100));}"
+    ),
+}
 _SETTINGS = _TAB.format(tab="settings") + "document.getElementById('settings-nav-{category}').click();"
 
 # name -> (JavaScript run before the shot, settle time in seconds)
@@ -180,15 +192,11 @@ SHOTS: dict[str, tuple[str, float]] = {
             f"const g='{game}', s=await act(g+'.state'), p={{round:s.round.id,room:s.room}};"
             "await act(g+'.start',p);"
             f"for(const [tool,node] of {moves!r}) await act(g+'.play',{{...p,tool,node}});"
-            + _MINIGAME.format(game=game), 1.4
+            + _MINIGAME.format(game=game) + _LATER.get(game, ""), 1.4
         )
         for game, moves in {
             "metrolink": [["blue", 0], ["blue", 1], ["gold", 1], ["gold", 2], ["pink", 2], ["pink", 4], ["blue", 3], ["blue", 2]],
-            "tinytrains": [["track", 0], ["track", 2], ["track", 2], ["track", 5], ["track", 5], ["track", 7], ["train", 0], ["train", 2], ["train", 5]],
-            "raftcolony": [["filter", 6], ["garden", 7], ["stove", 8]],
-            "islandzero": [["move", 1], ["move", 3], ["move", 4], ["move", 6]],
-            "rocketfactory": [["produce", 0], ["produce", 1], ["produce", 2]],
-            "whiteoutvalley": [["move", 6], ["kitchen", -1]],
+            "raftcolony": [["filter", 6], ["garden", 7]],
         }.items()
     },
     "party-swarmwatch": (
@@ -270,6 +278,24 @@ SHOTS: dict[str, tuple[str, float]] = {
         "for(let i=0;i<2;i++) await act('cards.add_bot',{game:'maumau',table:tid});"
         "await act('cards.start',{game:'maumau',table:tid});",
         4.0,
+    ),
+    # Rommé with three bots: the host draws and discards until the bots have melded.
+    "party-romme": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="cards") + _ACT +
+        "document.querySelector('[data-cards-game=\"romme\"]').click();"
+        "await act('cards.create',{game:'romme'});"
+        "const tid=(await act('cards.state',{game:'romme'})).table.id;"
+        "for(let i=0;i<3;i++) await act('cards.add_bot',{game:'romme',table:tid});"
+        "await act('cards.start',{game:'romme',table:tid});"
+        "const go=m=>act('cards.move',{game:'romme',table:tid,move:m});"
+        "for(let i=0;i<600;i++){await new Promise(z=>setTimeout(z,200));"
+        "const tb=(await act('cards.state',{game:'romme'})).table;const p=tb.public;"
+        "if(tb.status==='finished'){await act('cards.next',{game:'romme',table:tid});continue;}"
+        "if(p.turn!==tb.my_seat)continue;"
+        "if(p.phase==='draw'){if(p.melds.length>3)break;await go({type:'draw'});continue;}"
+        "await go({type:'discard',card:tb.mine.drawn||tb.mine.hand[0]});}"
+        "await new Promise(r=>setTimeout(r,600));",
+        0.6,
     ),
     # Skat with two bots: the host passes in the bidding, a bot plays, and the
     # shot waits until the host has to play a card in the middle of a trick.
@@ -452,7 +478,7 @@ def is_current() -> bool:
 class DevTools:
     """Minimal DevTools protocol client over a raw WebSocket (RFC 6455, client side)."""
 
-    def __init__(self, ws_url: str, timeout: float = 30.0) -> None:
+    def __init__(self, ws_url: str, timeout: float = 90.0) -> None:
         rest = ws_url.split("://", 1)[1]
         hostport, _, path = rest.partition("/")
         host, _, port = hostport.partition(":")

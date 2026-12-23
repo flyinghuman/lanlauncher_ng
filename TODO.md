@@ -166,3 +166,7 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-576 Run engine tests, fuel the rocket and coordinate launch checks. Allow roles to change hands and a solo player to complete every check.
 - [x] LLNG-577 Coordinate steering, thrust and landing on a lunar mission. Show fuel, approach speed and landing targets and allow a retry after a missed landing.
 - [x] LLNG-578 Kids mode shows a toy rocket, friendly aliens and biscuit planets. Use gentle retry effects and retain all instrument markings.
+- [x] LLNG-582 Add Rommé (German rules, 2 to 6 players, bots) to the card games.
+- [x] LLNG-580 Remove the minigames Tiny Trains, Island Zero, Rocket Factory and Whiteout Valley completely.
+- [x] LLNG-581 Raft Colony: make clear what to do (task guide with highlighted tile and button, one tool for field work, only fitting buttons, prices and effects shown, speed explained) and keep salvaged driftwood gone.
+- [x] LLNG-579 Metro Link: trains visibly run along the lines, take weekly wagons (up to four each) and carry riders by engine and wagon capacity; speed and double-deck upgrades per train can be bought.

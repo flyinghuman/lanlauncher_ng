@@ -557,48 +557,28 @@ Wer während einer Welle dazukommt, schaut zu und steigt mit der nächsten Auswa
 
 ![Metro Link](../assets/screenshots/de/party-metrolink.webp)
 
-Alle dürfen das gesamte Netz bearbeiten. Jede Verbindung kostet zwei Münzen. Eine gestrichelte Vorschau zeigt den anderen das geplante Ziel, der Startpunkt bleibt zwölf Sekunden reserviert. Markiert Engpässe mit einer Fahne. Die Zahl nach dem Stationssymbol zählt Wartende, der Pfeil zeigt das nächste Ziel. Mit der Maus über dem Halt seht ihr alle Ziele. Fehlt ein Weg, verbindet die Stationen. Bei voller Linie kauft für fünf Münzen ein zusätzliches Fahrzeug der passenden Farbe.
+Alle dürfen das gesamte Netz bearbeiten. Jede Verbindung kostet zwei Münzen. Eine gestrichelte Vorschau zeigt den anderen das geplante Ziel, der Startpunkt bleibt zwölf Sekunden reserviert. Markiert Engpässe mit einer Fahne. Die Zahl nach dem Stationssymbol zählt Wartende, der Pfeil zeigt das nächste Ziel. Mit der Maus über dem Halt seht ihr alle Ziele. Fehlt ein Weg, verbindet die Stationen.
 
-Befördert 140 Fahrgäste. Warten mindestens 18 an einem Halt, habt ihr 20 Sekunden, um alle Schlangen unter 18 zu bringen. In jeder Spielwoche (60 Sekunden) gibt es eine Stoßzeit und eine Sperrung. Stimmt für zusätzliches Geld oder mehr Plätze auf allen Linien. Bei Gleichstand gibt es Geld.
+- **Züge:** Sobald eine Farbe ihre erste Verbindung hat, fährt dort ein Zug. Er braucht vier Sekunden je Strecke, kehrt nur an Endhalten um und wählt an Abzweigen den Weg, den er am längsten nicht gefahren ist. Weitere Züge kosten fünf Münzen, höchstens drei je Farbe. Ein getrennter Abschnitt derselben Farbe braucht einen eigenen Zug: Dort steht **Kein Zug**, und der nächste gekaufte Zug dieser Farbe fährt auf ihm.
+- **Mitfahren:** Fahrgäste steigen ein, wenn der nächste Halt sie ihrem Ziel näher bringt, sonst steigen sie um. Die Zahl am Zug zeigt Belegung und Plätze: Die Lok nimmt vier Personen mit, jeder Waggon sechs.
+- **Waggons:** Nach jeder Spielwoche (60 Sekunden) steht ein freier Waggon bereit. Hängt ihn in der Zugliste mit **+ Waggon** an, höchstens vier je Zug.
+- **Upgrades je Zug:** **Schneller** senkt die Fahrzeit auf drei Sekunden (6 Münzen), dann auf zwei (10 Münzen). **Doppelstock** (8 Münzen) verdoppelt die Plätze aller Waggons des Zuges, auch später angehängter.
+- **Umbauen:** Entfernt ihr die befahrene Verbindung, kehrt der Zug mit seinen Fahrgästen zum letzten Halt zurück.
 
-##### Whiteout Valley
-
-![Whiteout Valley](../assets/screenshots/de/party-whiteoutvalley.webp)
-
-Die Spielleitung wählt beim Start ein Ziel für ein bis acht Personen. **Fünf Wintertage** dauert fünf Minuten. Haltet bis zum Ende durch. In der **Funkmission** braucht ihr vor Ablauf derselben Zeit drei Reparaturen an der Funkstation. Jede kostet ein Teil vom Wrack, zwei Holz und eine Kohle. Nach dem letzten Schritt kommt die Abholung in 30 Sekunden. Versammelt euch am Feuer auf Feld 8. Die Gruppe gewinnt, sobald die Abholung da ist und alle zurück sind. **Noch einmal** behält das Ziel. **Zurücksetzen** führt zur Auswahl.
-
-- **Gehen** bewegt dich auf ein waagerecht oder senkrecht benachbartes Feld. **Sammeln** bringt im Wald drei Holz, in der Mine zwei Kohle, am See vier Essen und in der Funkmission am Wrack ein Teil. Alle teilen die Vorräte.
-- **Wärme** (♨) sinkt bei Nacht und Sturm schneller. Orange Felder wärmen. Zeige auf eine Wärmequelle, um ihre Feldnummern zu sehen. Bei Sturm kühlt das Feld auf der Windseite des Feuers aus. Ein Ofen wärmt weiter in alle vier Richtungen. **Nachlegen** verbraucht zuerst eine Kohle für 60 Sekunden, sonst ein Holz für 25 Sekunden.
-- Baue auf deinem Schneefeld eine Hütte gegen Kälte, einen Ofen oder eine Küche. **Essen** und ein besetztes Feld versorgen dort alle Bedürftigen mit Wärme und Energie (⚡). Jede Portion kostet einen Vorrat.
-- Wer keine Wärme oder Energie mehr hat, braucht Hilfe. Geh auf das Feld der Person, wähle **Tragen** und klicke auf ein warmes Ziel. Dort erholt sie sich. Ist die ganze Gruppe erschöpft, endet die Runde.
-
-Im Kindermodus wird das Tal zum Winterfest. Ihr bringt Schneemännern Kakao und baut mit Geschenken die Konzertbühne auf. Feldnummern, Kosten und Zeiten sind auf allen Geräten gleich.
-
-##### Tiny Trains
-
-![Tiny Trains](../assets/screenshots/de/party-tinytrains.webp)
-
-Verbindet Wald, Sägewerk, Fabrik und Stadt (1 → 3 → 6 → 8). Klickt mit **Zug** auf jeden der drei Lieferanten. Die Züge pendeln selbstständig. Die Zugnummer steht vor der Ladung, der Pfeil nennt das Ziel. Weichen schalten beladene Züge der Reihe nach auf einen Ausgang und dann zurück auf automatische Wegwahl. Rote Signale sperren die Einfahrt. Ein Depot erlaubt mehr gleichzeitige Einfahrten, ein Ausbau an der Quelle erhöht die Ladekapazität. Schafft die drei Lieferziele bei insgesamt 5, 12 und 20 Ladungen in 240 Sekunden.
+Befördert 140 Fahrgäste. Warten mindestens 18 an einem Halt, habt ihr 20 Sekunden, um alle Schlangen unter 18 zu bringen. In jeder Spielwoche gibt es eine Stoßzeit und eine Sperrung; gesperrte Halte fahren die Züge nicht an. Stimmt für zusätzliches Geld oder einen Extra-Waggon. Bei Gleichstand gibt es Geld.
 
 ##### Raft Colony
 
 ![Raft Colony](../assets/screenshots/de/party-raftcolony.webp)
 
-Bergt Treibholz und erweitert das Floß neben einem Deckfeld. Beet und Filter liefern alle zehn Sekunden Vorräte. Baut einen Herd und klickt mit **Essen** auf ein besetztes Feld, um dort mit je einer Portion und Wasser alle zu stärken. Geht ein Feld waagerecht oder senkrecht. Zerlegt überzählige Anlagen, um Holz zurückzugewinnen.
+Segelt 300 Meilen mit Halt an drei Inseln. Der gelbe Kasten über dem Floß sagt, was **jetzt** dran ist und was danach kommt; das passende Feld und der passende Knopf leuchten.
 
-Vor jeder Abfahrt melden sich alle bereit. Steuert mit dem Wind, baut gleichmäßig und repariert Sturmschäden. Bei 100 und 200 Meilen gibt es einmalig Nachschub, bei 300 erreicht ihr den Hafen.
+- **Am Steg:** Baut Beet (liefert Essen), Filter (liefert Wasser) und Herd, je 2 Holz. Dafür den Bau-Knopf wählen und ein freies Deckfeld anklicken. Dann drücken alle **Bereit**, und eine Person drückt **Ablegen**.
+- **Anpacken** erledigt, was das angeklickte Feld braucht: Treibholz bergen (+2 Holz), Sturmschaden reparieren (1 Holz), erschöpfte Crew dort versorgen (1 Essen + 1 Wasser, braucht den Herd) oder auf ein Nachbarfeld gehen.
+- **Auf See:** Stellt mit **← West** und **Ost →** das Segel in Windrichtung (+2 Tempo). Jedes beschädigte Feld und ein schief gebautes Deck bremsen. Der Kasten zeigt, woraus sich das Tempo zusammensetzt und wann Wind und Sturm wechseln. Alle zwölf Sekunden kostet die Fahrt jede Person einen Energiepunkt (⚡); hat niemand mehr Energie, steht das Floß.
+- **An den Inseln** (100 und 200 Meilen) gibt es einmalig **Nachschub**. Danach melden sich wieder alle bereit.
 
-##### Island Zero
-
-![Island Zero](../assets/screenshots/de/party-islandzero.webp)
-
-Klickt auf benachbarte Orte, um Wege und Rohstoffe zu entdecken. Sammelt Obst für Proviant und Holz am Strand oder im Wald. Baut aus zwei Holz Werkzeug für Erz in Höhle und Riff. Orange Wege warnen vor einer Sperrung, türkis markiert die Alternativen. Wer eingeschlossen wird, kehrt ins Lager zurück. Baut dort drei Teile für je vier Holz und zwei Erz. Sobald alle im Lager bereit sind, legt vor Ablauf der 180 Sekunden ab.
-
-##### Rocket Factory
-
-![Rocket Factory](../assets/screenshots/de/party-rocketfactory.webp)
-
-Bestellt links eine Nutzlast, zwei Tanks und einen Antrieb. Alle drei Sekunden wird ein Teil fertig. Wählt das Bauteil und klickt rechts auf einen passenden Platz. Testet den Antrieb, tankt, prüft und startet. Jeder kann jederzeit eine andere Aufgabe übernehmen. Steuert mit West und Ost in Fünferschritten. Bremst bei Tempo vier, um die Beschleunigung auszugleichen. Die Landung gelingt bei höchstens Tempo vier und maximal vier Einheiten seitlichem Abstand. Nach einem Fehlversuch erneut tanken, prüfen und starten.
+**Deck bauen** (1 Holz) schafft Platz oder gleicht eine Schieflage aus, **Zerlegen** gibt das Holz einer Anlage zurück.
 
 #### Kartenspiele
 
@@ -630,6 +610,20 @@ Genau drei Plätze (mit Bots auffüllbar), Internationale Skatordnung, Turnierbi
 4. **Stiche:** Vorhand spielt aus; es muss bedient werden (bei Farbspielen und Grand gehören die Buben zu den Trümpfen). Der Alleinspieler braucht 61 von 120 Augen, der Skat zählt für ihn; beim Null darf er keinen einzigen Stich machen.
 
 Der Spielwert ist Grundwert × (Spitzen mit/ohne + 1 Spiel + Hand + Schneider + Schneider angesagt + Schwarz + Schwarz angesagt + ouvert). Bleibt er unter dem Reizwert, ist das Spiel überreizt und verloren, und zwar mit dem kleinsten Vielfachen des Grundwerts, das den Reizwert erreicht. Die Spielliste zählt ein gewonnenes Spiel mit seinem Wert und ein verlorenes mit dem doppelten Wert negativ. Beim Zeigen auf eine Zeile steht dort, was gespielt wurde.
+
+##### Rommé
+
+![Rommé-Tisch mit ausgelegten Meldungen](../assets/screenshots/de/party-romme.webp)
+
+2 bis 6 Spieler, zwei Blätter mit 52 Karten und sechs Joker, je 13 auf die Hand. Ein Zug: **ziehen**, auslegen, **abwerfen**. Die Statuszeile nennt den nächsten Schritt.
+
+- **Ziehen:** vom Stapel oder die oberste Karte der Ablage (nicht gleich wieder abwerfen).
+- **Meldungen:** ein Satz aus 3–4 Karten eines Werts in verschiedenen Farben oder eine Folge aus mindestens 3 Karten einer Farbe. Das Ass zählt unten (A-2-3, 1 Auge) oder oben (D-K-A, 11 Augen). Joker füllen Lücken, aber nie mehr Joker als echte Karten in einer Meldung und in einer Folge nie zwei nebeneinander.
+- **Erstmeldung:** mindestens 40 Augen, auch aus mehreren Gruppen. Karten anklicken, **Gruppe vormerken**, dann **Auslegen**; die Knöpfe zeigen die Augen.
+- **Danach:** Wähle eine Karte und klicke eine Meldung auf dem Tisch an, um **anzulegen** oder einen Joker gegen die Karte zu **tauschen**, die er darstellt. Aus einem Satz wird der Joker erst frei, wenn der Satz mit vier Karten voll ist.
+- **Ende:** Wer alle Karten ausgelegt und angelegt hat und die **letzte abwirft**, gewinnt; einen Joker darf man nur abwerfen, wenn nichts anderes bleibt. Die anderen schreiben ihre Handkarten als Strafpunkte auf (2–10 Augenwert, Bild 10, Ass 11, Joker 20). Wer in einem Zug fertig wird, ohne vorher gemeldet zu haben (**Hand-Rommé**), verdoppelt sie. Ist der Stapel leer, wird die Ablage neu gemischt; nach dem dritten Mal wird das Spiel so gewertet.
+
+Grundlage ist die Rommé-Ordnung des Deutschen Skatverbands. Vereinfacht sind die Abrechnung (Strafpunkte statt Wertungspunkte, kein Super-Rommé), das Neumischen bei leerem Stapel und dass ein getauschter Joker nicht sofort wieder gelegt werden muss.
 
 ### Sitzplan
 

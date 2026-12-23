@@ -1,7 +1,7 @@
 """Card tables for classic card games (LLNG-383).
 
 One table per game type, kept in memory. The rules live in engines
-(``maumau.MauMau``, ``skat.Skat``) that know nothing about the party; this
+(``maumau.MauMau``, ``skat.Skat``, ``romme.Romme``) that know nothing about the party; this
 module seats people and bots, runs the bots, keeps the score sheet and tells
 everyone when something changed. Hands are private: the change event carries
 no cards, and ``cards.state`` returns only the asking player's own hand.
@@ -19,6 +19,7 @@ from typing import Callable
 from src.core.party import gameflow
 from src.core.party.identity import PartyClient
 from src.core.party.maumau import MauMau
+from src.core.party.romme import Romme
 from src.core.party.skat import Skat
 from src.core.party.service import PartyService
 
@@ -39,6 +40,7 @@ class GameSpec:
 GAMES: dict[str, GameSpec] = {
     "maumau": GameSpec("Mau-Mau", MauMau, 2, 5, lower_wins=True),
     "skat": GameSpec("Skat", Skat, 3, 3),
+    "romme": GameSpec("Rommé", Romme, 2, 6, lower_wins=True),
 }
 
 

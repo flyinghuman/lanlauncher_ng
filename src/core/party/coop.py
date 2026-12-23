@@ -7,11 +7,10 @@ import threading
 import time
 
 from src.core.party import gameflow
-from src.core.party.coop_routes import Metro, Trains
-from src.core.party.coop_expeditions import Island, Raft, Rocket
-from src.core.party.whiteout import Whiteout
+from src.core.party.coop_routes import Metro
+from src.core.party.coop_raft import Raft
 
-GAMES = {game.key: game for game in (Metro, Trains, Raft, Island, Rocket, Whiteout)}
+GAMES = {game.key: game for game in (Metro, Raft)}
 
 
 class CoopRoom:
@@ -136,13 +135,8 @@ class CoopRoom:
                 (action == "start" and game["status"] == "lobby")
                 or (action == "rematch" and game["status"] == "finished")
             ):
-                mission = payload.get("mission", self.board.data.get("mission"))
-                if self.rules is Whiteout and mission not in ("winter", "expedition"):
-                    raise ValueError("party_action_invalid")
                 if action == "rematch":
                     self.fresh(game["creator_id"])
-                if self.rules is Whiteout:
-                    self.board.data["mission"] = mission
                 self.game["status"] = "running"
                 for member in self.members:
                     self.playing(member, self.rules.title)

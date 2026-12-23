@@ -32,12 +32,18 @@ async function render(name,board,kids,dict){
   const game=window.CoopGames.create(name,ctx);
   game.bind();
   await game.load();
-  const sites=boxes[name+"-stage"].children;
+  assert.equal(boxes[name+"-guide"]?.hidden===false, name==="raftcolony");
+  const sites=boxes[name+"-stage"].children.filter(b=>b.dataset.site!==undefined);
   assert.equal(sites.length,board.nodes.length);
   sites[0].onclick();
   return {calls,sites:sites.map(b=>[b.style,b.disabled]),rules:boxes[name+"-rules"].textContent};
 }
 (async()=>{
+  for(const board of data.extra)
+    for(const dict of data.locales){
+      await render("raftcolony",board,false,dict);
+      await render("raftcolony",board,true,dict);
+    }
   for(const name of window.CoopGames.names){
     for(const dict of data.locales){
       const a=await render(name,data.games[name],false,dict),b=await render(name,data.games[name],true,dict);
@@ -57,7 +63,27 @@ class CoopUITests(unittest.TestCase):
         for key, rules in GAMES.items():
             board = rules()
             board.join(["a"])
+            if key == "metrolink":
+                # A running train with a double-deck wagon, so trains and their list are drawn.
+                for node in (0, 1):
+                    board.play("a", "blue", node, ["a"])
+                board.data["depot"] = 1
+                board.play("a", "wagon0", -1, ["a"])
+                board.play("a", "double0", -1, ["a"])
+                board.data["time"] = 1
+                board.step()
             games[key] = board.data
+        # Raft in its other states, so that every label and task text is looked up.
+        sea = GAMES["raftcolony"]()
+        sea.join(["a"])
+        sea.data.update(sail=True, stop=1, wood=0, wind=1, heading=-1)
+        sea.data["nodes"][6]["broken"] = True
+        sea.refresh()
+        over = GAMES["raftcolony"]()
+        over.join(["a"])
+        over.data["result"] = "won"
+        over.refresh()
+        extra = [sea.data, over.data]
         locales = [
             json.loads((APP / "locales" / lang / "ui.json").read_text())
             for lang in ("de", "en")
@@ -67,5 +93,5 @@ class CoopUITests(unittest.TestCase):
             cwd=APP,
             text=True,
             check=True,
-            input=json.dumps(dict(games=games, locales=locales)),
+            input=json.dumps(dict(games=games, locales=locales, extra=extra)),
         )

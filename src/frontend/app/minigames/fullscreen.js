@@ -4,7 +4,7 @@
 (() => {
   const NODE = typeof module !== "undefined" && module.exports;
   // Width by height of the stages that keep their shape.
-  const ASPECT = { metrolink: 2, tinytrains: 2, raftcolony: 2, islandzero: 2, rocketfactory: 2, whiteoutvalley: 2, skidfire: 5 / 3, pulseball: 5 / 3, arcfall: 12 / 7, swarmwatch: 3 / 2 };
+  const ASPECT = { metrolink: 2, raftcolony: 2, skidfire: 5 / 3, pulseball: 5 / 3, arcfall: 12 / 7, swarmwatch: 3 / 2 };
   const FILL = ["glowtrail", "bulwark"];
   const ZOOM = { rowstorm: ".rowstorm-area", cards: ".cards-layout" };
   const MIN_HEIGHT = 240;
@@ -47,7 +47,9 @@
       const width = [...target.children].reduce((sum, child) => sum + child.getBoundingClientRect().width, 0);
       target.style.zoom = String(zoomFactor(window.innerHeight - box.top - 12, box.height, width + 40, box.width));
     } else if (FILL.includes(name) || ASPECT[name]) {
-      const aim = name === "arcfall" ? document.getElementById("arcfall-aim") : null;
+      // Controls under the stage that must stay visible with it.
+      const under = { arcfall: "arcfall-aim", metrolink: "metrolink-trains" }[name];
+      const aim = under ? document.getElementById(under) : null;
       const below = aim && !aim.hidden ? aim.offsetHeight + 8 : 0;
       // Its own width without a size set is the room of its column.
       target.style.width = "";
