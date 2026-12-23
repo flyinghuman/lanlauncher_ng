@@ -5,6 +5,11 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+### 2026-12-24
+
+- LLNG-595: The start view shows which games are being played in the LAN party, with a glowing frame and a badge, and has a filter for them.
+- LLNG-596: If another DHCP server answers, DNS starts anyway with a warning, and DHCP is tried again until it can be activated.
+
 ## 0.8.056
 
 ### 2026-12-24

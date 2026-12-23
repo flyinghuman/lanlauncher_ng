@@ -433,7 +433,7 @@ const el = {};
 for (const key of ["partyDock","partyDockToggle","partyDockTitle","partyDockOnline","partyDockUnread","partyDockBody","partyLobbyTitle","partyLobbyList","partyChatTitle","partyChatList","partyChatForm","partyChatInput","partyChatSend","partyChatStatus","partyAnnounceSection","partyAnnounceTitle","partyAnnounceForm","partyAnnounceInput","partyAnnounceLevel","partyAnnounceSend","partyAnnounceStatus","partyAnnouncementPopup","partyAnnouncementTitle","partyAnnouncementMeta","partyAnnouncementText","partyAnnouncementClose","partyShareActivity","partyShareActivityLabel","partyLobbyStatus","partyVoteTitle","partyVoteBody","partyVoteForm","partyVoteGame","partyVoteAdd","partyVoteOptions","partyVoteDuration","partyVoteDurationLabel","partyVoteSubmit","partyVoteFormCancel","partyVoteNew","partyVoteStatus"]) el[key] = new Node();
 window.setInterval = () => 7; window.clearInterval = () => {};
 el.partyAnnouncementPopup.hidden = true;
-const state = { locale: "en", party: {role: "client", state: "connected", client: {client_id: "ME"}}, partyChat: { messages: [], announcements: [], muted: [], selfMuted: false, lobby: [], unread: 0, loaded: false }, partyVote: { poll: null, ready: null, games: [], formOptions: [], formOpen: false }, partyDockOpen: false };
+const state = { locale: "en", party: {role: "client", state: "connected", client: {client_id: "ME"}}, partyChat: { messages: [], announcements: [], muted: [], selfMuted: false, lobby: [], unread: 0, loaded: false }, partyVote: { poll: null, ready: null, games: [], formOptions: [], formOpen: false }, partyDockOpen: false, playing: new Map() };
 async function apiGet() { return {items: [{id: "openttd", title: "OpenTTD"}, {id: "ut", title: "UT"}, {id: "tw", title: "Teeworlds"}]}; }
 '''
 

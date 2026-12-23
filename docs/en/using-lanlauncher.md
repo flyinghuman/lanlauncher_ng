@@ -17,6 +17,8 @@ The first-run wizard summarizes the distribution choices. OpenSourceGameIndex ga
 
 LANLauncherNG keeps games in the folder `LAN` on the drive you choose and creates it when you save. The launcher runs without administrator rights. If Windows refuses the folder, choose **Create with administrator rights**: after one Windows confirmation the folder exists and all users of the computer may change it.
 
+**Who plays what:** in a LAN party, games somebody is playing right now are marked on the start view with a glowing green frame and the badge **Playing now**; hovering shows the names. The button **Being played** shows only these games. Whoever switched off sharing their activity does not appear.
+
 ## Find and play a game
 
 ![Game library with the selected game's details](../assets/screenshots/en/library.webp)

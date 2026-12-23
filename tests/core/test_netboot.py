@@ -370,6 +370,37 @@ class ServiceTests(unittest.TestCase):
                 self.assertTrue(service.image_waiting())
                 service.stop()
 
+    def test_dns_runs_and_dhcp_is_tried_again_beside_another_server(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            service = self.make(tmp)
+            raw = {"enabled": True, "image_id": "boot-image", "interface": "eth0", "dhcp_mode": "full", "dns_enabled": True,
+                   "dhcp_range_start": "127.0.0.50", "dhcp_range_end": "127.0.0.60", "http_port": 28394}
+            config = Path(tmp) / "data/netboot/dnsmasq.conf"
+            with patch("src.core.netboot.service.list_interfaces", return_value=[NetworkInfo("eth0", "127.0.0.1", 24)]), patch(
+                "src.core.netboot.service.has_capabilities", return_value=True
+            ), patch("src.core.netboot.service.dhcp_probe.probe", return_value=["192.168.1.1"]) as probe:
+                self.assertTrue(service.update_settings(raw)["ok"])
+                state = service.status()
+                self.assertEqual((state["running"], state["dhcp_blocked"], state["boot"]), (True, True, False))
+                self.assertNotIn("dhcp-range", config.read_text(encoding="utf-8"))
+                self.assertFalse(service.image_waiting())
+
+                def look() -> None:
+                    service._dhcp_retry_at = 0.0  # noqa: SLF001
+                    service.retry_dhcp()
+                    service._dhcp_retry.join(5)  # noqa: SLF001
+
+                for answer in (["192.168.1.1"], None):
+                    probe.return_value = answer
+                    look()
+                    self.assertTrue(service.status()["dhcp_blocked"])
+                probe.return_value = []
+                look()
+                state = service.status()
+                self.assertEqual((state["running"], state["dhcp_blocked"], state["boot"]), (True, False, True))
+                self.assertIn("dhcp-range=127.0.0.50", config.read_text(encoding="utf-8"))
+                service.stop()
+
     def test_a_corrupt_or_missing_program_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             service = self.make(tmp)

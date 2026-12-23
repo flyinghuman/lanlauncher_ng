@@ -45,6 +45,8 @@ Beim eigenen DHCP-Server stellst du hier auch **erste und letzte Adresse** und d
 
 7. **Konsole** (unter dem Status): eine Live-Liste dessen, was die Rechner anfragen. DHCP- und PXE-Anfragen, DNS-Abfragen (wenn DNS an ist), die Lader-Dateien über TFTP und die Abbild-Dateien über HTTP mit Fortschritt, jeweils mit der Adresse des Rechners. Nach Art filtern, mit **Pause** in Ruhe lesen, mit **Leeren** neu beginnen. Die letzten 400 Zeilen bleiben stehen; der Server hält die letzten 600 und kürzt seine Logdatei bei 8 MB.
 
+**Anderer DHCP-Server im Netz:** Ist der eigene DHCP-Server eingestellt und antwortet schon ein anderer, startet bei eingeschaltetem DNS trotzdem der DNS-Dienst. Der Bereich meldet, dass DHCP nicht aktiviert werden konnte, und LLNG prüft alle 30 Sekunden erneut; ist der andere Server weg, startet DHCP (und der Netzwerk-Boot) von selbst.
+
 **DNS und DHCP ohne Abbild:** Beide brauchen kein Abbild. Mit **DNS-Anfragen beantworten** oder **Eigener DHCP-Server** startet der Knopf **DNS/DHCP starten** nur diese Dienste; die Netzwerkdienste müssen dafür erlaubt sein. Ist ein gewähltes Abbild noch nicht da, laufen DNS und DHCP trotzdem, und der Netzwerk-Boot kommt dazu, sobald es heruntergeladen ist.
 
 ![Die Konsole im Bereich Netzwerk-Boot](../assets/screenshots/de/tools-netboot-console.webp)

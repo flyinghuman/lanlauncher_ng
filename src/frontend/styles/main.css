@@ -3097,3 +3097,24 @@ button.is-ready { border-color: var(--accent-2); box-shadow: 0 0 0.6rem color-mi
 .coop-status { margin:.6rem 0; font-variant-numeric:tabular-nums; line-height:1.55; }
 .server-games { max-height: 20rem; overflow: auto; }
 .server-games li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+
+/* LLNG-595: games somebody in the LAN party is playing right now. */
+#playing-filter-btn.has-players { border-color: #39ff88; color: #39ff88; }
+#playing-filter-btn.is-active { background: #39ff88; color: #04150b; }
+.game-card.is-being-played, .game-row.is-being-played {
+  outline: 3px solid #39ff88; outline-offset: 1px; animation: llng-live-pulse 1.6s ease-in-out infinite;
+}
+.game-card.is-being-played .game-card-btn { position: relative; }
+.live-badge {
+  display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; background: #39ff88; color: #04150b;
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap;
+}
+.game-card .live-badge { position: absolute; top: 0.4rem; left: 50%; transform: translateX(-50%); z-index: 3; box-shadow: 0 0 12px #39ff88; }
+.game-row .live-badge { margin-left: 0.6rem; }
+@keyframes llng-live-pulse {
+  0%, 100% { box-shadow: 0 0 6px 1px rgba(57, 255, 136, 0.55); }
+  50% { box-shadow: 0 0 22px 6px rgba(57, 255, 136, 0.9); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-card.is-being-played, .game-row.is-being-played { animation: none; box-shadow: 0 0 14px 3px rgba(57, 255, 136, 0.75); }
+}

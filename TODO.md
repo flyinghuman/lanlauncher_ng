@@ -175,6 +175,8 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-592 Rommé: first meld of 30 points without jokers; knocking for the discard brings it with two stock cards.
 - [x] LLNG-593 A server starts its network boot (with DNS and DHCP) automatically by default; an option keeps it manual.
 - [x] LLNG-594 DNS and DHCP of the server start without a netboot image.
+- [x] LLNG-595 The start view marks games that are being played and can filter for them.
+- [x] LLNG-596 With another DHCP server on the network DNS still starts, with a warning, and DHCP is tried again.
 - [x] LLNG-585 Glowtrail: in the overview and top-down views, steering can be switched to directions on the map.
 - [x] LLNG-584 Remove the minigame Raft Colony completely (replaces LLNG-581).
 - [x] LLNG-583 Metro Link: zoom the map with the mouse wheel and allow parallel lines of different colours between the same stops.

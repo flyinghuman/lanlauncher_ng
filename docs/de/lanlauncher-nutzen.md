@@ -17,6 +17,8 @@ Der Erststart-Assistent fasst die Verteilungswege zusammen. Spiele aus dem OpenS
 
 LANLauncherNG legt Spiele im Ordner `LAN` auf dem gewählten Laufwerk ab und erstellt ihn beim Speichern. Der Launcher läuft ohne Administratorrechte. Verweigert Windows den Ordner, **Mit Administratorrechten anlegen** wählen: Nach einer Windows-Bestätigung ist er vorhanden und alle Benutzer des Rechners dürfen ihn ändern.
 
+**Wer spielt was:** In der LAN-Party sind Spiele, die gerade jemand spielt, in der Startansicht mit einem grün leuchtenden Rahmen und der Plakette **Läuft jetzt** markiert; der Mauszeiger darauf zeigt die Namen. Der Knopf **Wird gespielt** zeigt nur diese Spiele. Wer das Teilen der eigenen Aktivität abgeschaltet hat, erscheint dabei nicht.
+
 ## Spiele finden und starten
 
 ![Spielebibliothek mit den Details des ausgewählten Spiels](../assets/screenshots/de/library.webp)

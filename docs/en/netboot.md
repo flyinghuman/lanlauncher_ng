@@ -45,6 +45,8 @@ With the own DHCP server the **first and last address** and the **lease time** (
 
 7. **Console** (below the status): a live list of what the computers ask for. DHCP and PXE requests, DNS lookups (when DNS is on), the boot loader files over TFTP and the image files over HTTP with their progress, each with the address of the computer. Filter by kind, **Pause** to read, **Clear** to start fresh. The last 400 lines are kept; the server keeps the latest 600 and cuts its log file at 8 MB.
 
+**Another DHCP server on the network:** with the own DHCP server chosen and another one already answering, the DNS service still starts if DNS is on. The section says that DHCP could not be activated, and LLNG looks again every 30 seconds; once the other server is gone, DHCP (and network boot) start by themselves.
+
 **DNS and DHCP without an image:** neither needs an image. With **Answer DNS queries** or **Own DHCP server** the button **Start DNS/DHCP** starts just these services; the network services have to be allowed for that. If a chosen image is not there yet, DNS and DHCP run anyway and network boot joins them as soon as it is downloaded.
 
 ![The console of the network boot section](../assets/screenshots/en/tools-netboot-console.webp)

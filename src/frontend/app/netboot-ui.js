@@ -31,6 +31,7 @@
   // The text key that says what the server is doing, or why it is not.
   function statusKey(state) {
     if (!state?.supported) return "netboot.status_unsupported";
+    if (state.running && state.dhcp_blocked) return "netboot.status_dhcp_blocked";
     if (state.running) return state.boot === false ? "netboot.status_services" : "netboot.status_running";
     if (state.error) return `netboot.error.${String(state.error).replace(/^netboot_/, "")}`;
     return state.enabled ? "netboot.status_starting" : "netboot.status_stopped";
@@ -212,7 +213,7 @@
         return;
       }
       const key = statusKey(state);
-      const status = el("p", `netboot-status ${state.running ? "is-on" : state.error ? "is-error" : "is-off"}`);
+      const status = el("p", `netboot-status ${state.running && state.dhcp_blocked ? "is-error" : state.running ? "is-on" : state.error ? "is-error" : "is-off"}`);
       status.textContent = t(key, key)
         .replace("{address}", state.server?.address || "")
         .replace("{interface}", state.server?.interface || "");

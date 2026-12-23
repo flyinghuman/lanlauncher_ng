@@ -2002,6 +2002,7 @@ class Application(ShareGamesMixin):
                 self._netboot.stop()
             return
         # An image that arrived while only DNS and DHCP run is taken up by a restart.
+        self._netboot.retry_dhcp()
         if time.monotonic() >= self._netboot_retry_at and self._netboot.image_waiting():
             self._netboot.stop()
         if self._netboot.settings().enabled and not self._netboot.running and time.monotonic() >= self._netboot_retry_at:

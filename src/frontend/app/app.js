@@ -12,6 +12,8 @@
     gridTileSize: localStorage.getItem("llng.grid_tile_size") || "medium",
     page: 1,
     pageSize: 0,
+    playing: new Map(),
+    playingOnly: false,
     total: 0,
     catalogItems: [],
     listSyncStatus: {},
@@ -3768,6 +3770,7 @@
     const active = isPartyActive();
     el.partyDock.hidden = !active;
     if (!active) {
+      updatePlayingGames();
       fxEmit("party", { online: 0, playing: 0 });
       fxEmit("network", { nodes: [] });
       fxEmit("jukebox", { playing: false });
@@ -3836,7 +3839,41 @@
     if (muted) el.partyChatStatus.textContent = t("ui.party_chat_self_muted", "The server has muted you in the chat.");
   }
 
+  // Who is playing what right now, from the lobby of the LAN party (LLNG-595); minigames are not library games.
+  function playingGames(lobby) {
+    const games = new Map();
+    for (const member of lobby) {
+      const activity = member.online ? member.activity : null;
+      if (!activity?.game_id || activity.minigame) continue;
+      const id = String(activity.game_id).toLowerCase();
+      games.set(id, [...(games.get(id) || []), String(member.nickname || "")]);
+    }
+    return games;
+  }
+
+  function playersOf(gameId) {
+    return state.playing.get(String(gameId || "").toLowerCase()) || [];
+  }
+
+  function updatePlayingGames() {
+    const active = isPartyActive();
+    const games = active ? playingGames(state.partyChat.lobby) : new Map();
+    const changed = JSON.stringify([...games]) !== JSON.stringify([...state.playing]);
+    state.playing = games;
+    if (!active) state.playingOnly = false;
+    const button = document.getElementById("playing-filter-btn");
+    if (button) {
+      button.hidden = !active;
+      button.textContent = t("ui.playing_filter", "Being played ({n})").replace("{n}", String(games.size));
+      button.classList.toggle("is-active", state.playingOnly);
+      button.classList.toggle("has-players", games.size > 0);
+      button.setAttribute("aria-pressed", state.playingOnly ? "true" : "false");
+    }
+    if (changed && state.catalogLoaded) renderGameList(catalogItemsForRender());
+  }
+
   function renderPartyLobby() {
+    updatePlayingGames();
     if (!el.partyLobbyList) return;
     const selfId = partySelfId();
     const muted = new Set(state.partyChat.muted);
@@ -12084,7 +12121,8 @@
   function catalogItemsForRender() {
     const items = (
       Array.isArray(state.catalogItems) ? state.catalogItems : []
-    ).filter(itemMatchesInstalledFilter);
+    ).filter(itemMatchesInstalledFilter)
+      .filter((item) => !state.playingOnly || playersOf(item.id).length > 0);
     if (!sortBySyncProgressEnabled()) {
       return items;
     }
@@ -12474,12 +12512,13 @@
           ? ""
           : `${listSyncProgressState(item).label}:${listSyncProgressState(item).progress_percent}`,
         scheduleGameMark(item.id),
+        playersOf(item.id).join(","),
       ].join("|");
     });
     const loading = catalogRepositoryLoadingVisible()
       ? `load:${state.catalogRepositoryLoading?.percent || 0}`
       : "";
-    return [state.viewMode, state.locale, state.installed === "hidden", loading, ...rows].join("\n");
+    return [state.viewMode, state.locale, state.installed === "hidden", state.playingOnly, loading, ...rows].join("\n");
   }
 
   // The not yet downloaded part of a tile stays grey (LLNG-448). Updated in place so that a
@@ -12538,6 +12577,11 @@
       }
     }
 
+    if (state.playingOnly && !items.length) {
+      setGameListMessage(t("ui.playing_empty", "Nothing is being played right now."));
+      return;
+    }
+
     if (el.gameList.childElementCount && !renderChanged("game-list", gameListSignature(items))) {
       for (const item of items) {
         const card = el.gameList.querySelector(`[data-game-id="${CSS.escape(String(item.id))}"]`);
@@ -12574,6 +12618,8 @@
       const scheduleMark = scheduleGameMark(item.id);
       li.classList.toggle("is-scheduled-now", scheduleMark === "now");
       li.classList.toggle("is-scheduled-soon", scheduleMark === "soon");
+      const players = playersOf(item.id);
+      li.classList.toggle("is-being-played", players.length > 0);
 
       const btn = document.createElement("button");
       btn.className =
@@ -12676,11 +12722,23 @@
         badges.append(updateBadge);
       }
 
+      let liveBadge = null;
+      if (players.length) {
+        liveBadge = document.createElement("span");
+        liveBadge.className = "live-badge";
+        liveBadge.textContent = t("game.playing_now", "Playing now · {n}").replace("{n}", String(players.length));
+        liveBadge.title = players.join(", ");
+        const who = t("game.playing_by", "Being played by {names}").replace("{names}", players.join(", "));
+        btn.setAttribute("aria-label", `${btn.getAttribute("aria-label")} – ${who}`);
+        btn.title = who;
+      }
+
       if (state.viewMode === "grid") {
         const overlay = document.createElement("div");
         overlay.className = "game-card-overlay";
         overlay.append(title, badges);
         btn.append(image, veil, spinnerOverlay, overlay);
+        if (liveBadge) btn.append(liveBadge);
         if (syncActive(item)) {
           btn.append(createSyncMark());
         }
@@ -12692,6 +12750,7 @@
           // Next to the title: the small thumbnail already carries the overlay.
           title.prepend(createSyncMark());
         }
+        if (liveBadge) title.append(liveBadge);
         const meta = document.createElement("span");
         meta.className = "game-meta";
         meta.textContent = item.genre || "-";
@@ -12745,7 +12804,7 @@
 
     const localGameTile =
       state.viewMode === "grid" ? createLocalGameTile() : null;
-    if (localGameTile && state.installed !== "hidden") {
+    if (localGameTile && state.installed !== "hidden" && !state.playingOnly) {
       el.gameList.append(localGameTile);
     }
 
@@ -14825,6 +14884,11 @@
     });
 
     el.rescanBtn.addEventListener("click", onRescan);
+    document.getElementById("playing-filter-btn")?.addEventListener("click", () => {
+      state.playingOnly = !state.playingOnly;
+      updatePlayingGames();
+      renderGameList(catalogItemsForRender());
+    });
     el.installCheckBtn.addEventListener("click", onInstallCheck);
     el.syncStart.addEventListener("click", onSyncStart);
     if (el.syncOnly) {
