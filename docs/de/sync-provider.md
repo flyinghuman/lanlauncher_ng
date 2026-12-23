@@ -549,6 +549,57 @@ Nach jeder Welle wählt jeder eine von drei **Verbesserungen**, per Klick oder m
 
 Wer während einer Welle dazukommt, schaut zu und steigt mit der nächsten Auswahl ein, mit so vielen Verbesserungen wie die anderen. Geht jemand offline, bleibt der Platz erhalten, und die anderen spielen weiter. Am Ende ordnet die Liste neben der Arena alle nach erledigten Kreaturen und geleisteter Hilfe. Im Kindermodus sind die Gegner freundliche Knubbel, die man mit Seifenblasen fängt. Schwarmwache wird mit Tastatur und Maus gespielt.
 
+#### Kooperative Planspiele
+
+Öffnet einen Raum und startet allein oder zusammen. Mitspieler können auch während der Runde beitreten. Nach einer Trennung den Raum wieder auswählen und einsteigen. Die Gruppe behält ihre Fortschritte, solange jemand im Raum bleibt. Im Kindermodus ändern sich Bilder, Texte und Töne auf dem jeweiligen Gerät. Nummern, Wege, Kosten und Ziele bleiben gleich. Ein markiertes Werkzeug gilt für den nächsten Klick auf der Karte. Bei Verbindungen nacheinander beide Enden wählen. Ein zweiter Klick auf den Ausgangspunkt bricht den Entwurf ab.
+
+##### Metro Link
+
+![Metro Link](../assets/screenshots/de/party-metrolink.webp)
+
+Alle dürfen das gesamte Netz bearbeiten. Jede Verbindung kostet zwei Münzen. Eine gestrichelte Vorschau zeigt den anderen das geplante Ziel, der Startpunkt bleibt zwölf Sekunden reserviert. Markiert Engpässe mit einer Fahne. Die Zahl nach dem Stationssymbol zählt Wartende, der Pfeil zeigt das nächste Ziel. Mit der Maus über dem Halt seht ihr alle Ziele. Fehlt ein Weg, verbindet die Stationen. Bei voller Linie kauft für fünf Münzen ein zusätzliches Fahrzeug der passenden Farbe.
+
+Befördert 140 Fahrgäste. Warten mindestens 18 an einem Halt, habt ihr 20 Sekunden, um alle Schlangen unter 18 zu bringen. In jeder Spielwoche (60 Sekunden) gibt es eine Stoßzeit und eine Sperrung. Stimmt für zusätzliches Geld oder mehr Plätze auf allen Linien. Bei Gleichstand gibt es Geld.
+
+##### Whiteout Valley
+
+![Whiteout Valley](../assets/screenshots/de/party-whiteoutvalley.webp)
+
+Die Spielleitung wählt beim Start ein Ziel für ein bis acht Personen. **Fünf Wintertage** dauert fünf Minuten. Haltet bis zum Ende durch. In der **Funkmission** braucht ihr vor Ablauf derselben Zeit drei Reparaturen an der Funkstation. Jede kostet ein Teil vom Wrack, zwei Holz und eine Kohle. Nach dem letzten Schritt kommt die Abholung in 30 Sekunden. Versammelt euch am Feuer auf Feld 8. Die Gruppe gewinnt, sobald die Abholung da ist und alle zurück sind. **Noch einmal** behält das Ziel. **Zurücksetzen** führt zur Auswahl.
+
+- **Gehen** bewegt dich auf ein waagerecht oder senkrecht benachbartes Feld. **Sammeln** bringt im Wald drei Holz, in der Mine zwei Kohle, am See vier Essen und in der Funkmission am Wrack ein Teil. Alle teilen die Vorräte.
+- **Wärme** (♨) sinkt bei Nacht und Sturm schneller. Orange Felder wärmen. Zeige auf eine Wärmequelle, um ihre Feldnummern zu sehen. Bei Sturm kühlt das Feld auf der Windseite des Feuers aus. Ein Ofen wärmt weiter in alle vier Richtungen. **Nachlegen** verbraucht zuerst eine Kohle für 60 Sekunden, sonst ein Holz für 25 Sekunden.
+- Baue auf deinem Schneefeld eine Hütte gegen Kälte, einen Ofen oder eine Küche. **Essen** und ein besetztes Feld versorgen dort alle Bedürftigen mit Wärme und Energie (⚡). Jede Portion kostet einen Vorrat.
+- Wer keine Wärme oder Energie mehr hat, braucht Hilfe. Geh auf das Feld der Person, wähle **Tragen** und klicke auf ein warmes Ziel. Dort erholt sie sich. Ist die ganze Gruppe erschöpft, endet die Runde.
+
+Im Kindermodus wird das Tal zum Winterfest. Ihr bringt Schneemännern Kakao und baut mit Geschenken die Konzertbühne auf. Feldnummern, Kosten und Zeiten sind auf allen Geräten gleich.
+
+##### Tiny Trains
+
+![Tiny Trains](../assets/screenshots/de/party-tinytrains.webp)
+
+Verbindet Wald, Sägewerk, Fabrik und Stadt (1 → 3 → 6 → 8). Klickt mit **Zug** auf jeden der drei Lieferanten. Die Züge pendeln selbstständig. Die Zugnummer steht vor der Ladung, der Pfeil nennt das Ziel. Weichen schalten beladene Züge der Reihe nach auf einen Ausgang und dann zurück auf automatische Wegwahl. Rote Signale sperren die Einfahrt. Ein Depot erlaubt mehr gleichzeitige Einfahrten, ein Ausbau an der Quelle erhöht die Ladekapazität. Schafft die drei Lieferziele bei insgesamt 5, 12 und 20 Ladungen in 240 Sekunden.
+
+##### Raft Colony
+
+![Raft Colony](../assets/screenshots/de/party-raftcolony.webp)
+
+Bergt Treibholz und erweitert das Floß neben einem Deckfeld. Beet und Filter liefern alle zehn Sekunden Vorräte. Baut einen Herd und klickt mit **Essen** auf ein besetztes Feld, um dort mit je einer Portion und Wasser alle zu stärken. Geht ein Feld waagerecht oder senkrecht. Zerlegt überzählige Anlagen, um Holz zurückzugewinnen.
+
+Vor jeder Abfahrt melden sich alle bereit. Steuert mit dem Wind, baut gleichmäßig und repariert Sturmschäden. Bei 100 und 200 Meilen gibt es einmalig Nachschub, bei 300 erreicht ihr den Hafen.
+
+##### Island Zero
+
+![Island Zero](../assets/screenshots/de/party-islandzero.webp)
+
+Klickt auf benachbarte Orte, um Wege und Rohstoffe zu entdecken. Sammelt Obst für Proviant und Holz am Strand oder im Wald. Baut aus zwei Holz Werkzeug für Erz in Höhle und Riff. Orange Wege warnen vor einer Sperrung, türkis markiert die Alternativen. Wer eingeschlossen wird, kehrt ins Lager zurück. Baut dort drei Teile für je vier Holz und zwei Erz. Sobald alle im Lager bereit sind, legt vor Ablauf der 180 Sekunden ab.
+
+##### Rocket Factory
+
+![Rocket Factory](../assets/screenshots/de/party-rocketfactory.webp)
+
+Bestellt links eine Nutzlast, zwei Tanks und einen Antrieb. Alle drei Sekunden wird ein Teil fertig. Wählt das Bauteil und klickt rechts auf einen passenden Platz. Testet den Antrieb, tankt, prüft und startet. Jeder kann jederzeit eine andere Aufgabe übernehmen. Steuert mit West und Ost in Fünferschritten. Bremst bei Tempo vier, um die Beschleunigung auszugleichen. Die Landung gelingt bei höchstens Tempo vier und maximal vier Einheiten seitlichem Abstand. Nach einem Fehlversuch erneut tanken, prüfen und starten.
+
 #### Kartenspiele
 
 Im Tab **Kartenspiele** gibt es je Spiel einen Tisch. Einer eröffnet ihn, andere setzen sich dazu, und wer eröffnet hat (oder ein Admin), kann freie Plätze mit **Bots** auffüllen und geben. Der Server mischt, prüft jeden Zug und hält jede Hand geheim; nach dem Spiel werden alle Hände aufgedeckt. Die **Spielliste** zählt alle Spiele zusammen. Steht jemand während eines Spiels auf oder ist 30 Sekunden offline, übernimmt ein Bot den Platz, damit die anderen weiterspielen können. Der Geber wechselt mit jedem Spiel.

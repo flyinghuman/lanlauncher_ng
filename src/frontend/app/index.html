@@ -1438,6 +1438,12 @@
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="arcfall">Arcfall</button>
                 <button id="minigame-tab-bulwark" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="bulwark">Bulwark</button>
                 <button id="minigame-tab-swarmwatch" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="swarmwatch">Swarm Watch</button>
+                <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="metrolink"></button>
+                <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="tinytrains"></button>
+                <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="raftcolony"></button>
+                <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="islandzero"></button>
+                <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="rocketfactory"></button>
+                <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="whiteoutvalley"></button>
                 <button id="minigame-tab-cards" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="cards">Card games</button>
                 <button id="minigames-fullscreen" type="button" aria-pressed="false">Fullscreen</button>
             </div>
@@ -1763,6 +1769,60 @@
                         <p id="swarmwatch-keys" class="settings-hint"></p>
                     </aside>
                 </div>
+            </div>
+            <div id="minigame-metrolink" data-minigame-panel="metrolink" hidden>
+                <div id="metrolink-rooms" class="minigame-rooms"></div>
+                <div id="metrolink-toolbar" class="party-toolbar"></div>
+                <div id="metrolink-controls" class="party-toolbar"></div>
+                <p id="metrolink-rules" class="settings-hint"></p>
+                <div id="metrolink-tools" class="party-toolbar coop-tools"></div>
+                <div id="metrolink-status" role="status" class="coop-status"></div>
+                <div id="metrolink-stage" class="coop-stage" hidden></div>
+            </div>
+            <div id="minigame-tinytrains" data-minigame-panel="tinytrains" hidden>
+                <div id="tinytrains-rooms" class="minigame-rooms"></div>
+                <div id="tinytrains-toolbar" class="party-toolbar"></div>
+                <div id="tinytrains-controls" class="party-toolbar"></div>
+                <p id="tinytrains-rules" class="settings-hint"></p>
+                <div id="tinytrains-tools" class="party-toolbar coop-tools"></div>
+                <div id="tinytrains-status" role="status" class="coop-status"></div>
+                <div id="tinytrains-stage" class="coop-stage" hidden></div>
+            </div>
+            <div id="minigame-raftcolony" data-minigame-panel="raftcolony" hidden>
+                <div id="raftcolony-rooms" class="minigame-rooms"></div>
+                <div id="raftcolony-toolbar" class="party-toolbar"></div>
+                <div id="raftcolony-controls" class="party-toolbar"></div>
+                <p id="raftcolony-rules" class="settings-hint"></p>
+                <div id="raftcolony-tools" class="party-toolbar coop-tools"></div>
+                <div id="raftcolony-status" role="status" class="coop-status"></div>
+                <div id="raftcolony-stage" class="coop-stage" hidden></div>
+            </div>
+            <div id="minigame-islandzero" data-minigame-panel="islandzero" hidden>
+                <div id="islandzero-rooms" class="minigame-rooms"></div>
+                <div id="islandzero-toolbar" class="party-toolbar"></div>
+                <div id="islandzero-controls" class="party-toolbar"></div>
+                <p id="islandzero-rules" class="settings-hint"></p>
+                <div id="islandzero-tools" class="party-toolbar coop-tools"></div>
+                <div id="islandzero-status" role="status" class="coop-status"></div>
+                <div id="islandzero-stage" class="coop-stage" hidden></div>
+            </div>
+            <div id="minigame-rocketfactory" data-minigame-panel="rocketfactory" hidden>
+                <div id="rocketfactory-rooms" class="minigame-rooms"></div>
+                <div id="rocketfactory-toolbar" class="party-toolbar"></div>
+                <div id="rocketfactory-controls" class="party-toolbar"></div>
+                <p id="rocketfactory-rules" class="settings-hint"></p>
+                <div id="rocketfactory-tools" class="party-toolbar coop-tools"></div>
+                <div id="rocketfactory-status" role="status" class="coop-status"></div>
+                <div id="rocketfactory-stage" class="coop-stage" hidden></div>
+            </div>
+            <div id="minigame-whiteoutvalley" data-minigame-panel="whiteoutvalley" hidden>
+                <div id="whiteoutvalley-rooms" class="minigame-rooms"></div>
+                <div id="whiteoutvalley-toolbar" class="party-toolbar"></div>
+                <div id="whiteoutvalley-controls" class="party-toolbar"></div>
+                <p id="whiteoutvalley-rules" class="settings-hint"></p>
+                <div id="whiteoutvalley-tools" class="party-toolbar coop-tools"></div>
+                <div id="whiteoutvalley-status" role="status" class="coop-status"></div>
+                <div id="whiteoutvalley-stage" class="coop-stage" hidden></div>
             </div>
             <div id="minigame-cards" data-minigame-panel="cards" hidden>
                 <div class="party-toolbar cards-games" role="tablist">
@@ -2601,6 +2661,7 @@
         <script src="/app/minigames/bulwark-core.js"></script>
         <script src="/app/minigames/bulwark-render.js"></script>
         <script src="/app/minigames/bulwark-ui.js"></script>
+        <script src="/app/minigames/coop.js"></script>
         <script src="/app/minigames/swarmwatch-core.js"></script>
         <script src="/app/minigames/swarmwatch-ui.js"></script>
         <script src="/app/minigames/cards-ui.js"></script>

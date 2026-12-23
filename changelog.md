@@ -5,6 +5,18 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.051
+
+### 2026-12-23
+
+- LLNG-554–558 Added Whiteout Valley with five-day winter survival, a radio rescue expedition and a winter festival view for kids in the same round.
+- LLNG-549–553 Added Metro Link with shared routes, passenger transfers and weekly votes.
+- LLNG-559–563 Added Tiny Trains with freight contracts, switches and signals.
+- LLNG-564–568 Added Raft Colony with deck construction, supplies and sailing.
+- LLNG-569–573 Added Island Zero with shared exploration and a timed escape.
+- LLNG-574–578 Added Rocket Factory with cooperative assembly and lunar landing. All six games support simultaneous kids and standard views.
+- LLNG-549–578 Added planning tickets for six cooperative LAN minigames, including shared network editing in Metro Link and simultaneous standard and kids views in every game.
+
 ## 0.8.049
 
 ### 2026-12-23

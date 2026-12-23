@@ -36,6 +36,7 @@ from src.core.party.game_socket import GameSocketUnavailable
 from src.core.party.server import GAME_EVENTS_PATH, PARTY_PORT, PartyLanServer
 from src.core.party.glowtrail import PartyGlowtrail
 from src.core.party.bulwark import PartyBulwark
+from src.core.party.coop import CoopRoom, GAMES as COOP_GAMES
 from src.core.party.swarmwatch import PartySwarmwatch
 from src.core.party.arcfall import PartyArcfall
 from src.core.party import arcfall, bulwark, glowtrail, masking, pulseball, rowstorm, skidfire, swarmwatch
@@ -59,6 +60,8 @@ PROBE_SHARED_SECONDS = 30.0
 # Every minigame with its engine and room options; the same list runs on the
 # server and, for games a player hosts (ADR-0005), on that player's machine.
 GAME_SPECS = (
+    *(GameSpec(key, lambda view, _record, playing, rules=rules: CoopRoom(view, playing, rules),
+               {"max_players": rules.limit}) for key, rules in COOP_GAMES.items()),
     GameSpec("rowstorm", lambda view, record, playing: PartyRowstorm(view, record_win=record, playing=playing),
              {"max_players": rowstorm.MAX_PLAYERS}),
     GameSpec("glowtrail", lambda view, record, playing: PartyGlowtrail(view, record_win=record, playing=playing),

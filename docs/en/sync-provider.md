@@ -549,6 +549,57 @@ After every wave each player picks one of three **upgrades**, by click or with 1
 
 Who joins while a wave is on watches and steps in with the next pick, with as many upgrades as the others have. If somebody goes offline, their place stays and the others play on. At the end the list beside the arena ranks everybody by creatures dealt with and help given. In kids mode the creatures are friendly blobs that are caught with soap bubbles. Swarm Watch is played with keyboard and mouse.
 
+#### Cooperative planning games
+
+Open a room and start alone or together. Join at any time, including after a disconnect. Select the room again to rejoin. Progress stays with the group while someone remains in the room. Kids mode changes pictures, words and sounds on that device. Numbers, routes, costs and goals stay the same. Select a highlighted tool and click a site. For links, click both ends in turn. Click the starting point again to cancel.
+
+##### Metro Link
+
+![Metro Link](../assets/screenshots/en/party-metrolink.webp)
+
+Everyone can edit the whole network. Each link costs two credits. A dashed preview shows teammates your proposed route. The starting point stays reserved for twelve seconds. Flag bottlenecks with a pin. The number after the station symbol counts passengers waiting. The arrow shows the next destination. Hover to see all destinations. Connect missing routes and buy extra vehicles in the matching colour for five credits when lines fill up.
+
+Carry 140 passengers. When 18 or more wait at one stop, bring all queues below 18 within 20 seconds. Each game week (60 seconds) includes rush hour and a closure. Vote for funds or more seats across all lines. A tie awards funds.
+
+##### Whiteout Valley
+
+![Whiteout Valley](../assets/screenshots/en/party-whiteoutvalley.webp)
+
+The host chooses a goal for one to eight players. Survive five minutes in **Five-day winter**. In **Radio expedition**, repair the radio three times within the same time limit. Each repair needs one part from the wreck, two wood and one coal. Pickup arrives 30 seconds after the last repair. Gather around the fire on tile 8. You win once pickup has arrived and everyone is back. **Play again** keeps the goal. **Reset** returns to the choice.
+
+- **Move** one tile horizontally or vertically. **Gather** brings three wood in a forest, two coal at a mine, four food at a lake or one part at the wreck during the expedition. Everyone shares supplies.
+- **Warmth** (♨) falls faster at night and in storms. Orange tiles restore warmth. Hover over a heat source to see which tiles it reaches. During storms the fire loses its upwind tile. Heaters still warm all four neighbours. **Add fuel** uses one coal for 60 seconds or, if none is left, one wood for 25 seconds.
+- On your snow tile build a shelter against cold, a heater or a kitchen. Select **Meal** and an occupied tile to restore warmth and energy (⚡) to everyone there who needs it. Each portion costs one food.
+- Anyone out of warmth or energy needs help. Move to their tile, select **Carry** and click a warm destination. They will recover there. If the entire team is exhausted, the round ends.
+
+In kids mode the valley hosts a winter festival. Bring snowmen cocoa and use gifts to build the concert stage. Tile numbers, costs and times stay the same on every device.
+
+##### Tiny Trains
+
+![Tiny Trains](../assets/screenshots/en/party-tinytrains.webp)
+
+Connect forest, mill, factory and town (1 → 3 → 6 → 8). Use **Train** on each of the first three suppliers. Trains shuttle automatically. The train number precedes the load and the arrow points to its destination. Cycle a switch through exits for loaded trains and back to automatic routing. Red signals block entry. Depots allow more simultaneous arrivals. Upgrading a source increases carrying capacity. Meet the three delivery targets at 5, 12 and 20 total loads within 240 seconds.
+
+##### Raft Colony
+
+![Raft Colony](../assets/screenshots/en/party-raftcolony.webp)
+
+Collect driftwood and extend the raft beside a deck tile. Gardens and filters supply food and water every ten seconds. Build a stove and use **Meal** on a crew tile to restore everyone there for one food and one water. Move one square horizontally or vertically. Recycle spare installations to recover wood.
+
+Everyone marks ready before each departure. Follow the wind, balance the deck and repair storm damage. Resupply once at each island at 100 and 200 miles. Reach the harbour at 300 miles.
+
+##### Island Zero
+
+![Island Zero](../assets/screenshots/en/party-islandzero.webp)
+
+Click neighbouring sites to explore and reveal shared resources. Gather fruit for food and wood at the beach or forest. Craft tools with two wood to mine ore at the reef and cave. Orange trails warn of closures, turquoise marks alternatives. Anyone trapped returns to camp. Build three sections there for four wood and two ore each. Once everyone is ready at camp, depart before the 180 seconds run out.
+
+##### Rocket Factory
+
+![Rocket Factory](../assets/screenshots/en/party-rocketfactory.webp)
+
+Order one payload, two tanks and an engine on the left. One part finishes every three seconds. Choose a part and click a matching socket on the right. Test the engine, refuel, check and launch. Anyone can take over any task. Steer west or east in steps of five. Brake at speed four to counter acceleration. Land at speed four or less within four units of the pad centre. After a miss, refuel, check and launch again.
+
 #### Card games
 
 The **Card games** tab has one table per game. Someone opens it, others sit down, and the opener (or an admin) can fill free seats with **bots** and deal. The server shuffles, checks every move and keeps everyone's hand private; after the deal all hands are shown. The **score sheet** adds up every deal. If a player stands up or stays offline for 30 seconds during a deal, a bot takes over the seat so the others can finish. The dealer moves on with every deal.

@@ -6653,6 +6653,7 @@
       if (window.ArcfallUI) add("arcfall", (ctx) => window.ArcfallUI.create(ctx));
       if (window.BulwarkUI && window.BulwarkCore && window.BulwarkRender && window.GlowtrailGL) add("bulwark", (ctx) => window.BulwarkUI.create(ctx));
       if (window.SwarmwatchUI && window.SwarmwatchCore) add("swarmwatch", (ctx) => window.SwarmwatchUI.create(ctx));
+      for (const name of window.CoopGames?.names || []) add(name, (ctx) => window.CoopGames.create(name, ctx));
       if (window.CardsUI) add("cards", (ctx) => window.CardsUI.create(ctx));
     }
     return minigames;

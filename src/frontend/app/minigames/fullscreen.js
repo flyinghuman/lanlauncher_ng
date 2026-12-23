@@ -4,7 +4,7 @@
 (() => {
   const NODE = typeof module !== "undefined" && module.exports;
   // Width by height of the stages that keep their shape.
-  const ASPECT = { skidfire: 5 / 3, pulseball: 5 / 3, arcfall: 12 / 7, swarmwatch: 3 / 2 };
+  const ASPECT = { metrolink: 2, tinytrains: 2, raftcolony: 2, islandzero: 2, rocketfactory: 2, whiteoutvalley: 2, skidfire: 5 / 3, pulseball: 5 / 3, arcfall: 12 / 7, swarmwatch: 3 / 2 };
   const FILL = ["glowtrail", "bulwark"];
   const ZOOM = { rowstorm: ".rowstorm-area", cards: ".cards-layout" };
   const MIN_HEIGHT = 240;

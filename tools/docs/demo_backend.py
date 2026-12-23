@@ -482,6 +482,10 @@ class DemoBackend:
         duel_id = self._act(players["Nova"], "arcfall.state", {"room": duel})["round"]["id"]
         self._act(players["Kestrel"], "arcfall.join", {"room": duel, "round": duel_id})
         self._act(players["Quill"], "cards.create", {"game": "skat"})
+        for game in ("metrolink", "tinytrains", "raftcolony", "islandzero", "rocketfactory", "whiteoutvalley"):
+            room = self._act(players["Nova"], game + ".create")["room"]
+            rid = self._act(players["Nova"], game + ".state", {"room": room})["round"]["id"]
+            self._act(host, game + ".join", {"room": room, "round": rid})
         # A Swarm Watch waiting for players; its team plays by itself once somebody starts it (LLNG-498).
         watch = self._act(players["Kestrel"], "swarmwatch.create")["room"]
         watch_id = self._act(players["Kestrel"], "swarmwatch.state", {"room": watch})["round"]["id"]

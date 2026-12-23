@@ -120,3 +120,49 @@
 
 ## LAN Party Features
 - [ ] LLNG-350 Statistics and LAN awards: playtime per game and per player during the event (from launch tracking, opt-out per client), end-of-event awards (for example most played game, night owl, most games tried), exportable summary.
+
+## Cooperative LAN minigames
+
+For each game, use the existing party rooms, hosting and pause, stop and reset controls. Test late join and reconnect. Ship EN/DE text, documentation and demo screenshots. Test an adult and a child device in the same round. Kids mode changes local visuals, wording and sounds only. Keep shared markers, actions, costs, timing, difficulty and outcomes identical.
+
+### Metro Link (variant C, 1–12 players)
+- [x] LLNG-549 Build a growing city with numbered stations, shared funds and a demand overlay. Let everyone draw and edit any line or assign vehicles across all districts.
+- [x] LLNG-550 Show teammates' route previews and pins. Resolve simultaneous edits without losing changes or charging twice. Release temporary edit reservations on disconnect.
+- [x] LLNG-551 Simulate passenger destinations, transfers, vehicle capacity and queues. Show where passengers are waiting and why a route is congested.
+- [x] LLNG-552 Add rush hours, closures and a weekly team vote on upgrades. Show a shared service target, overload countdown and final ridership.
+- [x] LLNG-553 Kids mode shows a toy city with animal passengers and gentle queue alerts. Preserve station numbers, symbols and line colours.
+
+### Whiteout Valley (1–8 players)
+- [x] LLNG-554 Generate a snowy valley with a campfire, forest, mine and frozen lake. Let players gather wood, coal and food into shared stores.
+- [x] LLNG-555 Simulate day, night, wind and snowstorms. Show the forecast, personal warmth and energy, and the reach of each heat source.
+- [x] LLNG-556 Build shelters, kitchens and heaters. Let teammates carry exhausted players to warmth and serve meals to restore energy.
+- [x] LLNG-557 Add a five-day survival round and a radio repair expedition. Show supplies needed, rescue progress and the team's outcome.
+- [x] LLNG-558 Kids mode turns the expedition into a winter festival. Show snowmen warming up with cocoa and use gentle storm warnings.
+
+### Tiny Trains (1–12 players)
+- [x] LLNG-559 Let everyone lay track, switches and stations on a shared map. Preview connections and reject conflicting construction without spending resources.
+- [x] LLNG-560 Route freight trains using signals and reserved track sections. Highlight blocked routes and allow teammates to reroute waiting trains.
+- [x] LLNG-561 Connect forests, sawmills, factories and towns. Schedule pickups and deliveries subject to wagon capacity and available stock.
+- [x] LLNG-562 Add timed delivery contracts, shared earnings and station upgrades. Report completed orders and bottlenecks at round end.
+- [x] LLNG-563 Kids mode uses wooden trains, toy scenery and illustrated cargo. Keep signal shapes, train numbers and destinations consistent.
+
+### Raft Colony (1–8 players)
+- [x] LLNG-564 Start on a shared raft. Collect drifting salvage, extend the deck and prevent edits that would strand a player.
+- [x] LLNG-565 Build water collectors, planters and cooking stations. Share supplies and let teammates restore an exhausted crew member's energy.
+- [x] LLNG-566 Coordinate sails and steering to reach islands. Show how wind, deck layout and damage affect handling and let players repair storm damage.
+- [x] LLNG-567 Add island supply stops and a final harbour. Track crew readiness before departure and finish when the raft reaches safety.
+- [x] LLNG-568 Kids mode shows a floating playground, playful dolphins and splashes. Keep navigation cues and repair locations visible.
+
+### Island Zero (1–8 players)
+- [x] LLNG-569 Generate an island with a camp, resource sites and a volcano. Ensure essential materials are reachable and share discoveries on the map.
+- [x] LLNG-570 Gather food, craft tools and unlock access to rare materials. Show which supplies teammates have already contributed.
+- [x] LLNG-571 Change paths as water rises and volcanic activity increases. Warn everyone before a route closes and mark safe alternatives.
+- [x] LLNG-572 Build a ship in stages, assemble the crew and leave before the eruption. Show missing parts, boarding status and the shared result.
+- [x] LLNG-573 Kids mode uses a treasure island and a confetti volcano. Preserve warning zones, countdowns and boarding signals.
+
+### Rocket Factory (1–12 players)
+- [x] LLNG-574 Set up shared production stations for engines, tanks and payloads. Queue parts and track materials from storage to assembly.
+- [x] LLNG-575 Let teammates assemble modules together. Display mass, balance and thrust and highlight incompatible placements before committing a part.
+- [x] LLNG-576 Run engine tests, fuel the rocket and coordinate launch checks. Allow roles to change hands and a solo player to complete every check.
+- [x] LLNG-577 Coordinate steering, thrust and landing on a lunar mission. Show fuel, approach speed and landing targets and allow a retry after a missed landing.
+- [x] LLNG-578 Kids mode shows a toy rocket, friendly aliens and biscuit planets. Use gentle retry effects and retain all instrument markings.

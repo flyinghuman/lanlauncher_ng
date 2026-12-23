@@ -174,6 +174,23 @@ SHOTS: dict[str, tuple[str, float]] = {
         0.6,
     ),
     # Swarm Watch: the host joins the waiting demo team and starts; the picture shows the first queen.
+    **{
+        "party-" + game: (
+            _TAB.format(tab="minigames") + _ACT +
+            f"const g='{game}', s=await act(g+'.state'), p={{round:s.round.id,room:s.room}};"
+            "await act(g+'.start',p);"
+            f"for(const [tool,node] of {moves!r}) await act(g+'.play',{{...p,tool,node}});"
+            + _MINIGAME.format(game=game), 1.4
+        )
+        for game, moves in {
+            "metrolink": [["blue", 0], ["blue", 1], ["gold", 1], ["gold", 2], ["pink", 2], ["pink", 4], ["blue", 3], ["blue", 2]],
+            "tinytrains": [["track", 0], ["track", 2], ["track", 2], ["track", 5], ["track", 5], ["track", 7], ["train", 0], ["train", 2], ["train", 5]],
+            "raftcolony": [["filter", 6], ["garden", 7], ["stove", 8]],
+            "islandzero": [["move", 1], ["move", 3], ["move", 4], ["move", 6]],
+            "rocketfactory": [["produce", 0], ["produce", 1], ["produce", 2]],
+            "whiteoutvalley": [["move", 6], ["kitchen", -1]],
+        }.items()
+    },
     "party-swarmwatch": (
         _TAB.format(tab="minigames") + _MINIGAME.format(game="swarmwatch") + _ACT +
         "const room=(await act('swarmwatch.rooms')).rooms[0].room;"
