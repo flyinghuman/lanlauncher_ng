@@ -850,7 +850,7 @@ class ApplicationShutdownUpdateTests(unittest.TestCase):
                 self.assertEqual(cmd[cmd.index("--launch") + 1], str(window_exe))
                 # The administrator prompt of Windows shows this name (LLNG-499).
                 steps = [cmd[i + 1] for i, part in enumerate(cmd) if part == "--step"]
-                self.assertEqual(len(steps), 9)
+                self.assertEqual(len(steps), 10)
                 self.assertTrue(steps[0].startswith("start="))
                 self.assertTrue(any(step.startswith("elevate=") for step in steps))
                 separator = cmd.index("--")

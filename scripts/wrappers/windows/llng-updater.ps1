@@ -165,6 +165,105 @@ function Copy-PreservedPath([string]$fromPath, [string]$toPath, [string]$relativ
     }
 }
 
+function Get-LauncherProcesses([string]$targetPath) {
+    # Everything still running from the program folder keeps Windows from renaming it: the
+    # share or sync program, a second Python, the window program, and the WebView2
+    # processes (installed elsewhere) that hold files below data\webview2.
+    $prefix = [System.IO.Path]::GetFullPath($targetPath).TrimEnd("\") + "\"
+    $webview = $prefix + "data\webview2"
+    $ignoreCase = [System.StringComparison]::OrdinalIgnoreCase
+    @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.ProcessId -ne $PID -and (
+            ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, $ignoreCase)) -or
+            ($_.CommandLine -and $_.Name -ieq "msedgewebview2.exe" -and $_.CommandLine.IndexOf($webview, $ignoreCase) -ge 0))
+    })
+}
+
+function Stop-LauncherProcesses([string]$targetPath, [int]$graceSeconds = 8) {
+    # They get a moment to end by themselves, then they are ended.
+    $deadline = [DateTime]::UtcNow.AddSeconds($graceSeconds)
+    while ($true) {
+        $running = @(Get-LauncherProcesses $targetPath)
+        if ($running.Count -eq 0) {
+            return
+        }
+        if ([DateTime]::UtcNow -ge $deadline) {
+            foreach ($process in $running) {
+                Write-Output "[updater] ending $($process.Name) ($($process.ProcessId))"
+                Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue
+            }
+            Start-Sleep -Milliseconds 500
+            return
+        }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
+function Move-Entry([string]$from, [string]$to, [int]$attempts = 10) {
+    # .NET renames in one step or not at all. Virus scanners and the search index often
+    # hold a file for a few seconds, so it is tried again.
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            if ([System.IO.Directory]::Exists($from)) {
+                [System.IO.Directory]::Move($from, $to)
+            } else {
+                [System.IO.File]::Move($from, $to)
+            }
+            return
+        } catch {
+            if ($attempt -ge $attempts) {
+                throw "$from is still in use: $($_.Exception.GetBaseException().Message)"
+            }
+            Start-Sleep -Seconds 1
+        }
+    }
+}
+
+function Move-Folder([string]$from, [string]$to, [int]$attempts = 10) {
+    # Renames the folder; when the folder itself is held (an Explorer window, a console
+    # standing in it), moves what is in it. Either all of it moves or none.
+    $existed = Test-Path -LiteralPath $to
+    if (-not $existed) {
+        try {
+            Move-Entry $from $to $attempts
+            return
+        } catch {
+            Write-Output "[updater] folder is held, moving its contents: $from"
+            New-Item -ItemType Directory -Path $to -Force | Out-Null
+        }
+    }
+    $moved = @()
+    try {
+        foreach ($child in @(Get-ChildItem -LiteralPath $from -Force)) {
+            Move-Entry $child.FullName (Join-Path $to $child.Name) $attempts
+            $moved += $child.Name
+        }
+    } catch {
+        foreach ($name in $moved) {
+            Move-Entry (Join-Path $to $name) (Join-Path $from $name) $attempts
+        }
+        if (-not $existed) {
+            Remove-Item -LiteralPath $to -Force -ErrorAction SilentlyContinue
+        }
+        throw
+    }
+    Remove-Item -LiteralPath $from -Force -ErrorAction SilentlyContinue
+}
+
+function Clear-Folder([string]$path) {
+    # Removes a half installed version; a held folder stays behind, empty.
+    if (-not (Test-Path -LiteralPath $path)) {
+        return
+    }
+    try {
+        Remove-Item -LiteralPath $path -Recurse -Force
+    } catch {
+        foreach ($child in @(Get-ChildItem -LiteralPath $path -Force -ErrorAction SilentlyContinue)) {
+            Remove-Item -LiteralPath $child.FullName -Recurse -Force
+        }
+    }
+}
+
 function Wait-ForParentExit([int]$processId, [int]$timeoutSeconds = 120) {
     if ($processId -le 0) {
         return $true
@@ -703,18 +802,24 @@ try {
         }
 
         Write-Step "swap"
+        # Neither this script may stand in the folder it renames.
+        Set-Location -LiteralPath ([System.IO.Path]::GetTempPath())
+        [System.Environment]::CurrentDirectory = [System.IO.Path]::GetTempPath()
         if (Test-Path -LiteralPath $backupCurrent) {
             Remove-Item -LiteralPath $backupCurrent -Recurse -Force
         }
         Remove-MountLinks $resolvedTargetPath
-        if (Test-Path -LiteralPath $resolvedTargetPath) {
-            Move-Item -LiteralPath $resolvedTargetPath -Destination $backupCurrent -Force
-            Remove-StaleUpdaterStateFromBackup -backupCurrentPath $backupCurrent
-        }
-        Write-Journal -phase "backup" -status "ok" -detail "backup_created"
+        $backedUp = $false
 
         try {
-            Move-Item -LiteralPath $stagedRoot -Destination $resolvedTargetPath -Force
+            if (Test-Path -LiteralPath $resolvedTargetPath) {
+                Stop-LauncherProcesses $resolvedTargetPath
+                Move-Folder $resolvedTargetPath $backupCurrent
+                $backedUp = $true
+                Remove-StaleUpdaterStateFromBackup -backupCurrentPath $backupCurrent
+            }
+            Write-Journal -phase "backup" -status "ok" -detail "backup_created"
+            Move-Folder $stagedRoot $resolvedTargetPath
             $swapped = $true
 
             $preservePaths = @()
@@ -740,15 +845,20 @@ try {
             Write-Step "health"
             if (Test-PostUpdateHealth -basePath $resolvedTargetPath) {
                 Write-Journal -phase "health" -status "ok" -detail "health_check_passed"
-                Promote-RuntimeMetadataToTarget $resolvedTargetPath
+                try {
+                    Promote-RuntimeMetadataToTarget $resolvedTargetPath
+                } catch {
+                    # The new version runs; only the copy of the old one could not be moved.
+                    Write-Output "[updater] backup not moved: $($_.Exception.Message)"
+                }
             } else {
                 Write-Journal -phase "health" -status "failed" -detail "health_check_failed"
                 Write-Step "rollback"
-                if (Test-Path -LiteralPath $resolvedTargetPath) {
-                    Remove-Item -LiteralPath $resolvedTargetPath -Recurse -Force
-                }
+                # The new version may just have been started by the check.
+                Stop-LauncherProcesses $resolvedTargetPath 0
+                Clear-Folder $resolvedTargetPath
                 if (Test-Path -LiteralPath $backupCurrent) {
-                    Move-Item -LiteralPath $backupCurrent -Destination $resolvedTargetPath -Force
+                    Move-Folder $backupCurrent $resolvedTargetPath
                     Promote-RuntimeMetadataToTarget $resolvedTargetPath
                     Write-Journal -phase "rollback" -status "ok" -detail "rollback_complete_after_health"
                 } else {
@@ -763,22 +873,35 @@ try {
             $swapError = "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
             Write-Output "[updater] swap failed: $swapError"
             Write-Journal -phase "swap" -status "failed" -detail "directory_swap_failed"
-            Write-Step "rollback"
-            try {
-                if ($swapped -and (Test-Path -LiteralPath $resolvedTargetPath)) {
-                    Remove-Item -LiteralPath $resolvedTargetPath -Recurse -Force
+            if (-not $backedUp -and (Test-Path -LiteralPath $resolvedTargetPath)) {
+                # Nothing was touched: the installed version is complete where it was.
+                Write-Step "blocked"
+                $holders = @(Get-LauncherProcesses $resolvedTargetPath | ForEach-Object { "$($_.Name) ($($_.ProcessId))" })
+                if ($holders.Count) {
+                    Write-Output "[updater] failed: still running: $($holders -join ', ')"
                 }
-                if (Test-Path -LiteralPath $backupCurrent) {
-                    Move-Item -LiteralPath $backupCurrent -Destination $resolvedTargetPath -Force
-                    Promote-RuntimeMetadataToTarget $resolvedTargetPath
-                    Write-Journal -phase "rollback" -status "ok" -detail "rollback_complete"
-                } else {
-                    Promote-RuntimeMetadataToTarget $resolvedTargetPath
-                    Write-Journal -phase "rollback" -status "failed" -detail "rollback_source_missing"
-                }
-            } catch {
                 Promote-RuntimeMetadataToTarget $resolvedTargetPath
-                Write-Journal -phase "rollback" -status "failed" -detail "rollback_failed"
+                Write-Journal -phase "rollback" -status "ok" -detail "nothing_changed"
+            } else {
+                Write-Step "rollback"
+                try {
+                    # Everything in the target is new here; the old files are all in the backup.
+                    Stop-LauncherProcesses $resolvedTargetPath 0
+                    if ($backedUp) {
+                        Clear-Folder $resolvedTargetPath
+                    }
+                    if (Test-Path -LiteralPath $backupCurrent) {
+                        Move-Folder $backupCurrent $resolvedTargetPath
+                        Promote-RuntimeMetadataToTarget $resolvedTargetPath
+                        Write-Journal -phase "rollback" -status "ok" -detail "rollback_complete"
+                    } else {
+                        Promote-RuntimeMetadataToTarget $resolvedTargetPath
+                        Write-Journal -phase "rollback" -status "failed" -detail "rollback_source_missing"
+                    }
+                } catch {
+                    Write-Output "[updater] rollback failed, the previous version is in $($backupCurrent): $($_.Exception.Message)"
+                    Write-Journal -phase "rollback" -status "failed" -detail "rollback_failed"
+                }
             }
             Set-TerminalExit 10 "update failed during directory swap"
             exit 10
@@ -798,6 +921,13 @@ try {
     Write-Step "done"
     Set-TerminalExit 0 "update completed successfully"
     exit 0
+} catch {
+    # One line instead of PowerShell's own error block; unpacking and the backup end here.
+    $swapError = "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
+    Write-Output "[updater] update failed: $swapError"
+    Write-Journal -phase "apply" -status "failed" -detail "apply_failed"
+    Set-TerminalExit 10 "update failed"
+    exit 10
 } finally {
     if ($lockStream -ne $null) {
         $lockStream.Dispose()

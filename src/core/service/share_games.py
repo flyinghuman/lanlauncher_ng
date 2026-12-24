@@ -175,8 +175,9 @@ class ShareGamesMixin:
                 return True
             provider.check_for_update(folder)
             return False
-        wanted = resumable or game_id.casefold() not in self._paused_games()
-        if wanted and provider.channel_status(folder) is None:
+        # Only a download is asked for again. An installed game joins the sync when the
+        # user says so, for example after the library moved (LLNG-606).
+        if resumable and provider.channel_status(folder) is None:
             access = self._share_access(game_id)
             if access is not None:
                 provider.ensure_folder_synced(folder, access.token)

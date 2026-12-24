@@ -283,6 +283,14 @@ class DualSyncProviderRouter:
         provider = self.provider_for_type(provider_type or self._resolve_game_provider_type(game_id))
         return provider.remove_folder_sync(folder_path)
 
+    def relocate_library(self, old_root: str, new_root: str) -> None:
+        """Take the folders of the old library out of both programs."""
+        for _name, provider in self._all_providers():
+            if old_root and hasattr(provider, "remove_folders_below"):
+                provider.remove_folders_below(old_root)
+            if hasattr(provider, "keep_only_below"):
+                provider.keep_only_below(new_root)
+
     def remove_folder_sync_by_secret(self, secret: str) -> tuple[bool, str]:
         results: list[tuple[bool, str]] = []
         for _name, provider in self._all_providers():

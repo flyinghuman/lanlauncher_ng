@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -111,3 +113,14 @@ class NoopSyncProvider:
 
     def web_ui_url(self) -> str:
         return ""
+
+
+def is_below(folder: str, root: str) -> bool:
+    """Whether a synced folder lies in ``root``, as written or with links followed."""
+
+    def forms(value: str) -> set[str]:
+        value = value.removeprefix("\\\\?\\")
+        return {os.path.normcase(os.path.abspath(value)), os.path.normcase(os.path.realpath(value))}
+
+    return any(entry.startswith(base.rstrip(os.sep) + os.sep) for entry in forms(folder) for base in forms(root))
+

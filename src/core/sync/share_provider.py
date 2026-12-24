@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Callable, TypeVar
 
 from src.core.sync import process_priority
-from src.core.sync.provider import SyncMetrics, SyncStatus
+from src.core.sync.provider import SyncMetrics, SyncStatus, is_below
 
 PROVIDER = "llng-share"
 TOKEN_PATTERN = re.compile(r"llng1:[0-9a-f]{128}")
@@ -543,6 +543,24 @@ class ShareSyncProvider:
                 return False, "share_state_unwritable"
             self._status_at = 0.0
             return True, "removed" if known else "share_channel_not_found"
+
+    def keep_only_below(self, root: str) -> int:
+        """Forget every channel outside the library; after it moved, the old ones would
+        go on downloading there. The files stay. Returns how many were dropped."""
+        with self._lock:
+            outside = [name for name, entry in self._wanted.items() if not is_below(str(entry.get("folder", "")), root)]
+        tokens = {self._wanted[name].get("token") for name in outside if name in self._wanted}
+        for name in outside:
+            self._remove(name)
+        # A channel has one folder: a dropped one may have taken the place of one that stays.
+        with self._lock:
+            for name, entry in list(self._wanted.items()):
+                if entry["kind"] == "subscribe" and entry.get("token") in tokens:
+                    try:
+                        self._apply(name)
+                    except ShareError as exc:
+                        logging.getLogger(__name__).warning("share_reapply_failed: %s", exc)
+        return len(outside)
 
     def remove_folder_sync_by_secret(self, secret: str) -> tuple[bool, str]:
         with self._lock:

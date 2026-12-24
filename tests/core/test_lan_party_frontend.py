@@ -748,6 +748,30 @@ state.locale = "de";
 assert.ok(buildTallyCsv(state.tally).includes("consumption;Neo;Cola;2;1,50;3,00;"));
 ''')
 
+    def test_lan_fee_article_share_and_booking_for_others(self) -> None:
+        self._run(r'''
+for (const key of Object.keys(FOOD_ELEMENT_IDS)) el[key] = new Node();
+state.settings = {nickname: "Neo"};
+state.tally = {is_admin: false, undo_seconds: 600, items: [], entries: [], payments: [], fee: {price_cents: 0, participants: 0}};
+renderTally();
+assert.equal(el.tallyItems.children.length, 0);
+state.tally.fee = {price_cents: 2500, participants: 3};
+renderTally();
+assert.deepEqual(el.tallyItems.children.map((b) => b.textContent), ["LAN room rent & co · €25.00"]);
+assert.deepEqual(partyPersonId("Trinity"), {});
+state.tally.is_admin = true;
+state.tally.persons = [{client_id: "B", name: "Trinity"}, {client_id: "", name: "Oma"}];
+assert.deepEqual(partyPersonId("trinity"), {client_id: "B"});
+assert.deepEqual(partyPersonId("Oma"), {client_id: ""});
+assert.deepEqual(partyPersonId("Tank"), {client_id: ""});
+// The share is rounded up, so the costs are covered.
+state.tally.expenses = [{amount_cents: 10000}];
+el.feeParticipants.value = "3";
+assert.equal(feeShareCents(), 3334);
+el.feeParticipants.value = "0";
+assert.equal(feeShareCents(), 0);
+''')
+
     def test_firewall_status_text_banner_and_repair(self) -> None:
         source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
         start = source.index("  // ---- Firewall rules (LLNG-355) ----")

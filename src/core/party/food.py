@@ -169,7 +169,9 @@ class PartyFood:
     def _valid_stored_order(self, item: object) -> dict | None:
         if not isinstance(item, dict) or not isinstance(item.get("id"), str) or len(item["id"]) != _ID_LENGTH:
             return None
-        if not isinstance(item.get("client_id"), str) or not CLIENT_ID_PATTERN.fullmatch(item["client_id"]):
+        if not isinstance(item.get("client_id"), str) or (
+            item["client_id"] and not CLIENT_ID_PATTERN.fullmatch(item["client_id"])
+        ):
             return None
         try:
             fields = self._order_fields(item)
@@ -344,17 +346,29 @@ class PartyFood:
         if self._state["status"] != "open":
             raise ValueError("party_food_closed")
 
+    def _owner(self, client: PartyClient, payload: dict, current: str) -> str:
+        """Whose entry it is. The food admin enters and changes orders for others; "" is
+        somebody without a launcher."""
+        if "client_id" not in payload or not self.is_food_admin(client):
+            return current
+        owner = payload["client_id"]
+        if owner != "" and not (isinstance(owner, str) and CLIENT_ID_PATTERN.fullmatch(owner)):
+            raise ValueError("party_action_invalid")
+        return owner
+
     def _order_add(self, client: PartyClient, payload: dict) -> dict:
         fields = self._order_fields(payload)
+        owner = self._owner(client, payload, client.client_id)
         now = int(self._clock() * 1000)
         with self._lock:
-            if self._state["status"] != "open":
+            # The food admin still adds to a closed order, for example a forgotten one.
+            if self._state["status"] != "open" and not self.is_food_admin(client):
                 return {"ok": False, "message": "party_food_closed"}
             if len(self._state["orders"]) >= MAX_ORDERS:
                 return {"ok": False, "message": "party_food_full"}
             order = {
                 "id": secrets.token_hex(_ID_LENGTH // 2),
-                "client_id": client.client_id,
+                "client_id": owner,
                 **fields,
                 "paid": False,
                 "created": now,
@@ -369,7 +383,8 @@ class PartyFood:
         with self._lock:
             order = self._find_locked(payload.get("id"))
             self._may_edit_locked(client, order)
-            order.update(fields)
+            owner = self._owner(client, payload, order["client_id"])
+            order.update(fields, client_id=owner)
             order["updated"] = int(self._clock() * 1000)
             self._changed_locked()
             return {"ok": True, "message": "ok", "order": dict(order)}

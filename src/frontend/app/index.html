@@ -2065,7 +2065,7 @@
                     <h3 id="food-order-title">Your order</h3>
                     <form id="food-order-form" class="food-order-form">
                         <p id="food-order-editing" class="food-order-editing" hidden></p>
-                        <label><span id="food-field-name-label">Name</span><input id="food-field-name" type="text" maxlength="32" required /></label>
+                        <label><span id="food-field-name-label">Name</span><input id="food-field-name" type="text" maxlength="32" list="party-persons" required /></label>
                         <label><span id="food-field-number-label">No. on flyer</span><input id="food-field-number" type="text" maxlength="16" required /></label>
                         <label><span id="food-field-quantity-label">Quantity</span><input id="food-field-quantity" type="number" min="1" max="20" value="1" required /></label>
                         <label><span id="food-field-size-label">Size</span><input id="food-field-size" type="text" maxlength="24" /></label>
@@ -2087,7 +2087,9 @@
             <section id="tally-section" class="tally-section" aria-labelledby="tally-title">
                 <h3 id="tally-title">Drinks &amp; tab</h3>
                 <div class="tally-player">
-                    <label class="tally-name"><span id="tally-name-label">Tally for</span><input id="tally-name" type="text" maxlength="32" /></label>
+                    <label class="tally-name"><span id="tally-name-label">Tally for</span><input id="tally-name" type="text" maxlength="32" list="party-persons" /></label>
+                    <datalist id="party-persons"></datalist>
+                    <p id="tally-person-hint" class="settings-hint" hidden></p>
                     <div id="tally-items" class="tally-items"></div>
                     <p id="tally-empty" class="settings-hint">The food admin has not added any drinks yet.</p>
                     <p id="tally-status" class="settings-hint" role="status"></p>
@@ -2105,22 +2107,79 @@
                         <input id="tally-item-price" type="text" inputmode="decimal" maxlength="10" />
                         <button id="tally-item-add" type="submit">Add item</button>
                     </form>
+                    <h4 id="tally-persons-title">People without a launcher</h4>
+                    <ul id="tally-persons-list" class="tally-entries"></ul>
+                    <form id="tally-person-form" class="food-inline-form">
+                        <input id="tally-person-name" type="text" maxlength="32" required />
+                        <button id="tally-person-submit" type="submit">Add person</button>
+                        <button id="tally-person-cancel" type="button" hidden>Cancel editing</button>
+                    </form>
                     <h4 id="tally-accounts-title">Accounts</h4>
                     <table class="food-table">
                         <thead><tr><th id="tally-col-name">Name</th><th id="tally-col-consumed">Consumed</th><th id="tally-col-paid">Paid</th><th id="tally-col-balance">Open</th><th id="tally-col-payment">Book payment</th></tr></thead>
                         <tbody id="tally-accounts-body"></tbody>
                     </table>
                     <h4 id="tally-payments-title">Payments</h4>
+                    <form id="tally-payment-form" class="food-inline-form">
+                        <input id="tally-payment-name" type="text" maxlength="32" list="party-persons" required />
+                        <input id="tally-payment-amount" type="text" inputmode="decimal" maxlength="10" required />
+                        <input id="tally-payment-note" type="text" maxlength="60" />
+                        <button id="tally-payment-submit" type="submit">Book</button>
+                        <button id="tally-payment-cancel" type="button" hidden>Cancel editing</button>
+                    </form>
                     <ul id="tally-payments-list" class="tally-entries"></ul>
                     <h4 id="tally-all-entries-title">Latest tallies</h4>
+                    <form id="tally-entry-form" class="food-inline-form" hidden>
+                        <input id="tally-entry-name" type="text" maxlength="32" list="party-persons" required />
+                        <select id="tally-entry-item"></select>
+                        <input id="tally-entry-quantity" type="number" min="1" max="10" required />
+                        <input id="tally-entry-price" type="text" inputmode="decimal" maxlength="10" required />
+                        <button id="tally-entry-submit" type="submit">Save</button>
+                        <button id="tally-entry-cancel" type="button">Cancel editing</button>
+                    </form>
+                    <div class="food-inline-form">
+                        <input id="tally-entry-filter" type="search" maxlength="32" />
+                        <label class="food-checkbox"><input id="tally-entry-all" type="checkbox" /><span id="tally-entry-all-label">Show all</span></label>
+                    </div>
                     <ul id="tally-all-entries" class="tally-entries"></ul>
                     <p id="tally-grand-total" class="food-total"></p>
                     <div class="food-inline-form food-danger-zone">
                         <button id="tally-export" type="button">Export CSV</button>
                         <label class="food-checkbox"><input id="tally-reset-items" type="checkbox" /><span id="tally-reset-items-label">Also delete items</span></label>
+                        <label class="food-checkbox"><input id="tally-reset-expenses" type="checkbox" /><span id="tally-reset-expenses-label">Also delete expenses, people and the LAN fee</span></label>
                         <button id="tally-reset" type="button" class="danger">Reset tally</button>
                     </div>
                     <p id="tally-admin-status" class="settings-hint" role="status"></p>
+                </div>
+            </section>
+            <section id="expenses-section" class="tally-section" aria-labelledby="expenses-title">
+                <h3 id="expenses-title">LAN expenses</h3>
+                <p id="expenses-empty" class="settings-hint">No expenses entered yet.</p>
+                <table id="expenses-table" class="food-table">
+                    <thead><tr><th id="expenses-col-title">Expense</th><th id="expenses-col-amount">Amount</th><th id="expenses-col-note">Note</th><th></th></tr></thead>
+                    <tbody id="expenses-body"></tbody>
+                </table>
+                <p id="expenses-total" class="food-total"></p>
+                <div id="expenses-admin" hidden>
+                    <form id="expense-form" class="food-inline-form">
+                        <input id="expense-title" type="text" maxlength="60" required />
+                        <input id="expense-amount" type="text" inputmode="decimal" maxlength="10" required />
+                        <input id="expense-note" type="text" maxlength="120" />
+                        <button id="expense-submit" type="submit">Add expense</button>
+                        <button id="expense-cancel" type="button" hidden>Cancel editing</button>
+                    </form>
+                    <h4 id="fee-title">LAN fee per person</h4>
+                    <form id="fee-form" class="food-inline-form">
+                        <label for="fee-participants" id="fee-participants-label">Participants (planned or present)</label>
+                        <input id="fee-participants" type="number" min="0" max="2000" />
+                        <span id="fee-share"></span>
+                        <button id="fee-apply" type="button">Use this share</button>
+                        <label for="fee-price" id="fee-price-label">Fee per person</label>
+                        <input id="fee-price" type="text" inputmode="decimal" maxlength="10" />
+                        <button id="fee-submit" type="submit">Save fee</button>
+                    </form>
+                    <p id="fee-hint" class="settings-hint"></p>
+                    <p id="expenses-status" class="settings-hint" role="status"></p>
                 </div>
             </section>
             <section id="food-admin" class="food-admin" aria-labelledby="food-admin-title">

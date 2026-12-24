@@ -137,7 +137,8 @@ While the party connection is active, launchers show a **Food & drinks** tab.
   - open and close ordering (everyone gets a popup);
   - show a notice to everyone, optionally with a fee per entry, for example "2 € delivery fee per entry"; it appears as a popup and stays at the top of the Food tab, and all totals include the fee;
   - see all orders, mark entries or a whole person as paid, edit or delete any entry (also after ordering closed), read a merged list for the phone call, and see the grand total and the amount already paid;
-  - reset everything (orders, notice, fee, status), optionally including the flyers.
+  - reset everything (orders, notice, fee, status), optionally including the flyers;
+  - add entries while ordering is closed, for any person: pick a launcher user or a person added by hand in **Name**, or type a new name. The entry shows up for that person.
 - Orders, flyers and the password hash are stored on the server in `lan/party-food.json` and `lan/party-food-flyers/`. Prices are shown in euros.
 
 ### Drinks and cash tally
@@ -147,7 +148,20 @@ The **Drinks & tab** section of the same tab works like a tally sheet at the bar
 - **Tallying:** enter the name (prefilled with the launcher nickname, changeable to tally for someone else) and click an item to add one at its current price. You can undo your own tallies for 10 minutes. Below, you see your accounts with consumed, paid and open amounts, and your latest tallies. Players only see their own tallies and the payments for those names.
 - **Food admins can:** add items with prices, rename them, change prices (tallies already booked keep their price), deactivate or delete items; see every account; book payments per name (negative amounts record refunds or corrections) and delete them; delete any tally; export everything as CSV; and reset the tally, optionally including the items.
 - **CSV export:** one line per tally and per payment, followed by the balance per name. German launchers write `;` as separator and decimal commas, so spreadsheet apps open the file directly. Cells that would start a spreadsheet formula get a leading `'`.
+- **Cash box for others:** food admins pick a launcher user or a person added by hand in **Tally for** (or type a new name) and click the item; the tally shows up in that person's account. People without a launcher can be added, renamed (their tallies and payments move along) and deleted (what was booked stays).
+- **Corrections:** food admins edit tallies (name, item, quantity, unit price) and payments (name, amount, note) or delete them. **Show all** or the name search reaches older tallies.
 - Data is stored on the server in `lan/party-tally.json`.
+
+### LAN expenses and LAN fee
+
+![List of LAN expenses with the fee per person](../assets/screenshots/en/party-expenses.webp)
+
+Below the tally is what the LAN costs. Everyone sees the expenses and totals; only food admins change them.
+
+- **Expenses:** title, amount (negative for credits) and note, for example room rent or power; add, edit, delete. The summary line shows the total costs, the LAN fees already tallied and the difference.
+- **Fee per person:** enter the number of participants (planned or present); LLNG divides the total costs by it and rounds up to the next cent. **Use this share** puts the value into the price field, where it can still be changed; **Save fee** applies it.
+- Once a fee is saved, **LAN room rent & co** is the first item of the tally. It can be booked several times per person, for example when somebody pays for others too. Changing the price later leaves existing tallies as they are.
+- **Reset tally** keeps expenses, people and the fee unless the box for them is ticked. The CSV export includes the expenses.
 
 **Security:** The food admin password travels as plain HTTP over the LAN, like all party traffic. Change the default before the event if attendees should not be food admins.
 
@@ -748,3 +762,7 @@ Before Resilio starts, LLNG resolves `storage_path` and `pid_file` against the i
 
 On Linux, the installer and elevated directory-swap updater assign `config/resilio/` and its contents to the launcher account and grant that account write access. Resilio saves `config.json` by creating a temporary sibling file and atomically replacing the original, which requires directory write permission in addition to write permission on the JSON file.
 
+
+### Changing the library folder
+
+Titles are read again at once; no restart is needed. LLNG ends the syncs of the old folder (in LLNG Share and Resilio), then creates and syncs the provider folders (for example `ng_provider` and the legacy provider's folder) in the new one. Everything else is used as it lies in the new folder: running downloads and updates don't start there by themselves either. **Re-Add Games to Sync** adds games that already hold a download back to the sync. No files are moved or deleted; to take the library along, move it before changing the path. A LLNG Share channel always has exactly one folder.

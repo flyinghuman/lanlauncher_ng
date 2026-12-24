@@ -318,6 +318,12 @@ SHOTS: dict[str, tuple[str, float]] = {
         1.5,
     ),
     "party-food": (_TAB.format(tab="food"), 1.5),
+    # The LAN expenses and the fee per person below the tally (LLNG-605).
+    "party-expenses": (
+        _TAB.format(tab="food") + "await new Promise(r=>setTimeout(r,1500));"
+        "document.getElementById('expenses-section').scrollIntoView();",
+        1.5,
+    ),
     "party-jukebox": (_TAB.format(tab="jukebox"), 1.5),
     "party-seats": (_TAB.format(tab="seats"), 1.5),
     "party-schedule": (_TAB.format(tab="schedule"), 1.5),

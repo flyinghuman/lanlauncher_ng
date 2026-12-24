@@ -4441,6 +4441,18 @@
     tallyItemPrice: "tally-item-price", tallyAccountsBody: "tally-accounts-body", tallyPaymentsList: "tally-payments-list",
     tallyAllEntries: "tally-all-entries", tallyGrandTotal: "tally-grand-total", tallyExport: "tally-export",
     tallyResetItems: "tally-reset-items", tallyReset: "tally-reset", tallyAdminStatus: "tally-admin-status",
+    partyPersons: "party-persons", tallyPersonHint: "tally-person-hint", tallyPersonsList: "tally-persons-list",
+    tallyPersonForm: "tally-person-form", tallyPersonName: "tally-person-name", tallyPersonSubmit: "tally-person-submit",
+    tallyPersonCancel: "tally-person-cancel", tallyPaymentForm: "tally-payment-form", tallyPaymentName: "tally-payment-name",
+    tallyPaymentAmount: "tally-payment-amount", tallyPaymentNote: "tally-payment-note", tallyPaymentSubmit: "tally-payment-submit",
+    tallyPaymentCancel: "tally-payment-cancel", tallyEntryForm: "tally-entry-form", tallyEntryName: "tally-entry-name",
+    tallyEntryItem: "tally-entry-item", tallyEntryQuantity: "tally-entry-quantity", tallyEntryPrice: "tally-entry-price",
+    tallyEntryCancel: "tally-entry-cancel", tallyEntryFilter: "tally-entry-filter", tallyEntryAll: "tally-entry-all",
+    tallyResetExpenses: "tally-reset-expenses", expensesEmpty: "expenses-empty", expensesTable: "expenses-table",
+    expensesBody: "expenses-body", expensesTotal: "expenses-total", expensesAdmin: "expenses-admin",
+    expenseForm: "expense-form", expenseTitle: "expense-title", expenseAmount: "expense-amount", expenseNote: "expense-note",
+    expenseSubmit: "expense-submit", expenseCancel: "expense-cancel", feeForm: "fee-form", feeParticipants: "fee-participants",
+    feeShare: "fee-share", feeApply: "fee-apply", feePrice: "fee-price", feeHint: "fee-hint", expensesStatus: "expenses-status",
   };
   let foodElementsBound = false;
 
@@ -4528,7 +4540,7 @@
     el.foodNotice.hidden = !notice;
     renderFoodFlyers(admin);
     const editing = Boolean(state.foodEditId);
-    el.foodOrderSubmit.disabled = !(open || (admin && editing));
+    el.foodOrderSubmit.disabled = !(open || admin);
     el.foodOrderSubmit.textContent = editing ? t("ui.food_order_save", "Save changes") : t("ui.food_order_add", "Add to order");
     el.foodOrderCancelEdit.hidden = !editing;
     el.foodOrderEditing.hidden = !editing;
@@ -4558,11 +4570,40 @@
     return [...accounts.values()].sort((a, b) => String(a.name).localeCompare(String(b.name), state.locale));
   }
 
+  const TALLY_FEE_ITEM = "lanfee";
+
+  // The LAN fee is built into the server; its name follows the interface language.
+  function tallyItemTitle(entry) {
+    return (entry.item_id || entry.id) === TALLY_FEE_ITEM
+      ? t("ui.tally_fee_item", "LAN room rent & co")
+      : String(entry.item_name || entry.name);
+  }
+
+  // What can be tallied: the LAN fee once it has a price, then the food admin's articles.
+  function tallyArticles(tally) {
+    const price = Number(tally.fee?.price_cents || 0);
+    const fee = price > 0 ? [{ id: TALLY_FEE_ITEM, name: TALLY_FEE_ITEM, price_cents: price, active: true }] : [];
+    return [...fee, ...tally.items];
+  }
+
+  // Who a food admin means by a name: a launcher user, or "" for somebody added by hand.
+  // Without the rights there is nothing to send, the server takes the sender.
+  function partyPersonId(name) {
+    if (!state.tally?.is_admin || !Array.isArray(state.tally.persons)) return {};
+    const wanted = String(name).trim().toLocaleLowerCase(state.locale);
+    const person = state.tally.persons.find((entry) => String(entry.name).toLocaleLowerCase(state.locale) === wanted);
+    return { client_id: person ? person.client_id : "" };
+  }
+
+  function formatAmountInput(cents) {
+    return (Number(cents) / 100).toFixed(2).replace(".", state.locale === "de" ? "," : ".");
+  }
+
   function tallyEntryText(entry) {
     return t("ui.tally_entry_line", "{time} {quantity}× {item} for {name} ({total})")
       .replace("{time}", formatPartyTime(entry.ts))
       .replace("{quantity}", String(entry.quantity))
-      .replace("{item}", String(entry.item_name))
+      .replace("{item}", tallyItemTitle(entry))
       .replace("{name}", String(entry.name))
       .replace("{total}", formatCents(Number(entry.price_cents) * Number(entry.quantity)));
   }
@@ -4578,12 +4619,19 @@
   function renderTally() {
     if (!el.tallyItems) return;
     const tally = state.tally || { items: [], entries: [], payments: [], is_admin: false, undo_seconds: 600 };
-    if (!el.tallyName.value) el.tallyName.value = String(state.settings?.nickname || "");
-    const active = tally.items.filter((item) => item.active);
+    if (!el.tallyName.value && document.activeElement !== el.tallyName) el.tallyName.value = String(state.settings?.nickname || "");
+    const active = tallyArticles(tally).filter((item) => item.active);
     el.tallyItems.replaceChildren();
     for (const item of active) {
-      el.tallyItems.append(makePartyButton(`${item.name} · ${formatCents(item.price_cents)}`, () => addTally(item)));
+      el.tallyItems.append(makePartyButton(`${tallyItemTitle(item)} · ${formatCents(item.price_cents)}`, () => addTally(item)));
     }
+    el.partyPersons.replaceChildren();
+    for (const person of tally.persons || []) {
+      const option = document.createElement("option");
+      option.value = person.name;
+      el.partyPersons.append(option);
+    }
+    el.tallyPersonHint.hidden = !tally.is_admin;
     el.tallyEmpty.hidden = active.length > 0;
     const selfId = partySelfId();
     const mine = tally.entries.filter((entry) => entry.client_id === selfId);
@@ -4606,11 +4654,125 @@
     }
     el.tallyAdmin.hidden = !tally.is_admin;
     if (tally.is_admin) renderTallyAdmin(tally);
+    renderExpenses(tally);
+  }
+
+  function renderExpenses(tally) {
+    const expenses = tally.expenses || [];
+    el.expensesEmpty.hidden = expenses.length > 0;
+    el.expensesTable.hidden = expenses.length === 0;
+    el.expensesBody.replaceChildren();
+    for (const expense of expenses) {
+      const row = document.createElement("tr");
+      const actions = document.createElement("td");
+      if (tally.is_admin) {
+        actions.append(
+          makePartyButton(t("ui.food_edit", "Edit"), () => editExpense(expense)),
+          makePartyButton(t("ui.food_delete", "Delete"), () => deleteTallyRecord("tally.expense_delete", { id: expense.id }, expense.title, el.expensesStatus)),
+        );
+      }
+      row.append(makeFoodCell(expense.title), makeFoodCell(formatCents(expense.amount_cents)), makeFoodCell(expense.note), actions);
+      el.expensesBody.append(row);
+    }
+    const total = expenses.reduce((sum, expense) => sum + Number(expense.amount_cents), 0);
+    const booked = Number(tally.fee_booked_cents || 0);
+    el.expensesTotal.textContent = t("ui.expenses_total", "Total costs {total} · LAN fees tallied {booked} · difference {open}")
+      .replace("{total}", formatCents(total))
+      .replace("{booked}", formatCents(booked))
+      .replace("{open}", formatCents(total - booked));
+    el.expensesAdmin.hidden = !tally.is_admin;
+    // Fields someone is changing keep what was typed when other players book something.
+    if (!el.feeForm.dataset.dirty) {
+      el.feeParticipants.value = tally.fee?.participants ? String(tally.fee.participants) : "";
+      el.feePrice.value = tally.fee?.price_cents ? formatAmountInput(tally.fee.price_cents) : "";
+    }
+    renderFeeShare();
+  }
+
+  // Rounded up to whole cents, so the costs are covered.
+  function feeShareCents() {
+    const participants = Number.parseInt(el.feeParticipants.value, 10) || 0;
+    const total = (state.tally?.expenses || []).reduce((sum, expense) => sum + Number(expense.amount_cents), 0);
+    return participants > 0 && total > 0 ? Math.ceil(total / participants) : 0;
+  }
+
+  function renderFeeShare() {
+    const share = feeShareCents();
+    el.feeShare.textContent = share ? t("ui.fee_share", "Share: {share}").replace("{share}", formatCents(share)) : "";
+    el.feeApply.disabled = !share;
+  }
+
+  function editExpense(expense) {
+    state.expenseEditId = expense.id;
+    el.expenseTitle.value = expense.title;
+    el.expenseAmount.value = formatAmountInput(expense.amount_cents);
+    el.expenseNote.value = expense.note;
+    renderTallyFormButtons();
+    el.expenseTitle.focus();
+  }
+
+  function editTallyEntry(entry) {
+    state.tallyEntryEdit = entry;
+    const articles = tallyArticles(state.tally);
+    // An article that was removed since keeps its place in the list.
+    if (!articles.some((item) => item.id === entry.item_id)) {
+      articles.push({ id: entry.item_id, name: entry.item_name, price_cents: entry.price_cents });
+    }
+    el.tallyEntryItem.replaceChildren();
+    for (const item of articles) {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = tallyItemTitle(item);
+      option.dataset.price = String(item.price_cents);
+      el.tallyEntryItem.append(option);
+    }
+    el.tallyEntryItem.value = entry.item_id;
+    el.tallyEntryName.value = entry.name;
+    el.tallyEntryQuantity.value = String(entry.quantity);
+    el.tallyEntryPrice.value = formatAmountInput(entry.price_cents);
+    el.tallyEntryForm.hidden = false;
+    el.tallyEntryName.focus();
+  }
+
+  function editTallyPayment(payment) {
+    state.tallyPaymentEditId = payment.id;
+    el.tallyPaymentName.value = payment.name;
+    el.tallyPaymentAmount.value = formatAmountInput(payment.amount_cents);
+    el.tallyPaymentNote.value = payment.note || "";
+    renderTallyFormButtons();
+    el.tallyPaymentAmount.focus();
+  }
+
+  function editTallyPerson(name) {
+    state.tallyPersonEdit = name;
+    el.tallyPersonName.value = name;
+    renderTallyFormButtons();
+    el.tallyPersonName.focus();
+  }
+
+  // The submit button of each form says whether it adds or changes.
+  function renderTallyFormButtons() {
+    const save = t("ui.tally_save", "Save");
+    el.expenseSubmit.textContent = state.expenseEditId ? save : t("ui.expense_add", "Add expense");
+    el.expenseCancel.hidden = !state.expenseEditId;
+    el.tallyPaymentSubmit.textContent = state.tallyPaymentEditId ? save : t("ui.tally_book", "Book");
+    el.tallyPaymentCancel.hidden = !state.tallyPaymentEditId;
+    el.tallyPersonSubmit.textContent = state.tallyPersonEdit ? save : t("ui.tally_person_add", "Add person");
+    el.tallyPersonCancel.hidden = !state.tallyPersonEdit;
+  }
+
+  async function deleteTallyRecord(type, payload, label, statusElement = el.tallyAdminStatus) {
+    const question = t("ui.tally_delete_confirm", "Delete \"{entry}\"?").replace("{entry}", label);
+    if (typeof window.confirm === "function" && !window.confirm(question)) return;
+    await runTallyAction(type, payload, statusElement);
   }
 
   function renderTallyAdmin(tally) {
-    el.tallyItemsBody.replaceChildren();
-    for (const item of tally.items) {
+    // Bookings of others redraw this view; a table being typed in is left alone until the next one.
+    const typing = (node) => Boolean(node.contains?.(document.activeElement)) && document.activeElement.matches("input");
+    const keepItems = typing(el.tallyItemsBody);
+    if (!keepItems) el.tallyItemsBody.replaceChildren();
+    for (const item of keepItems ? [] : tally.items) {
       const row = document.createElement("tr");
       const name = document.createElement("input");
       name.type = "text";
@@ -4634,14 +4796,15 @@
       const actions = document.createElement("td");
       actions.append(
         makePartyButton(t("ui.tally_save", "Save"), () => saveTallyItem(item.id, name.value, price.value, active.checked)),
-        makePartyButton(t("ui.food_delete", "Delete"), () => runTallyAction("tally.item_delete", { id: item.id })),
+        makePartyButton(t("ui.food_delete", "Delete"), () => deleteTallyRecord("tally.item_delete", { id: item.id }, item.name)),
       );
       row.append(...cells, actions);
       el.tallyItemsBody.append(row);
     }
     const accounts = tallyAccounts(tally.entries, tally.payments);
-    el.tallyAccountsBody.replaceChildren();
-    for (const account of accounts) {
+    const keepAccounts = typing(el.tallyAccountsBody);
+    if (!keepAccounts) el.tallyAccountsBody.replaceChildren();
+    for (const account of keepAccounts ? [] : accounts) {
       const row = document.createElement("tr");
       const open = account.consumed - account.paid;
       const amount = document.createElement("input");
@@ -4674,16 +4837,37 @@
         .replace("{name}", payment.name)
         .replace("{amount}", formatCents(payment.amount_cents))
         .replace("{by}", payment.by || "-");
-      item.append(" ", makePartyButton(t("ui.food_delete", "Delete"), () => runTallyAction("tally.payment_delete", { id: payment.id })));
+      if (payment.note) item.append(` – ${payment.note}`);
+      item.append(
+        " ", makePartyButton(t("ui.food_edit", "Edit"), () => editTallyPayment(payment)),
+        " ", makePartyButton(t("ui.food_delete", "Delete"), () => deleteTallyRecord("tally.payment_delete", { id: payment.id }, `${payment.name} ${formatCents(payment.amount_cents)}`)),
+      );
       el.tallyPaymentsList.append(item);
     }
     el.tallyAllEntries.replaceChildren();
-    for (const entry of [...tally.entries].reverse().slice(0, 50)) {
+    const filter = String(el.tallyEntryFilter.value || "").trim().toLocaleLowerCase(state.locale);
+    const matching = [...tally.entries].reverse()
+      .filter((entry) => !filter || String(entry.name).toLocaleLowerCase(state.locale).includes(filter));
+    for (const entry of el.tallyEntryAll.checked || filter ? matching : matching.slice(0, 50)) {
       const item = document.createElement("li");
       item.textContent = tallyEntryText(entry);
-      item.append(" ", makePartyButton(t("ui.food_delete", "Delete"), () => runTallyAction("tally.entry_delete", { id: entry.id })));
+      item.append(
+        " ", makePartyButton(t("ui.food_edit", "Edit"), () => editTallyEntry(entry)),
+        " ", makePartyButton(t("ui.food_delete", "Delete"), () => deleteTallyRecord("tally.entry_delete", { id: entry.id }, tallyEntryText(entry))),
+      );
       el.tallyAllEntries.append(item);
     }
+    el.tallyPersonsList.replaceChildren();
+    for (const person of (tally.persons || []).filter((entry) => entry.manual)) {
+      const item = document.createElement("li");
+      item.textContent = person.name;
+      item.append(
+        " ", makePartyButton(t("ui.food_edit", "Edit"), () => editTallyPerson(person.name)),
+        " ", makePartyButton(t("ui.food_delete", "Delete"), () => deleteTallyRecord("tally.person_delete", { name: person.name }, person.name)),
+      );
+      el.tallyPersonsList.append(item);
+    }
+    renderTallyFormButtons();
     const consumed = accounts.reduce((sum, account) => sum + account.consumed, 0);
     const paid = accounts.reduce((sum, account) => sum + account.paid, 0);
     el.tallyGrandTotal.textContent = t("ui.tally_grand_total", "Consumed {consumed} · paid {paid} · open {open}")
@@ -4700,6 +4884,9 @@
   }
 
   async function runTallyAction(type, payload, statusElement = el.tallyAdminStatus) {
+    // A clicked button does not take the focus everywhere; release the row so it is redrawn.
+    const focused = document.activeElement;
+    if (el.tallyItemsBody?.contains?.(focused) || el.tallyAccountsBody?.contains?.(focused)) focused.blur();
     try {
       const result = await partyAction(type, payload);
       if (statusElement) statusElement.textContent = "";
@@ -4713,10 +4900,10 @@
 
   async function addTally(item) {
     const name = String(el.tallyName.value || "").trim();
-    const result = await runTallyAction("tally.add", { name, item_id: item.id, quantity: 1 }, el.tallyStatus);
+    const result = await runTallyAction("tally.add", { name, item_id: item.id, quantity: 1, ...partyPersonId(name) }, el.tallyStatus);
     if (result?.entry) {
       el.tallyStatus.textContent = t("ui.tally_added", "1× {item} for {name} added.")
-        .replace("{item}", item.name)
+        .replace("{item}", tallyItemTitle(item))
         .replace("{name}", result.entry.name);
     }
   }
@@ -4750,7 +4937,7 @@
     ].map((cell) => csvCell(cell))];
     for (const entry of tally.entries) {
       rows.push([
-        csvCell(t("ui.tally_csv_consumption", "consumption")), csvCell(entry.name), csvCell(entry.item_name),
+        csvCell(t("ui.tally_csv_consumption", "consumption")), csvCell(entry.name), csvCell(tallyItemTitle(entry)),
         csvCell(entry.quantity, { text: false }), csvCell(decimal(entry.price_cents), { text: false }),
         csvCell(decimal(Number(entry.price_cents) * Number(entry.quantity)), { text: false }),
         csvCell(time(entry.ts), { text: false }), "",
@@ -4761,6 +4948,13 @@
         csvCell(t("ui.tally_csv_payment", "payment")), csvCell(payment.name), "", "", "",
         csvCell(decimal(-Number(payment.amount_cents)), { text: false }), csvCell(time(payment.ts), { text: false }),
         csvCell(payment.note),
+      ]);
+    }
+    for (const expense of tally.expenses || []) {
+      rows.push([
+        csvCell(t("ui.tally_csv_expense", "expense")), "", csvCell(expense.title), "", "",
+        csvCell(decimal(expense.amount_cents), { text: false }), csvCell(time(expense.ts), { text: false }),
+        csvCell(expense.note),
       ]);
     }
     rows.push([]);
@@ -4800,7 +4994,107 @@
     el.tallyExport?.addEventListener("click", exportTallyCsv);
     el.tallyReset?.addEventListener("click", () => {
       if (typeof window.confirm === "function" && !window.confirm(t("ui.tally_reset_confirm", "Delete all tallies and payments?"))) return;
-      runTallyAction("tally.reset", { items: Boolean(el.tallyResetItems.checked) });
+      runTallyAction("tally.reset", { items: Boolean(el.tallyResetItems.checked), expenses: Boolean(el.tallyResetExpenses.checked) });
+    });
+    bindCashboxForms();
+  }
+
+  function bindCashboxForms() {
+    const priceMissing = (status) => {
+      status.textContent = t("ui.food_price_invalid", "Enter the price like 8.50.");
+    };
+    const endEntryEdit = () => {
+      state.tallyEntryEdit = null;
+      el.tallyEntryForm.hidden = true;
+    };
+    el.tallyEntryCancel?.addEventListener("click", endEntryEdit);
+    el.tallyEntryItem?.addEventListener("change", () => {
+      el.tallyEntryPrice.value = formatAmountInput(el.tallyEntryItem.selectedOptions[0]?.dataset.price || 0);
+    });
+    el.tallyEntryForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const entry = state.tallyEntryEdit;
+      const price = parseCents(el.tallyEntryPrice.value);
+      if (!entry) return;
+      if (price === null) return priceMissing(el.tallyAdminStatus);
+      const name = String(el.tallyEntryName.value || "").trim();
+      const result = await runTallyAction("tally.entry_update", {
+        id: entry.id, name, item_id: el.tallyEntryItem.value, price_cents: price,
+        quantity: Number.parseInt(el.tallyEntryQuantity.value, 10) || 0,
+        // The owner only changes together with the name.
+        ...(name === entry.name ? {} : partyPersonId(name)),
+      });
+      if (result) endEntryEdit();
+    });
+    el.tallyEntryFilter?.addEventListener("input", renderTally);
+    el.tallyEntryAll?.addEventListener("change", renderTally);
+
+    const endPaymentEdit = () => {
+      state.tallyPaymentEditId = "";
+      el.tallyPaymentForm.reset();
+      renderTallyFormButtons();
+    };
+    el.tallyPaymentCancel?.addEventListener("click", endPaymentEdit);
+    el.tallyPaymentForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const cents = parseSignedCents(el.tallyPaymentAmount.value);
+      if (!cents) return priceMissing(el.tallyAdminStatus);
+      const id = state.tallyPaymentEditId;
+      const result = await runTallyAction(id ? "tally.payment_update" : "tally.payment_add", {
+        ...(id ? { id } : {}), name: String(el.tallyPaymentName.value || "").trim(), amount_cents: cents,
+        note: String(el.tallyPaymentNote.value || "").trim(),
+      });
+      if (result) endPaymentEdit();
+    });
+
+    const endPersonEdit = () => {
+      state.tallyPersonEdit = "";
+      el.tallyPersonForm.reset();
+      renderTallyFormButtons();
+    };
+    el.tallyPersonCancel?.addEventListener("click", endPersonEdit);
+    el.tallyPersonForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const result = await runTallyAction("tally.person_save", {
+        name: String(el.tallyPersonName.value || "").trim(), previous: state.tallyPersonEdit || "",
+      });
+      if (result) endPersonEdit();
+    });
+
+    const endExpenseEdit = () => {
+      state.expenseEditId = "";
+      el.expenseForm.reset();
+      renderTallyFormButtons();
+    };
+    el.expenseCancel?.addEventListener("click", endExpenseEdit);
+    el.expenseForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const cents = parseSignedCents(el.expenseAmount.value);
+      if (!cents) return priceMissing(el.expensesStatus);
+      const id = state.expenseEditId;
+      const result = await runTallyAction("tally.expense_save", {
+        ...(id ? { id } : {}), title: String(el.expenseTitle.value || "").trim(), amount_cents: cents,
+        note: String(el.expenseNote.value || "").trim(),
+      }, el.expensesStatus);
+      if (result) endExpenseEdit();
+    });
+
+    el.feeForm?.addEventListener("input", () => {
+      el.feeForm.dataset.dirty = "1";
+      renderFeeShare();
+    });
+    el.feeApply?.addEventListener("click", () => {
+      el.feePrice.value = formatAmountInput(feeShareCents());
+      el.feeForm.dataset.dirty = "1";
+    });
+    el.feeForm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const price = String(el.feePrice.value || "").trim() ? parseCents(el.feePrice.value) : 0;
+      if (price === null) return priceMissing(el.expensesStatus);
+      const result = await runTallyAction("tally.fee_save", {
+        price_cents: price, participants: Number.parseInt(el.feeParticipants.value, 10) || 0,
+      }, el.expensesStatus);
+      if (result) delete el.feeForm.dataset.dirty;
     });
   }
 
@@ -5006,6 +5300,9 @@
       price_cents: price,
     };
     const editing = state.foodEditId;
+    const before = (state.food?.orders || []).find((order) => order.id === editing);
+    // The food admin also orders for others; the owner only changes together with the name.
+    if (!before || before.name !== payload.name) Object.assign(payload, partyPersonId(payload.name));
     const result = await runFoodAction(
       editing ? "food.order_update" : "food.order_add",
       editing ? { ...payload, id: editing } : payload,
@@ -5282,6 +5579,20 @@
     ["tally-col-payment", "ui.tally_col_payment", "Book payment"], ["tally-payments-title", "ui.tally_payments_title", "Payments"],
     ["tally-all-entries-title", "ui.tally_all_entries_title", "Latest tallies"], ["tally-export", "ui.tally_export", "Export CSV"],
     ["tally-reset-items-label", "ui.tally_reset_items", "Also delete items"], ["tally-reset", "ui.tally_reset", "Reset tally"],
+    ["tally-reset-expenses-label", "ui.tally_reset_expenses", "Also delete expenses, people and the LAN fee"],
+    ["tally-person-hint", "ui.tally_person_hint", "As food admin you pick a person here or type a new name."],
+    ["tally-persons-title", "ui.tally_persons_title", "People without a launcher"],
+    ["tally-person-cancel", "ui.food_order_cancel_edit", "Cancel editing"],
+    ["tally-payment-cancel", "ui.food_order_cancel_edit", "Cancel editing"],
+    ["tally-entry-cancel", "ui.food_order_cancel_edit", "Cancel editing"], ["tally-entry-submit", "ui.tally_save", "Save"],
+    ["tally-entry-all-label", "ui.tally_show_all", "Show all"],
+    ["expenses-title", "ui.expenses_title", "LAN expenses"], ["expenses-empty", "ui.expenses_empty", "No expenses entered yet."],
+    ["expenses-col-title", "ui.expense_name", "Expense"], ["expenses-col-amount", "ui.tally_payment_amount", "Amount"],
+    ["expenses-col-note", "ui.tally_csv_note", "Note"], ["expense-cancel", "ui.food_order_cancel_edit", "Cancel editing"],
+    ["fee-title", "ui.fee_title", "LAN fee per person"], ["fee-participants-label", "ui.fee_participants", "Participants (planned or present)"],
+    ["fee-apply", "ui.fee_apply", "Use this share"], ["fee-price-label", "ui.fee_price", "Fee per person"],
+    ["fee-submit", "ui.fee_save", "Save fee"],
+    ["fee-hint", "ui.fee_hint", "Once a fee is saved, everyone can tally \"LAN room rent & co\". Tallies already made keep their price."],
   ];
 
   function applyFoodText() {
@@ -5296,6 +5607,20 @@
     if (el.foodNoticeFee) el.foodNoticeFee.placeholder = t("ui.food_fee_placeholder", "2.00");
     if (el.tallyItemName) el.tallyItemName.placeholder = t("ui.tally_item_placeholder", "e.g. Cola 0.5 l");
     if (el.tallyItemPrice) el.tallyItemPrice.placeholder = t("ui.food_price_placeholder", "8.50");
+    const placeholders = [
+      [el.tallyPersonName, "ui.food_field_name", "Name"], [el.tallyPaymentName, "ui.food_field_name", "Name"],
+      [el.tallyPaymentAmount, "ui.tally_payment_amount", "Amount"], [el.tallyPaymentNote, "ui.tally_csv_note", "Note"],
+      [el.tallyEntryName, "ui.food_field_name", "Name"], [el.tallyEntryQuantity, "ui.food_field_quantity", "Quantity"],
+      [el.tallyEntryPrice, "ui.tally_csv_unit_price", "Unit price"], [el.tallyEntryFilter, "ui.tally_filter", "Search by name"],
+      [el.expenseTitle, "ui.expense_placeholder", "e.g. room rent, power"],
+      [el.expenseAmount, "ui.tally_payment_amount", "Amount"], [el.expenseNote, "ui.tally_csv_note", "Note"],
+    ];
+    for (const [input, key, fallback] of placeholders) {
+      if (!input) continue;
+      input.placeholder = t(key, fallback);
+      input.setAttribute("aria-label", t(key, fallback));
+    }
+    el.tallyEntryItem?.setAttribute("aria-label", t("ui.tally_item", "Item"));
     if (state.food) renderFood();
   }
 
@@ -11003,6 +11328,7 @@
       t("window.update_step_health", "Checking the new version"),
       t("window.update_step_rollback", "The new version did not work. Restoring the previous version"),
       t("window.update_step_done", "Update applied"),
+      t("window.update_step_blocked", "A file of the program folder is still in use. Close all windows showing this folder or restart Windows, then update again. Nothing was changed."),
     ].map((text) => String(text).replace(/\n/g, " ")).join("\n"));
   }
 
@@ -13660,7 +13986,9 @@
       // The LAN party tabs follow the saved mode at once, without waiting for the next event.
       refreshLanPartyStatus().catch(() => {});
       if (state.activeTab === "settings" && currentLanMode() === "client") scanLanServers().catch(() => {});
-      el.settingsStatus.textContent = t("settings.saved", "Settings saved.");
+      el.settingsStatus.textContent = response.result.library_changed
+        ? t("settings.library_moved", "Settings saved. Games in the new folder are used as they are; \"Add games to sync again\" puts them back into sync.")
+        : t("settings.saved", "Settings saved.");
       updateWelcomeWizardState();
       reportProgress(
         "wizard.console_scan_started",

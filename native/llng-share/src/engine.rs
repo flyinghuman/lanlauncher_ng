@@ -84,6 +84,8 @@ struct Running {
     gate: Arc<AsyncMutex<()>>,
     hold: Option<OwnedMutexGuard<()>>,
     channel: PublicKey,
+    /// Where a subscription downloads to.
+    folder: PathBuf,
     token: String,
     publishing: bool,
     state: Arc<Mutex<State>>,
@@ -244,7 +246,7 @@ impl Engine {
         let state = Arc::new(Mutex::new(State { phase: "publishing", error: None }));
         let task = tokio::spawn(watch(self.node.clone(), channel_key, own, folder, exclude, stamp, state.clone()));
         let token = token(channel, self.endpoint.id());
-        let running = Running { wake: Default::default(), spec, gate: Default::default(), hold: None, channel, token: token.clone(), publishing: true, state, progress: Default::default(), task: Some(task) };
+        let running = Running { wake: Default::default(), spec, gate: Default::default(), hold: None, channel, folder: Default::default(), token: token.clone(), publishing: true, state, progress: Default::default(), task: Some(task) };
         self.channels.lock().unwrap().insert(name.into(), running);
         Ok(token)
     }
@@ -265,6 +267,19 @@ impl Engine {
             return Ok(());
         }
         self.stop_channel(name).await;
+        // What was downloaded is known per channel, so a channel has one folder: the newest.
+        // The same channel elsewhere would pass for complete without a single file here.
+        let elsewhere: Vec<String> = self
+            .channels
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, r)| !r.publishing && r.channel == channel && r.folder != folder)
+            .map(|(other, _)| other.clone())
+            .collect();
+        for other in elsewhere {
+            self.stop_channel(&other).await;
+        }
         std::fs::create_dir_all(&folder)?;
         let gate: Arc<AsyncMutex<()>> = Default::default();
         let wake: Arc<Notify> = Default::default();
@@ -280,14 +295,14 @@ impl Engine {
             lan: self.lan.clone(),
             gate: gate.clone(),
             own,
-            folder,
+            folder: folder.clone(),
             state: state.clone(),
             progress: progress.clone(),
             backoff: Default::default(),
         };
         self.node.channels.lock().unwrap().entry(channel).or_default().paused = false;
         let task = tokio::spawn(job.run());
-        let running = Running { wake, spec, gate, hold: None, channel, token: text.into(), publishing: false, state, progress, task: Some(task) };
+        let running = Running { wake, spec, gate, hold: None, channel, folder, token: text.into(), publishing: false, state, progress, task: Some(task) };
         self.channels.lock().unwrap().insert(name.into(), running);
         Ok(())
     }
@@ -768,6 +783,16 @@ mod tests {
         leech.pause("game").await.unwrap();
         assert!(leech.status()[0].paused);
         leech.remove("game").await.unwrap();
+
+        // The same channel into another folder replaces the first, which must not vouch for it.
+        let (first, moved) = (folder("first"), folder("moved"));
+        leech.subscribe("first", &token, first, vec![address]).await.unwrap();
+        wait_complete(&leech, "first").await.unwrap();
+        leech.subscribe("moved", &token, moved.clone(), vec![address]).await.unwrap();
+        wait_complete(&leech, "moved").await.unwrap();
+        assert_eq!(std::fs::read(moved.join("game.bin")).unwrap(), vec![7u8; 100_000]);
+        assert!(leech.status().iter().all(|s| s.name != "first"));
+        leech.remove("moved").await.unwrap();
 
         // The publisher's address comes only with the seed of the same id.
         let paired = Seed { id: seed.endpoint.id(), addrs: vec![address] };

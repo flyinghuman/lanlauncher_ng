@@ -129,6 +129,77 @@ ConvertTo-QuotedArgument 'say "hi"\'
         self.assertEqual(quoted, '"say \\"hi\\"\\\\"')
 
     @unittest.skipUnless(os.name == "nt", "Windows wrapper test requires Windows")
+    def test_an_update_of_a_folder_with_an_open_file_changes_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "app"
+            (target / "data").mkdir(parents=True)
+            (target / "old.txt").write_text("old-build", encoding="utf-8")
+            payload_zip = root / "payload.zip"
+            with zipfile.ZipFile(payload_zip, "w") as archive:
+                archive.writestr("new/new.txt", "new-build")
+            (root / "manifest.json").write_text("{}", encoding="utf-8")
+            wrapper = root / "helper" / "llng-updater.ps1"
+            wrapper.parent.mkdir()
+            shutil.copy2(self.script_path, wrapper)
+            options = {
+                "ManifestPath": root / "manifest.json", "CurrentVersion": "1", "TargetVersion": "2",
+                "SessionId": "held", "PayloadPath": payload_zip,
+                "PayloadSha256": hashlib.sha256(payload_zip.read_bytes()).hexdigest(),
+                "InstallMode": "directory_swap", "InstallTargetPath": target, "RepoRoot": target,
+            }
+            command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(wrapper)]
+            for name, value in options.items():
+                command.extend([f"-{name}", str(value)])
+            with (target / "old.txt").open(encoding="utf-8"):
+                result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=120)  # noqa: S603
+            self.assertEqual(result.returncode, 10, result.stdout + result.stderr)
+            self.assertIn("is still in use", result.stdout)
+            self.assertNotIn("CategoryInfo", result.stdout + result.stderr)
+            self.assertEqual((target / "old.txt").read_text(encoding="utf-8"), "old-build")
+            self.assertFalse((target / "new.txt").exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows wrapper test requires Windows")
+    def test_a_held_program_folder_is_still_updated_or_left_complete(self) -> None:
+        # LLNG-604: a console standing in the folder, a program running from it, and a
+        # file another program keeps open.
+        functions = self._functions("Get-LauncherProcesses", "Stop-LauncherProcesses", "Move-Entry", "Move-Folder")
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "move.ps1"
+            script.write_text(functions + """
+$ErrorActionPreference = "Stop"
+$root = $args[0]
+function New-Tree($name) {
+    New-Item -ItemType Directory -Force (Join-Path $root "$name\\sub") | Out-Null
+    Set-Content (Join-Path $root "$name\\a.txt") "a"
+    Set-Content (Join-Path $root "$name\\sub\\b.txt") "b"
+}
+New-Tree "held"
+$console = Start-Process ping.exe -ArgumentList "-n 60 127.0.0.1" -WorkingDirectory (Join-Path $root "held") -PassThru -WindowStyle Hidden
+Start-Sleep -Seconds 1
+Move-Folder (Join-Path $root "held") (Join-Path $root "moved") 2 | Out-Null
+"contents-moved=$((Test-Path (Join-Path $root 'moved\\sub\\b.txt')) -and @(Get-ChildItem (Join-Path $root 'held')).Count -eq 0)"
+Stop-Process -Id $console.Id -Force; $console.WaitForExit(5000) | Out-Null
+New-Tree "locked"
+$stream = [System.IO.File]::Open((Join-Path $root "locked\\sub\\b.txt"), "Open", "Read", "None")
+try { Move-Folder (Join-Path $root "locked") (Join-Path $root "other") 2 | Out-Null } catch { "refused=True" }
+"complete=$((Test-Path (Join-Path $root 'locked\\a.txt')) -and -not (Test-Path (Join-Path $root 'other')))"
+$stream.Dispose()
+New-Tree "running"
+Copy-Item "$env:SystemRoot\\System32\\PING.EXE" (Join-Path $root "running\\tool.exe")
+$tool = Start-Process (Join-Path $root "running\\tool.exe") -ArgumentList "-n 60 127.0.0.1" -PassThru -WindowStyle Hidden
+Stop-LauncherProcesses (Join-Path $root "running") 1 | Out-Null
+$tool.WaitForExit(5000) | Out-Null
+"ended=$($tool.HasExited)"
+""", encoding="utf-8-sig")
+            result = subprocess.run(  # noqa: S603
+                ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), tmp],
+                check=False, capture_output=True, text=True, timeout=90,
+            )
+        for line in ("contents-moved=True", "refused=True", "complete=True", "ended=True"):
+            self.assertIn(line, result.stdout, result.stdout + result.stderr)
+
+    @unittest.skipUnless(os.name == "nt", "Windows wrapper test requires Windows")
     @unittest.skipIf(
         os.environ.get("LLNG_TEST_WINE") == "1",
         "Wine does not provide the Windows PowerShell host used by this integration test",

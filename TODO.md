@@ -191,3 +191,6 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-601 Windows: remove the Stop App button in the native window; closing it hides to the tray.
 - [x] LLNG-602 Windows: Quit in the tray installs a waiting update.
 - [x] LLNG-603 Full code review of the tracked code and fixes for its findings.
+- [x] LLNG-604 Windows updater: end leftover programs, retry and fall back when the program folder is in use, change nothing otherwise.
+- [x] LLNG-606 Library folder change: provider folders synced in the new folder, games used as they are and added on request, one folder per LLNG Share channel, sync again with each game's program.
+- [x] LLNG-605 LAN fee as tally item, LAN expenses, cash box entries for others, editing of tallies, payments and food orders.

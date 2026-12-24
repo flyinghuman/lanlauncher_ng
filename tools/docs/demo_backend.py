@@ -458,6 +458,13 @@ class DemoBackend:
         items = [self._act(host, "tally.item_save", {"name": name, "price_cents": price})["item"] for name, price in text["drinks"]]
         for name, item, quantity in (("Pixelfox", 1, 3), ("Kestrel", 0, 2), ("Lumen", 2, 1), ("Byteknight", 1, 2)):
             self._act(host, "tally.add", {"name": name, "item_id": items[item]["id"], "quantity": quantity})
+        # LAN expenses, the fee per person and somebody without a launcher.
+        german = self.locale == "de"
+        for title, amount in (("Raummiete" if german else "Room rent", 45000), ("Strom" if german else "Power", 9000)):
+            self._act(host, "tally.expense_save", {"title": title, "amount_cents": amount, "note": ""})
+        self._act(host, "tally.fee_save", {"price_cents": 3000, "participants": 18})
+        self._act(host, "tally.person_save", {"name": "Robin"})
+        self._act(host, "tally.add", {"name": "Robin", "client_id": "", "item_id": "lanfee", "quantity": 1})
         # Jukebox: something playing, a queue with votes.
         self._act(host, "files.folder_create", {"name": "Musik" if self.locale == "de" else "Music"})
         music = self._act(host, "files.state")["files"]["folders"][-1]["id"]

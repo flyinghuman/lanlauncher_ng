@@ -23,7 +23,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
-from src.core.sync.provider import SyncMetrics, SyncStatus
+from src.core.sync.provider import SyncMetrics, SyncStatus, is_below
 
 try:
     import resource
@@ -726,11 +726,66 @@ class ResilioSyncProvider:
                     continue
                 if Path(dir_value).name.strip().lower() != target_name:
                     continue
+                # Two real folders of one name are not the same: the game in an old library.
+                if self._is_other_folder(dir_value, folder_path):
+                    continue
                 secret = str(item.get("secret", "") or "").strip()
                 if secret:
                     self._folder_secret_cache[target] = secret
                     return secret
         return ""
+
+    @staticmethod
+    def _is_other_folder(first: str, second: str) -> bool:
+        try:
+            return not os.path.samefile(first, second)
+        except OSError:
+            return False  # one of them is not readable under this name; assume nothing
+
+    @staticmethod
+    def _is_same_folder(first: str, second: str) -> bool:
+        try:
+            return os.path.samefile(first, second)
+        except OSError:
+            return False  # moved away, or not there yet: another place
+
+    def _remove_folder_entry(self, directory: str, secret: str) -> None:
+        self._request_api_raw("remove_folder", [("dir", directory), ("secret", secret)])
+        self._folder_secret_cache.pop(self._normalize_dir_for_match(directory), None)
+
+    def remove_folders_below(self, root: str) -> int:
+        """Take every folder of a library out of Resilio; the files stay."""
+        self._refresh_api_settings_from_config()
+        removed = 0
+        try:
+            folders = self._folders_from_payload(self._request_api("get_folders"))
+            for item in folders:
+                directory = str(item.get("dir", "") or "")
+                secret = str(item.get("secret", "") or "").strip()
+                if directory and secret and is_below(directory, root):
+                    self._remove_folder_entry(directory, secret)
+                    removed += 1
+        except Exception as exc:  # noqa: BLE001 - adding at the new place replaces them too
+            logging.getLogger(__name__).warning("sync_folder_relocate_failed: %s", exc)
+        self._folder_secret_cache.clear()
+        return removed
+
+    def _remove_same_share_elsewhere(self, folder_path: str, secret: str) -> None:
+        """Resilio holds a secret only once: an entry at another place blocks the new one."""
+        target = self._normalize_dir_for_match(folder_path)
+        try:
+            for item in self._folders_from_payload(self._request_api("get_folders")):
+                directory = str(item.get("dir", "") or "")
+                if str(item.get("secret", "") or "").strip() != secret or not directory:
+                    continue
+                if self._normalize_dir_for_match(directory) == target or self._is_same_folder(directory, folder_path):
+                    continue
+                logging.getLogger(__name__).info("sync_folder_moved old=%s new=%s", directory, folder_path)
+                self._remove_folder_entry(directory, secret)
+                # A status question may have found it for the new folder by its name.
+                self._folder_secret_cache.pop(target, None)
+        except Exception as exc:  # noqa: BLE001 - the add below reports what really fails
+            logging.getLogger(__name__).debug("sync_folder_move_check_failed: %s", exc)
 
     def ensure_folder_synced(self, folder_path: str, secret: str) -> tuple[bool, str]:
         self._refresh_api_settings_from_config()
@@ -746,6 +801,7 @@ class ResilioSyncProvider:
             return False, f"folder_create_failed:{exc}"
         api_folder_value = self._api_folder_path(safe_folder)
 
+        self._remove_same_share_elsewhere(safe_folder, safe_secret)
         existing_secret = self._existing_folder_secret(safe_folder)
         effective_secret = existing_secret or safe_secret
         self._folder_secret_cache[self._normalize_dir_for_match(safe_folder)] = (

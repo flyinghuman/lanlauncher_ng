@@ -137,7 +137,8 @@ Solange die Party-Verbindung aktiv ist, zeigen die Launcher einen Tab **Essen & 
   - die Bestellannahme öffnen und schließen (alle bekommen ein Popup);
   - allen einen Hinweis anzeigen, optional mit einer Gebühr pro Eintrag, zum Beispiel „2 € Liefergebühr pro Eintrag“; er erscheint als Popup und bleibt oben im Tab Essen stehen, und alle Summen enthalten die Gebühr;
   - alle Bestellungen sehen, Einträge oder eine ganze Person als bezahlt markieren, jeden Eintrag bearbeiten oder löschen (auch nach Schließen der Bestellannahme), eine zusammengefasste Liste für den Anruf lesen sowie Gesamtsumme und bereits bezahlten Betrag sehen;
-  - alles zurücksetzen (Bestellungen, Hinweis, Gebühr, Status), optional samt Flyern.
+  - alles zurücksetzen (Bestellungen, Hinweis, Gebühr, Status), optional samt Flyern;
+  - auch bei geschlossener Bestellannahme Einträge nachtragen, für jede Person: Im Feld **Name** einen Launcher-Benutzer oder eine von Hand angelegte Person wählen oder einen neuen Namen eintippen. Der Eintrag erscheint bei dieser Person.
 - Bestellungen, Flyer und der Passwort-Hash liegen auf dem Server in `lan/party-food.json` und `lan/party-food-flyers/`. Preise werden in Euro angezeigt.
 
 ### Getränke und Kasse
@@ -147,7 +148,20 @@ Der Abschnitt **Getränke & Kasse** im selben Tab funktioniert wie eine Strichli
 - **Striche machen:** Namen eingeben (mit dem Launcher-Nicknamen vorausgefüllt, änderbar, um für jemand anderen einzutragen) und einen Artikel anklicken; das bucht ein Stück zum aktuellen Preis. Eigene Striche lassen sich 10 Minuten lang zurücknehmen. Darunter stehen die eigenen Konten mit verbraucht, bezahlt und offen sowie die letzten eigenen Striche. Spieler sehen nur ihre eigenen Striche und die Zahlungen zu diesen Namen.
 - **Food-Admins können:** Artikel mit Preis anlegen, umbenennen, Preise ändern (bereits gebuchte Striche behalten ihren Preis), Artikel deaktivieren oder löschen; alle Konten sehen; Zahlungen pro Name buchen (negative Beträge erfassen Erstattungen oder Korrekturen) und löschen; jeden Strich löschen; alles als CSV exportieren; die Kasse zurücksetzen, optional samt Artikeln.
 - **CSV-Export:** eine Zeile pro Strich und pro Zahlung, danach der Saldo pro Name. Deutsche Launcher schreiben `;` als Trennzeichen und Dezimalkommas, damit Tabellenprogramme die Datei direkt öffnen. Zellen, die eine Tabellenformel beginnen würden, bekommen ein vorangestelltes `'`.
+- **Kasse für andere:** Food-Admins wählen im Feld **Strich für** einen Launcher-Benutzer oder eine von Hand angelegte Person (oder tippen einen neuen Namen) und klicken den Artikel an; der Strich erscheint bei dieser Person. Personen ohne Launcher lassen sich anlegen, umbenennen (ihre Striche und Zahlungen wandern mit) und löschen (Gebuchtes bleibt).
+- **Korrigieren:** Food-Admins bearbeiten Striche (Name, Artikel, Anzahl, Einzelpreis) und Zahlungen (Name, Betrag, Notiz) oder löschen sie. **Alle anzeigen** oder die Namenssuche zeigt auch ältere Striche.
 - Die Daten liegen auf dem Server in `lan/party-tally.json`.
+
+### LAN Ausgaben und LAN-Gebühr
+
+![Liste der LAN Ausgaben mit der Gebühr pro Person](../assets/screenshots/de/party-expenses.webp)
+
+Unter der Kasse steht, was die LAN kostet. Alle sehen Ausgaben und Summen; nur Food-Admins ändern sie.
+
+- **Ausgaben:** Bezeichnung, Betrag (negativ für Gutschriften) und Notiz, zum Beispiel Raummiete oder Strom; anlegen, bearbeiten, löschen. Die Summenzeile zeigt die Gesamtkosten, die bereits auf die Strichliste gesetzten LAN-Gebühren und die Differenz.
+- **Gebühr pro Person:** Teilnehmerzahl (geplant oder anwesend) eintragen; LLNG teilt die Gesamtkosten dadurch und rundet auf den nächsten Cent auf. **Anteil übernehmen** setzt den Wert ins Preisfeld, wo er sich noch ändern lässt; **Gebühr speichern** übernimmt ihn.
+- Sobald eine Gebühr gespeichert ist, steht **LAN Raummiete & Co** als erster Artikel auf der Strichliste. Er lässt sich mehrfach pro Person buchen, etwa wenn jemand für andere mitbezahlt. Eine spätere Preisänderung lässt vorhandene Striche unverändert.
+- **Kasse zurücksetzen** behält Ausgaben, Personen und Gebühr, außer das zugehörige Häkchen ist gesetzt. Der CSV-Export enthält die Ausgaben.
 
 **Sicherheit:** Das Food-Admin-Passwort läuft wie der gesamte Party-Verkehr als einfaches HTTP durchs LAN. Ändere das Standardpasswort vor der Veranstaltung, wenn Teilnehmer nicht Food-Admin werden sollen.
 
@@ -748,3 +762,7 @@ Vor dem Resilio-Start löst LLNG `storage_path` und `pid_file` zum Installations
 
 Unter Linux übertragen Installer und erhöhter Verzeichniswechsel-Updater `config/resilio/` samt Inhalt an das LLNG-Benutzerkonto und geben diesem Schreibrechte. Resilio speichert `config.json`, indem es eine temporäre Datei daneben anlegt und das Original atomar ersetzt. Dafür braucht es zusätzlich zum Schreibrecht auf der JSON-Datei auch Schreibrechte auf dem Ordner.
 
+
+### Bibliotheksordner ändern
+
+Die Titel werden sofort neu eingelesen; ein Neustart ist nicht nötig. LLNG beendet die Synchronisationen des alten Ordners (in LLNG Share und Resilio) und legt die Provider-Ordner (zum Beispiel `ng_provider` und der Ordner des Legacy-Providers) im neuen Ordner an und synchronisiert sie. Alles andere wird so genutzt, wie es im neuen Ordner liegt: Auch laufende Downloads und Updates starten dort nicht von selbst. **Spiele erneut zu Sync hinzufügen** nimmt Spiele mit vorhandenem Download wieder auf. Dateien werden weder verschoben noch gelöscht; wer die Bibliothek mitnehmen will, verschiebt sie vor dem Ändern des Pfads. Ein LLNG-Share-Kanal hat immer nur einen Ordner.

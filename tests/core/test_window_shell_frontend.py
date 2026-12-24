@@ -42,7 +42,7 @@ console.log(JSON.stringify(sent));
             "Update installed. Start LANLauncherNG to use it.",
         ])
         # Nine step texts for the update log follow (LLNG-499); the backend reads them by position.
-        self.assertEqual(len(lines), 10 + 9)
+        self.assertEqual(len(lines), 10 + 10)
         self.assertEqual(lines[10], "Starting the update")
 
     def test_nothing_is_sent_in_a_browser(self) -> None:

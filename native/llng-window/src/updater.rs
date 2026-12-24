@@ -332,7 +332,7 @@ fn log_entry(options: &Options, line: &str) -> Option<(String, Kind)> {
         let text = options.steps.iter().find(|(name, _)| name == key).map(|(_, text)| text.clone())?;
         let kind = match key {
             "elevate" => Kind::Notice,
-            "rollback" => Kind::Error,
+            "rollback" | "blocked" => Kind::Error,
             _ => Kind::Step,
         };
         return Some((format!("{stamp}{text}"), kind));

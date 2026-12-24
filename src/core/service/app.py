@@ -2220,6 +2220,21 @@ class Application(ShareGamesMixin):
                 progress["processed"] += 1
                 continue
 
+            if game_id and self._resolve_game_provider_type(game_id) == "iroh":
+                # LLNG Share: its own token, and only where a download already lies.
+                share = self._share_provider()
+                access = None if share is None else self._share_access(game_id)
+                folder = self._share_folder(game_id)
+                if access is None or not folder.is_dir() or not any(folder.iterdir()):
+                    progress["skipped"] += 1
+                else:
+                    ok, detail = share.ensure_folder_synced(str(folder), access.token)
+                    progress["added" if ok else "failed"] += 1
+                    if not ok:
+                        logger.warning("rescan_sync_folder_failed game_id=%s detail=%s", game_id, detail)
+                progress["processed"] += 1
+                continue
+
             if not game_id or not game_key or self._is_lan_catalog_game(game_id):
                 progress["skipped"] += 1
                 progress["processed"] += 1
@@ -2236,7 +2251,13 @@ class Application(ShareGamesMixin):
                 progress["processed"] += 1
                 continue
 
-            ok, detail = provider.ensure_folder_synced(str(folder), game_key)
+            # Each game syncs with its own program, not with the default one.
+            for_game = getattr(provider, "ensure_folder_synced_for_game", None)
+            ok, detail = (
+                for_game(game_id, str(folder), game_key, None)
+                if callable(for_game)
+                else provider.ensure_folder_synced(str(folder), game_key)
+            )
             if ok:
                 progress["added"] += 1
             else:
@@ -6437,6 +6458,8 @@ class Application(ShareGamesMixin):
                 "settings": self._settings_payload(),
             }
 
+        previous_library = self._effective_library_path()
+        previous_initialized = self._state.user_settings.library_path_initialized
         previous = self._state.user_settings
         self._state.user_settings = merged
 
@@ -6528,8 +6551,53 @@ class Application(ShareGamesMixin):
             merged.sync_only_mode,
             effective_path,
         )
+        moved = previous_initialized and os.path.abspath(previous_library) != os.path.abspath(effective_path)
+        if moved:
+            # Before the watchdog looks again: a wanted download would restart in the new folder.
+            self._forget_wanted_downloads()
+            Thread(
+                target=self._relocate_library_sync, args=(previous_library, effective_path),
+                daemon=True, name="library-relocate",
+            ).start()
 
-        return {"ok": True, "message": "saved", "settings": self._settings_payload()}
+        return {"ok": True, "message": "saved", "library_changed": moved, "settings": self._settings_payload()}
+
+    def _forget_wanted_downloads(self) -> None:
+        repo = self._state.repository
+        if repo is None:
+            return
+        for target in repo.list_sync_targets():
+            game_id = str(target.get("id", "") or "")
+            if repo.current_install_state(game_id) in {"downloading", "installing"}:
+                repo.set_install_state(game_id, "missing", "")
+
+    def _relocate_library_sync(self, old: str, new: str) -> None:
+        """The library moved: end the syncs of the old place and set up the provider folders.
+
+        Games are used as they lie in the new folder; "add to sync again" puts them back."""
+        logger = logging.getLogger(__name__)
+        relocate = getattr(self._state.sync_provider, "relocate_library", None)
+        try:
+            if callable(relocate):
+                relocate(old, new)
+            self._apply_all_extra_sync_items()
+        except Exception as exc:  # noqa: BLE001 - saving the settings again repairs it
+            logger.warning("library_relocate_failed error=%s", exc)
+        logger.info("library_relocated old=%s new=%s", old, new)
+
+    def _drop_syncs_outside_library(self) -> None:
+        """Channels of an earlier library that were left behind (LLNG-606)."""
+        settings = self._state.user_settings
+        provider = self._share_provider()
+        if settings is None or not settings.library_path_initialized or not hasattr(provider, "keep_only_below"):
+            return
+        try:
+            dropped = provider.keep_only_below(self._effective_library_path())
+        except OSError as exc:
+            logging.getLogger(__name__).warning("share_cleanup_failed error=%s", exc)
+            return
+        if dropped:
+            logging.getLogger(__name__).info("share_channels_outside_library_removed count=%s", dropped)
 
     def _create_library_folder(self, payload: dict) -> dict:
         """One elevated step for a library folder this user may not create (LLNG-476)."""
@@ -7863,7 +7931,7 @@ class Application(ShareGamesMixin):
                 continue
         return keys
 
-    _UPDATE_STEPS = ("start", "verify", "elevate", "elevated", "stage", "swap", "health", "rollback", "done")
+    _UPDATE_STEPS = ("start", "verify", "elevate", "elevated", "stage", "swap", "health", "rollback", "done", "blocked")
 
     def _window_step_texts(self) -> dict[str, str]:
         """Texts of the update steps the window shows in its log (LLNG-499).
@@ -8292,6 +8360,10 @@ class Application(ShareGamesMixin):
 
     def _run_sync_watchdog(self) -> None:
         logger = logging.getLogger(__name__)
+        try:
+            self._drop_syncs_outside_library()
+        except Exception as exc:  # noqa: BLE001 - the watchdog must start
+            logger.warning("share_cleanup_failed error=%s", exc)
         while True:
             if (
                 self._state.sync_watchdog_stop is not None

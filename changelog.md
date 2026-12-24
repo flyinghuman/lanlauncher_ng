@@ -5,6 +5,21 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.061
+
+### 2026-12-24
+
+- LLNG-604: Windows update: the updater ends programs still running from the program folder, waits for files to be
+  released and moves the folder contents one by one if the folder itself cannot be renamed. If something stays in
+  use, nothing is changed and a message says what to do instead of a raw error.
+- LLNG-606: Changing the library folder: the syncs of the old folder are ended, the provider folders are set up in the
+  new one and games are used as they lie there; they rejoin the sync only when added again. Downloads in the new
+  folder no longer show as complete while it is empty, and
+  "add to sync again" uses the right program for each game instead of failing for Resilio games.
+- LLNG-605: LAN party cash box: a LAN fee per person as a tally item, calculated from the LAN expenses and the number
+  of participants; a list of LAN expenses; the food admin books for launcher users and other people and can edit and
+  delete tallies, payments and food orders, also after ordering has closed.
+
 ## 0.8.060
 
 ### 2026-12-24

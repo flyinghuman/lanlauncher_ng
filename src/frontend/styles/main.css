@@ -2591,6 +2591,11 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .food-table tr.is-settled td { color: var(--accent-2); }
 .tally-admin .food-table td:last-child input[type="text"] { width: 6.5rem; min-width: 0; }
 .tally-entries { margin-top: 0.5rem; }
+/* LAN expenses and the food admin's edit forms (LLNG-605). */
+#tally-entry-form[hidden], #tally-person-hint[hidden], #tally-person-cancel[hidden], #tally-payment-cancel[hidden],
+#expense-cancel[hidden], #expenses-admin[hidden], #expenses-empty[hidden], #expenses-table[hidden] { display: none; }
+#tally-entry-quantity, #fee-participants { width: 5rem; }
+#fee-price { width: 7rem; }
 
 /* Firewall rules (LLNG-355). */
 .firewall-banner {
