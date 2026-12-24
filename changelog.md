@@ -5,6 +5,8 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.057
+
 ### 2026-12-24
 
 - LLNG-595: The start view shows which games are being played in the LAN party, with a glowing frame and a badge, and has a filter for them.
