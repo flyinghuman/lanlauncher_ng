@@ -180,6 +180,9 @@
     jukeboxLocalOff: false,
     jukeboxDevices: [],
     serverRemoteBeamer: false,
+    serverRemoteVersion: "",
+    serverUpdate: null,
+    serverServices: null,
     jukeboxLoadedId: "",
     downloads: null,
     tournamentId: "",
@@ -2958,6 +2961,7 @@
   function setActiveTab(tab, persist = true) {
     const normalized = normalizeTabName(tab);
     state.activeTab = normalized;
+    if (normalized === "settings") window.setTimeout(() => refreshServerUpdate().catch(() => {}), 0);
     if (persist) {
       localStorage.setItem("llng.active_tab", normalized);
     }
@@ -5325,7 +5329,10 @@
       const show = active && !server && Boolean(state.partyRights?.headless) && Boolean(state.partyRights?.is_manager);
       const wasHidden = remote.hidden;
       remote.hidden = !show;
-      if (show && wasHidden) loadServerRemote().catch(() => {});
+      if (show && wasHidden) {
+        loadServerRemote().catch(() => {});
+        refreshServerUpdate().catch(() => {});
+      }
     }
     document.getElementById("party-admin-state").hidden = server;
     document.getElementById("party-admin-food-note").hidden = server;
@@ -5591,9 +5598,78 @@
       document.getElementById("server-remote-beamer").checked = settings.beamer_view === true;
       document.getElementById("server-remote-beamer-language").value = settings.beamer_language || "";
       document.getElementById("server-remote-beamer-url").textContent = beamerAddressText(settings.beamer);
+      state.serverRemoteVersion = settings.version || "";
+      renderServerUpdate();
       status.textContent = "";
     } catch (error) {
       status.textContent = partyErrorText(error);
+    }
+  }
+
+  // Version, update and network services of a headless server (LLNG-599); asked for now and then, also with
+  // the settings closed, so that the icon appears by itself.
+  let serverUpdateTimer = 0;
+  async function refreshServerUpdate() {
+    clearTimeout(serverUpdateTimer);
+    if (netbootRemote()) {
+      try {
+        const { update } = await partyAction("server.call", { call: "update_state" });
+        state.serverUpdate = update;
+      } catch (_error) {
+        // The server restarts during an update; an older one does not know the call.
+      }
+      if (state.activeTab === "settings") {
+        const netboot = await netbootApi("GET", "/netboot/state");
+        state.serverServices = netboot?.result?.ok ? netboot.result.state : null;
+      }
+    } else if (state.serverUpdate?.progress !== "installing") {
+      state.serverUpdate = null;
+      state.serverServices = null;
+    }
+    renderServerUpdate();
+    serverUpdateTimer = setTimeout(refreshServerUpdate, state.serverUpdate?.progress === "installing" || state.activeTab === "settings" ? 5000 : 60000);
+  }
+
+  function renderServerUpdate() {
+    const update = netbootRemote() ? state.serverUpdate : null;
+    const version = update?.version || state.serverRemoteVersion || "";
+    const versionLine = document.getElementById("server-remote-version");
+    versionLine.textContent = version ? t("ui.server_version", "Version of the server: {version}").replace("{version}", version) : "";
+    const available = update?.available || "";
+    const installing = update?.progress === "installing";
+    document.getElementById("server-update-box").hidden = !available;
+    const offer = t("ui.server_update_available", "New update for the server: {version}").replace("{version}", available);
+    document.getElementById("server-update-text").textContent = installing
+      ? t("ui.server_update_installing", "The server installs version {version} and restarts. This takes a minute or two.").replace("{version}", available)
+      : offer;
+    const button = document.getElementById("server-update-install");
+    button.textContent = t("ui.server_update_install", "Install update on the server now");
+    button.hidden = !update?.installer;
+    button.disabled = installing;
+    document.getElementById("server-update-hint").textContent = !update?.installer
+      ? t("ui.server_update_manual", "The button needs a one-time step on the server: sudo /opt/lanlauncherng/app/tools/scripts/install-headless.sh --update-button")
+      : update.progress === "failed"
+        ? t("ui.server_update_failed", "The last update did not work; the server kept its version. Details: journalctl -u llng-headless-update")
+        : "";
+    for (const [id, base] of [["settings-nav-server", ""], ["tab-settings-btn", document.getElementById("tab-settings-label")?.textContent || ""]]) {
+      const node = document.getElementById(id);
+      node.classList.toggle("has-update", Boolean(available));
+      node.title = available ? offer : base;
+    }
+    const services = document.getElementById("server-remote-services");
+    services.replaceChildren();
+    if (netbootRemote() && state.serverServices?.supported) services.append(window.LLNGNetboot.serviceList(state.serverServices, t));
+  }
+
+  async function installServerUpdate() {
+    const question = t("ui.server_update_confirm", "Install the update on the server now? The server restarts; downloads and the party pause for a moment.");
+    if (typeof window.confirm === "function" && !window.confirm(question)) return;
+    try {
+      const { update } = await partyAction("server.call", { call: "update_install" });
+      state.serverUpdate = update;
+      refreshServerUpdate().catch(() => {});
+    } catch (error) {
+      document.getElementById("server-update-hint").textContent = t(`ui.${error.message}`, partyErrorText(error));
     }
   }
 
@@ -5738,6 +5814,8 @@
     document.getElementById("kids-games-search")?.addEventListener("input", renderKidsGames);
     document.getElementById("party-limits-save")?.addEventListener("click", savePartyLimits);
     document.getElementById("server-remote-save")?.addEventListener("click", saveServerRemote);
+    document.getElementById("server-update-install")?.addEventListener("click", installServerUpdate);
+    refreshServerUpdate().catch(() => {});
     document.getElementById("server-games-refresh")?.addEventListener("click", loadServerGames);
     document.getElementById("party-admin-submit")?.addEventListener("click", loginPartyAdmin);
     document.getElementById("party-admin-password")?.addEventListener("keydown", (event) => {
@@ -10969,6 +11047,9 @@
       el.localeSelect.title = t("ui.language", "Language");
     }
     el.stopAppBtn.textContent = t("app.stop", "Stop App");
+    // The Windows window hides to the notification area when closed and is quit there (LLNG-601). Without it
+    // (WebView2 missing, Linux) the page is the only place to end the launcher.
+    el.stopAppBtn.hidden = Boolean(window.chrome?.webview);
     el.searchInput.placeholder = t("ui.search_placeholder", "Search games");
 
     el.sortSelect.options[0].text = t("ui.sort_title_asc", "Title A-Z");

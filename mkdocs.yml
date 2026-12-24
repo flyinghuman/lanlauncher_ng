@@ -40,6 +40,7 @@ nav:
           - ADR-0008 Network Boot: shared/adr/ADR-0008.md
           - Big Screen View: en/big-screen.md
           - ADR-0009 Big Screen View: shared/adr/ADR-0009.md
+          - ADR-0010 Server Update Button: shared/adr/ADR-0010.md
           - Network Boot: en/netboot.md
           - LLNG Headless: en/headless.md
           - Development Workflow: en/development.md
@@ -74,6 +75,7 @@ nav:
           - ADR-0008 Netzwerk-Boot: shared/adr/ADR-0008.md
           - Beamer-Ansicht: de/beamer.md
           - ADR-0009 Beamer-Ansicht: shared/adr/ADR-0009.md
+          - ADR-0010 Server-Update-Knopf: shared/adr/ADR-0010.md
           - Netzwerk-Boot: de/netboot.md
           - LLNG Headless: de/headless.md
           - Entwicklungsablauf: de/entwicklung.md

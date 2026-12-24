@@ -115,6 +115,16 @@ sudo /opt/lanlauncherng/app/tools/scripts/update-headless.sh           # install
 
 The command only runs when you call it; no timer is set up.
 
+### Updating from an admin client
+
+A client with an admin login shows the server's version under **Settings → LAN server**. When the update channel holds a newer one, **Install update on the server now** appears there, and an info sign marks the **Settings** tab and the **LAN server** category. The server restarts; if the update fails it keeps its version.
+
+The service has no rights for this: it only leaves a request file, on which systemd (`llng-headless-update.path`) runs the command above as root. Version and package come from the signed manifest only. New installations set this up with `install-headless.sh`. On an existing server run this once, after updating it to this version:
+
+```bash
+sudo /opt/lanlauncherng/app/tools/scripts/install-headless.sh --update-button
+```
+
 ## Start
 
 ```bash

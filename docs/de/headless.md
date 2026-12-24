@@ -115,6 +115,16 @@ sudo /opt/lanlauncherng/app/tools/scripts/update-headless.sh           # einspie
 
 Der Befehl läuft nur, wenn du ihn aufrufst; ein Zeitplan wird nicht angelegt.
 
+### Aktualisieren aus einem Admin-Client
+
+Ein Client mit Admin-Anmeldung zeigt unter **Einstellungen → LAN-Server** die Version des Servers. Liegt im Update-Kanal eine neuere, erscheint dort **Jetzt Update auf Server installieren**, und ein Info-Zeichen markiert den Reiter **Einstellungen** und die Kategorie **LAN-Server**. Der Server startet dabei neu; schlägt das Update fehl, behält er seine Version.
+
+Der Dienst selbst hat dafür keine Rechte: Er legt nur eine Anforderungsdatei ab, worauf systemd (`llng-headless-update.path`) den Befehl von oben als root startet. Version und Paket kommen ausschließlich aus dem signierten Manifest. Neue Installationen richten das mit `install-headless.sh` ein. Bei vorhandenen Servern ist nach dem Update auf diese Version einmal nötig:
+
+```bash
+sudo /opt/lanlauncherng/app/tools/scripts/install-headless.sh --update-button
+```
+
 ## Start
 
 ```bash

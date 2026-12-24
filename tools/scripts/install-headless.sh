@@ -2,6 +2,7 @@
 # Installs LLNG Headless as a systemd service (LLNG-511): the LAN party server without a window starts at boot.
 #   sudo install-headless.sh --library /srv/lan [--nickname "LAN Box"] [--user llng] [--prefix /opt/lanlauncherng] [--open-pairing]
 #   install-headless.sh --library /srv/lan --print-unit      (show the unit, install nothing)
+#   sudo install-headless.sh --update-button [--prefix ...]   (add the update button to an installed server)
 #   sudo install-headless.sh --uninstall
 set -euo pipefail
 
@@ -13,9 +14,10 @@ NICKNAME=""
 PRINT_ONLY=0
 OPEN_PAIRING=0
 UNINSTALL=0
+BUTTON_ONLY=0
 UNIT_PATH="/etc/systemd/system/llng-headless.service"
 
-usage() { sed -n '2,6p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,7p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -26,6 +28,7 @@ while [[ $# -gt 0 ]]; do
     --print-unit) PRINT_ONLY=1; shift ;;
     --open-pairing) OPEN_PAIRING=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
+    --update-button) BUTTON_ONLY=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -44,12 +47,37 @@ render_unit() {
       "$HERE/llng-headless.service.in"
 }
 
+UNIT_DIR="$(dirname "$UNIT_PATH")"
+# The units behind "install update on the server" in an admin client (LLNG-599): the service itself has no
+# rights, a request file makes systemd run the updater as root.
+install_update_button() {
+  if [[ "$PREFIX" == *[[:space:]\"\'\|\&\\%]* ]]; then
+    echo "The update button needs an installation path without spaces or quotes." >&2
+    return 1
+  fi
+  for unit in llng-headless-update.path llng-headless-update.service; do
+    sed -e "s|@PREFIX@|$PREFIX|g" "$HERE/$unit.in" > "$UNIT_DIR/$unit"
+    chmod 0644 "$UNIT_DIR/$unit"
+  done
+  systemctl daemon-reload
+  systemctl enable --now llng-headless-update.path
+}
+
 if [[ "$UNINSTALL" == 1 ]]; then
   [[ "$(id -u)" -eq 0 ]] || { echo "Run as root (sudo)." >&2; exit 1; }
   systemctl disable --now llng-headless.service 2>/dev/null || true
-  rm -f "$UNIT_PATH"
+  systemctl disable --now llng-headless-update.path 2>/dev/null || true
+  rm -f "$UNIT_PATH" "$UNIT_DIR/llng-headless-update.path" "$UNIT_DIR/llng-headless-update.service"
   systemctl daemon-reload
   echo "LLNG Headless removed. Data and the service user were kept."
+  exit 0
+fi
+
+if [[ "$BUTTON_ONLY" == 1 ]]; then
+  [[ "$(id -u)" -eq 0 ]] || { echo "Run as root (sudo)." >&2; exit 1; }
+  [[ -f "$UNIT_PATH" ]] || { echo "LLNG Headless is not installed; run install-headless.sh --library first." >&2; exit 1; }
+  install_update_button
+  echo "The update button of admin clients works now."
   exit 0
 fi
 
@@ -87,6 +115,7 @@ render_unit > "$UNIT_PATH"
 chmod 0644 "$UNIT_PATH"
 systemctl daemon-reload
 systemctl enable --now llng-headless.service
+install_update_button || true
 
 STATE="$PREFIX/data/lan/headless"
 echo "LLNG Headless is running."

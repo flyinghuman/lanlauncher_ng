@@ -90,7 +90,7 @@ console.log(JSON.stringify([
         self.assertEqual((out[1], out[2]), (400, 101))
         self.assertEqual(out[3], "10.0.0.7  A games.lan")
         self.assertEqual(out[4], "Network boot started on 10.0.0.1")
-        self.assertEqual(out[5], "Network boot could not start: NO RIGHTS")
+        self.assertEqual(out[5], "Start failed: NO RIGHTS")
 
     def test_typed_settings_are_saved_before_an_action_reloads_the_form(self) -> None:
         source = Path("src/frontend/app/netboot-ui.js").read_text(encoding="utf-8")
@@ -119,6 +119,30 @@ console.log(JSON.stringify([
         named |= {f"invalid_{name}" for name in ("interface", "dhcp_mode", "dhcp_lease", "dns_name", "dns_upstream", "http_port", "image", "dhcp_range", "dhcp_gateway", "dns_record")}
         missing = {name for name in named if f"netboot.error.{name}" not in keys}
         self.assertFalse(missing, missing)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class NetbootServiceChipTests(unittest.TestCase):
+    def test_each_service_says_whether_it_runs(self) -> None:
+        out = _node(
+            f"""
+const ui = require({json.dumps(str(NETBOOT_JS))});
+const full = {{ dns_enabled: true, dhcp_mode: "full" }};
+console.log(JSON.stringify([
+  ui.serviceStates({{ running: true, boot: true, settings: full }}),
+  ui.serviceStates({{ running: true, boot: false, dhcp_blocked: true, settings: full }}),
+  ui.serviceStates({{ running: true, boot: true, settings: {{ dns_enabled: false, dhcp_mode: "proxy" }} }}),
+  ui.serviceStates({{ running: false, error: "netboot_dhcp_conflict", settings: full }}),
+  ui.consoleText({{ kind: "system", text: "sys_dhcp_other", client: "10.0.0.9" }}, (_key, fallback) => fallback),
+]));
+"""
+        )
+        running, blocked, proxy, stopped, line = out
+        self.assertEqual(running, {"dns": "active", "dhcp": "active", "boot": "active"})
+        self.assertEqual(blocked, {"dns": "active", "dhcp": "blocked", "boot": "blocked"})
+        self.assertEqual(proxy, {"dns": "off", "dhcp": "router", "boot": "active"})
+        self.assertEqual(stopped, {"dns": "off", "dhcp": "blocked", "boot": "blocked"})
+        self.assertIn("10.0.0.9", line)
 
 
 class NetbootApiTests(unittest.TestCase):

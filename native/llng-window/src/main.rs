@@ -3,7 +3,7 @@
 //! It is the Windows entry point: it starts the Python backend without a console
 //! window (CREATE_NO_WINDOW; the backend's console children share that hidden
 //! console) and shows the UI. Closing the window hides it to the notification area;
-//! "Quit" in the tray menu or the page's own window.close() ("Stop App") stops the
+//! "Quit" in the tray menu or the page's own window.close() (after an update) stops the
 //! backend and ends the program. When the backend ends on its own, the window closes.
 //! Without the WebView2 runtime the backend is started the same way but opens the
 //! browser app mode itself (no LLNG_WINDOW_PID), and this program exits.
@@ -51,6 +51,7 @@ mod win {
     use std::os::windows::process::CommandExt;
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
@@ -101,6 +102,9 @@ mod win {
     /// until the page has painted.
     const BACKGROUND: COREWEBVIEW2_COLOR = COREWEBVIEW2_COLOR { A: 255, R: 0x04, G: 0x06, B: 0x0c };
     const TRAY_UID: u32 = 1;
+    /// Set by "Quit" in the tray menu: the backend then installs a waiting update (LLNG-602). Any other end
+    /// of this program (the page closed it, an installer asked it to) only stops the backend.
+    static QUIT_BY_USER: AtomicBool = AtomicBool::new(false);
     /// Prefix of the page's message with the tray texts: "llng-window:texts\n<open>\n<quit>\n<hidden>".
     const TEXTS_MESSAGE: &str = "llng-window:texts";
     /// How long "Quit" waits for the backend to finish its shutdown before leaving it alone.
@@ -243,8 +247,9 @@ mod win {
         let address = std::net::SocketAddr::from(([127, 0, 0, 1], port));
         if let Ok(mut stream) = std::net::TcpStream::connect_timeout(&address, Duration::from_secs(2)) {
             let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let reason = if QUIT_BY_USER.load(Ordering::Relaxed) { "?reason=tray_quit" } else { "" };
             let request = format!(
-                "GET /app/shutdown HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+                "GET /app/shutdown{reason} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
             );
             if stream.write_all(request.as_bytes()).is_ok() {
                 let mut answer = [0u8; 256];
@@ -737,7 +742,7 @@ mod win {
         unsafe { webview.add_WebMessageReceived(&handler, &mut token) }
     }
 
-    /// window.close() from the page ("Stop App") quits like the tray menu.
+    /// window.close() from the page (the update flow) ends the program like the tray menu.
     unsafe fn add_close_handler(webview: &ICoreWebView2, hwnd: HWND) -> windows::core::Result<()> {
         let target = hwnd.0 as isize;
         let handler = WindowCloseRequestedEventHandler::create(Box::new(move |_sender, _args| {
@@ -768,7 +773,7 @@ mod win {
         }
     }
 
-    /// Closes the window when the backend ends on its own ("Stop App", crash, updater),
+    /// Closes the window when the backend ends on its own (update, crash, updater),
     /// so no window or tray icon outlives it.
     fn watch_backend(hwnd: HWND, pid: u32) {
         use windows::Win32::System::Threading::{INFINITE, OpenProcess, PROCESS_SYNCHRONIZE};
@@ -936,6 +941,7 @@ mod win {
                 match wparam.0 & 0xffff {
                     ID_OPEN => show_window(hwnd),
                     ID_QUIT => unsafe {
+                        QUIT_BY_USER.store(true, Ordering::Relaxed);
                         let _ = DestroyWindow(hwnd);
                     },
                     _ => {}

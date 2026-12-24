@@ -47,6 +47,10 @@ Beim eigenen DHCP-Server stellst du hier auch **erste und letzte Adresse** und d
 
 **Anderer DHCP-Server im Netz:** Ist der eigene DHCP-Server eingestellt und antwortet schon ein anderer, startet bei eingeschaltetem DNS trotzdem der DNS-Dienst. Der Bereich meldet, dass DHCP nicht aktiviert werden konnte, und LLNG prüft alle 30 Sekunden erneut; ist der andere Server weg, startet DHCP (und der Netzwerk-Boot) von selbst.
 
+**DHCP erzwingen:** Mit **DHCP auch starten, wenn ein anderer DHCP-Server antwortet** (Standard aus) hält sich der eigene Server nicht zurück. So kann niemand den DHCP abschalten, indem er einen eigenen Server startet. Den fremden Server schaltet das **nicht** ab: Die Rechner nehmen das Angebot, das zuerst ankommt. Zuverlässig sperrt ihn nur DHCP-Snooping am Netzwerk-Switch. Der Bereich nennt die Adresse des anderen Servers; im Betrieb wird alle zwei Minuten nachgesehen.
+
+**Dienste:** Unter dem Status (und in den Server-Einstellungen eines Admin-Clients) steht für **DNS**, **DHCP** und **Image-Boot**, ob sie aktiv, aus oder blockiert sind.
+
 **DNS und DHCP ohne Abbild:** Beide brauchen kein Abbild. Mit **DNS-Anfragen beantworten** oder **Eigener DHCP-Server** startet der Knopf **DNS/DHCP starten** nur diese Dienste; die Netzwerkdienste müssen dafür erlaubt sein. Ist ein gewähltes Abbild noch nicht da, laufen DNS und DHCP trotzdem, und der Netzwerk-Boot kommt dazu, sobald es heruntergeladen ist.
 
 ![Die Konsole im Bereich Netzwerk-Boot](../assets/screenshots/de/tools-netboot-console.webp)
@@ -69,7 +73,7 @@ Einträge im Bootmenü (Taste am Lader halten): Starten (Vorgabe), ohne Nvidia-T
 | --- | --- |
 | Der Rechner bekommt keinen Lader | Firewall (UDP 67/69/4011), ein anderer PXE-Server im Netzwerk oder Secure Boot ist an. |
 | `netboot_privileges_missing` | Am Server einmal **Netzwerkdienste erlauben** drücken. Der systemd-Dienst von LLNG Headless hat die Rechte bereits; fehlen sie dort, `install-headless.sh` erneut ausführen. |
-| `netboot_dhcp_conflict` | Ein anderer DHCP-Server antwortet; ausschalten oder proxyDHCP nutzen. |
+| `netboot_dhcp_conflict` | Ein anderer DHCP-Server antwortet; ausschalten, proxyDHCP nutzen oder DHCP erzwingen. DNS ist nicht betroffen. |
 | Boot stoppt mit „no network address“ | Die Netzwerkkarte hat keinen Treiber im Initramfs; Karte melden. |
 | Einstellungen nach Neustart weg | Es wurde keine beschreibbare lokale Platte gefunden (das Boot-Protokoll `/run/llng/boot.log` nennt „kept in RAM“). |
 

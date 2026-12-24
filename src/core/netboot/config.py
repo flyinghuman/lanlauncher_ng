@@ -32,6 +32,7 @@ class NetbootSettings:
     dhcp_range_end: str = ""
     dhcp_gateway: str = ""
     dhcp_lease: str = "12h"
+    dhcp_force: bool = False  # hand out addresses although another DHCP server answers (LLNG-600)
     dhcp_dns: tuple[str, ...] = field(default_factory=tuple)  # DNS servers handed to clients; empty: automatic
     dns_enabled: bool = False
     dns_upstream: tuple[str, ...] = field(default_factory=tuple)
@@ -121,6 +122,7 @@ def normalize_settings(raw: object, base: NetbootSettings | None = None) -> Netb
         dhcp_range_end=_address(_text(pick("dhcp_range_end", base.dhcp_range_end)), "dhcp_range"),
         dhcp_gateway=_address(_text(pick("dhcp_gateway", base.dhcp_gateway)), "dhcp_gateway"),
         dhcp_lease=lease,
+        dhcp_force=bool(pick("dhcp_force", base.dhcp_force)),
         dhcp_dns=dhcp_dns,
         dns_enabled=bool(pick("dns_enabled", base.dns_enabled)),
         dns_upstream=upstream,

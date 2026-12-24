@@ -90,6 +90,7 @@ from src.core.party.activity import detect_running_game
 from src.core.platform.common.firewall import required_rules
 from src.core.netboot.image import load_image as load_netboot_image, locate_image as locate_netboot_image
 from src.core.netboot.service import NetbootService
+from src.core.service.server_update import ServerUpdate
 from src.core.party.hub import PartyHub
 from src.core.sync.lan_discovery import (
     LanDiscoveryServer,
@@ -737,6 +738,10 @@ class Application(ShareGamesMixin):
             platform_name="linux" if sys.platform.startswith("linux") else "other",
         )
         self._netboot_retry_at = 0.0
+        self._quitting = False
+        self._server_update = ServerUpdate(
+            headless=self._headless, check=self._app_update_check, request_path=Path.cwd() / "data" / "update" / "install-request"
+        )
         self._distribution_enforce_next = 0.0
         # (file identity, digest) of the last hashed update payload (LLNG-466).
         self._payload_digest: tuple[tuple, str] | None = None
@@ -1904,6 +1909,8 @@ class Application(ShareGamesMixin):
             return action(path) if path else {"ok": False, "message": "lan_game_folder_invalid"}
 
         return {
+            "update_state": lambda _body: {"ok": True, "message": "ok", "update": self._server_update.state()},
+            "update_install": lambda _body: self._server_update.install(),
             "folders": lambda _body: {"ok": True, "message": "ok", "lan": self._lan_server_game_inventory_read()},
             "folder_share": lambda body: folder(
                 body, lambda path: self._lan_game_share_update({"folder_path": path, "shared": body.get("shared") is True})
@@ -6856,10 +6863,37 @@ class Application(ShareGamesMixin):
             logging.getLogger(__name__).debug("debug_logs_read_failed error=%s", exc)
             return {"sync": [], "providers": []}
 
-    def _app_shutdown_request(self) -> dict:
-        logging.getLogger(__name__).warning("shutdown_requested_from_ui")
-        Thread(target=self.stop, daemon=True).start()
+    def _app_shutdown_request(self, tray_quit: bool = False) -> dict:
+        logging.getLogger(__name__).warning("shutdown_requested_from_ui tray_quit=%s", tray_quit)
+        if self._quitting:
+            # A late request of the closing page must not cut off the update started by "Quit".
+            return {"accepted": True}
+        if tray_quit:
+            self._quitting = True
+            Thread(target=self.quit_from_window).start()
+        else:
+            Thread(target=self.stop, daemon=True).start()
         return {"accepted": True}
+
+    def quit_from_window(self, session_ending: Callable[[], bool] | None = None) -> None:
+        """"Quit" in the tray of the Windows window: install a waiting update, then stop (LLNG-602).
+
+        The page's own update flow, if it already ran, is only waited for. Nothing is installed while Windows
+        logs off or shuts down: the files must not be swapped by a process that is about to be killed.
+        """
+        try:
+            if session_ending is None:
+                from src.core.platform.windows.adapter import session_ending
+            if self._state.shutdown_update_state is None and not session_ending():
+                prepared = self._app_shutdown_prepare()
+                if prepared.get("phase") == "ready":
+                    self._app_shutdown_apply(str(prepared.get("session_id", "")), "start", restart=False)
+            thread = self._state.shutdown_update_thread
+            if thread is not None:
+                thread.join(timeout=660)
+        except Exception:  # noqa: BLE001 - quitting must always end the launcher
+            logging.getLogger(__name__).exception("quit_update_failed")
+        self.stop()
 
     def _app_shutdown_prepare(self) -> dict:
         with self._shutdown_update_lock():

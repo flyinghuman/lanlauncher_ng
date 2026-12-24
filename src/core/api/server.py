@@ -724,7 +724,9 @@ def make_handler(
                     self._send_json({"shutdown": {"accepted": True, "delayed": True}})
                     return
                 _replace_unload_timer(None)
-                self._send_json({"shutdown": app_shutdown()})
+                # "Quit" in the tray of the Windows window (LLNG-602).
+                tray = params.get("reason", [""])[0] == "tray_quit"
+                self._send_json({"shutdown": app_shutdown(True) if tray else app_shutdown()})
                 return
             if route == "/app/ui-opened":
                 _replace_unload_timer(None)

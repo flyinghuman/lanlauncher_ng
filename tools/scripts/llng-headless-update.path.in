@@ -1,0 +1,8 @@
+[Unit]
+Description=Waits for the request to update LLNG Headless (button in an admin client)
+
+[Path]
+PathExists=@PREFIX@/data/update/install-request
+
+[Install]
+WantedBy=multi-user.target

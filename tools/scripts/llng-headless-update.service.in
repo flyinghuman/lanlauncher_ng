@@ -1,0 +1,10 @@
+[Unit]
+Description=Updates LLNG Headless from the library's signed update channel
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Removed first: a request left behind would start the update again and again.
+ExecStartPre=/bin/rm -f "@PREFIX@/data/update/install-request"
+ExecStart=/usr/bin/env bash "@PREFIX@/app/tools/scripts/update-headless.sh"
+TimeoutStartSec=30min

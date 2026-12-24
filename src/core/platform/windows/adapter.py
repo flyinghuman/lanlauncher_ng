@@ -444,6 +444,14 @@ _SYNCHRONIZE = 0x00100000
 _INFINITE = 0xFFFFFFFF
 
 
+def session_ending() -> bool:
+    """True while Windows logs off or shuts down (SM_SHUTTINGDOWN)."""
+    try:
+        return bool(ctypes.windll.user32.GetSystemMetrics(0x2000))
+    except (AttributeError, OSError):
+        return False
+
+
 def wait_for_process_exit(pid: int, kernel32=None) -> None:
     """Block until the process ends; return at once when it cannot be opened (gone).
 

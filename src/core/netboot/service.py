@@ -39,6 +39,8 @@ LOG_MAX_BYTES = 8 * 1024 * 1024  # dnsmasq.log is cut when it grows past this (a
 
 # How often a blocked DHCP server is looked for again.
 DHCP_RETRY_SECONDS = 30.0
+# How often an own, running DHCP server looks for a second one (each look shows up in the console).
+DHCP_WATCH_SECONDS = 120.0
 
 
 def list_interfaces() -> list[NetworkInfo]:
@@ -133,6 +135,7 @@ class NetbootService:
         self._dhcp_blocked = False
         self._dhcp_retry_at = 0.0
         self._dhcp_retry: threading.Thread | None = None
+        self._dhcp_others: list[str] = []  # addresses of other DHCP servers seen last (LLNG-600)
         self._http: NetbootHttpServer | None = None
         self._image: NetbootImage | None = None
         self._network: NetworkInfo | None = None
@@ -194,8 +197,14 @@ class NetbootService:
         return True
 
     def retry_dhcp(self) -> None:
-        """While DHCP is blocked: look again now and then, in the background since the look takes seconds."""
-        if not self.running or not self._dhcp_blocked or time.monotonic() < self._dhcp_retry_at:
+        """Looks for other DHCP servers now and then, in the background since the look takes seconds.
+
+        While DHCP is blocked this waits for the other server to leave; while our own DHCP server runs it
+        notices a second one that was switched on later.
+        """
+        if not self.running or time.monotonic() < self._dhcp_retry_at:
+            return
+        if not (self._dhcp_blocked or self._settings.dhcp_mode == "full"):
             return
         if self._dhcp_retry is not None and self._dhcp_retry.is_alive():
             return
@@ -206,12 +215,19 @@ class NetbootService:
         def look() -> None:
             others = dhcp_probe.probe(network.address, interface=network.interface)
             with self._lock:
-                self._dhcp_retry_at = time.monotonic() + DHCP_RETRY_SECONDS
-                # Only a clear "nobody there" counts, and only if nobody stopped or changed the service meanwhile.
-                if others != [] or not self.running or not self._dhcp_blocked or self._network != network:
+                blocked = self._dhcp_blocked
+                self._dhcp_retry_at = time.monotonic() + (DHCP_RETRY_SECONDS if blocked else DHCP_WATCH_SECONDS)
+                # Unknown says nothing; neither does a look at a service that was stopped or changed meanwhile.
+                if others is None or not self.running or self._network != network:
                     return
-                self.stop()
-                self.start()
+                # Our own server answers the look too.
+                others = [address for address in others if address != network.address]
+                if others and others != self._dhcp_others:
+                    self.events.add("system", "sys_dhcp_other", ", ".join(others))
+                self._dhcp_others = others
+                if blocked and not others:
+                    self.stop()
+                    self.start()
 
         self._dhcp_retry = threading.Thread(target=look, name="netboot-dhcp-retry", daemon=True)
         self._dhcp_retry.start()
@@ -299,12 +315,16 @@ class NetbootService:
                         raise
                     if settings.image_id:
                         self._warnings.append(str(exc))
-                effective, self._dhcp_blocked = settings, False
+                effective, self._dhcp_blocked, self._dhcp_others = settings, False, []
                 if not has_capabilities(self.dnsmasq_path):
                     raise NetbootConfigError("netboot_privileges_missing")
                 if settings.dhcp_mode == "full":
                     others = dhcp_probe.probe(network.address, interface=network.interface)
-                    if others and settings.dns_enabled:
+                    self._dhcp_others = list(others or [])
+                    self._dhcp_retry_at = time.monotonic() + DHCP_WATCH_SECONDS
+                    if others and settings.dhcp_force:
+                        self.events.add("system", "sys_dhcp_other", ", ".join(others))
+                    elif others and settings.dns_enabled:
                         # Handing out addresses would collide, answering names does not: run DNS only.
                         effective, image = replace(settings, dhcp_mode="proxy"), None
                         self._dhcp_blocked = True
@@ -494,6 +514,7 @@ class NetbootService:
             "running": self.running,
             "boot": self.running and self._image is not None,
             "dhcp_blocked": self.running and self._dhcp_blocked,
+            "dhcp_others": list(self._dhcp_others) if self.running or self._error == "netboot_dhcp_conflict" else [],
             "settings": settings.as_dict(),
             "interfaces": interfaces,
             "image": image_info,

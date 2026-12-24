@@ -35,6 +35,7 @@ NETBOOT_REMOTE = {
 # The other things the window of a server does, by name; the local API itself stays closed to the LAN.
 SERVER_CALLS = (
     "lan_get", "lan_set", "pairing", "games", "game_download", "game_stop", "folders", "folder_share", "folder_metadata",
+    "update_state", "update_install",
 )
 
 

@@ -401,6 +401,30 @@ class ServiceTests(unittest.TestCase):
                 self.assertIn("dhcp-range=127.0.0.50", config.read_text(encoding="utf-8"))
                 service.stop()
 
+    def test_forced_dhcp_runs_and_a_later_second_server_is_named(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            service = self.make(tmp)
+            raw = {"enabled": True, "image_id": "boot-image", "interface": "eth0", "dhcp_mode": "full", "dns_enabled": True,
+                   "dhcp_force": True, "dhcp_range_start": "127.0.0.50", "dhcp_range_end": "127.0.0.60", "http_port": 28395}
+            config = Path(tmp) / "data/netboot/dnsmasq.conf"
+            with patch("src.core.netboot.service.list_interfaces", return_value=[NetworkInfo("eth0", "127.0.0.1", 24)]), patch(
+                "src.core.netboot.service.has_capabilities", return_value=True
+            ), patch("src.core.netboot.service.dhcp_probe.probe", return_value=["192.168.1.1"]) as probe:
+                self.assertTrue(service.update_settings(raw)["ok"])
+                state = service.status()
+                self.assertEqual((state["running"], state["dhcp_blocked"], state["boot"]), (True, False, True))
+                self.assertEqual(state["dhcp_others"], ["192.168.1.1"])
+                self.assertIn("dhcp-range=127.0.0.50", config.read_text(encoding="utf-8"))
+                # The look at a running server: its own answer does not count.
+                for answer, expected in ((["127.0.0.1"], []), (["127.0.0.1", "192.168.1.9"], ["192.168.1.9"])):
+                    probe.return_value = answer
+                    service._dhcp_retry_at = 0.0  # noqa: SLF001
+                    service.retry_dhcp()
+                    service._dhcp_retry.join(5)  # noqa: SLF001
+                    self.assertEqual(service.status()["dhcp_others"], expected)
+                    self.assertTrue(service.running)
+                service.stop()
+
     def test_a_corrupt_or_missing_program_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             service = self.make(tmp)

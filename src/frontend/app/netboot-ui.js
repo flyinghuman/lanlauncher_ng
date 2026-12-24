@@ -16,6 +16,7 @@
             dhcp_gateway: String(form.dhcp_gateway || "").trim(),
             dhcp_lease: String(form.dhcp_lease || "12h").trim(),
             dhcp_dns: String(form.dhcp_dns || "").trim(),
+            dhcp_force: Boolean(form.dhcp_force),
           }
         : {}),
       dns_enabled: Boolean(form.dns_enabled),
@@ -35,6 +36,43 @@
     if (state.running) return state.boot === false ? "netboot.status_services" : "netboot.status_running";
     if (state.error) return `netboot.error.${String(state.error).replace(/^netboot_/, "")}`;
     return state.enabled ? "netboot.status_starting" : "netboot.status_stopped";
+  }
+
+  // Which of the three network services run; derived from the status, so it works with older servers too.
+  function serviceStates(state) {
+    const running = Boolean(state?.running);
+    const blocked = (running && Boolean(state.dhcp_blocked)) || (!running && state?.error === "netboot_dhcp_conflict");
+    const settings = state?.settings || {};
+    const boot = running && !blocked && state.boot !== false;
+    let dhcp = "off";
+    if (blocked) dhcp = "blocked";
+    else if (running && settings.dhcp_mode === "full") dhcp = "active";
+    else if (boot) dhcp = "router";
+    return {
+      dns: running && settings.dns_enabled ? "active" : "off",
+      dhcp,
+      boot: blocked ? "blocked" : boot ? "active" : "off",
+    };
+  }
+
+  // One chip per service: which ones run, and which one is held back.
+  function serviceList(state, t) {
+    const names = { dns: ["netboot.service_dns", "DNS"], dhcp: ["netboot.service_dhcp", "DHCP"], boot: ["netboot.service_boot", "Image boot"] };
+    const states = {
+      active: ["netboot.service_active", "active"],
+      off: ["netboot.service_off", "off"],
+      blocked: ["netboot.service_blocked", "blocked"],
+      router: ["netboot.service_router", "from the router"],
+    };
+    const list = document.createElement("ul");
+    list.className = "netboot-services";
+    for (const [name, value] of Object.entries(serviceStates(state))) {
+      const item = document.createElement("li");
+      item.className = `is-${value}`;
+      item.textContent = `${t(...names[name])}: ${t(...states[value])}`;
+      list.append(item);
+    }
+    return list;
   }
 
   // Share of the files a client has fetched so far, 0..100.
@@ -63,7 +101,9 @@
     const names = {
       sys_started: ["netboot.console.sys_started", "Network boot started on {address}"],
       sys_stopped: ["netboot.console.sys_stopped", "Network boot stopped"],
-      sys_start_failed: ["netboot.console.sys_start_failed", "Network boot could not start: {detail}"],
+      sys_start_failed: ["netboot.console.sys_start_failed", "Start failed: {detail}"],
+      sys_dhcp_blocked: ["netboot.console.sys_dhcp_blocked", "DHCP not activated: another DHCP server answers. Only DHCP and image boot are affected; DHCP is tried again."],
+      sys_dhcp_other: ["netboot.console.sys_dhcp_other", "Another DHCP server answers: {address}"],
     };
     const [textKey, fallback] = names[key] || ["", event.text];
     const detailKey = detail ? `netboot.error.${detail.replace(/^netboot_/, "")}` : "";
@@ -179,6 +219,7 @@
         dhcp_gateway: value("netboot-gateway"),
         dhcp_lease: value("netboot-lease"),
         dhcp_dns: value("netboot-dhcp-dns"),
+        dhcp_force: checked("netboot-dhcp-force"),
         autostart: checked("netboot-autostart"),
         dns_enabled: checked("netboot-dns"),
         dns_upstream: value("netboot-dns-upstream"),
@@ -213,11 +254,18 @@
         return;
       }
       const key = statusKey(state);
-      const status = el("p", `netboot-status ${state.running && state.dhcp_blocked ? "is-error" : state.running ? "is-on" : state.error ? "is-error" : "is-off"}`);
+      const status = el("p", `netboot-status ${state.running && state.dhcp_blocked ? "is-warning" : state.running ? "is-on" : state.error ? "is-error" : "is-off"}`);
       status.textContent = t(key, key)
         .replace("{address}", state.server?.address || "")
         .replace("{interface}", state.server?.interface || "");
       box.append(status);
+      box.append(serviceList(state, t));
+      if (state.dhcp_others?.length) {
+        const text = state.dhcp_blocked || !state.running
+          ? t("netboot.dhcp_others", "Other DHCP server on the network: {servers}")
+          : t("netboot.dhcp_others_running", "A second DHCP server answers: {servers}. Computers take whichever offer arrives first; find it and switch it off.");
+        box.append(el("p", "settings-hint netboot-warning", text.replace("{servers}", state.dhcp_others.join(", "))));
+      }
       for (const warning of state.warnings || []) {
         const warningKey = `netboot.error.${String(warning).replace(/^netboot_/, "")}`;
         box.append(el("p", "settings-hint netboot-warning", t(warningKey, warning)));
@@ -284,6 +332,8 @@
         dhcp.append(field(t("netboot.dhcp_dns", "DNS servers for the computers (comma separated)"), input("netboot-dhcp-dns", Array.isArray(settings.dhcp_dns) ? settings.dhcp_dns.join(", ") : settings.dhcp_dns, t("netboot.dhcp_dns_auto", "empty: automatic"))));
         box.append(dhcp);
         box.append(el("p", "settings-hint", t("netboot.dhcp_full_hint", "Only one DHCP server may run on a network. Switch the router's DHCP server off first.")));
+        box.append(checkbox("netboot-dhcp-force", t("netboot.dhcp_force", "Run DHCP even if another DHCP server answers"), form ? form.dhcp_force : settings.dhcp_force));
+        box.append(el("p", "settings-hint", t("netboot.dhcp_force_hint", "Keeps someone from switching this server's DHCP off by starting their own. It does not switch the other one off: computers take whichever offer arrives first. Only DHCP snooping on the network switch blocks a foreign server. Save after changing.")));
       }
       box.append(checkbox("netboot-dns", t("netboot.dns", "Answer DNS queries (name server, with local names)"), settings.dns_enabled));
       if (form ? form.dns_enabled : settings.dns_enabled) {
@@ -490,7 +540,7 @@
     return { load, render, relabel, start, stop, state: ui, log };
   }
 
-  const api = { payloadFromForm, statusKey, clientProgress, mergeEvents, consoleText, create };
+  const api = { payloadFromForm, statusKey, serviceStates, serviceList, clientProgress, mergeEvents, consoleText, create };
   if (typeof module === "object" && module.exports) module.exports = api;
   else window.LLNGNetboot = api;
 })();

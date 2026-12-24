@@ -5,6 +5,15 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.059
+
+### 2026-12-24
+
+- LLNG-599: An admin client shows the version of a headless server and installs a waiting update there with a button; an info sign marks the settings when one is waiting.
+- LLNG-601: On Windows the launcher window has no **Stop App** button any more: closing hides it to the notification area, where **Quit** ends the launcher.
+- LLNG-602: **Quit** in the tray menu installs a waiting update.
+- LLNG-600: DNS, DHCP and image boot each show whether they are active, off or blocked; DHCP can be forced although another DHCP server answers, and the address of that server is shown.
+
 ## 0.8.058
 
 ### 2026-12-24

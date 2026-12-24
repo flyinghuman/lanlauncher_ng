@@ -53,6 +53,10 @@ With the own DHCP server the **first and last address** and the **lease time** (
 
 Firewall: UDP `67`, `69`, `4011` (and `53` for DNS), TCP `28390` (HTTP, changeable). See [Firewall ports](sync-provider.md#firewall-ports). Network boot is not available in kids mode.
 
+**Forcing DHCP:** with **Run DHCP even if another DHCP server answers** (off by default) the own server does not step back, so nobody can switch it off by starting their own. It does **not** switch the foreign server off: computers take whichever offer arrives first. Only DHCP snooping on the network switch blocks it reliably. The section names the address of the other server; a running server looks every two minutes.
+
+**Services:** below the status (and in the server settings of an admin client) **DNS**, **DHCP** and **Image boot** each say whether they are active, off or blocked.
+
 ## What the player computer does
 
 1. The firmware asks for a network boot; the server answers with the iPXE loader (`undionly.kpxe` for BIOS, `ipxe.efi` for UEFI), which fetches the boot menu, kernel and initramfs over HTTP.
@@ -69,7 +73,7 @@ Boot menu entries (hold a key at the loader): start (default), without the Nvidi
 | --- | --- |
 | The computer does not get a loader | Firewall (UDP 67/69/4011), another PXE server on the network, or Secure Boot is on. |
 | `netboot_privileges_missing` | Use **Allow network services** once on the server. The systemd service of LLNG Headless already has the rights; if they are missing there, run `install-headless.sh` again. |
-| `netboot_dhcp_conflict` | Another DHCP server answers; switch it off or use proxyDHCP. |
+| `netboot_dhcp_conflict` | Another DHCP server answers; switch it off, use proxyDHCP or force DHCP. DNS is not affected. |
 | Boot stops with "no network address" | The network card has no driver in the initramfs; report the card. |
 | Settings are lost after a restart | No writable local disk was found (the boot log `/run/llng/boot.log` says "kept in RAM"). |
 

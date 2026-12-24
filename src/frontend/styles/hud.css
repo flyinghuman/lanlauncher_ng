@@ -1785,3 +1785,24 @@ body[data-theme="light"] .topbar select option {
     background: rgba(var(--hud-accent-rgb), 0.14);
     box-shadow: inset 0 -2px 0 var(--hud-accent), 0 0 12px rgba(var(--hud-accent-rgb), 0.2);
 }
+
+/* A new version for the server (LLNG-599): an info sign on the settings tab and its LAN server category. */
+.has-update::after {
+    content: "\24D8";
+    margin-left: auto;
+    padding-left: 0.4rem;
+    color: var(--accent);
+    font-weight: 700;
+}
+
+body.hud-sidebar-collapsed .hud-sidebar .app-tab.has-update::after {
+    position: absolute;
+    top: 0;
+    right: 2px;
+    margin: 0;
+    padding: 0;
+}
+
+#stop-app-btn[hidden] {
+    display: none;
+}

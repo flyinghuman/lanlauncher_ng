@@ -1239,6 +1239,13 @@
                             <div id="server-remote" class="files-settings" hidden>
                                 <strong id="server-remote-title">Server settings</strong>
                                 <p id="server-remote-hint" class="settings-hint">This server runs without a window (LLNG Headless). Its settings are changed here.</p>
+                                <p id="server-remote-version" class="settings-hint"></p>
+                                <div id="server-update-box" class="files-settings server-update" hidden>
+                                    <p id="server-update-text" role="status"></p>
+                                    <button id="server-update-install" type="button" class="primary">Install update on the server now</button>
+                                    <p id="server-update-hint" class="settings-hint"></p>
+                                </div>
+                                <div id="server-remote-services"></div>
                                 <label><span id="server-remote-nickname-label">Name of the server</span><input id="server-remote-nickname" type="text" maxlength="32" autocomplete="off" /></label>
                                 <label><span id="server-remote-library-label">Library folder on the server</span><input id="server-remote-library" type="text" autocomplete="off" /></label>
                                 <label class="inline-check" for="server-remote-autosync"><input id="server-remote-autosync" type="checkbox" /> <span id="server-remote-autosync-label">Start sync automatically</span></label>

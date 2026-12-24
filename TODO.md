@@ -186,3 +186,7 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-580 Remove the minigames Tiny Trains, Island Zero, Rocket Factory and Whiteout Valley completely.
 - [x] LLNG-581 Raft Colony: make clear what to do (task guide with highlighted tile and button, one tool for field work, only fitting buttons, prices and effects shown, speed explained) and keep salvaged driftwood gone.
 - [x] LLNG-579 Metro Link: trains visibly run along the lines, take weekly wagons (up to four each) and carry riders by engine and wagon capacity; speed and double-deck upgrades per train can be bought.
+- [x] LLNG-599 Headless server: show its version and an available update in the admin client, install it with a button.
+- [x] LLNG-600 Show which of DNS, DHCP and image boot are active; a DHCP conflict affects only DHCP and image boot; optional forced DHCP.
+- [x] LLNG-601 Windows: remove the Stop App button in the native window; closing it hides to the tray.
+- [x] LLNG-602 Windows: Quit in the tray installs a waiting update.

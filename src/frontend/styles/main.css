@@ -3024,6 +3024,12 @@ body.minigame-fullscreen #minigames-panel .settings-hint { margin-block: 0.2rem;
 .netboot-status { margin: 0; padding: 0.5rem 0.8rem; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); }
 .netboot-status.is-on { border-color: var(--ok, #3ddc84); }
 .netboot-status.is-error { border-color: var(--danger, #ff5c7a); }
+.netboot-status.is-warning { border-color: var(--warn, #ffb347); }
+.netboot-services { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.netboot-services li { padding: 0.15rem 0.6rem; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); font-size: 0.85rem; }
+.netboot-services li.is-active { border-color: var(--ok, #3ddc84); }
+.netboot-services li.is-blocked { border-color: var(--danger, #ff5c7a); }
+.netboot-services li.is-off { opacity: 0.6; }
 .netboot-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .netboot-clients { margin: 0; padding-left: 1.2rem; }
 .netboot-console { display: grid; gap: 0.4rem; margin-top: 1rem; }
