@@ -1594,7 +1594,7 @@ class ResilioProviderTests(unittest.TestCase):
                 patch.object(
                     provider, "_request_api_with_params", return_value=payload
                 ) as mocked_secret,
-                patch.object(provider, "_request_api") as mocked_plain,
+                patch.object(provider, "_request_api", return_value={"folders": []}),
             ):
                 status = provider.folder_sync_status(folder)
 
@@ -1604,7 +1604,45 @@ class ResilioProviderTests(unittest.TestCase):
                 ("get_folders", {"secret": "SECRET123"}),
             )
             self.assertEqual(mocked_secret.call_args.kwargs, {"raw_query": True})
-            self.assertFalse(mocked_plain.called)
+
+    def test_folder_sync_status_asks_for_the_list_once_for_many_games(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            provider = ResilioSyncProvider(
+                binary_path=str(base / "btsync.exe"),
+                config_path=str(base / "config.json"),
+                pid_path=str(base / "rslsync.pid"),
+                log_path=str(base / "resilio.log"),
+                license_key_path=str(base / "llng.btskey"),
+                api_url="http://127.0.0.1:13338/api",
+                api_key="",
+                request_timeout_seconds=0.1,
+                retry_count=1,
+                startup_retry_seconds=0.1,
+            )
+            folder = str((base / "LAN" / "demo").resolve())
+            provider._folder_secret_cache[provider._normalize_dir_for_match(folder)] = (
+                "SECRET123"  # noqa: SLF001
+            )
+            payload = {
+                "folders": [
+                    {"dir": folder, "secret": "SECRET123", "size": 10, "total_size": 20}
+                ]
+            }
+            with (
+                patch.object(provider, "_request_api", return_value=payload) as plain,
+                patch.object(provider, "_request_api_with_params") as scoped,
+                patch.object(provider, "_request_api_path", side_effect=RuntimeError) as activity,
+            ):
+                for name in ("demo", "other", "third"):
+                    provider.folder_sync_status(str(base / "LAN" / name))
+                status = provider.folder_sync_status(folder)
+                self.assertEqual(plain.call_count, 1)
+                # The missing activity endpoint is tried once, not again for the same folder.
+                provider.folder_sync_status(folder)
+                self.assertEqual(activity.call_count, 2)
+                self.assertFalse(scoped.called)
+            self.assertEqual(status["progress_percent"], 50)
 
     def test_existing_folder_secret_fallback_matches_by_folder_name(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

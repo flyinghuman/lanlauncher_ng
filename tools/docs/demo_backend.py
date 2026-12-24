@@ -320,7 +320,7 @@ class DemoBackend:
         shape = 0.55 + 0.45 * abs(1 - 2 * wave)
         return {"download_bps": int(14_000_000 * shape), "upload_bps": int(4_500_000 * (1.2 - shape)),
                 "library_total_bytes": 1000 * 1024**3, "library_free_bytes": 318 * 1024**3,
-                "disk_read_bps": 900_000, "disk_write_bps": int(9_000_000 * shape), "sync_pid": 4242}
+                "disk_read_bps": 900_000, "disk_write_bps": int(9_000_000 * shape), "disk_total_bps": 900_000 + int(9_000_000 * shape), "sync_pid": 4242}
 
     def _game_sync_status(self, game_id: str) -> dict:
         if game_id == NETBOOT_TOOL:

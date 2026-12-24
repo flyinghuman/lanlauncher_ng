@@ -399,6 +399,9 @@ class GameLifecycleManager:
     def _version_ini_path(self, game_id: str) -> Path:
         return self._game_dir(game_id) / "version.ini"
 
+    def channel_archive_exists(self, game_id: str, channel_dir: Path) -> bool:
+        return self._archive_path(game_id, channel_dir).is_file()
+
     def archive_path(self, game_id: str) -> Path:
         return self._archive_path(game_id)
 

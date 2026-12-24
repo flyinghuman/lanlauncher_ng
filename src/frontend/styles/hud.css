@@ -631,7 +631,9 @@ body[data-theme="light"] .top-traffic-toggle {
 
 .top-traffic-readout {
     display: grid;
-    gap: 0.05rem;
+    grid-template-columns: auto auto;
+    align-items: center;
+    gap: 0.05rem 0.6rem;
     font-family: var(--hud-mono);
     font-size: 0.72rem;
     line-height: 1.15;
@@ -652,6 +654,15 @@ body[data-theme="light"] .top-traffic-toggle {
 .top-traffic-readout-up .top-traffic-readout-arrow {
     color: var(--accent-2);
     text-shadow: 0 0 6px var(--accent-2);
+}
+
+.top-traffic-readout-disk {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+}
+
+.top-traffic-readout-disk .top-traffic-readout-arrow {
+    color: #f4c15d;
 }
 
 .top-traffic-readout-mode {

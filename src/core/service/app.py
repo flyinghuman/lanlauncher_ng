@@ -3496,16 +3496,32 @@ class Application(ShareGamesMixin):
         if action not in {"install", "update"}:
             return self._run_game_action(game_id, action, game_lang, join_address)
         key = str(game_id or "").lower()
-        # Asked to install: no longer "download only", and no longer waiting for the watchdog.
-        self._set_download_only(game_id, False)
-        self._install_queue.note(game_id, False)
-        with self._install_gate:
-            self._installing_games[key] += 1
+        # One installation per game: a second one would unpack the same archive again and
+        # show the running game as waiting for its own extraction slot (LLNG-607).
+        if not self._claim_install(key):
+            return {"ok": False, "action": action, "game_id": game_id, "message": "game_install_running", "details": {}}
         try:
+            # Asked to install: no longer "download only", and no longer waiting for the watchdog.
+            self._set_download_only(game_id, False)
+            self._install_queue.note(game_id, False)
             return self._run_game_action(game_id, action, game_lang, join_address)
         finally:
-            with self._install_gate:
-                self._installing_games[key] -= 1
+            self._release_install(key)
+
+    def _install_running(self, game_id: str) -> bool:
+        with self._install_gate:
+            return self._installing_games[game_id.lower()] > 0
+
+    def _claim_install(self, game_id: str) -> bool:
+        with self._install_gate:
+            if self._installing_games[game_id.lower()] > 0:
+                return False
+            self._installing_games[game_id.lower()] += 1
+            return True
+
+    def _release_install(self, game_id: str) -> None:
+        with self._install_gate:
+            self._installing_games[game_id.lower()] -= 1
 
     def _run_game_action(
         self, game_id: str, action: str, game_lang: str = "", join_address: str = ""
@@ -8700,6 +8716,8 @@ class Application(ShareGamesMixin):
                 continue
             if self._is_game_disabled(game_id) or game_id.casefold() in self._paused_games():
                 continue
+            if self._install_running(game_id):
+                continue
             game = repo.get_game(game_id, locale="en")
             if game is None:
                 continue
@@ -8788,109 +8806,116 @@ class Application(ShareGamesMixin):
                     local_folder,
                 )
 
-            self._append_install_console_line(
-                game_id, "download completed (100%), starting extraction"
-            )
-            previous_state = str(game.get("install_state", "") or "missing").lower()
-            previous_version = str(game.get("installed_version", "") or "")
-            repo.set_install_state(game_id, "installing", previous_version)
-            if installed and needs_update:
-                self._append_install_console_line(game_id, "running update extraction")
-                action = "update"
-            else:
-                self._append_install_console_line(game_id, "running install extraction")
-                action = "install"
+            # Claimed before the state changes: an installation started by hand meanwhile wins.
+            if not self._claim_install(game_id):
+                continue
             try:
-                if is_share:
-                    result_payload = self._game_action(game_id, action)
-                    result = GameActionResult(
-                        bool(result_payload.get("ok")),
-                        action,
-                        game_id,
-                        str(result_payload.get("message", "")),
-                        result_payload.get("details", {})
-                        if isinstance(result_payload.get("details"), dict)
-                        else {},
-                    )
-                elif action == "update":
-                    result = manager.update(
-                        game_id,
-                        output_callback=lambda line, gid=game_id: (
-                            self._append_install_console_line(gid, line)
-                        ),
-                    )
-                else:
-                    result = manager.install(
-                        game_id,
-                        output_callback=lambda line, gid=game_id: (
-                            self._append_install_console_line(gid, line)
-                        ),
-                    )
-            except Exception as exc:  # noqa: BLE001 - one game must not stop the pass
-                logger.exception("auto_install_watchdog_action_error game_id=%s", game_id)
-                result = GameActionResult(False, action, game_id, str(exc), {})
-
-            if not result.ok and result.message == SHARE_INSTALL_INTERRUPTED:
                 self._append_install_console_line(
-                    game_id, f"{action} interrupted, resuming after restart"
+                    game_id, "download completed (100%), starting extraction"
                 )
-                repo.set_install_state(
+                previous_state = str(game.get("install_state", "") or "missing").lower()
+                previous_version = str(game.get("installed_version", "") or "")
+                repo.set_install_state(game_id, "installing", previous_version)
+                if installed and needs_update:
+                    self._append_install_console_line(game_id, "running update extraction")
+                    action = "update"
+                else:
+                    self._append_install_console_line(game_id, "running install extraction")
+                    action = "install"
+                try:
+                    if is_share:
+                        self._install_queue.note(game_id, False)
+                        result_payload = self._run_game_action(game_id, action)
+                        result = GameActionResult(
+                            bool(result_payload.get("ok")),
+                            action,
+                            game_id,
+                            str(result_payload.get("message", "")),
+                            result_payload.get("details", {})
+                            if isinstance(result_payload.get("details"), dict)
+                            else {},
+                        )
+                    elif action == "update":
+                        result = manager.update(
+                            game_id,
+                            output_callback=lambda line, gid=game_id: (
+                                self._append_install_console_line(gid, line)
+                            ),
+                        )
+                    else:
+                        result = manager.install(
+                            game_id,
+                            output_callback=lambda line, gid=game_id: (
+                                self._append_install_console_line(gid, line)
+                            ),
+                        )
+                except Exception as exc:  # noqa: BLE001 - one game must not stop the pass
+                    logger.exception("auto_install_watchdog_action_error game_id=%s", game_id)
+                    result = GameActionResult(False, action, game_id, str(exc), {})
+
+                if not result.ok and result.message == SHARE_INSTALL_INTERRUPTED:
+                    self._append_install_console_line(
+                        game_id, f"{action} interrupted, resuming after restart"
+                    )
+                    repo.set_install_state(
+                        game_id,
+                        "installed" if previous_state == "installed" else "downloading",
+                        previous_version if previous_state == "installed" else "",
+                    )
+                    logger.info(
+                        "auto_install_watchdog_interrupted game_id=%s action=%s",
+                        game_id,
+                        action,
+                    )
+                    continue
+                if not result.ok:
+                    self._append_install_console_line(
+                        game_id,
+                        f"{action} failed: {result.message}",
+                    )
+                    for line in (
+                        result.details.get("console_lines", [])
+                        if isinstance(result.details, dict)
+                        else []
+                    ):
+                        self._append_install_console_line(game_id, str(line))
+                    rollback_state = (
+                        "installed" if previous_state == "installed" else "missing"
+                    )
+                    rollback_version = (
+                        previous_version if rollback_state == "installed" else ""
+                    )
+                    repo.set_install_state(game_id, rollback_state, rollback_version)
+                    if archive_signature is not None:
+                        failed_archive_signatures[game_id] = archive_signature
+                    reason = self._format_auto_install_failure_reason(result.details)
+                    logger.warning(
+                        "auto_install_watchdog_failed game_id=%s action=%s message=%s reason=%s",
+                        game_id,
+                        action,
+                        result.message,
+                        reason or "-",
+                    )
+                    continue
+
+                installed_version = self._installed_version_after_auto_install(
                     game_id,
-                    "installed" if previous_state == "installed" else "downloading",
-                    previous_version if previous_state == "installed" else "",
+                    str(game.get("version", "") or ""),
+                )
+                repo.set_install_state(game_id, "installed", installed_version)
+                failed_archive_signatures.pop(game_id, None)
+                self._append_install_console_line(
+                    game_id,
+                    f"{action} completed, installed version: {installed_version or '-'}",
                 )
                 logger.info(
-                    "auto_install_watchdog_interrupted game_id=%s action=%s",
+                    "auto_install_watchdog_completed game_id=%s action=%s installed_version=%s",
                     game_id,
                     action,
+                    installed_version,
                 )
-                continue
-            if not result.ok:
-                self._append_install_console_line(
-                    game_id,
-                    f"{action} failed: {result.message}",
-                )
-                for line in (
-                    result.details.get("console_lines", [])
-                    if isinstance(result.details, dict)
-                    else []
-                ):
-                    self._append_install_console_line(game_id, str(line))
-                rollback_state = (
-                    "installed" if previous_state == "installed" else "missing"
-                )
-                rollback_version = (
-                    previous_version if rollback_state == "installed" else ""
-                )
-                repo.set_install_state(game_id, rollback_state, rollback_version)
-                if archive_signature is not None:
-                    failed_archive_signatures[game_id] = archive_signature
-                reason = self._format_auto_install_failure_reason(result.details)
-                logger.warning(
-                    "auto_install_watchdog_failed game_id=%s action=%s message=%s reason=%s",
-                    game_id,
-                    action,
-                    result.message,
-                    reason or "-",
-                )
-                continue
-
-            installed_version = self._installed_version_after_auto_install(
-                game_id,
-                str(game.get("version", "") or ""),
-            )
-            repo.set_install_state(game_id, "installed", installed_version)
-            failed_archive_signatures.pop(game_id, None)
-            self._append_install_console_line(
-                game_id,
-                f"{action} completed, installed version: {installed_version or '-'}",
-            )
-            logger.info(
-                "auto_install_watchdog_completed game_id=%s action=%s installed_version=%s",
-                game_id,
-                action,
-                installed_version,
-            )
+            finally:
+                self._release_install(game_id)
 
     def _persist_resilio_library_path(self, library_path: str) -> bool:
         if self._config.sync_provider.lower() != "resilio":

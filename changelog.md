@@ -5,6 +5,14 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.062
+
+### 2026-12-24
+
+- LLNG-609: LLNG asks Resilio far less often: one folder list serves the status of all games, and a status endpoint Resilio does not offer is no longer tried for every folder.
+- LLNG-608: The traffic display in the top bar also names the disk activity, so its chart bars are no longer mistaken for downloads or uploads.
+- LLNG-607: A game is installed only once at a time. An installation started by hand is no longer started again by the automatic installation, so the tile switches to **Installing** with its progress instead of staying on **Waiting for installation**. A download that nothing installs by itself shows **Ready to install**, and LLNG Share waits for the archive file before it installs.
+
 ## 0.8.061
 
 ### 2026-12-24

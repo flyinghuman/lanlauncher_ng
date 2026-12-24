@@ -117,7 +117,8 @@ class ShareGamesMixin:
             return False
         if str(game.get("game_provider_type", "") or "").strip().lower() == "iroh":
             provider = self._share_provider()
-            if provider is None or not provider.download_ready(str(self._share_folder(game_id))):
+            if (provider is None or not provider.download_ready(str(self._share_folder(game_id)))
+                    or not self._share_archive_present(game_id)):
                 return False
             return not installed or self._share_archive_signature(game_id) != self._share_installed_revision(game_id)
         archive_path = getattr(self._state.game_manager, "archive_path", None)
@@ -168,6 +169,10 @@ class ShareGamesMixin:
             return False
         folder = str(self._share_folder(game_id))
         if provider.download_ready(folder):
+            if not self._share_archive_present(game_id):
+                # Stays wanted: the installation starts as soon as the file is there.
+                self._append_install_console_line_once(game_id, "download reported complete, archive not there yet")
+                return False
             if state != "installed":
                 return True
             # The catalog can announce a new version before its files have arrived.
@@ -187,6 +192,10 @@ class ShareGamesMixin:
                 game_id, f"downloading archive: {percent}%"
             )
         return False
+
+    def _share_archive_present(self, game_id: str) -> bool:
+        check = getattr(self._state.game_manager, "channel_archive_exists", None)
+        return bool(check(game_id, self._share_folder(game_id))) if callable(check) else True
 
     def _share_archive_signature(self, game_id: str) -> str | None:
         provider = self._share_provider()

@@ -236,6 +236,7 @@
     topTrafficChart: document.getElementById("top-traffic-chart"),
     topTrafficReadoutDown: document.getElementById("top-traffic-readout-down"),
     topTrafficReadoutUp: document.getElementById("top-traffic-readout-up"),
+    topTrafficReadoutDisk: document.getElementById("top-traffic-readout-disk"),
     topTrafficInfo: document.getElementById("top-traffic-info"),
     topTrafficInfoHint: document.getElementById("top-traffic-info-hint"),
     topTrafficInfoDownloadLabel: document.getElementById(
@@ -1484,6 +1485,8 @@
     drawTopTrafficChart(mode);
     if (el.topTrafficReadoutDown) el.topTrafficReadoutDown.textContent = formatSpeed(current.download_bps);
     if (el.topTrafficReadoutUp) el.topTrafficReadoutUp.textContent = formatSpeed(current.upload_bps);
+    // The chart draws disk activity too: without its number those bars look like network traffic.
+    if (el.topTrafficReadoutDisk) el.topTrafficReadoutDisk.textContent = formatSpeed(current.disk_total_bps);
     if (el.topTrafficToggle) {
       el.topTrafficToggle.dataset.mode = mode;
       el.topTrafficToggle.removeAttribute("title");
@@ -12477,10 +12480,11 @@
 
   function installWaitingLabel(status) {
     const position = Number(status?.install_queue_position || 0);
+    // Without a place in the queue nothing installs it by itself: it needs a click (LLNG-607).
     return position > 0
       ? t("game.install_waiting_queued", "Waiting for installation (#{position})")
         .replace("{position}", position)
-      : t("game.install_waiting", "Waiting for installation");
+      : t("game.ready_to_install", "Ready to install");
   }
 
   function itemMatchesInstalledFilter(item) {
@@ -14231,6 +14235,18 @@
     el.installAnywayBtn.disabled = true;
     el.installAnywayBtn.classList.add("is-loading");
     el.installAnywayBtn.setAttribute("aria-busy", "true");
+    // The request only returns when unpacking is done: the tile switches over right away.
+    state.listSyncStatus = {
+      ...state.listSyncStatus,
+      [gameId]: {
+        ...state.listSyncStatus?.[gameId],
+        install_state: "installing",
+        sync_state: "installing",
+        install_waiting: false,
+        install_queue_position: null,
+      },
+    };
+    renderGameList(catalogItemsForRender());
     try {
       const payload = await apiGet(
         `/catalog/games/${encodeURIComponent(state.selectedGameId)}/${action}`,

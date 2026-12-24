@@ -25,6 +25,9 @@ from urllib.request import Request, urlopen
 
 from src.core.sync.provider import SyncMetrics, SyncStatus, is_below
 
+# Long enough for one round of status requests, short enough to look live.
+FOLDER_LIST_CACHE_SECONDS = 2.0
+
 try:
     import resource
 except ImportError:  # pragma: no cover - module is unavailable on Windows.
@@ -171,6 +174,9 @@ class ResilioSyncProvider:
         self._license_activation_ok = False
         self._api_auth_header: str = ""
         self._folder_secret_cache: dict[str, str] = {}
+        self._folder_list_lock = Lock()
+        self._folder_list_cache: tuple[float, list[dict]] | None = None
+        self._activity_unsupported_until = 0.0
         self._refresh_api_settings_from_config()
 
     def _log_api_request_debug(self, endpoint: str, url: str) -> None:
@@ -470,6 +476,8 @@ class ResilioSyncProvider:
     ) -> dict:
         # Keep mutating API calls aligned with legacy btsync usage:
         # old launcher scripts did not include format=json for add/set calls.
+        if method != "get_folders":
+            self._folder_list_cache = None
         params: dict[str, object] = {"method": method, **extra_params}
         if self._api_key:
             params["api_key"] = self._api_key
@@ -585,6 +593,7 @@ class ResilioSyncProvider:
         self, method: str, ordered_pairs: list[tuple[str, str]]
     ) -> dict:
         # Encoded: folder paths carry spaces, "&" or "#", which would cut or change the parameters.
+        self._folder_list_cache = None
         query = urlencode([("method", method), *ordered_pairs])
         url = f"{self._api_url}?{query}"
         self._log_api_request_debug(method, url)
@@ -696,16 +705,25 @@ class ResilioSyncProvider:
             return normalized.replace("/", "\\")
         return normalized
 
+    def _folder_list(self) -> list[dict]:
+        """All folders, shared for a moment: one window refresh asks about every game (LLNG-609)."""
+        with self._folder_list_lock:
+            cached = self._folder_list_cache
+            if cached is not None and time.monotonic() - cached[0] < FOLDER_LIST_CACHE_SECONDS:
+                return cached[1]
+            folders = self._folders_from_payload(self._request_api("get_folders"))
+            self._folder_list_cache = (time.monotonic(), folders)
+            return folders
+
     def _existing_folder_secret(self, folder_path: str) -> str:
         target = self._normalize_dir_for_match(folder_path)
         if target in self._folder_secret_cache:
             return self._folder_secret_cache[target]
         target_name = Path(folder_path).name.strip().lower()
         try:
-            payload = self._request_api("get_folders")
+            folders = self._folder_list()
         except Exception:  # noqa: BLE001
             return ""
-        folders = self._folders_from_payload(payload)
         if not folders:
             return ""
         for item in folders:
@@ -975,52 +993,23 @@ class ResilioSyncProvider:
         target_name = Path(safe_folder).name.strip().lower()
         secret = self._existing_folder_secret(safe_folder)
         try:
-            if secret:
+            folders = self._folder_list()
+        except Exception:  # noqa: BLE001
+            folders = []
+        # The secret-scoped call is only for a folder the full list does not show.
+        listed = any(
+            str(item.get("secret", "") or "").strip() == secret
+            or self._normalize_dir_for_match(str(item.get("dir", "") or "")) == target
+            for item in folders
+        )
+        if secret and not listed:
+            try:
                 payload = self._request_api_with_params(
                     "get_folders", {"secret": secret}, raw_query=True
                 )
-            else:
-                payload = self._request_api("get_folders")
-        except Exception:  # noqa: BLE001
-            if secret:
-                # Some Resilio builds reject or wrap secret-scoped responses unexpectedly.
-                # Fall back to plain get_folders instead of reporting inactive immediately.
-                try:
-                    payload = self._request_api("get_folders")
-                except Exception:  # noqa: BLE001
-                    return {
-                        "active": False,
-                        "progress_percent": 0,
-                        "down_eta": 0,
-                        "down_speed": 0,
-                        "down_status": 0,
-                        "downloaded_bytes": 0,
-                        "total_bytes": 0,
-                    }
-            else:
-                return {
-                    "active": False,
-                    "progress_percent": 0,
-                    "down_eta": 0,
-                    "down_speed": 0,
-                    "down_status": 0,
-                    "downloaded_bytes": 0,
-                    "total_bytes": 0,
-                }
-        if logger.isEnabledFor(logging.DEBUG):
-            logger.debug(
-                "sync_get_folders_payload folder=%s secret=%s payload=%s",
-                safe_folder,
-                (secret[:6] + "***") if secret else "",
-                _redact_json(json.dumps(payload, ensure_ascii=True, sort_keys=True)),
-            )
-        folders = self._folders_from_payload(payload)
-        if (not folders) and secret:
-            try:
-                payload = self._request_api("get_folders")
-                folders = self._folders_from_payload(payload)
+                folders = self._folders_from_payload(payload) or folders
             except Exception:  # noqa: BLE001
-                folders = []
+                logger.debug("sync_get_folders_scoped_failed folder=%s", safe_folder)
         if not folders:
             return {
                 "active": False,
@@ -1183,7 +1172,7 @@ class ResilioSyncProvider:
 
     def _folder_activity(self, folder_id: str) -> dict:
         safe_id = str(folder_id or "").strip()
-        if not safe_id:
+        if not safe_id or time.monotonic() < self._activity_unsupported_until:
             return {}
         encoded_id = quote(safe_id, safe="")
         candidates = (
@@ -1197,6 +1186,8 @@ class ResilioSyncProvider:
                     return payload
             except Exception:  # noqa: BLE001
                 continue
+        # Most Resilio builds have no such endpoint: do not try it again for every folder.
+        self._activity_unsupported_until = time.monotonic() + 300.0
         return {}
 
     def _extract_activity_metrics(self, payload: dict) -> dict[str, int]:
@@ -1509,6 +1500,7 @@ class ResilioSyncProvider:
         return self._binary_path.is_file()
 
     def start(self) -> SyncStatus:
+        self._folder_list_cache = None
         if not self._binary_path.is_file():
             self._state.last_error = f"binary_missing:{self._binary_path}"
             return self.status()
@@ -1748,6 +1740,7 @@ class ResilioSyncProvider:
         return self.start()
 
     def stop(self) -> SyncStatus:
+        self._folder_list_cache = None
         running, pid = self._is_running()
         if not running:
             fallback_pid = self._find_configured_process_pid_linux()
