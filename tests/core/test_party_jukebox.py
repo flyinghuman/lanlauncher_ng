@@ -11,7 +11,9 @@ from src.core.party.service import PartyService
 
 ADMIN_ID = "-".join(["AAAAAAA"] * 8)
 CLIENTS = ["-".join([letter * 7] * 8) for letter in "BC"]
-FILES = {"f1": "Intro Theme.MP3", "f2": "notes.txt"}
+FILES = {"f1": "Intro Theme.MP3", "f2": "notes.txt", "bad": "\u200b.mp3"}
+FILES.update({name: f"{name}.mp3" for name in ("First song", "one", "two", "mine", "more", "s0", "s1", "s2", "s3", "s4")})
+FILES["again"] = "S0.ogg"
 
 
 def _server() -> PartyClient:
@@ -39,7 +41,7 @@ class JukeboxTests(unittest.TestCase):
         return self.act(client or _server(), "jukebox.state")
 
     def test_votes_decide_the_order(self) -> None:
-        self.assertTrue(self.act(self.b, "jukebox.add", title="  First   song ")["ok"])
+        self.assertTrue(self.act(self.b, "jukebox.add", file_id="First song")["ok"])
         self.assertTrue(self.act(self.c, "jukebox.add", file_id="f1")["ok"])
         self.assertEqual([s["title"] for s in self.state()["queue"]], ["First song", "Intro Theme"])
         second = self.state()["queue"][1]["id"]
@@ -55,17 +57,18 @@ class JukeboxTests(unittest.TestCase):
         for payload, message in (
             ({"file_id": "missing"}, "party_jukebox_file_unknown"),
             ({"file_id": "f2"}, "party_jukebox_not_audio"),
-            ({"title": ""}, "party_jukebox_title_invalid"),
+            ({"title": "Only a name"}, "party_jukebox_file_required"),
+            ({}, "party_jukebox_file_required"),
         ):
             self.assertEqual(self.act(self.b, "jukebox.add", **payload)["message"], message)
         for number in range(MAX_PER_CLIENT):
-            self.assertTrue(self.act(self.b, "jukebox.add", title=f"s{number}")["ok"])
-        self.assertEqual(self.act(self.b, "jukebox.add", title="more")["message"], "party_jukebox_limit_reached")
-        self.assertEqual(self.act(self.c, "jukebox.add", title="S0")["message"], "party_jukebox_duplicate")
+            self.assertTrue(self.act(self.b, "jukebox.add", file_id=f"s{number}")["ok"])
+        self.assertEqual(self.act(self.b, "jukebox.add", file_id="more")["message"], "party_jukebox_limit_reached")
+        self.assertEqual(self.act(self.c, "jukebox.add", file_id="again")["message"], "party_jukebox_duplicate")
 
     def test_only_managers_control_playback_and_a_repeated_end_does_not_skip(self) -> None:
-        self.act(self.b, "jukebox.add", title="one")
-        self.act(self.b, "jukebox.add", title="two")
+        self.act(self.b, "jukebox.add", file_id="one")
+        self.act(self.b, "jukebox.add", file_id="two")
         for action, payload in (("next", {}), ("pause", {"paused": True}), ("volume", {"volume": 5})):
             self.assertEqual(self.act(self.b, f"jukebox.{action}", **payload)["message"], "party_manager_required")
         self.act(_server(), "jukebox.next", after="")
@@ -78,7 +81,7 @@ class JukeboxTests(unittest.TestCase):
         self.assertIsNone(self.state()["current"])
 
     def test_own_requests_can_be_withdrawn(self) -> None:
-        self.act(self.b, "jukebox.add", title="mine")
+        self.act(self.b, "jukebox.add", file_id="mine")
         song = self.state()["queue"][0]["id"]
         self.assertEqual(self.act(self.c, "jukebox.remove", id=song)["message"], "party_manager_required")
         self.assertTrue(self.act(self.b, "jukebox.remove", id=song)["ok"])

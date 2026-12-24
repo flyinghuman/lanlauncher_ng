@@ -24,6 +24,9 @@ class UserSettings:
     pause_sync_while_playing: bool = False
     gamepad_keys: bool = False
     send_lan_statistics: bool = True
+    # Big screen view of the LAN party (LLNG-597): open to the whole LAN, so off unless switched on.
+    beamer_view: bool = False
+    beamer_language: str = ""
     lan_mode: str = "client"
     ouisync_storage_path: str = ""
     ouisync_storage_fallback_paths: list[str] = field(default_factory=list)
@@ -224,6 +227,11 @@ class SettingsStore:
         gamepad_keys = str(keys_raw).strip().lower() in {"1", "true", "yes", "on"}
         statistics_raw = payload.get("send_lan_statistics", fallback.send_lan_statistics)
         send_lan_statistics = str(statistics_raw).strip().lower() in {"1", "true", "yes", "on"}
+        beamer_raw = payload.get("beamer_view", fallback.beamer_view)
+        beamer_view = str(beamer_raw).strip().lower() in {"1", "true", "yes", "on"}
+        beamer_language = str(payload.get("beamer_language", fallback.beamer_language) or "").strip().lower()
+        if beamer_language not in {"", "de", "en"}:
+            beamer_language = ""
 
         lan_mode = _normalize_lan_mode(
             str(
@@ -243,6 +251,8 @@ class SettingsStore:
             pause_sync_while_playing=pause_sync_while_playing,
             gamepad_keys=gamepad_keys,
             send_lan_statistics=send_lan_statistics,
+            beamer_view=beamer_view,
+            beamer_language=beamer_language,
             library_path_initialized=bool(
                 payload.get(
                     "library_path_initialized", fallback.library_path_initialized

@@ -788,6 +788,7 @@ class Application(ShareGamesMixin):
             apply_server_settings=self._settings_update,
             netboot_call=self._netboot_call,
             server_calls=self._server_calls(),
+            beamer_settings=self._beamer_settings,
         )
         self._party_activity_next = 0.0
         self._party_downloads_next = 0.0
@@ -1740,6 +1741,7 @@ class Application(ShareGamesMixin):
             party_enabled=self._feature_flags.is_enabled("lan_party"),
             share_port=int(getattr(self._config, "share_listen_port", 4433)),
             host_games=self._party.host_games,
+            beamer=self._beamer_settings()[0],
         )
 
     def _firewall_status(self) -> dict:
@@ -1783,6 +1785,10 @@ class Application(ShareGamesMixin):
             status.get("backend"), result.ok, result.message, ",".join(rule.spec for rule in rules),
         )
         return {"ok": result.ok, "message": result.message, "status": self._firewall_status()}
+
+    def _beamer_settings(self) -> tuple[bool, str]:
+        settings = self._state.user_settings
+        return bool(getattr(settings, "beamer_view", False)), str(getattr(settings, "beamer_language", ""))
 
     def _party_role(self) -> str:
         if not self._feature_flags.is_enabled("lan_party"):
@@ -6338,6 +6344,9 @@ class Application(ShareGamesMixin):
             "pause_sync_while_playing": settings.pause_sync_while_playing,
             "gamepad_keys": settings.gamepad_keys,
             "send_lan_statistics": settings.send_lan_statistics,
+            "beamer_view": settings.beamer_view,
+            "beamer_language": settings.beamer_language,
+            "beamer": self._party.beamer_status() if getattr(self, "_party", None) else {"state": "off", "url": ""},
             "library_path_initialized": settings.library_path_initialized,
             "windows_game_drive_letter": settings.windows_game_drive_letter,
             "linux_install_path": settings.linux_install_path,
@@ -6422,6 +6431,8 @@ class Application(ShareGamesMixin):
             }
 
         self._state.user_settings = merged
+        if "beamer_view" in payload and getattr(self, "_party", None):
+            self._party.refresh(self._party_role())
         validation_error = self._validate_linux_runtime_settings(merged)
         if validation_error:
             return {

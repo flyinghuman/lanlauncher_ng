@@ -1203,6 +1203,12 @@
                     </div>
                     <button id="lan-party-food-password-save" class="lan-server-full-width" type="button">Change food admin password</button>
                     <p id="lan-party-food-password-status" class="settings-hint lan-server-full-width" role="status"></p>
+                    <div id="beamer-settings" class="lan-server-full-width files-settings">
+                        <label class="inline-check" for="beamer-view-checkbox"><input id="beamer-view-checkbox" type="checkbox" /> <span id="beamer-view-label">Big screen view (projector, TV)</span></label>
+                        <small id="beamer-view-hint" class="settings-hint">A web page without login: everyone in the LAN can see the chat, nicknames and the current song there.</small>
+                        <label><span id="beamer-language-label">Language of the big screen view</span><select id="beamer-language"><option value="">Browser</option><option value="de">Deutsch</option><option value="en">English</option></select></label>
+                        <p id="beamer-url" class="settings-hint" role="status"></p>
+                    </div>
                     <div id="lan-party-files-settings" class="lan-server-full-width files-settings">
                         <label><span id="lan-party-files-dir-label">Folder for shared files</span><input id="lan-party-files-dir" type="text" maxlength="500" /></label>
                         <label><span id="lan-party-files-quota-label">Total space (GB)</span><input id="lan-party-files-quota" type="text" inputmode="decimal" maxlength="8" /></label>
@@ -1239,6 +1245,12 @@
                                 <label class="inline-check" for="server-remote-stats"><input id="server-remote-stats" type="checkbox" /> <span id="server-remote-stats-label">Send LAN statistics</span></label>
                                 <label class="inline-check" for="server-remote-synconly"><input id="server-remote-synconly" type="checkbox" /> <span id="server-remote-synconly-label">Only download, never install</span></label>
                                 <label class="inline-check" for="server-remote-pause"><input id="server-remote-pause" type="checkbox" /> <span id="server-remote-pause-label">Pause sync while playing</span></label>
+                                <div id="server-remote-beamer-box" class="files-settings">
+                                <label class="inline-check" for="server-remote-beamer"><input id="server-remote-beamer" type="checkbox" /> <span id="server-remote-beamer-label">Big screen view (projector, TV)</span></label>
+                                <small id="server-remote-beamer-hint" class="settings-hint">A web page without login: everyone in the LAN can see the chat, nicknames and the current song there.</small>
+                                <label><span id="server-remote-beamer-language-label">Language of the big screen view</span><select id="server-remote-beamer-language"><option value="">Browser</option><option value="de">Deutsch</option><option value="en">English</option></select></label>
+                                <p id="server-remote-beamer-url" class="settings-hint" role="status"></p>
+                                </div>
                                 <button id="server-remote-save" type="button">Save server settings</button>
                                 <p id="server-remote-status" class="settings-hint" role="status"></p>
                                 <strong id="server-games-title">Games on the server</strong>
@@ -1420,8 +1432,7 @@
             <div id="jukebox-results" class="food-table-wrap" hidden><table id="jukebox-results-table" class="food-table"></table></div>
             <p id="jukebox-results-hint" class="settings-hint" role="status"></p>
             <form id="jukebox-add-form" class="party-toolbar">
-                <label><span id="jukebox-file-label">Audio file from Files</span> <select id="jukebox-file"></select></label>
-                <label><span id="jukebox-title-label">or title</span> <input id="jukebox-title" type="text" maxlength="120" /></label>
+                <label><span id="jukebox-file-label">Audio file from Files</span> <select id="jukebox-file" required></select></label>
                 <button id="jukebox-add" type="submit">Request</button>
             </form>
             <p id="jukebox-status" class="settings-hint" role="status"></p>

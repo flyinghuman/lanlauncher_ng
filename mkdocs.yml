@@ -38,6 +38,8 @@ nav:
           - ADR-0006 WebView2 Window: shared/adr/ADR-0006.md
           - ADR-0007 Distribution over iroh: shared/adr/ADR-0007.md
           - ADR-0008 Network Boot: shared/adr/ADR-0008.md
+          - Big Screen View: en/big-screen.md
+          - ADR-0009 Big Screen View: shared/adr/ADR-0009.md
           - Network Boot: en/netboot.md
           - LLNG Headless: en/headless.md
           - Development Workflow: en/development.md
@@ -70,6 +72,8 @@ nav:
           - ADR-0006 WebView2-Fenster: shared/adr/ADR-0006.md
           - ADR-0007 Verteilung über iroh: shared/adr/ADR-0007.md
           - ADR-0008 Netzwerk-Boot: shared/adr/ADR-0008.md
+          - Beamer-Ansicht: de/beamer.md
+          - ADR-0009 Beamer-Ansicht: shared/adr/ADR-0009.md
           - Netzwerk-Boot: de/netboot.md
           - LLNG Headless: de/headless.md
           - Entwicklungsablauf: de/entwicklung.md

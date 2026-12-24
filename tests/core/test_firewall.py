@@ -18,6 +18,10 @@ class RequiredRulesTests(unittest.TestCase):
     def test_rules_follow_role_party_flag_and_share_port(self) -> None:
         specs = lambda rules: [rule.spec for rule in rules]  # noqa: E731
         self.assertEqual(specs(required_rules("server", party_enabled=True, share_port=4433)), ["28384/udp", "28385/tcp", "4433/udp"])
+        self.assertEqual(specs(required_rules("server", party_enabled=True, share_port=0, beamer=True)),
+                         ["28384/udp", "28385/tcp", "28387/tcp"])
+        self.assertEqual(specs(required_rules("client", party_enabled=True, share_port=0, beamer=True)),
+                         ["28386/udp", "28385/tcp"])
         self.assertEqual(specs(required_rules("server", party_enabled=False, share_port=31000)), ["28384/udp", "31000/udp"])
         # A party client listens on the party port: hosted minigames (ADR-0005), connection test (LLNG-410).
         self.assertEqual(specs(required_rules("client", party_enabled=True, share_port=0)), ["28386/udp", "28385/tcp"])

@@ -1,0 +1,54 @@
+/* Big screen view (LLNG-597). Sizes follow the screen width, for 720p to 4K; no flex gap or inset, so that
+   the old browsers of TV sticks show it too. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 1.1vw; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  display: flex; flex-direction: column; padding: 2.2vh 2.5vw; /* margin for overscan */
+  background: #070b16; color: #eef4ff; font-family: "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+[hidden] { display: none !important; }
+ul { list-style: none; }
+header { display: flex; align-items: center; border-bottom: 0.2rem solid #1fd8ff; padding-bottom: 0.7rem; }
+header h1 { flex: 1; font-size: 2.4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill { font-size: 1.3rem; padding: 0.3rem 1rem; border-radius: 2rem; border: 0.15rem solid #7b8aa8; color: #aab8d4; }
+.pill.open { border-color: #39ff88; background: #39ff88; color: #04210f; font-weight: 700; }
+#clock { font-size: 2.6rem; margin-left: 2rem; font-variant-numeric: tabular-nums; }
+main { flex: 1; display: flex; min-height: 0; padding: 1.2rem 0; }
+#stage { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+h2 { font-size: 1.4rem; text-transform: uppercase; letter-spacing: 0.15em; color: #1fd8ff; margin-bottom: 1rem; }
+#page { flex: 1; overflow: hidden; }
+#dots { height: 1rem; text-align: center; }
+#dots i { display: inline-block; width: 0.7rem; height: 0.7rem; margin: 0 0.3rem; border-radius: 50%; background: #2b3a5c; }
+#dots i.on { background: #1fd8ff; }
+.row { display: flex; align-items: center; font-size: 1.7rem; padding: 0.55rem 1rem; margin-bottom: 0.5rem;
+  background: #111a30; border-left: 0.35rem solid #2b3a5c; }
+.row > * { margin-right: 1.2rem; }
+.row .grow { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .muted { color: #93a4c7; font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.row.on { border-left-color: #39ff88; background: #0f2a22; }
+.row .time { min-width: 9.5rem; font-variant-numeric: tabular-nums; color: #9fe8ff; }
+.bar { position: relative; }
+.bar b.fill { position: absolute; left: 0; top: 0; bottom: 0; background: #16435c; }
+.bar span { position: relative; }
+.sub { font-size: 1.25rem; color: #93a4c7; margin: 0.8rem 0 0.4rem; }
+.idle { font-size: 3rem; text-align: center; margin-top: 18vh; color: #9fb4dd; }
+aside { width: 30%; margin-left: 2vw; display: flex; flex-direction: column; min-height: 0; }
+#chat { flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+#chat li { font-size: 1.25rem; padding: 0.35rem 0; border-bottom: 0.1rem solid #16213b; overflow-wrap: break-word; word-break: break-word; flex-shrink: 0; }
+#chat b { color: #1fd8ff; margin-right: 0.5rem; }
+#chat li.admin b { color: #ffc24d; }
+#chat li.empty { color: #93a4c7; border: 0; }
+footer { display: flex; align-items: center; border-top: 0.2rem solid #2b3a5c; padding-top: 0.8rem; min-height: 5.2rem; }
+#song { flex: 1; min-width: 0; }
+#song strong { display: block; font-size: 1.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#song span, #queue, #screen small { font-size: 1.05rem; color: #93a4c7; }
+#queue { width: 34%; margin: 0 2vw; white-space: pre-line; overflow: hidden; max-height: 5rem; }
+#screen { text-align: right; }
+#sound { display: block; margin-left: auto; font: inherit; font-size: 1.4rem; padding: 0.6rem 1.4rem; background: #1fd8ff; color: #04101c; border: 0; border-radius: 0.4rem; }
+#announcement { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 6vw; background: rgba(6, 12, 30, 0.97); }
+#announcement-title { font-size: 2rem; letter-spacing: 0.3em; text-transform: uppercase; color: #1fd8ff; margin-bottom: 2rem; }
+#announcement-text { font-size: 4.2rem; font-weight: 700; overflow-wrap: break-word; word-break: break-word; max-width: 100%; }
+#announcement.important #announcement-title { color: #ffc24d; }
+#announcement.long #announcement-text { font-size: 2.8rem; }
+#lost { position: fixed; top: 0; left: 0; right: 0; text-align: center; padding: 0.4rem; font-size: 1.2rem; background: #8a1f2d; }

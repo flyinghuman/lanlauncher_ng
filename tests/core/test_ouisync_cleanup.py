@@ -96,7 +96,7 @@ class OuisyncCleanupTests(unittest.TestCase):
     def test_windows_script_removes_dokan_and_swaps_the_firewall_rules(self) -> None:
         script = windows_script(Path("app's"), 4433)
         for part in ("Dokan Library 2.3.0*", "'/x'", "ouisync.exe", "llng-share.exe",
-                     "localport=4433", "localport=28384", "localport=28385", "localport=28386", "app''s"):
+                     "localport=4433", "localport=28384", "localport=28385", "localport=28386", "localport=28387", "app''s"):
             self.assertIn(part, script)
 
 

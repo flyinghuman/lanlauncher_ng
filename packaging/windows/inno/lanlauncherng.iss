@@ -210,6 +210,8 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""L
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 20209"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 28386"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG UDP 28386"" dir=in action=allow protocol=UDP localport=28386 profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG TCP 28387"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""LANLauncherNG TCP 28387"" dir=in action=allow protocol=TCP localport=28387 profile=any"; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
 ; The launcher listens with its bundled Python. A block rule Windows kept for it after a cancelled
 ; "allow access?" question would override the port rules above, so inbound rules for it are removed (LLNG-410).
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=all dir=in program=""{app}\vendor\bin\windows-amd64\python\python.exe"""; Flags: runhidden; StatusMsg: "{cm:FirewallStatus}"
@@ -246,6 +248,7 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG Ouisync LAN Outbound Block Non-LAN"""; Flags: runhidden; RunOnceId: "LLNGFirewallOuisyncLanOutbound"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 28384"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP28384"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG TCP 28385"""; Flags: runhidden; RunOnceId: "LLNGFirewallTCP28385"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG TCP 28387"""; Flags: runhidden; RunOnceId: "LLNGFirewallTCP28387"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 20209"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP20209"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 4433"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP4433"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""LANLauncherNG UDP 28386"""; Flags: runhidden; RunOnceId: "LLNGFirewallUDP28386"

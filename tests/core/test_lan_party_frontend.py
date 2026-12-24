@@ -281,7 +281,6 @@ assert.equal(jukeboxPlayerStep(data(song), true, "").type, "load");
 assert.equal(jukeboxPlayerStep(data(song), true, "a").type, "keep");
 assert.deepEqual(jukeboxPlayerStep(data(null, [song]), true, ""), { type: "next", after: "" });
 assert.equal(jukeboxPlayerStep(data(null), true, "a").type, "stop");
-assert.equal(jukeboxPlayerStep(data({ id: "b", file_id: "" }), true, "a").type, "manual");
 '''
         result = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)

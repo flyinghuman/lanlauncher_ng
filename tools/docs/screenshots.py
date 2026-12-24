@@ -75,6 +75,8 @@ _SETTINGS = _TAB.format(tab="settings") + "document.getElementById('settings-nav
 
 # name -> (JavaScript run before the shot, settle time in seconds)
 SHOTS: dict[str, tuple[str, float]] = {
+    # A page of its own (LLNG-597): the script only waits until the schedule page is on.
+    "beamer": ("await new Promise(r=>setTimeout(r,2500));", 1.0),
     "library": (
         _TAB.format(tab="home")
         + "const c=[...document.querySelectorAll('.game-card')].find(n=>n.textContent.includes('0 A.D.'));"
@@ -618,8 +620,10 @@ def _render_locale(browser: str, locale: str, names: list[str]) -> list[Path]:
         time.sleep(4)  # let the traffic chart collect a few samples
         target = OUTPUT_DIR / locale
         target.mkdir(parents=True, exist_ok=True)
-        for name in names:
+        for name in [name for name in names if name != "beamer"] + [name for name in names if name == "beamer"]:
             script, settle = SHOTS[name]
+            if name == "beamer":
+                tools.call("Page.navigate", url=f"http://127.0.0.1:{backend.beamer().port}/?lang={locale}")
             tools.evaluate(f"(()=>{{{_CLOSE_DOCK}}})()" if name != "party-dock" else "0")
             # The shots share one page: leave the fullscreen an earlier one opened.
             tools.evaluate("document.body.classList.contains('minigame-fullscreen')&&document.getElementById('minigames-fullscreen').click()")

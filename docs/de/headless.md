@@ -70,6 +70,7 @@ Ein Terminal-Emulator, Wine und Proton werden nur gebraucht, um auf einem Rechne
    sudo ufw allow 28385/tcp
    sudo ufw allow 4433/udp
    sudo ufw allow 28386/udp
+   sudo ufw allow 28387/tcp
    # Für den Netzwerk-Boot zusätzlich:
    sudo ufw allow 67/udp
    sudo ufw allow 69/udp
@@ -134,7 +135,7 @@ Es gibt keinen Willkommens-Assistenten: Bibliothek, Name und Server-Modus kommen
 sudo /opt/lanlauncherng/app/tools/scripts/install-headless.sh --library /srv/lan --nickname "LAN-Box"
 ```
 
-Das Skript legt einen Dienstbenutzer (`llng`) an, schreibt `/etc/systemd/system/llng-headless.service` (Neustart bei Fehlern, Start nach dem Netzwerk), aktiviert und startet ihn. `--print-unit` zeigt die Unit, ohne etwas zu installieren, `--uninstall` entfernt den Dienst (Daten und Benutzer bleiben). Die Ports der LAN-Party (`28384/udp`, `28385/tcp`, `4433/udp`, `28386/udp`) müssen in der Firewall offen sein.
+Das Skript legt einen Dienstbenutzer (`llng`) an, schreibt `/etc/systemd/system/llng-headless.service` (Neustart bei Fehlern, Start nach dem Netzwerk), aktiviert und startet ihn. `--print-unit` zeigt die Unit, ohne etwas zu installieren, `--uninstall` entfernt den Dienst (Daten und Benutzer bleiben). Die Ports der LAN-Party (`28384/udp`, `28385/tcp`, `4433/udp`, `28386/udp`, `28387/tcp`) müssen in der Firewall offen sein.
 
 Unter Windows funktioniert `--headless` ohne Dienst; ein Start beim Booten gibt es dort noch nicht.
 

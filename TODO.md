@@ -177,6 +177,8 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-594 DNS and DHCP of the server start without a netboot image.
 - [x] LLNG-595 The start view marks games that are being played and can filter for them.
 - [x] LLNG-596 With another DHCP server on the network DNS still starts, with a warning, and DHCP is tried again.
+- [x] LLNG-598 The jukebox takes only songs that exist as audio files; the free title field is removed.
+- [x] LLNG-597 Big screen view: the server serves a web page for projector or TV, which can also play the jukebox.
 - [x] LLNG-585 Glowtrail: in the overview and top-down views, steering can be switched to directions on the map.
 - [x] LLNG-584 Remove the minigame Raft Colony completely (replaces LLNG-581).
 - [x] LLNG-583 Metro Link: zoom the map with the mouse wheel and allow parallel lines of different colours between the same stops.

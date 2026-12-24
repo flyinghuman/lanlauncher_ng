@@ -228,7 +228,7 @@ Der Tab **Wer hat was** zeigt zu jedem Spiel, welche Geräte, die online sind, e
 
 ![Jukebox mit aktuellem Lied und abgestimmter Warteschlange](../assets/screenshots/de/party-jukebox.webp)
 
-Im Tab **Jukebox** wünschen sich alle Lieder (**Lieder suchen** findet Audiodateien nach Name, ohne Rücksicht auf Groß-/Kleinschreibung und Akzente, jedes Wort muss passen; pro Treffer gibt es einen Knopf zum Wünschen, Enter wünscht den besten Treffer), entweder eine Audiodatei aus der Dateiablage (`mp3`, `ogg`, `opus`, `m4a`, `aac`, `flac`, `wav`) oder nur einen Titel, und stimmen ab. Das Lied mit den meisten Stimmen kommt als Nächstes; ein zweiter Klick nimmt die Stimme zurück. Jeder kann 5 offene Wünsche haben.
+Im Tab **Jukebox** wünschen sich alle Lieder (**Lieder suchen** findet Audiodateien nach Name, ohne Rücksicht auf Groß-/Kleinschreibung und Akzente, jedes Wort muss passen; pro Treffer gibt es einen Knopf zum Wünschen, Enter wünscht den besten Treffer), und stimmen ab. Gewünscht werden können nur Lieder, die als Audiodatei in der Dateiablage liegen (`mp3`, `ogg`, `opus`, `m4a`, `aac`, `flac`, `wav`). Das Lied mit den meisten Stimmen kommt als Nächstes; ein zweiter Klick nimmt die Stimme zurück. Jeder kann 5 offene Wünsche haben.
 
 Die Musik kommt aus einem gewählten Gerät: Am Rechner mit den Lautsprechern, dem Server-Rechner oder irgendeinem Client, **Hier abspielen** drücken. Dessen Launcher-Fenster holt die Dateien vom Server und spielt sie ab (Streaming-Modus) und muss offen bleiben. Ein Admin kann die Musik mit **Abspielen auf** an jedes Online-Gerät schicken; verlässt das spielende Gerät die Party, kann jedes andere übernehmen. Ein Headless-Server (siehe [LLNG Headless](headless.md)) hat keine Lautsprecher, dort spielt ein Client. Admins (auch vom eigenen Rechner aus) überspringen, pausieren und regeln die Lautstärke. Ein Wunsch ohne Datei wird nur angezeigt; ihn selbst abspielen und **Nächstes Lied** drücken. Die Warteschlange wird beim Neustart des Servers geleert.
 
@@ -655,6 +655,7 @@ Für den Server-Rechner und Admins lädt **Exportieren (.ics)** den Plan als iCa
 | `28385` | TCP | Server und Clients, nur mit `lan_party` (Clients: gehostete Minispiele und der Verbindungstest) | LAN-Party (Lobby, Chat, Abstimmungen, Essen & Getränke, Flyer); Minispiele auf dem Rechner eines Spielers |
 | `4433` | UDP | Server und Clients | Datenübertragung von LLNG Share zwischen den Rechnern |
 | `28386` | UDP | Clients | Antworten auf die Broadcast-Suche nach Servern |
+| `28387` | TCP | Server, nur mit eingeschalteter Beamer-Ansicht | Webseite für Beamer und Fernseher |
 | `67`, `69`, `4011` | UDP | Server, nur mit Netzwerk-Boot | DHCP/proxyDHCP, TFTP und PXE-Bootdienst (siehe [Netzwerk-Boot](netboot.md)); dazu `53` UDP/TCP für das optionale DNS |
 | `28390` | TCP | Server, nur mit Netzwerk-Boot | Bootmenü und Abbilddateien über HTTP (Port änderbar) |
 
@@ -683,9 +684,10 @@ sudo ufw allow 4433/udp
 # Clients
 sudo ufw allow 4433/udp
 sudo ufw allow 28386/udp
+sudo ufw allow 28387/tcp   # nur Server mit Beamer-Ansicht
 ```
 
-Linux mit firewalld: auf dem Server `sudo firewall-cmd --permanent --add-port=28384/udp --add-port=28385/tcp --add-port=4433/udp`, auf Clients `sudo firewall-cmd --permanent --add-port=4433/udp --add-port=28386/udp`, danach jeweils `sudo firewall-cmd --reload`.
+Linux mit firewalld: auf dem Server `sudo firewall-cmd --permanent --add-port=28384/udp --add-port=28385/tcp --add-port=4433/udp --add-port=28387/tcp`, auf Clients `sudo firewall-cmd --permanent --add-port=4433/udp --add-port=28386/udp`, danach jeweils `sudo firewall-cmd --reload`.
 
 Windows (Eingabeaufforderung als Administrator), eine Regel pro Port, zum Beispiel:
 

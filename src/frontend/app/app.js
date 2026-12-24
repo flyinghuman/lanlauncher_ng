@@ -179,6 +179,7 @@
     minigame: "rowstorm",
     jukeboxLocalOff: false,
     jukeboxDevices: [],
+    serverRemoteBeamer: false,
     jukeboxLoadedId: "",
     downloads: null,
     tournamentId: "",
@@ -5552,6 +5553,28 @@
     await loadPartyDevices();
   }
 
+  // Where the big screen view of the server is reached (LLNG-597).
+  function beamerAddressText(beamer) {
+    if (beamer?.state === "failed") return t("ui.beamer_failed", "The big screen view could not start: port 28387 is in use.");
+    return beamer?.url ? `${t("ui.beamer_url", "Open in the browser of the screen:")} ${beamer.url}` : "";
+  }
+
+  // The two fields of the big screen view apply at once, so that its address appears right away.
+  async function saveBeamerSettings() {
+    const status = document.getElementById("beamer-url");
+    try {
+      const { result } = await apiPost("/settings", {
+        beamer_view: document.getElementById("beamer-view-checkbox").checked,
+        beamer_language: document.getElementById("beamer-language").value,
+      });
+      if (!result?.ok) throw new Error(result?.message);
+      state.settings = result.settings;
+      status.textContent = beamerAddressText(result.settings.beamer);
+    } catch (error) {
+      status.textContent = partyErrorText(error);
+    }
+  }
+
   async function loadServerRemote() {
     const status = document.getElementById("server-remote-status");
     try {
@@ -5562,6 +5585,12 @@
       document.getElementById("server-remote-stats").checked = settings.send_lan_statistics !== false;
       document.getElementById("server-remote-synconly").checked = settings.sync_only_mode === true;
       document.getElementById("server-remote-pause").checked = settings.pause_sync_while_playing === true;
+      // An older server knows nothing of the big screen view and would refuse the whole form.
+      state.serverRemoteBeamer = settings.beamer_view !== undefined;
+      document.getElementById("server-remote-beamer-box").hidden = !state.serverRemoteBeamer;
+      document.getElementById("server-remote-beamer").checked = settings.beamer_view === true;
+      document.getElementById("server-remote-beamer-language").value = settings.beamer_language || "";
+      document.getElementById("server-remote-beamer-url").textContent = beamerAddressText(settings.beamer);
       status.textContent = "";
     } catch (error) {
       status.textContent = partyErrorText(error);
@@ -5571,7 +5600,7 @@
   async function saveServerRemote() {
     const status = document.getElementById("server-remote-status");
     try {
-      await partyAction("server.settings_set", {
+      const saved = await partyAction("server.settings_set", {
         settings: {
           nickname: document.getElementById("server-remote-nickname").value.trim(),
           linux_install_path: document.getElementById("server-remote-library").value.trim(),
@@ -5579,8 +5608,13 @@
           send_lan_statistics: document.getElementById("server-remote-stats").checked,
           sync_only_mode: document.getElementById("server-remote-synconly").checked,
           pause_sync_while_playing: document.getElementById("server-remote-pause").checked,
+          ...(state.serverRemoteBeamer ? {
+            beamer_view: document.getElementById("server-remote-beamer").checked,
+            beamer_language: document.getElementById("server-remote-beamer-language").value,
+          } : {}),
         },
       });
+      document.getElementById("server-remote-beamer-url").textContent = beamerAddressText(saved.settings?.beamer);
       status.textContent = t("ui.server_remote_saved", "Server settings saved.");
     } catch (error) {
       status.textContent = partyErrorText(error);
@@ -6846,7 +6880,7 @@
     ["jukebox-skip", "ui.jukebox_skip", "Next song"], ["jukebox-volume-label", "ui.jukebox_volume", "Volume"],
     ["jukebox-player-hint", "ui.jukebox_player_hint", "Music plays on the chosen device as long as its launcher window stays open."],
     ["jukebox-player-pick-label", "ui.jukebox_player_pick", "Play on"],
-    ["jukebox-file-label", "ui.jukebox_file", "Audio file from Files"], ["jukebox-title-label", "ui.jukebox_title", "or title"],
+    ["jukebox-file-label", "ui.jukebox_file", "Audio file from Files"],
     ["jukebox-add", "ui.jukebox_add", "Request"], ["jukebox-search-label", "ui.jukebox_search", "Search songs"],
   ];
   const JUKEBOX_AUDIO = /\.(mp3|ogg|oga|opus|m4a|aac|flac|wav)$/i;
@@ -6882,7 +6916,7 @@
       state.jukebox = await partyAction("jukebox.state");
       // A manager can send the music to any online device (streaming mode, LLNG-520).
       state.jukeboxDevices = state.jukebox.can_manage
-        ? ((await partyAction("presence.list")).clients || []).filter((item) => item.online)
+        ? [...((await partyAction("presence.list")).clients || []).filter((item) => item.online), ...(state.jukebox.displays || [])]
         : [];
       // Offer the audio files that are in the shared storage right now.
       const files = (await partyAction("files.state")).files?.files || [];
@@ -6925,7 +6959,7 @@
     const shown = found.slice(0, JUKEBOX_RESULT_LIMIT);
     box.hidden = shown.length === 0;
     hint.textContent = !found.length
-      ? t("ui.jukebox_search_none", "No song found. Only audio files in Files can be searched; you can still request a title by name below.")
+      ? t("ui.jukebox_search_none", "No song found. Only audio files in Files can be requested.")
       : found.length > shown.length
         ? t("ui.jukebox_search_more", "{shown} of {count} songs shown. Type more to narrow it down.").replace("{shown}", String(shown.length)).replace("{count}", String(found.length))
         : t("ui.jukebox_search_count", "{count} songs found.").replace("{count}", String(found.length));
@@ -6958,7 +6992,6 @@
   function jukeboxPlayerStep(data, playHere, loadedId) {
     if (!playHere || !data) return { type: "stop" };
     if (!data.current) return data.queue.length ? { type: "next", after: "" } : { type: "stop" };
-    if (!data.current.file_id) return { type: "manual" };
     return { type: data.current.id === loadedId ? "keep" : "load", song: data.current, paused: data.paused };
   }
 
@@ -6994,7 +7027,7 @@
     if (!table || !data) return;
     const manage = Boolean(data.can_manage);
     document.getElementById("jukebox-current").textContent = data.current
-      ? `${data.current.title} (${data.current.requester})${data.current.file_id ? "" : ` – ${t("ui.jukebox_manual", "no file: play it yourself, then press Next song")}`}`
+      ? `${data.current.title} (${data.current.requester})`
       : t("ui.jukebox_nothing", "Nothing is playing.");
     document.getElementById("jukebox-controls").hidden = !manage;
     document.getElementById("jukebox-pause").textContent = data.paused ? t("ui.jukebox_resume", "Resume") : t("ui.jukebox_pause", "Pause");
@@ -7080,11 +7113,7 @@
     document.getElementById("jukebox-add-form")?.addEventListener("submit", async (event) => {
       event.preventDefault();
       const file = document.getElementById("jukebox-file");
-      const title = document.getElementById("jukebox-title");
-      if (await runJukeboxAction("jukebox.add", file.value ? { file_id: file.value } : { title: title.value })) {
-        title.value = "";
-        file.value = "";
-      }
+      if (file.value && await runJukeboxAction("jukebox.add", { file_id: file.value })) file.value = "";
     });
   }
 
@@ -8037,6 +8066,12 @@
     ["server-remote-save", "ui.server_remote_save", "Save server settings"],
     ["server-remote-synconly-label", "ui.server_remote_sync_only", "Only download, never install"],
     ["server-remote-pause-label", "ui.server_remote_pause", "Pause sync while playing"],
+    ["server-remote-beamer-label", "ui.beamer_view", "Big screen view (projector, TV)"],
+    ["server-remote-beamer-hint", "ui.beamer_view_hint", "A web page without login: everyone in the LAN can see the chat, nicknames and the current song there."],
+    ["server-remote-beamer-language-label", "ui.beamer_language", "Language of the big screen view"],
+    ["beamer-view-label", "ui.beamer_view", "Big screen view (projector, TV)"],
+    ["beamer-view-hint", "ui.beamer_view_hint", "A web page without login: everyone in the LAN can see the chat, nicknames and the current song there."],
+    ["beamer-language-label", "ui.beamer_language", "Language of the big screen view"],
     ["server-games-title", "ui.server_games_title", "Games on the server"],
     ["server-games-refresh", "ui.server_games_show", "Show or refresh the list"],
     ["party-devices-title", "ui.party_devices_title", "Devices"],
@@ -8890,6 +8925,9 @@
     const key = serverKey();
     const visible = currentLanMode() === "server" || remote;
     el.lanServerSettingsSection.hidden = !visible;
+    // This machine's own switch: a remote admin has the server's one in the server form.
+    const beamer = document.getElementById("beamer-settings");
+    if (beamer) beamer.hidden = remote;
     // Never keep one server's values in the form of another.
     if (state.lanServerSettings.settings && state.lanServerSettings.remote !== key) {
       state.lanServerSettings = { settings: null, assets: [] };
@@ -10808,6 +10846,9 @@
       el.playPauseCheckbox.checked = Boolean(state.settings.pause_sync_while_playing);
     }
     if (el.gamepadKeysCheckbox) el.gamepadKeysCheckbox.checked = Boolean(state.settings.gamepad_keys);
+    document.getElementById("beamer-view-checkbox").checked = state.settings.beamer_view === true;
+    document.getElementById("beamer-language").value = state.settings.beamer_language || "";
+    document.getElementById("beamer-url").textContent = beamerAddressText(state.settings.beamer);
     if (el.lanModeSelect) {
       el.lanModeSelect.value =
         state.settings.lan_mode || "client";
@@ -13488,6 +13529,8 @@
       pause_sync_while_playing: Boolean(el.playPauseCheckbox?.checked),
       gamepad_keys: Boolean(el.gamepadKeysCheckbox?.checked),
       send_lan_statistics: el.lanStatisticsCheckbox ? Boolean(el.lanStatisticsCheckbox.checked) : true,
+      beamer_view: Boolean(document.getElementById("beamer-view-checkbox")?.checked),
+      beamer_language: document.getElementById("beamer-language")?.value || "",
       lan_mode: String(
         el.lanModeSelect?.value || state.settings.lan_mode || "client",
       ),
@@ -14835,7 +14878,9 @@
       markGeneralSettingsDirty,
     );
     const markLanSettingsDirty = (event) => {
-      if (event.target.closest("#lan-server-settings-section")) {
+      if (event.target.closest("#beamer-settings")) {
+        return; // saves itself
+      } else if (event.target.closest("#lan-server-settings-section")) {
         el.lanServerSettingsSave?.classList.add("is-dirty");
       } else if (event.target.closest("#lan-server-assets-block") && event.target.type !== "search") {
         document.getElementById("lan-server-assets-save")?.classList.add("is-dirty");
@@ -14843,6 +14888,7 @@
     };
     el.lanServerSettingsSection?.addEventListener("input", markLanSettingsDirty);
     el.lanServerSettingsSection?.addEventListener("change", markLanSettingsDirty);
+    document.getElementById("beamer-settings")?.addEventListener("change", () => saveBeamerSettings());
     const assetsBlock = document.getElementById("lan-server-assets-block");
     assetsBlock?.addEventListener("change", markLanSettingsDirty);
     document.getElementById("lan-server-assets-search")?.addEventListener("input", filterLanServerAssets);

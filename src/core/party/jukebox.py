@@ -56,6 +56,8 @@ class PartyJukebox:
         self._paused = False
         # The device that plays (a client id); empty: nobody, the first device to press "Play on this device" is.
         self._player = ""
+        # Beamer screens (LLNG-597) can play too, without being party members.
+        self.displays = None
         for name, handler, manager_only in (
             ("jukebox.state", self._state, False),
             ("jukebox.add", self._add, False),
@@ -85,6 +87,30 @@ class PartyJukebox:
         if concerned:
             self._changed()
 
+    @property
+    def player(self) -> str:
+        with self._lock:
+            return self._player
+
+    def display_changed(self, handle: str) -> None:
+        self._player_presence_changed(handle)
+        # Managers see the screen appear in (or leave) the device list.
+        if handle != self.player:
+            self._changed()
+
+    def display_ended(self, handle: str, after: str) -> dict:
+        """The chosen screen reports that a song is over (or that it waits for the first one)."""
+        if handle != self.player:
+            return {"ok": False, "message": "party_jukebox_player_invalid"}
+        return self._next(None, {"after": after})
+
+    def _resolve_player(self, client_id: str) -> PartyClient | None:
+        screen = self.displays.resolve(client_id) if self.displays else None
+        return screen or self._service.resolve(client_id)
+
+    def _player_online(self, client_id: str) -> bool:
+        return bool(self.displays and self.displays.is_online(client_id)) or self._service.is_online(client_id)
+
     def _changed(self) -> None:
         self._service.bus.publish("jukebox.changed", {})
 
@@ -105,11 +131,11 @@ class PartyJukebox:
 
     def _player_view_locked(self, client: PartyClient) -> dict:
         player = self._player
-        person = self._service.resolve(player) if player else None
+        person = self._resolve_player(player) if player else None
         return {
             "player_id": player,
             "player_name": person.nickname if person is not None else "",
-            "player_online": bool(player) and self._service.is_online(player),
+            "player_online": bool(player) and self._player_online(player),
             "player_is_me": bool(player) and player == client.client_id,
             "headless": self._service.headless,
         }
@@ -127,25 +153,24 @@ class PartyJukebox:
                 "volume": self._volume,
                 "paused": self._paused,
                 "can_manage": self._service.is_manager(client),
+                "displays": self.displays.listing() if self.displays and self._service.is_manager(client) else [],
             }
 
     def _add(self, client: PartyClient, payload: dict) -> dict:
-        file_id = payload.get("file_id") or ""
-        if not isinstance(file_id, str):
-            return {"ok": False, "message": "party_action_invalid"}
-        if file_id:
-            name = self._shared_name(file_id)
-            if name is None:
-                return {"ok": False, "message": "party_jukebox_file_unknown"}
-            stem, suffix = os.path.splitext(name)
-            if suffix.lower() not in AUDIO_SUFFIXES:
-                return {"ok": False, "message": "party_jukebox_not_audio"}
-            title = _title(stem[:TITLE_MAX_LENGTH] or name[:TITLE_MAX_LENGTH])
-        else:
-            title = _title(payload.get("title"))
+        # Only songs that are there can be requested: an audio file of the file storage (LLNG-598).
+        file_id = payload.get("file_id")
+        if not isinstance(file_id, str) or not file_id:
+            return {"ok": False, "message": "party_jukebox_file_required"}
+        name = self._shared_name(file_id)
+        if name is None:
+            return {"ok": False, "message": "party_jukebox_file_unknown"}
+        stem, suffix = os.path.splitext(name)
+        if suffix.lower() not in AUDIO_SUFFIXES:
+            return {"ok": False, "message": "party_jukebox_not_audio"}
+        title = _title(stem[:TITLE_MAX_LENGTH] or name[:TITLE_MAX_LENGTH])
         with self._lock:
             known = self._queue + ([self._current] if self._current else [])
-            if any((file_id and s["file_id"] == file_id) or s["title"].casefold() == title.casefold() for s in known):
+            if any(s["file_id"] == file_id or s["title"].casefold() == title.casefold() for s in known):
                 return {"ok": False, "message": "party_jukebox_duplicate"}
             mine = sum(1 for song in self._queue if song["requester_id"] == client.client_id)
             if not self._service.is_manager(client) and mine >= MAX_PER_CLIENT:
@@ -214,13 +239,13 @@ class PartyJukebox:
         with self._lock:
             current = self._player
             if target:
-                person = self._service.resolve(target)
+                person = self._resolve_player(target)
                 is_server_machine = target == self._service.admin().client_id
                 if person is None or (is_server_machine and self._service.headless):
                     return {"ok": False, "message": "party_jukebox_player_invalid"}
-                if not self._service.is_online(target):
+                if not self._player_online(target):
                     return {"ok": False, "message": "party_jukebox_player_offline"}
-                free = not current or not self._service.is_online(current) or current == client.client_id
+                free = not current or not self._player_online(current) or current == client.client_id
                 if not manager and not (target == client.client_id and free):
                     return {"ok": False, "message": "party_manager_required"}
             elif not manager and current != client.client_id:

@@ -127,7 +127,7 @@ chmod 0755 "$ROOT_DESKTOP_FILE"
 
 # Open the LAN ports in an active ufw or firewalld (LLNG-355). Rules are tagged
 # "LANLauncherNG" where the firewall supports comments; uninstall removes them.
-LLNG_FIREWALL_PORTS=("28384/udp" "28385/tcp" "4433/udp" "28386/udp")
+LLNG_FIREWALL_PORTS=("28384/udp" "28385/tcp" "4433/udp" "28386/udp" "28387/tcp")
 configure_firewall() {
   if command -v firewall-cmd >/dev/null 2>&1 && [[ "$(firewall-cmd --state 2>/dev/null || true)" == "running" ]]; then
     for port in "${LLNG_FIREWALL_PORTS[@]}"; do

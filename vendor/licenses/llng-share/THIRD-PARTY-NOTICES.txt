@@ -1,4 +1,4 @@
-llng-share 0.8.057 contains these libraries:
+llng-share 0.8.058 contains these libraries:
 
 acto 0.8.2: Apache-2.0 OR MIT
 aead 0.6.1: MIT OR Apache-2.0

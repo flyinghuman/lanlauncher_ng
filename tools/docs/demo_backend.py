@@ -32,6 +32,7 @@ from src.core.api.server import create_server  # noqa: E402
 from src.core.catalog.repository import CatalogRepository  # noqa: E402
 from src.core.catalog.repository import ListQuery  # noqa: E402
 from src.core.db.store import open_database  # noqa: E402
+from src.core.party.beamer import BeamerServer  # noqa: E402
 from src.core.party.hub import PartyHub  # noqa: E402
 from src.core.service.settings_store import default_ui_preferences  # noqa: E402
 
@@ -206,6 +207,7 @@ class DemoBackend:
         self._temp = tempfile.TemporaryDirectory(prefix="llng-docs-")
         self.root = Path(self._temp.name)
         self._speed_tick = 0
+        self._beamer = None
         self.repo = self._build_catalog()
         self.settings = self._settings()
         self.hub = PartyHub(
@@ -457,8 +459,13 @@ class DemoBackend:
         for name, item, quantity in (("Pixelfox", 1, 3), ("Kestrel", 0, 2), ("Lumen", 2, 1), ("Byteknight", 1, 2)):
             self._act(host, "tally.add", {"name": name, "item_id": items[item]["id"], "quantity": quantity})
         # Jukebox: something playing, a queue with votes.
+        self._act(host, "files.folder_create", {"name": "Musik" if self.locale == "de" else "Music"})
+        music = self._act(host, "files.state")["files"]["folders"][-1]["id"]
         for client, song in zip(list(players.values()), text["songs"]):
-            self._act(client, "jukebox.add", {"title": song})
+            data = b"ID3" + bytes(2048)
+            self.hub.files.receive(client, f"{song}.mp3", len(data), io.BytesIO(data), music)
+            stored = next(f for f in self._act(host, "files.state")["files"]["files"] if f["name"] == f"{song}.mp3")
+            self._act(client, "jukebox.add", {"file_id": stored["id"]})
         queue = self._act(host, "jukebox.state")
         self._act(host, "jukebox.next")
         for client in list(players.values())[:3]:
@@ -609,6 +616,16 @@ class DemoBackend:
             ui_preferences_update=lambda payload: {"ok": True, "message": "saved", "settings": self.settings},
         )
 
+    def beamer(self):
+        """The big screen view of this demo party, started on first use."""
+        if self._beamer is None:
+            self._beamer = BeamerServer(
+                self.hub.service, displays=self.hub.displays, frontend_dir=REPO_ROOT / "src" / "frontend",
+                player=lambda: self.hub.jukebox.player, ended=self.hub.jukebox.display_ended, host="127.0.0.1", port=0,
+            )
+            self._beamer.start()
+        return self._beamer
+
     def start(self) -> "DemoBackend":
         self._thread.start()
         return self
@@ -616,6 +633,8 @@ class DemoBackend:
     def close(self) -> None:
         self.server.shutdown()
         self.server.server_close()
+        if self._beamer is not None:
+            self._beamer.close()
         self.hub.close()
         self._temp.cleanup()
 

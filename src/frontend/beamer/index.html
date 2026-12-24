@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LANLauncherNG</title>
+  <link rel="stylesheet" href="/beamer.css">
+</head>
+<body>
+  <header>
+    <h1 id="name">LANLauncherNG</h1>
+    <span id="food" class="pill"></span>
+    <time id="clock"></time>
+  </header>
+  <main>
+    <section id="stage">
+      <h2 id="page-title"></h2>
+      <div id="page"></div>
+      <div id="dots"></div>
+    </section>
+    <aside>
+      <h2 id="chat-title"></h2>
+      <ul id="chat"></ul>
+    </aside>
+  </main>
+  <footer>
+    <div id="song">
+      <strong id="song-title"></strong>
+      <span id="song-by"></span>
+    </div>
+    <div id="queue"></div>
+    <div id="screen">
+      <button id="sound" type="button" hidden></button>
+      <small id="screen-name"></small>
+    </div>
+    <audio id="audio"></audio>
+  </footer>
+  <div id="announcement" hidden>
+    <p id="announcement-title"></p>
+    <p id="announcement-text"></p>
+  </div>
+  <p id="lost" hidden></p>
+  <script src="/beamer.js"></script>
+</body>
+</html>

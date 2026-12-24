@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.058
+
+### 2026-12-24
+
+- LLNG-598: The jukebox no longer has a free title field: only songs that exist as audio files in Files can be requested.
+- LLNG-597: A server can serve a big screen view for a projector or TV (schedule, games being played, tournaments, votes, chat, announcements, jukebox). It is a web page on TCP 28387 without login, off by default, and an administrator can choose it to play the music.
+
 ## 0.8.057
 
 ### 2026-12-24

@@ -9,6 +9,7 @@ DISCOVERY_PORT = 28384
 PARTY_PORT = 28385
 DISCOVERY_REPLY_PORT = 28386
 SHARE_DEFAULT_PORT = 4433
+BEAMER_PORT = 28387
 
 
 @dataclass(frozen=True)
@@ -40,10 +41,12 @@ INSTALLER_RULES = (
     FirewallRule("tcp", PARTY_PORT),
     FirewallRule("udp", SHARE_DEFAULT_PORT),
     FirewallRule("udp", DISCOVERY_REPLY_PORT),
+    FirewallRule("tcp", BEAMER_PORT),
 )
 
 
-def required_rules(role: str, *, party_enabled: bool, share_port: int, host_games: bool = False) -> list[FirewallRule]:
+def required_rules(role: str, *, party_enabled: bool, share_port: int, host_games: bool = False,
+                   beamer: bool = False) -> list[FirewallRule]:
     """Return the inbound rules this device needs for its LAN role.
 
     A LAN party client listens on the party port too: for the minigames it hosts
@@ -55,6 +58,8 @@ def required_rules(role: str, *, party_enabled: bool, share_port: int, host_game
         rules.append(FirewallRule("udp", DISCOVERY_PORT))
         if party_enabled:
             rules.append(FirewallRule("tcp", PARTY_PORT))
+            if beamer:
+                rules.append(FirewallRule("tcp", BEAMER_PORT))
     else:
         rules.append(FirewallRule("udp", DISCOVERY_REPLY_PORT))
         if role == "client" and party_enabled:

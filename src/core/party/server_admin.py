@@ -21,6 +21,8 @@ REMOTE_SETTINGS = (
     "sync_only_mode",
     "pause_sync_while_playing",
     "send_lan_statistics",
+    "beamer_view",
+    "beamer_language",
 )
 
 
@@ -74,7 +76,7 @@ class PartyServerAdmin:
 
     def _view(self) -> dict:
         data = self._read()
-        return {key: data.get(key) for key in (*REMOTE_SETTINGS, "platform", "effective_library_path", "version")}
+        return {key: data.get(key) for key in (*REMOTE_SETTINGS, "beamer", "platform", "effective_library_path", "version")}
 
     def _get(self, _client: PartyClient, _payload: dict) -> dict:
         return {"ok": True, "message": "ok", "headless": self._service.headless, "settings": self._view()}

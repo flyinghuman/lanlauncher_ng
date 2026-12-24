@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from src.core.party.beamer import BEAMER_PORT, BeamerDisplays, BeamerServer
 from src.core.party.activity import PartyActivity, valid_join_address
 from src.core.party.admin import PartyAdmin
 from src.core.party.server_admin import PartyServerAdmin
@@ -110,8 +111,16 @@ class PartyHub:
         apply_server_settings: Callable[[dict], dict] | None = None,
         netboot_call: Callable[[str, str, dict], dict] | None = None,
         server_calls: dict[str, Callable[[dict], dict]] | None = None,
+        beamer_settings: Callable[[], tuple[bool, str]] | None = None,
+        beamer_port: int = BEAMER_PORT,
     ) -> None:
         self._state_dir = Path(state_dir)
+        self._beamer_settings = beamer_settings or (lambda: (False, ""))
+        self._beamer_port = beamer_port
+        self._beamer: BeamerServer | None = None
+        self._beamer_retry_at = 0.0
+        self._beamer_failed = False
+        self._beamer_address = (0.0, "")
         self._device_id = device_id
         self._nickname = nickname
         self._host = host
@@ -158,6 +167,10 @@ class PartyHub:
         self.tally = PartyTally(self.service, self.food, self._state_dir)
         self.files = PartyFiles(self.service, self._state_dir)
         self.jukebox = PartyJukebox(self.service, shared_name=self.files.name_of)
+        self.displays = BeamerDisplays()
+        self.jukebox.displays = self.displays
+        self.displays.on_change = self.jukebox.display_changed
+        self.displays.keep = lambda: self.jukebox.player
         self.pages = PartyPages(self.service, self._state_dir)
         self.tournaments = PartyTournaments(self.service, self._state_dir)
         # The upgrade trees of the cooperative minigames live next to the other party data (LLNG-532).
@@ -289,12 +302,55 @@ class PartyHub:
                     self._server_retry_at = time.monotonic() + SERVER_RETRY_SECONDS
                     self._server_error = "party_listener_unavailable"
                     logging.getLogger(__name__).warning("party_listener_start_failed error=%s", exc)
+            self._refresh_beamer_locked(role)
         access = self.read_access() if role == "client" else None
         self.relay.configure(access)
         self.game_relay.configure(access)
         self.hosting.set_active(role == "client" and self.host_games)
         if role == "client":
             self.relay.sync_nickname()
+
+    def _refresh_beamer_locked(self, role: str) -> None:
+        """Big screen view (LLNG-597): its own listener, so that a taken port leaves the party running."""
+        if role != "server" or not self._beamer_settings()[0]:
+            self._stop_beamer_locked()
+            return
+        if self._beamer is not None:
+            self.displays.sweep()
+            return
+        if time.monotonic() < self._beamer_retry_at:
+            return
+        try:
+            beamer = BeamerServer(
+                self.service, displays=self.displays, frontend_dir=Path(__file__).resolve().parents[2] / "frontend",
+                language=lambda: self._beamer_settings()[1], player=lambda: self.jukebox.player,
+                ended=self.jukebox.display_ended, host=self._host, port=self._beamer_port,
+            )
+            beamer.start()
+            self._beamer, self._beamer_failed = beamer, False
+        except OSError as exc:
+            self._beamer_retry_at = time.monotonic() + SERVER_RETRY_SECONDS
+            self._beamer_failed = True
+            logging.getLogger(__name__).warning("beamer_listener_start_failed error=%s", exc)
+
+    def _stop_beamer_locked(self) -> None:
+        if self._beamer is not None:
+            self._beamer.close()
+            self._beamer = None
+        self._beamer_failed, self._beamer_retry_at = False, 0.0
+
+    def beamer_status(self) -> dict:
+        """State and address of the big screen view, as this server's settings show them."""
+        with self._lock:
+            beamer, failed = self._beamer, self._beamer_failed
+        if beamer is None:
+            return {"state": "failed" if failed else "off", "url": ""}
+        # Asked with every read of the settings; looking the address up may start a program.
+        checked, address = self._beamer_address
+        if not address or time.monotonic() - checked > 30:
+            address = self._own_address()
+            self._beamer_address = (time.monotonic(), address)
+        return {"state": "serving", "url": f"http://{address}:{beamer.port}/" if address else ""}
 
     def _stop_server_locked(self) -> None:
         if self._server is not None:
@@ -305,6 +361,7 @@ class PartyHub:
         self.stop_event.set()
         with self._lock:
             self._stop_server_locked()
+            self._stop_beamer_locked()
             self._role = "off"
         self.tracer.close()
         self.hosting.close()

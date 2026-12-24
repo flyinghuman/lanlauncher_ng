@@ -70,6 +70,7 @@ A terminal emulator, Wine and Proton are only needed to start games on a machine
    sudo ufw allow 28385/tcp
    sudo ufw allow 4433/udp
    sudo ufw allow 28386/udp
+   sudo ufw allow 28387/tcp
    # For network boot also:
    sudo ufw allow 67/udp
    sudo ufw allow 69/udp
@@ -134,7 +135,7 @@ There is no welcome wizard: the library, the nickname and server mode come from 
 sudo /opt/lanlauncherng/app/tools/scripts/install-headless.sh --library /srv/lan --nickname "LAN Box"
 ```
 
-The script creates a service user (`llng`), writes `/etc/systemd/system/llng-headless.service` (restart on failure, starts after the network is up), enables and starts it. `--print-unit` shows the unit without installing anything, `--uninstall` removes the service (data and user stay). The ports of the LAN party (`28384/udp`, `28385/tcp`, `4433/udp`, `28386/udp`) must be open in the firewall.
+The script creates a service user (`llng`), writes `/etc/systemd/system/llng-headless.service` (restart on failure, starts after the network is up), enables and starts it. `--print-unit` shows the unit without installing anything, `--uninstall` removes the service (data and user stay). The ports of the LAN party (`28384/udp`, `28385/tcp`, `4433/udp`, `28386/udp`, `28387/tcp`) must be open in the firewall.
 
 On Windows `--headless` works without a service; starting it at boot is not offered yet.
 

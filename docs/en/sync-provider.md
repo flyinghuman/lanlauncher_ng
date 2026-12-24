@@ -228,7 +228,7 @@ The **Who has what** tab shows for every game which online devices have it insta
 
 ![Jukebox with the current song and the voted queue](../assets/screenshots/en/party-jukebox.webp)
 
-In the **Jukebox** tab everyone requests songs (**Search songs** finds audio files by name, ignoring case and accents, every word must match; a button per hit requests it, Enter requests the best match), either an audio file from the file storage (`mp3`, `ogg`, `opus`, `m4a`, `aac`, `flac`, `wav`) or just a title, and votes. The song with the most votes plays next; a second click takes a vote back. Each player can have 5 open requests.
+In the **Jukebox** tab everyone requests songs (**Search songs** finds audio files by name, ignoring case and accents, every word must match; a button per hit requests it, Enter requests the best match), and votes. Only songs that are in the file storage as an audio file can be requested (`mp3`, `ogg`, `opus`, `m4a`, `aac`, `flac`, `wav`). The song with the most votes plays next; a second click takes a vote back. Each player can have 5 open requests.
 
 The music comes out of one chosen device: press **Play on this device** on the computer with the speakers, the server machine or any other client. That launcher window fetches the files from the server and plays them, so it has to stay open (streaming mode). An admin can send the music to any online device with **Play on**; if the playing device leaves, any device can take over. A headless server (see [LLNG Headless](headless.md)) has no speakers, so a client plays there. Admins (also from their own computer) skip, pause and set the volume. A request without a file is only shown; play it yourself and press **Next song**. The queue is emptied when the server restarts.
 
@@ -655,6 +655,7 @@ For the server machine and admins, **Export (.ics)** downloads the plan as an iC
 | `28385` | TCP | server and clients, only with `lan_party` on (clients: hosted minigames and the connection test) | LAN party (lobby, chat, votes, food & drinks, flyers); minigames on a player's computer |
 | `4433` | UDP | server and clients | LLNG Share data transfer between computers |
 | `28386` | UDP | clients | replies to the broadcast server search |
+| `28387` | TCP | server, only with the big screen view switched on | web page for projector and TV |
 | `67`, `69`, `4011` | UDP | server, only with network boot | DHCP/proxyDHCP, TFTP and PXE boot service (see [Network boot](netboot.md)); plus `53` UDP/TCP for the optional DNS |
 | `28390` | TCP | server, only with network boot | boot menu and image files over HTTP (port changeable) |
 
@@ -683,9 +684,10 @@ sudo ufw allow 4433/udp
 # clients
 sudo ufw allow 4433/udp
 sudo ufw allow 28386/udp
+sudo ufw allow 28387/tcp   # only a server with the big screen view
 ```
 
-Linux with firewalld: `sudo firewall-cmd --permanent --add-port=28384/udp --add-port=28385/tcp --add-port=4433/udp` on the server, `sudo firewall-cmd --permanent --add-port=4433/udp --add-port=28386/udp` on clients, then `sudo firewall-cmd --reload`.
+Linux with firewalld: `sudo firewall-cmd --permanent --add-port=28384/udp --add-port=28385/tcp --add-port=4433/udp --add-port=28387/tcp` on the server, `sudo firewall-cmd --permanent --add-port=4433/udp --add-port=28386/udp` on clients, then `sudo firewall-cmd --reload`.
 
 Windows (administrator prompt), one rule per port, for example:
 
