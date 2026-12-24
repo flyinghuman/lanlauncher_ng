@@ -216,7 +216,14 @@ pub fn run_elevated(args: &[String]) -> i32 {
     let (Some(log), false) = (log, command.is_empty()) else { return 2 };
     let Ok(file) = std::fs::OpenOptions::new().create(true).append(true).open(&log) else { return 3 };
     let Ok(second) = file.try_clone() else { return 3 };
-    let status = Command::new(&command[0])
+    // Only the updater script, run by Windows' own PowerShell: a bare name would also be
+    // looked up beside this program, and nothing else may run under the "LLNG Updater" approval.
+    if !is_updater_command(&command) {
+        return 2;
+    }
+    let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+    let powershell = std::path::Path::new(&windows).join("System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+    let status = Command::new(powershell)
         .args(&command[1..])
         .stdin(Stdio::null())
         .stdout(Stdio::from(file))
@@ -228,6 +235,13 @@ pub fn run_elevated(args: &[String]) -> i32 {
         Ok(status) => status.code().unwrap_or(1),
         Err(_) => 4,
     }
+}
+
+fn is_updater_command(command: &[String]) -> bool {
+    let script = command.iter().position(|part| part.eq_ignore_ascii_case("-File")).and_then(|at| command.get(at + 1));
+    command.first().is_some_and(|name| name.eq_ignore_ascii_case("powershell"))
+        && !command.iter().any(|part| part.eq_ignore_ascii_case("-Command") || part.eq_ignore_ascii_case("-EncodedCommand"))
+        && script.is_some_and(|path| path.to_ascii_lowercase().ends_with("llng-updater.ps1"))
 }
 
 fn spawn_updater(hwnd: HWND, options: &Options) {

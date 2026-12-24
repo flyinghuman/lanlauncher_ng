@@ -99,7 +99,7 @@ Admin rights include:
 
 Admins find the file limits and the device list under **Settings → LAN server → LAN party admin**; the server machine has the device list in the same place. A blocked device is cut off from the whole LAN party at once and loses its admin rights. Pairing again does not lift the block; **Unblock** restores access within a minute without pairing. Blocking affects the LAN party only, not game synchronisation the device already has access to.
 
-Only the server machine can change the passwords and set the shared file folder. Admins cannot mute or block the server or each other. After 5 wrong attempts a device is locked for 5 minutes. The server stores only a salted hash, but like the rest of the party connection the password crosses the LAN unencrypted, so do not reuse an important password.
+Only the server machine can change the passwords and set the shared file folder. Admins cannot mute or block the server or each other. After 5 wrong attempts a device is locked for 5 minutes; after 30 wrong attempts from all devices together, admin login is locked for everyone for 5 minutes. The server stores only a salted hash, but like the rest of the party connection the password crosses the LAN unencrypted, so do not reuse an important password.
 
 While the party connection is active, a **LAN party** panel appears in the bottom-right corner on every tab. Click its title bar to expand or collapse it; LLNG remembers the choice. The collapsed bar shows how many participants are online and how many chat messages are unread.
 

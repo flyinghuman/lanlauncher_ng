@@ -5,6 +5,19 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.060
+
+### 2026-12-24
+
+- LLNG-603: Full code review. Party: only the server's own connection may pass on another player's game actions;
+  admin login guesses are limited across all devices; a game host registers again after a failed attempt.
+- LLNG-603: LLNG Share continues a download after a peer drops, asks a peer with bad data again later, and limits
+  what one peer can hold. Updaters check the checksum of what they really unpack and need one at all.
+- LLNG-603: Fixed: a '%' in a version file stopped the start; a rejected settings change stayed; broken settings
+  writes and database upgrades; script links from launcher.ini; nickname characters that reach the Windows shell;
+  folder paths with spaces or '&' for the legacy provider; a slow game click showing another game.
+- LLNG-603: The Linux uninstaller also removes the headless service; downloaded build sources are checksummed.
+
 ## 0.8.059
 
 ### 2026-12-24

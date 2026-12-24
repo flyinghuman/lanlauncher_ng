@@ -143,8 +143,13 @@ class PadKeys:
             self.failed = "no_pad"
             return
         try:
-            keyboard = self._keyboard()
+            # The controller first: a keyboard made before a failing open would stay behind.
             fd = os.open(paths[0], os.O_RDONLY | os.O_NONBLOCK)
+            try:
+                keyboard = self._keyboard()
+            except OSError:
+                os.close(fd)
+                raise
         except OSError as exc:
             self.failed = "no_access"
             logger.warning("pad_keys_unavailable error=%s", exc)

@@ -92,6 +92,7 @@ class ShareSyncProvider:
         self._listen_port = listen_port
         self._default_network = network
         self._held: set[str] = set()
+        self._answered = False
         # Publications the running program already offers.
         self._published: set[str] = set()
         self._timeout = max(0.1, float(request_timeout_seconds))
@@ -343,16 +344,18 @@ class ShareSyncProvider:
             last_error=self._last_error,
         )
 
-    def _poll(self) -> dict[str, dict[str, Any]]:
-        if time.monotonic() - self._status_at < STATUS_CACHE_SECONDS:
+    def _poll(self, fresh: bool = False) -> dict[str, dict[str, Any]]:
+        """``fresh`` waits for a current answer; the check after an installation needs one."""
+        if not fresh and time.monotonic() - self._status_at < STATUS_CACHE_SECONDS:
             return self._channels
         # One asker at a time. The others take the last answer at once instead of queueing up
         # behind a slow reply, each holding one of the browser's few connections (LLNG-542).
-        if not self._poll_lock.acquire(blocking=self._status_at == 0.0):
+        # Only the very first asker waits; _status_at is also reset by every change of a channel.
+        if not self._poll_lock.acquire(blocking=fresh or not self._answered):
             return self._channels
         try:
             now = time.monotonic()
-            if now - self._status_at < STATUS_CACHE_SECONDS:
+            if not fresh and now - self._status_at < STATUS_CACHE_SECONDS:
                 return self._channels
             self._ensure_process()
             try:
@@ -360,6 +363,7 @@ class ShareSyncProvider:
             except ShareError:
                 return self._channels
             self._channels = {item["name"]: item for item in reply.get("channels", [])}
+            self._answered = True
             self._status_at = now
             downloaded = sum(int(c.get("downloaded", 0)) for c in self._channels.values())
             uploaded = sum(int(c.get("uploaded", 0)) for c in self._channels.values())
@@ -563,10 +567,10 @@ class ShareSyncProvider:
         name = channel_name(folder_path)
         held = self._call("hold", name=name).get("revision")
         self._held.add(name)
+        was_paused = self._network_paused
         try:
             result = callback(Path(folder_path))
-            self._status_at = 0.0
-            now = self.channel_status(folder_path) or {}
+            now = self._poll(fresh=True).get(name) or {}
             if now.get("revision") != held or not now.get("held"):
                 raise ShareError("share_install_interrupted")
             return result
@@ -577,8 +581,12 @@ class ShareSyncProvider:
                 logging.getLogger(__name__).warning("share_release_failed: %s", exc)
             with self._lock:
                 self._held.discard(name)
-                if self._network_paused and name in self._wanted:
-                    self.set_network_paused(True)
+                # The network may have been paused or resumed during the hold, which refused both.
+                if name in self._wanted and (self._network_paused or was_paused):
+                    try:
+                        self._apply(name)
+                    except ShareError as exc:
+                        logging.getLogger(__name__).warning("share_pause_failed: %s", exc)
 
     def set_seeds(self, seeds: list[dict[str, Any]]) -> None:
         """Peers to ask besides the publisher, such as a paired LAN server."""

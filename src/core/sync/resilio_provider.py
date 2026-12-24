@@ -584,10 +584,8 @@ class ResilioSyncProvider:
     def _request_api_raw(
         self, method: str, ordered_pairs: list[tuple[str, str]]
     ) -> dict:
-        parts = [f"method={method}"]
-        for key, value in ordered_pairs:
-            parts.append(f"{key}={value}")
-        query = "&".join(parts)
+        # Encoded: folder paths carry spaces, "&" or "#", which would cut or change the parameters.
+        query = urlencode([("method", method), *ordered_pairs])
         url = f"{self._api_url}?{query}"
         self._log_api_request_debug(method, url)
 

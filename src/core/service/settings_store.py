@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -118,6 +120,8 @@ def _normalize_lan_mode(raw: str) -> str:
     return value
 
 
+_SHELL_UNSAFE = re.compile(r'["&|<>^%\x00-\x1f]')
+
 class SettingsStore:
     def __init__(self, path: str):
         self._path = Path(path)
@@ -127,7 +131,14 @@ class SettingsStore:
             return defaults
         try:
             raw = json.loads(self._path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
+        except json.JSONDecodeError:
+            # Kept aside: the next save would otherwise overwrite what can still be repaired.
+            try:
+                os.replace(self._path, self._path.with_name(f"{self._path.name}.corrupt"))
+            except OSError:
+                pass
+            return defaults
+        except OSError:
             return defaults
         if not isinstance(raw, dict):
             return defaults
@@ -141,7 +152,10 @@ class SettingsStore:
 
     def save(self, settings: UserSettings) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._path.write_text(json.dumps(asdict(settings), indent=2), encoding="utf-8")
+        # Written next to the file and moved over it: a crash mid-write keeps the previous settings.
+        temporary = self._path.with_name(f"{self._path.name}.tmp")
+        temporary.write_text(json.dumps(asdict(settings), indent=2), encoding="utf-8")
+        os.replace(temporary, self._path)
 
     def merge_and_validate(self, current: UserSettings, payload: dict) -> UserSettings:
         if not isinstance(payload, dict):
@@ -153,7 +167,8 @@ class SettingsStore:
     def _build_from_payload(
         self, payload: dict, fallback: UserSettings
     ) -> UserSettings:
-        nickname = str(payload.get("nickname", fallback.nickname)).strip()
+        # The nickname is an argument of game start scripts; cmd.exe would run what follows a quote or "&".
+        nickname = _SHELL_UNSAFE.sub("", str(payload.get("nickname", fallback.nickname))).strip()
         if len(nickname) > 32:
             raise ValueError("nickname_too_long")
 

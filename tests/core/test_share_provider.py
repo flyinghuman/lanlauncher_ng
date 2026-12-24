@@ -176,6 +176,13 @@ class ShareProviderTests(unittest.TestCase):
             provider.run_with_held_folder(self.folder, fail)
         self.assertEqual(self.commands()[-1]["cmd"], "release")
 
+    def test_a_network_pause_during_a_hold_is_applied_afterwards(self) -> None:
+        provider = self.provider()
+        provider.start()
+        provider.ensure_folder_synced(self.folder, TOKEN)
+        provider.run_with_held_folder(self.folder, lambda _path: provider.set_network_paused(True))
+        self.assertEqual([command["cmd"] for command in self.commands()][-2:], ["release", "pause"])
+
     def test_missing_binary_is_reported(self) -> None:
         provider = ShareSyncProvider(
             binary_path="missing",

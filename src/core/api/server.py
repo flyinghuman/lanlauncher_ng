@@ -24,6 +24,8 @@ from src.core.party.game_socket import serve_game_socket
 from src.core.version import APP_NAME, APP_VERSION, BUILD_DATE, GIT_COMMIT
 
 
+# Covers sent as data URLs are the largest bodies of the local API.
+MAX_JSON_BODY_BYTES = 32 * 1024 * 1024
 UNLOAD_SHUTDOWN_GRACE_SECONDS = 5.0
 
 
@@ -1143,6 +1145,14 @@ def make_handler(
                 self._send_json(
                     {"error": "invalid_request", "message": "Invalid content length"},
                     status=HTTPStatus.BAD_REQUEST,
+                )
+                return
+
+            if length > MAX_JSON_BODY_BYTES:
+                self.close_connection = True
+                self._send_json(
+                    {"error": "invalid_request", "message": "Request too large"},
+                    status=HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
                 )
                 return
 

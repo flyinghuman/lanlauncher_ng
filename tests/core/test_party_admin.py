@@ -63,6 +63,17 @@ class PartyAdminTests(unittest.TestCase):
             self.assertEqual(self.login(self.a, guess)["message"], "party_admin_password_unset")
         self.assertFalse(self.service.is_manager(self.a))
 
+    def test_new_client_ids_do_not_give_new_password_guesses_forever(self) -> None:
+        self.set_password()
+        messages = []
+        for number in range(40):
+            client = PartyClient(client_id=f"guesser-{number}", nickname=f"g{number}")
+            messages.append(self.login(client, "wrong-guess")["message"])
+        self.assertEqual(messages[-1], "party_admin_login_locked")
+        self.assertEqual(self.login(self.a)["message"], "party_admin_login_locked")
+        self.now[0] += LOGIN_LOCKOUT_SECONDS
+        self.assertTrue(self.login(self.a)["ok"])
+
     def test_only_the_server_sets_the_password_and_it_is_stored_hashed(self) -> None:
         self.set_password()
         self.assertEqual(

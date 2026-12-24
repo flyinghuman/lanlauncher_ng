@@ -75,12 +75,20 @@ pub fn safe_path(name: &str) -> Result<PathBuf> {
             || part.ends_with(['.', ' '])
             || part.contains(['\\', ':', '*', '?', '"', '<', '>', '|'])
             || part.chars().any(char::is_control)
+            || (cfg!(windows) && is_device_name(part))
         {
             bail!("unsafe file name");
         }
         path.push(part);
     }
     Ok(path)
+}
+
+/// Names Windows treats as devices, with or without an extension.
+fn is_device_name(part: &str) -> bool {
+    let stem = part.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || matches!(stem.as_bytes(), [b'C', b'O', b'M', b'1'..=b'9'] | [b'L', b'P', b'T', b'1'..=b'9'])
 }
 
 /// Replace a small state file in one step.

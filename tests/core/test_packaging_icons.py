@@ -371,7 +371,7 @@ class PackagingIconTests(unittest.TestCase):
             runtime_updater.replace("$_.platform", "$_ .platform"),
         )
         self.assertIn(
-            "& powershell -ExecutionPolicy Bypass -File $resolvedBuilder -PythonVersion $targetVersion",
+            "& powershell -ExecutionPolicy Bypass -File $resolvedBuilder @builderArguments",
             runtime_updater,
         )
         self.assertIn(

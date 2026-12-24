@@ -170,7 +170,7 @@ class ProbeListener:
                         if not hmac.compare_digest(_read_line(connection), token):
                             continue
                         self._handle(connection)
-                    except (OSError, ValueError, struct.error):
+                    except (OSError, ValueError, TypeError, struct.error):
                         return False
                     return True
         except OSError:

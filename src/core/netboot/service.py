@@ -281,12 +281,18 @@ class NetbootService:
         path = self.dnsmasq_path
         if not path.is_file():
             raise NetbootConfigError("netboot_dnsmasq_missing")
-        try:
-            manifest = json.loads((self._repo_root / "tools" / "manifest.json").read_text(encoding="utf-8"))
-            expected = next(t["sha256"] for t in manifest["tools"] if t["name"] == "dnsmasq" and t["platform"] == "linux-x64")
-        except (OSError, ValueError, StopIteration, KeyError):
-            expected = ""
-        if expected and _sha256(path).lower() != str(expected).lower():
+        expected = ""
+        # Installed packages keep the sources, and with them the manifest, below app/.
+        for folder in (self._repo_root / "tools", self._repo_root / "app" / "tools"):
+            try:
+                manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+                expected = next(t["sha256"] for t in manifest["tools"]
+                                if t["name"] == "dnsmasq" and t["platform"] == "linux-x64")
+                break
+            except (OSError, ValueError, StopIteration, KeyError):
+                continue
+        # No known checksum is as bad as a wrong one: the program gets network rights.
+        if not expected or _sha256(path).lower() != str(expected).lower():
             raise NetbootConfigError("netboot_dnsmasq_corrupt")
         for name in ("undionly.kpxe", "ipxe.efi"):
             if not (self.tftp_root / name).is_file():

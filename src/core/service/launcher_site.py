@@ -149,6 +149,16 @@ def _parse_custom_link(raw: str, default_label: str) -> tuple[str, str]:
     return clean_label, clean_url
 
 
+def _is_safe_link(url: str) -> bool:
+    """launcher.ini comes over plain HTTP: no script or file addresses become links."""
+    compact = "".join(url.split())
+    # "host.lan:8080/page" has no scheme; a scheme never looks like a dotted host or "localhost".
+    if re.match(r"(?:[\w-]+(?:\.[\w-]+)+|localhost):\d+(?:[/?#]|$)", compact):
+        return True
+    scheme = re.match(r"([A-Za-z][A-Za-z0-9+.-]*):", compact)
+    return scheme is None or scheme.group(1).lower() in {"http", "https", "ts3server"}
+
+
 def _append_link(
     links: list[dict[str, str]],
     seen_urls: set[str],
@@ -157,7 +167,7 @@ def _append_link(
     url: str,
 ) -> None:
     clean_url = str(url or "").strip()
-    if not clean_url:
+    if not clean_url or not _is_safe_link(clean_url):
         return
     normalized_key = str(key or "").strip()
     if clean_url in seen_urls:

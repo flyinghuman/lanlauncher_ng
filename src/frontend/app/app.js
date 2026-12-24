@@ -13256,7 +13256,11 @@
     highlightSelectedGameInList();
   }
 
+  // Every call, also for another game, makes the answers of earlier ones stale.
+  let detailRequest = 0;
+
   async function loadGameDetail(gameId) {
+    const request = (detailRequest += 1);
     if (isGameDisabledByLauncher(gameId)) {
       state.selectedGameId = "";
       state.selectedGame = null;
@@ -13279,6 +13283,7 @@
       const payload = await apiGet(
         `/catalog/games/${encodeURIComponent(gameId)}?locale=${state.locale}`,
       );
+      if (request !== detailRequest) return;
       const previousSync =
         state.selectedGameId === gameId && state.selectedGameSync
           ? state.selectedGameSync
@@ -13341,12 +13346,16 @@
       applyImageFallback(el.detailImage);
       el.detailGameTitle.textContent = payload.title;
       await ensureWinetricksCatalogLoaded();
+      if (request !== detailRequest) return;
       loadSelectedGameWinetricksPackages();
       await refreshSelectedGameServerStart(gameId);
+      if (request !== detailRequest) return;
       updateDetailBadges();
       el.detailGenre.textContent = `${t("ui.genre", "Genre")}: ${payload.genre || "-"}`;
       await loadSelectedGameLaunchSettings();
+      if (request !== detailRequest) return;
       await loadSelectedGameSyncStatus();
+      if (request !== detailRequest) return;
       renderDetailMeta();
       renderDetailLinks();
       el.detailReadme.textContent =
@@ -13359,6 +13368,7 @@
       }
       updateDetailActionStates();
     } catch (_err) {
+      if (request !== detailRequest) return;
       state.selectedGame = null;
       state.selectedGameLaunchSettings = {
         linux_runtime_override: "",

@@ -317,6 +317,21 @@ class ServiceTests(unittest.TestCase):
             tools_supplier=lambda: [], platform_name=platform_name,
         )
 
+    def test_a_program_without_a_known_checksum_is_not_started(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            service = self.make(tmp)
+            (Path(tmp) / "app/tools/manifest.json").write_text('{"tools": []}', encoding="utf-8")
+            with self.assertRaises(Exception):
+                service._verify_binary()  # noqa: SLF001
+
+    def test_the_checksum_is_found_in_the_installed_layout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            service = self.make(tmp)
+            manifest = Path(tmp) / "app/tools/manifest.json"
+            (Path(tmp) / "app/app/tools").mkdir(parents=True)
+            manifest.rename(Path(tmp) / "app/app/tools/manifest.json")
+            service._verify_binary()  # noqa: SLF001
+
     def test_it_is_refused_off_linux(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             service = self.make(tmp, platform_name="other")

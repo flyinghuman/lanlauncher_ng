@@ -56,31 +56,56 @@ impl Queue {
     }
 }
 
-/// When a peer may be dialled again: ever later while it keeps failing, never after bad data.
+/// A claimed piece goes back to the queue however its worker ends, also when it is aborted.
+struct Claim {
+    queue: Arc<Mutex<Queue>>,
+    index: usize,
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        self.queue.lock().unwrap().claimed.remove(&self.index);
+    }
+}
+
+/// How long a peer that sent wrong data is left alone; a publisher whose files changed
+/// while it served them is asked again afterwards.
+const BAD_DATA_PAUSE: Duration = Duration::from_secs(300);
+
+/// When a peer may be dialled again: ever later while it keeps failing, long after bad data.
 #[derive(Default)]
 pub struct Backoff {
-    failed: HashMap<EndpointId, (u32, Option<Instant>)>,
+    failed: HashMap<EndpointId, (u32, Instant)>,
 }
 
 impl Backoff {
     pub fn allowed(&self, peer: &EndpointId) -> bool {
-        self.failed.get(peer).is_none_or(|(_, at)| at.is_some_and(|at| Instant::now() >= at))
+        self.failed.get(peer).is_none_or(|(_, at)| Instant::now() >= *at)
+    }
+
+    /// A ban that ran out leaves an ordinary peer, so that later failures count again.
+    fn forget_old_ban(&mut self, peer: &EndpointId) {
+        if self.failed.get(peer).is_some_and(|(count, at)| *count == u32::MAX && Instant::now() >= *at) {
+            self.failed.remove(peer);
+        }
     }
 
     pub fn failed(&mut self, peer: EndpointId) {
-        let entry = self.failed.entry(peer).or_insert((0, Some(Instant::now())));
-        if entry.1.is_some() {
+        self.forget_old_ban(&peer);
+        let entry = self.failed.entry(peer).or_insert((0, Instant::now()));
+        if entry.0 != u32::MAX {
             entry.0 += 1;
-            entry.1 = Some(Instant::now() + Duration::from_secs(1 << entry.0.min(6)));
+            entry.1 = Instant::now() + Duration::from_secs(1 << entry.0.min(6));
         }
     }
 
     pub fn ban(&mut self, peer: EndpointId) {
-        self.failed.insert(peer, (u32::MAX, None));
+        self.failed.insert(peer, (u32::MAX, Instant::now() + BAD_DATA_PAUSE));
     }
 
     pub fn succeeded(&mut self, peer: &EndpointId) {
-        if self.failed.get(peer).is_some_and(|(_, at)| at.is_some()) {
+        self.forget_old_ban(peer);
+        if self.failed.get(peer).is_some_and(|(count, _)| *count != u32::MAX) {
             self.failed.remove(peer);
         }
     }
@@ -241,6 +266,8 @@ impl OnePeer {
                         tokio::time::sleep(Duration::from_millis(50)).await;
                         continue;
                     };
+                    // Declared before the queue is locked again, so it drops after that lock.
+                    let _claim = Claim { queue: queue.clone(), index };
                     let ask = Request::Piece { channel, manifest: manifest.clone(), index };
                     // A peer that sends wrong data or fails is dropped; others take the piece.
                     let result = receive(&conn, &ask, &data, index, &progress.downloaded).await;
@@ -254,7 +281,6 @@ impl OnePeer {
                     match result {
                         Ok(()) => queue.done(index),
                         Err(err) => {
-                            queue.claimed.remove(&index);
                             return Err(err.context(format!("piece {index}")));
                         }
                     }
@@ -307,7 +333,19 @@ mod tests {
         backoff.ban(peer);
         backoff.failed(peer);
         backoff.succeeded(&peer);
-        tokio::time::advance(Duration::from_secs(3600)).await;
+        tokio::time::advance(Duration::from_secs(60)).await;
         assert!(!backoff.allowed(&peer));
+        tokio::time::advance(BAD_DATA_PAUSE).await;
+        assert!(backoff.allowed(&peer));
+        backoff.failed(peer);
+        assert!(!backoff.allowed(&peer));
+    }
+
+    #[test]
+    fn an_aborted_worker_gives_its_piece_back() {
+        let queue = Arc::new(Mutex::new(Queue::new(vec![0], 1)));
+        let index = queue.lock().unwrap().claim(&[1]).unwrap();
+        drop(Claim { queue: queue.clone(), index });
+        assert_eq!(queue.lock().unwrap().claim(&[1]), Some(0));
     }
 }

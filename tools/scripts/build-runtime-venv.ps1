@@ -2,6 +2,8 @@ param(
     [string]$RuntimePath = "vendor/bin/windows-amd64/python",
     [string]$PythonVersion = "3.14.10",
     [string]$CacheDir = ".cache/python-runtime-win",
+    # Needed for a version without a pinned checksum below (from python.org's release page).
+    [string]$ArchiveSha256 = "",
     [switch]$ForceDownload
 )
 
@@ -78,6 +80,18 @@ New-Item -ItemType Directory -Force -Path $cacheRoot | Out-Null
 if ($ForceDownload -or -not (Test-Path $archivePath)) {
     Write-Host "Downloading embedded Python runtime from $downloadUrl ..."
     Invoke-WebRequest -Uri $downloadUrl -OutFile $archivePath
+}
+
+$knownArchiveSha256 = @{
+    "3.14.10" = "90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159"
+}
+$expectedSha256 = if ($ArchiveSha256) { $ArchiveSha256 } else { $knownArchiveSha256[$PythonVersion] }
+if (-not $expectedSha256) {
+    throw "No pinned SHA-256 for Python $PythonVersion. Pass -ArchiveSha256."
+}
+$actualSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $archivePath).Hash
+if ($actualSha256 -ne $expectedSha256) {
+    throw "SHA-256 mismatch for $archiveName. Expected $expectedSha256, got $actualSha256. Delete it and retry."
 }
 
 if (Test-Path $runtimeRoot) {

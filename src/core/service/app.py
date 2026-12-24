@@ -2571,7 +2571,7 @@ class Application(ShareGamesMixin):
         self, game_id: str, payload: dict
     ) -> dict:
         game_key = str(game_id or "").strip()
-        if not game_key:
+        if not game_key or not is_safe_game_id(game_key):
             return {
                 "ok": False,
                 "message": "invalid_game_id",
@@ -3134,7 +3134,7 @@ class Application(ShareGamesMixin):
                 "detail": "",
                 "game_id": game_key,
             }
-        if size_gb < 0:
+        if not math.isfinite(size_gb) or size_gb < 0:
             return {
                 "ok": False,
                 "message": "local_game_size_invalid",
@@ -6437,17 +6437,33 @@ class Application(ShareGamesMixin):
                 "settings": self._settings_payload(),
             }
 
+        previous = self._state.user_settings
         self._state.user_settings = merged
-        if "beamer_view" in payload and getattr(self, "_party", None):
-            self._party.refresh(self._party_role())
+
+        def revert() -> None:
+            """A rejected change must neither stay active nor be there after a restart."""
+            self._state.user_settings = previous
+            try:
+                self._state.settings_store.save(previous)
+            except OSError as exc:
+                logging.getLogger(__name__).warning("settings_revert_failed error=%s", exc)
+            # Whatever was already switched over goes back too.
+            set_log_level(previous.log_level)
+            self._set_game_index_provider_path(self._effective_library_path())
+            if "beamer_view" in payload and getattr(self, "_party", None):
+                self._party.refresh(self._party_role())
+
         validation_error = self._validate_linux_runtime_settings(merged)
         if validation_error:
+            revert()
             return {
                 "ok": False,
                 "message": validation_error,
                 "settings": self._settings_payload(),
             }
         set_log_level(merged.log_level)
+        if "beamer_view" in payload and getattr(self, "_party", None):
+            self._party.refresh(self._party_role())
 
         effective_path = self._effective_library_path()
         self._set_game_index_provider_path(effective_path)
@@ -6457,6 +6473,7 @@ class Application(ShareGamesMixin):
             if callable(ensure):
                 ensured = ensure(effective_path)
                 if not ensured.ok:
+                    revert()
                     return {
                         "ok": False,
                         "message": ensured.message,
@@ -6466,12 +6483,14 @@ class Application(ShareGamesMixin):
                 effective_path
             )
             if not validation.ok:
+                revert()
                 return {
                     "ok": False,
                     "message": validation.message,
                     "settings": self._settings_payload(),
                 }
         if not self._persist_resilio_library_path(effective_path):
+            revert()
             return {
                 "ok": False,
                 "message": "sync_config_update_failed",
@@ -8709,31 +8728,35 @@ class Application(ShareGamesMixin):
             else:
                 self._append_install_console_line(game_id, "running install extraction")
                 action = "install"
-            if is_share:
-                result_payload = self._game_action(game_id, action)
-                result = GameActionResult(
-                    bool(result_payload.get("ok")),
-                    action,
-                    game_id,
-                    str(result_payload.get("message", "")),
-                    result_payload.get("details", {})
-                    if isinstance(result_payload.get("details"), dict)
-                    else {},
-                )
-            elif action == "update":
-                result = manager.update(
-                    game_id,
-                    output_callback=lambda line, gid=game_id: (
-                        self._append_install_console_line(gid, line)
-                    ),
-                )
-            else:
-                result = manager.install(
-                    game_id,
-                    output_callback=lambda line, gid=game_id: (
-                        self._append_install_console_line(gid, line)
-                    ),
-                )
+            try:
+                if is_share:
+                    result_payload = self._game_action(game_id, action)
+                    result = GameActionResult(
+                        bool(result_payload.get("ok")),
+                        action,
+                        game_id,
+                        str(result_payload.get("message", "")),
+                        result_payload.get("details", {})
+                        if isinstance(result_payload.get("details"), dict)
+                        else {},
+                    )
+                elif action == "update":
+                    result = manager.update(
+                        game_id,
+                        output_callback=lambda line, gid=game_id: (
+                            self._append_install_console_line(gid, line)
+                        ),
+                    )
+                else:
+                    result = manager.install(
+                        game_id,
+                        output_callback=lambda line, gid=game_id: (
+                            self._append_install_console_line(gid, line)
+                        ),
+                    )
+            except Exception as exc:  # noqa: BLE001 - one game must not stop the pass
+                logger.exception("auto_install_watchdog_action_error game_id=%s", game_id)
+                result = GameActionResult(False, action, game_id, str(exc), {})
 
             if not result.ok and result.message == SHARE_INSTALL_INTERRUPTED:
                 self._append_install_console_line(

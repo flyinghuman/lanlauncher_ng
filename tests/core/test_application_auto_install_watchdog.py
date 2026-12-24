@@ -6,6 +6,7 @@ import logging
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 from unittest.mock import patch
 
 from src.core.catalog.repository import CatalogRepository
@@ -101,6 +102,50 @@ class _GameSetupFailingManager(_FakeGameManager):
 
 
 class ApplicationAutoInstallWatchdogTests(unittest.TestCase):
+    def test_a_game_whose_installation_raises_does_not_stay_installing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            db = open_database(str(root / "watchdog.db"))
+            with db.connection:
+                db.connection.execute(
+                    """
+                    INSERT INTO game_catalog(id, title_en, title_de, key, size_gb, version)
+                    VALUES ('demo', 'Demo', 'Demo', 'KEY', 1.0, '20250101')
+                    """
+                )
+
+            repo = CatalogRepository(db.connection)
+            game_folder = root / "LAN" / "demo"
+            game_folder.mkdir(parents=True, exist_ok=True)
+            (game_folder / "demo.eti").write_bytes(b"data")
+
+            manager = _FakeGameManager()
+            manager.install = mock.Mock(side_effect=OSError("disk full"))
+            manager.installed_versions["demo"] = "20250101"
+
+            app = Application(AppConfig(bind_port=0))
+            app._state.repository = repo  # noqa: SLF001
+            app._state.game_manager = manager  # noqa: SLF001
+            app._state.sync_provider = _FakeSyncProvider(progress_percent=100)  # noqa: SLF001
+            app._state.platform_adapter = _LinuxAdapter()  # noqa: SLF001
+            app._state.user_settings = UserSettings(  # noqa: SLF001
+                nickname="Tester",
+                theme="dark",
+                log_level="WARNING",
+                auto_start_sync=True,
+                library_path_initialized=True,
+                windows_game_drive_letter="D",
+                linux_install_path=str(root / "LAN"),
+            )
+            try:
+                app._run_auto_install_watchdog_cycle()  # noqa: SLF001
+                game = repo.get_game("demo", locale="en")
+                assert game is not None
+                self.assertNotEqual(game["install_state"], "installing")
+            finally:
+                app._server.server_close()  # noqa: SLF001
+                db.connection.close()
+
     def test_auto_install_runs_after_sync_download_reaches_100_percent(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

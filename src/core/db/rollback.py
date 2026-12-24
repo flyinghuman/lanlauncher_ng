@@ -65,6 +65,10 @@ def create_db_backup(db_path: str, app_version: str = "") -> Path | None:
     backup_dir.mkdir(parents=True, exist_ok=True)
     timestamp = time.strftime("%Y%m%d-%H%M%S", time.localtime())
     target = backup_dir / f"{source.name}.{timestamp}.bak"
+    number = 1
+    while target.exists():  # a second backup within the same second keeps the first
+        number += 1
+        target = backup_dir / f"{source.name}.{timestamp}-{number}.bak"
     shutil.copy2(source, target)
     index_path = _db_backup_index_path(db_path)
     entries = _read_backup_index(index_path)

@@ -14,6 +14,7 @@ next to the server's own; actions for them are passed on to that machine.
 
 from __future__ import annotations
 
+import logging
 import secrets
 import threading
 import time
@@ -149,6 +150,9 @@ class PartyGameRooms:
             return handler(client or self._service.admin(), payload)
         except ValueError:
             return {}
+        except Exception:  # noqa: BLE001 - one broken room must not take the whole list away
+            logging.getLogger(__name__).exception("party_room_state_failed room=%s", room.get("id"))
+            return {}
 
     def _summary(self, room: dict) -> dict | None:
         view = self._state_of(room).get(self._view_key)
@@ -172,6 +176,8 @@ class PartyGameRooms:
         summaries = []
         for room_id, room in list(self._rooms.items()):
             summary = self._summary(room)
+            if summary is None and room.get("creating"):
+                continue  # its round starts right now, outside the lock
             if summary is None or (summary["status"] == "finished" and now - room["active"] > IDLE_FINISHED_SECONDS):
                 del self._rooms[room_id]
                 room["service"].game_bus.close()
@@ -247,9 +253,9 @@ class PartyGameRooms:
         with self._lock:
             summaries = {summary["room"]: summary for summary in self._sweep_locked()}
             hosted = [room for room in self._rooms.values()
-                      if summaries[room["id"]]["host_id"] == client.client_id
+                      if summaries.get(room["id"], {}).get("host_id") == client.client_id
                       and (not self._variant_key or room["variant"] == variant)]
-            open_room = next((room for room in hosted if summaries[room["id"]]["status"] != "finished"), None)
+            open_room = next((room for room in hosted if summaries.get(room["id"], {}).get("status") != "finished"), None)
             if open_room is not None:
                 return {"ok": True, "message": "ok", "room": open_room["id"]}  # one open game per host
             room = hosted[0] if hosted else None
@@ -261,7 +267,11 @@ class PartyGameRooms:
                 room["host"] = client.nickname
                 self._rooms[room["id"]] = room
             fresh = room["id"] not in summaries
-        result = self._call(room, name, client, payload)
+            room["creating"] = True
+        try:
+            result = self._call(room, name, client, payload)
+        finally:
+            room["creating"] = False
         if not result.get("ok") and fresh:
             with self._lock:
                 self._rooms.pop(room["id"], None)

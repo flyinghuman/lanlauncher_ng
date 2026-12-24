@@ -393,8 +393,16 @@ class LanServerRelayIntegrationTests(unittest.TestCase):
         self.assertTrue(_wait_for(game_relay.socket_open))
         self.assertEqual(game_relay.request("demo.input", {}, timeout=3)["who"], CLIENT_A)
         self.assertEqual(game_relay.request("party.ping", {}, timeout=3)["message"], "party_action_unknown")
-        # The party server passes a player's action on with that player's ticket.
-        self.assertEqual(game_relay.request("demo.input", {}, timeout=3, token=token_b)["who"], CLIENT_B)
+        # Only the party server's own socket may act with another player's ticket.
+        self.assertTrue(game_relay.request("demo.input", {}, timeout=3, token=token_b)["unauthorized"])
+        self.registry.is_relay_ticket = lambda token: token == self.token
+        passing_on = PartyRelay(PartyEventBus(epoch="pass-on"), heartbeat_seconds=0.2, reconnect_min_seconds=0.05,
+                                path=GAME_EVENTS_PATH, primary=False)
+        self.addCleanup(passing_on.close)
+        passing_on.configure(PartyAccess("srv", "127.0.0.1", self.server.port, self.token))
+        self.assertTrue(_wait_for(passing_on.socket_open))
+        self.assertEqual(passing_on.request("demo.input", {}, timeout=3, token=token_b)["who"], CLIENT_B)
+        del self.registry.is_relay_ticket
         self.assertTrue(game_relay.request("demo.input", {}, timeout=3, token="z" * 43)["unauthorized"])
         self.service.game_bus.publish("demo.secret", {"n": 1}, audience={CLIENT_B})
         self.service.game_bus.publish("demo.tick", {"n": 2})

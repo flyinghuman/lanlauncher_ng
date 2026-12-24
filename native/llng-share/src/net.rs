@@ -19,7 +19,7 @@ use iroh::{
     protocol::{AcceptError, ProtocolHandler},
 };
 use serde::{Deserialize, Serialize};
-use tokio::sync::Semaphore;
+use tokio::{sync::Semaphore, time::timeout};
 
 use crate::{channel::Channel, manifest::Head};
 
@@ -28,6 +28,10 @@ const MAX_HEADER: usize = 1 << 20;
 const MAX_BODY: u64 = 64 << 20;
 /// Pieces are moved between disk and network in blocks of this size.
 pub const BLOCK: usize = 128 << 10;
+/// Peers remembered per channel; the reply listing them must stay below MAX_HEADER.
+const MAX_PEERS: usize = 256;
+/// A peer that takes no data for this long loses its upload slot.
+const SEND_STALL: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Request {
@@ -142,6 +146,11 @@ impl Node {
                 Vec::new()
             }
             Request::Have { .. } => {
+                if shared.peers.len() >= MAX_PEERS && !shared.peers.contains_key(&peer) {
+                    if let Some(other) = shared.peers.keys().next().copied() {
+                        shared.peers.remove(&other);
+                    }
+                }
                 shared.peers.insert(peer, addrs);
                 shared.data.as_ref().map(|d| d.have().into_iter().map(u8::from).collect()).unwrap_or_default()
             }
@@ -172,7 +181,7 @@ impl Node {
         };
         write_frame(&mut send, &serde_json::to_vec(&reply)?).await?;
         match body {
-            Body::Bytes(bytes) => send.write_all(&bytes).await?,
+            Body::Bytes(bytes) => timeout(SEND_STALL, send.write_all(&bytes)).await??,
             Body::Piece(mut file, mut left) => {
                 while left > 0 {
                     let block = left.min(BLOCK as u64) as usize;
@@ -183,13 +192,13 @@ impl Node {
                     .await??;
                     file = returned;
                     left -= block as u64;
-                    send.write_all(&data).await?;
+                    timeout(SEND_STALL, send.write_all(&data)).await??;
                 }
             }
         }
         send.finish()?;
         // Keep the permit until the peer has the data, so queued bodies stay bounded.
-        let _ = send.stopped().await;
+        let _ = timeout(SEND_STALL, send.stopped()).await;
         Ok(())
     }
 }

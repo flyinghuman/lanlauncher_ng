@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import tempfile
 import time
@@ -413,6 +414,14 @@ class ApiServerTests(unittest.TestCase):
         self.thread = Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         time.sleep(0.05)
+
+    def test_an_oversized_request_body_is_refused_unread(self) -> None:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        self.addCleanup(connection.close)
+        connection.putrequest("POST", "/settings")
+        connection.putheader("Content-Length", str(10**10))
+        connection.endheaders()
+        self.assertEqual(connection.getresponse().status, 413)
 
     def tearDown(self) -> None:
         self.party_hub.close()

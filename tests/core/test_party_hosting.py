@@ -139,6 +139,24 @@ class HostingTests(unittest.TestCase):
     def _events(self, bus: PartyEventBus, event_type: str) -> list:
         return [event for event in bus.wait(0, 0) if event.type == event_type]
 
+    def test_a_failed_new_registration_is_tried_again_on_the_same_listener(self) -> None:
+        self.act(self.host, "arcfall.create")
+        listener = self.host.listener()
+        working, self.host._server_action = self.host._server_action, lambda _name, _payload: {"ok": False}  # noqa: SLF001
+        self.host._reregister()  # noqa: SLF001
+        self.assertEqual(self.host.status()["state"], "unreachable")
+        self.host._server_action = working  # noqa: SLF001
+        self.host._retry_at = 0.0  # noqa: SLF001
+        self.assertTrue(self.host._ensure_hosting())  # noqa: SLF001
+        self.assertIs(self.host.listener(), listener)
+
+    def test_a_room_that_is_still_being_set_up_survives_another_create(self) -> None:
+        room = self.server_rooms._new_engine("half-made")  # noqa: SLF001
+        room.update(variant="", host="Dan", creating=True)
+        self.server_rooms._rooms["half-made"] = room  # noqa: SLF001
+        self.assertTrue(self._server_call(PLAYER_ID)("arcfall.create", {})["ok"])
+        self.assertIn("half-made", self.server_rooms.room_ids())
+
     def test_the_host_runs_the_game_and_players_reach_it_directly(self) -> None:
         created = self.act(self.host, "arcfall.create")
         self.assertTrue(created["ok"], created)

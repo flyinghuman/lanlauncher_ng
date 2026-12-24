@@ -1,5 +1,6 @@
 param(
     [string]$PythonVersion = "",
+    [string]$ArchiveSha256 = "",
     [switch]$LatestStable,
     [string]$ManifestPath = "tools/manifest.json",
     [string]$RuntimeBuilderPath = "tools/scripts/build-runtime-venv.ps1"
@@ -134,7 +135,10 @@ if (-not (Test-Path $resolvedBuilder)) {
 $targetVersion = Resolve-TargetPythonVersion -RequestedVersion $PythonVersion -UseLatestStable:$LatestStable -ManifestFile $resolvedManifest
 Write-Host "Updating bundled Windows Python runtime to $targetVersion ..."
 
-& powershell -ExecutionPolicy Bypass -File $resolvedBuilder -PythonVersion $targetVersion
+$builderArguments = @("-PythonVersion", $targetVersion)
+# Windows PowerShell drops an empty argument, so it is only passed when given.
+if ($ArchiveSha256) { $builderArguments += @("-ArchiveSha256", $ArchiveSha256) }
+& powershell -ExecutionPolicy Bypass -File $resolvedBuilder @builderArguments
 if ($LASTEXITCODE -ne 0) {
     throw "Bundled Python runtime build failed with exit code $LASTEXITCODE"
 }

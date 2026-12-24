@@ -1838,6 +1838,19 @@ class ResilioProviderTests(unittest.TestCase):
             startup_retry_seconds=0.1,
         )
 
+    def test_folder_paths_are_encoded_in_api_requests(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            provider = self._provider(Path(tmp))
+            with (
+                patch("src.core.sync.resilio_provider.urlopen", side_effect=OSError("refused")) as opened,
+                patch("src.core.sync.resilio_provider.time.sleep"),
+                patch.object(provider, "_fail_if_api_closed"),
+                self.assertRaises(RuntimeError),
+            ):
+                provider._request_api_raw("add_folder", [("dir", "D:\\Games & Co #1")])  # noqa: SLF001
+            url = opened.call_args.args[0].full_url
+            self.assertIn("dir=D%3A%5CGames+%26+Co+%231", url)
+
     def test_share_secrets_never_reach_errors_or_logs(self) -> None:
         secret = "BSECRETSECRETSECRETSECRET1234567"
         with tempfile.TemporaryDirectory() as tmp:

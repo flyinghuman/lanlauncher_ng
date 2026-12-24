@@ -318,7 +318,7 @@ function Write-Step([string]$key) {
 function Invoke-ElevatedSelf {
     $window = $env:LLNG_UPDATER_EXE
     if (-not ($window -and (Test-Path -LiteralPath $window))) {
-        $process = Start-Process -FilePath "powershell" -ArgumentList (Get-ElevatedArgumentLine) -Verb RunAs -Wait -PassThru -WindowStyle Hidden
+        $process = Start-Process -FilePath (Join-Path $PSHOME "powershell.exe") -ArgumentList (Get-ElevatedArgumentLine) -Verb RunAs -Wait -PassThru -WindowStyle Hidden
         return [int]$process.ExitCode
     }
     # The update window program asks for the administrator approval, so Windows names
@@ -479,9 +479,19 @@ function Expand-PayloadToStaging([string]$sourcePayload, [string]$targetStagingD
         return Resolve-StagedRoot (Join-Path $extractRoot "content")
     }
 
+    # What gets unpacked is a copy whose checksum was checked again: the downloaded file
+    # lies where the user can still replace it while this runs elevated.
+    $package = Join-Path $targetStagingDir (Split-Path -Path $sourcePayload -Leaf)
+    Copy-Item -LiteralPath $sourcePayload -Destination $package -Force
+    if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ne $PayloadSha256) {
+        throw "payload changed during the update"
+    }
+    $sourcePayload = $package
+
     $lower = $sourcePayload.ToLowerInvariant()
     if ($lower.EndsWith(".zip")) {
         Expand-Archive -Path $sourcePayload -DestinationPath $extractRoot -Force
+        Remove-Item -LiteralPath $sourcePayload -Force
         return Resolve-StagedRoot $extractRoot
     }
     if ($lower.EndsWith(".tar") -or $lower.EndsWith(".tar.gz") -or $lower.EndsWith(".tgz")) {
@@ -493,6 +503,7 @@ function Expand-PayloadToStaging([string]$sourcePayload, [string]$targetStagingD
         if ($LASTEXITCODE -ne 0) {
             throw "tar extraction failed with code $LASTEXITCODE"
         }
+        Remove-Item -LiteralPath $sourcePayload -Force
         return Resolve-StagedRoot $extractRoot
     }
     throw "unsupported payload format for directory_swap: $sourcePayload"

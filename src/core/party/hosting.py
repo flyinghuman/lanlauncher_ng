@@ -99,7 +99,7 @@ def _parse_ticket(key: bytes | None, ticket: object, *, host: str, now: float) -
         if not hmac.compare_digest(mac, _mac(key, body)):
             return None
         data = json.loads(_unb64(body).decode("utf-8"))
-    except (ValueError, UnicodeError):
+    except (ValueError, UnicodeError, TypeError):  # TypeError: a non-ASCII signature
         return None
     if not isinstance(data, dict) or data.get("h") != host or type(data.get("x")) is not int or data["x"] <= now:
         return None
@@ -776,19 +776,22 @@ class GameHosting:
                 return True
             if self._clock() < self._retry_at:
                 return False
-            key = secrets.token_bytes(32)
-            try:
-                listener = self._server_factory(
-                    self.service, host=self._listen_host, port=self._listen_port, games_only=True,
-                    hello=lambda nonce: {"ok": True, "message": "ok", "proof": hello_proof(self._key, nonce)}
-                    if self._key else {"ok": False, "message": "party_game_host_gone"},
-                )
-                listener.start()
-            except OSError as exc:
-                logging.getLogger(__name__).info("party_game_host_listen_failed error=%s", exc)
-                self._state, self._retry_at = "port_busy", self._clock() + REGISTER_RETRY_SECONDS
-                return False
-            self._key, self._listener = key, listener
+            # A listener whose registration failed stays for the running games; only register again.
+            fresh = self._listener is None
+            if fresh:
+                key = secrets.token_bytes(32)
+                try:
+                    listener = self._server_factory(
+                        self.service, host=self._listen_host, port=self._listen_port, games_only=True,
+                        hello=lambda nonce: {"ok": True, "message": "ok", "proof": hello_proof(self._key, nonce)}
+                        if self._key else {"ok": False, "message": "party_game_host_gone"},
+                    )
+                    listener.start()
+                except OSError as exc:
+                    logging.getLogger(__name__).info("party_game_host_listen_failed error=%s", exc)
+                    self._state, self._retry_at = "port_busy", self._clock() + REGISTER_RETRY_SECONDS
+                    return False
+                self._key, self._listener = key, listener
         result = self._register()
         with self._lock:
             if result.get("ok"):
@@ -797,7 +800,8 @@ class GameHosting:
                 return True
             self._state = "unreachable" if result.get("message") == "party_game_host_unreachable" else "idle"
             self._retry_at = self._clock() + REGISTER_RETRY_SECONDS
-        self._stop_listener()
+        if fresh:
+            self._stop_listener()
         return False
 
     def _register(self) -> dict:

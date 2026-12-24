@@ -13,6 +13,30 @@ if [[ "$(id -u)" -ne 0 ]]; then
   exit 1
 fi
 
+# Only an install folder is removed: PREFIX comes from the environment.
+PREFIX="$(realpath -m -- "$PREFIX")"
+case "$PREFIX" in
+  /|/bin|/boot|/dev|/etc|/home|/lib|/lib64|/opt|/proc|/root|/sbin|/srv|/sys|/tmp|/usr|/usr/local|/var)
+    echo "Refusing to remove $PREFIX." >&2
+    exit 1
+    ;;
+esac
+if [[ -e "$PREFIX" && ! -e "$PREFIX/run.sh" ]]; then
+  echo "$PREFIX is not a LANLauncherNG folder (no run.sh)." >&2
+  exit 1
+fi
+
+# The headless service and its update units would otherwise keep running against the removed folder.
+if [[ -e /etc/systemd/system/llng-headless.service ]] && command -v systemctl >/dev/null 2>&1; then
+  if grep -qF "$PREFIX/" /etc/systemd/system/llng-headless.service; then
+    for unit in llng-headless-update.path llng-headless-update.service llng-headless.service; do
+      systemctl disable --now "$unit" >/dev/null 2>&1 || true
+      rm -f "/etc/systemd/system/$unit"
+    done
+    systemctl daemon-reload || true
+  fi
+fi
+
 rm -f "$BIN_LINK"
 rm -f "$DESKTOP_FILE"
 rm -f "$PIXMAP_ICON"

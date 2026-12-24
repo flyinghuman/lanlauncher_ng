@@ -190,3 +190,4 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-600 Show which of DNS, DHCP and image boot are active; a DHCP conflict affects only DHCP and image boot; optional forced DHCP.
 - [x] LLNG-601 Windows: remove the Stop App button in the native window; closing it hides to the tray.
 - [x] LLNG-602 Windows: Quit in the tray installs a waiting update.
+- [x] LLNG-603 Full code review of the tracked code and fixes for its findings.

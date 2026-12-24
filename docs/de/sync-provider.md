@@ -99,7 +99,7 @@ Zu den Admin-Rechten gehören:
 
 Admins finden die Grenzen der Dateiablage und die Geräteliste unter **Einstellungen → LAN-Server → LAN-Party-Admin**; der Server-Rechner hat die Geräteliste an derselben Stelle. Ein gesperrtes Gerät wird sofort von der gesamten LAN-Party getrennt und verliert seine Admin-Rechte. Erneutes Koppeln hebt die Sperre nicht auf; **Entsperren** stellt den Zugang innerhalb einer Minute ohne Koppeln wieder her. Die Sperre betrifft nur die LAN-Party, nicht die Spielsynchronisation, auf die das Gerät bereits Zugriff hat.
 
-Nur der Server-Rechner kann die Passwörter ändern und den Ordner der Dateiablage festlegen. Admins können weder den Server noch sich gegenseitig stummschalten oder sperren. Nach 5 Fehlversuchen ist ein Gerät 5 Minuten gesperrt. Der Server speichert nur einen gesalzenen Hash, das Passwort geht aber wie die übrige Party-Verbindung unverschlüsselt über das LAN; verwende daher kein wichtiges Passwort.
+Nur der Server-Rechner kann die Passwörter ändern und den Ordner der Dateiablage festlegen. Admins können weder den Server noch sich gegenseitig stummschalten oder sperren. Nach 5 Fehlversuchen ist ein Gerät 5 Minuten gesperrt; nach 30 Fehlversuchen aller Geräte zusammen ist die Admin-Anmeldung für alle 5 Minuten gesperrt. Der Server speichert nur einen gesalzenen Hash, das Passwort geht aber wie die übrige Party-Verbindung unverschlüsselt über das LAN; verwende daher kein wichtiges Passwort.
 
 Solange die Party-Verbindung aktiv ist, erscheint unten rechts auf jedem Tab das Panel **LAN-Party**. Ein Klick auf die Titelleiste klappt es auf oder zu; LLNG merkt sich die Wahl. Eingeklappt zeigt die Leiste, wie viele Teilnehmer online sind und wie viele Chat-Nachrichten ungelesen sind.
 

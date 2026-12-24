@@ -23,6 +23,7 @@ from src.core.party.service import PartyService
 PASSWORD_MIN_LENGTH = 6
 PASSWORD_MAX_LENGTH = 64
 LOGIN_MAX_FAILURES = 5
+LOGIN_MAX_FAILURES_TOTAL = 30
 LOGIN_LOCKOUT_SECONDS = 300
 
 
@@ -41,6 +42,7 @@ class PartyAdmin:
         self._storage = state_dir / "party-admin.json" if state_dir is not None else None
         self._lock = threading.RLock()
         self._failures: dict[str, tuple[int, float]] = {}
+        self._total_failures: tuple[int, float] = (0, 0.0)
         # No default password: these rights delete other people's data.
         self._password: dict | None = None
         self._admins: set[str] = set()
@@ -138,7 +140,11 @@ class PartyAdmin:
             failures, first = self._failures.get(client.client_id, (0, now))
             if now - first >= LOGIN_LOCKOUT_SECONDS:
                 failures, first = 0, now
-            if failures >= LOGIN_MAX_FAILURES:
+            # Pairing again gives a new client id, so the failures of all of them count as well.
+            total, total_first = self._total_failures
+            if now - total_first >= LOGIN_LOCKOUT_SECONDS:
+                total, total_first = 0, now
+            if failures >= LOGIN_MAX_FAILURES or total >= LOGIN_MAX_FAILURES_TOTAL:
                 return {"ok": False, "message": "party_admin_login_locked"}
             if (
                 not isinstance(password, str)
@@ -146,6 +152,7 @@ class PartyAdmin:
                 or not verify_password(password, self._password)
             ):
                 self._failures[client.client_id] = (failures + 1, first)
+                self._total_failures = (total + 1, total_first)
                 return {"ok": False, "message": "party_admin_password_wrong"}
             self._failures.pop(client.client_id, None)
             if not client.admin:
@@ -187,6 +194,7 @@ class PartyAdmin:
             if not client.admin:
                 self._admins.add(client.client_id)  # whoever changes it stays logged in
             self._failures.clear()
+            self._total_failures = (0, 0.0)
             self._save_locked()
         self._announce()
         return self._public_state(client)

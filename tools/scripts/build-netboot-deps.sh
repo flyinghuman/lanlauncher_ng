@@ -5,6 +5,7 @@
 set -euo pipefail
 
 DNSMASQ_VERSION="2.91"
+DNSMASQ_SHA256="2d26a048df452b3cfa7ba05efbbcdb19b12fe7a0388761eb5d00938624bd76c8"
 IPXE_TAG="v2.0.0"
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
@@ -14,6 +15,7 @@ set -euo pipefail
 apk add --no-cache git build-base perl xz-dev mtools bash coreutils linux-headers >/dev/null
 cd /tmp
 wget -q https://thekelleys.org.uk/dnsmasq/dnsmasq-$DNSMASQ_VERSION.tar.gz
+echo "$DNSMASQ_SHA256  dnsmasq-$DNSMASQ_VERSION.tar.gz" | sha256sum -c -
 tar xf dnsmasq-$DNSMASQ_VERSION.tar.gz
 # dnsmasq is built without DBus, IDN, conntrack and Lua; static against musl so it runs on any Linux.
 make -C dnsmasq-$DNSMASQ_VERSION LDFLAGS=-static CFLAGS="-O2 -ffile-prefix-map=/tmp=/src" COPTS="" -j"\$(nproc)" >/dev/null

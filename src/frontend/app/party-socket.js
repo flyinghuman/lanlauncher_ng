@@ -25,6 +25,7 @@
       try {
         socket = new WebSocketImpl(target);
       } catch (_error) {
+        state.failures += 1;
         scheduleRetry();
         return;
       }

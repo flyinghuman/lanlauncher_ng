@@ -84,19 +84,31 @@ if [ ! -f "$MANIFEST_PATH" ]; then
   echo "[updater] manifest missing: $MANIFEST_PATH"
   exit 3
 fi
-if [ ! -e "$PAYLOAD_PATH" ]; then
-  echo "[updater] payload missing: $PAYLOAD_PATH"
+if [ ! -f "$PAYLOAD_PATH" ]; then
+  echo "[updater] payload missing or not a file: $PAYLOAD_PATH"
   exit 4
 fi
-
-if command -v sha256sum >/dev/null 2>&1; then
-  ACTUAL_SHA256="$(sha256sum "$PAYLOAD_PATH" | awk '{print $1}')"
-elif command -v shasum >/dev/null 2>&1; then
-  ACTUAL_SHA256="$(shasum -a 256 "$PAYLOAD_PATH" | awk '{print $1}')"
-else
-  echo "[updater] no sha256 tool available"
-  exit 5
+CHECKSUM_VALID="1"
+case "$PAYLOAD_SHA256" in
+  *[!0-9a-f]*|"") CHECKSUM_VALID="0" ;;
+esac
+if [ "$CHECKSUM_VALID" != "1" ] || [ "${#PAYLOAD_SHA256}" -ne 64 ]; then
+  echo "[updater] no valid payload checksum given"
+  exit 6
 fi
+
+file_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    echo "[updater] no sha256 tool available" >&2
+    return 5
+  fi
+}
+
+ACTUAL_SHA256="$(file_sha256 "$PAYLOAD_PATH")" || exit 5
 if [ "$ACTUAL_SHA256" != "$PAYLOAD_SHA256" ]; then
   echo "[updater] payload checksum mismatch expected=$PAYLOAD_SHA256 actual=$ACTUAL_SHA256"
   exit 6
@@ -126,7 +138,10 @@ write_journal() {
   STATUS="$2"
   DETAIL="$3"
   NOW_UTC="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-  cat > "$JOURNAL_PATH" <<EOF
+  # Written beside the file and moved over it: as root, a link planted there is replaced, not followed.
+  JOURNAL_TMP="${JOURNAL_DIR}/.journal.$$"
+  rm -f "$JOURNAL_TMP"
+  cat > "$JOURNAL_TMP" <<EOF
 {
   "platform": "linux",
   "session_id": "$SESSION_ID",
@@ -148,7 +163,13 @@ write_journal() {
   "timestamp_utc": "$NOW_UTC"
 }
 EOF
-  cp "$JOURNAL_PATH" "$JOURNAL_SESSION_PATH"
+  chmod 644 "$JOURNAL_TMP"
+  mv -f "$JOURNAL_TMP" "$JOURNAL_PATH"
+  JOURNAL_TMP="${JOURNAL_DIR}/.journal.$$"
+  rm -f "$JOURNAL_TMP"
+  cp "$JOURNAL_PATH" "$JOURNAL_TMP"
+  chmod 644 "$JOURNAL_TMP"
+  mv -f "$JOURNAL_TMP" "$JOURNAL_SESSION_PATH"
 }
 
 resolve_target_path() {
@@ -364,19 +385,22 @@ extract_payload_to_staging() {
   EXTRACT_ROOT="${STAGING_DIR}/payload"
   mkdir -p "$EXTRACT_ROOT"
 
-  if [ -d "$PAYLOAD_PATH" ]; then
-    cp -R "$PAYLOAD_PATH" "${EXTRACT_ROOT}/content"
-    resolve_staged_root "${EXTRACT_ROOT}/content"
-    return
+  # What gets unpacked is a copy whose checksum was checked again: the downloaded file
+  # lies where the user can still replace it while this runs with root rights.
+  PACKAGE="${STAGING_DIR}/$(basename "$PAYLOAD_PATH")"
+  cp "$PAYLOAD_PATH" "$PACKAGE"
+  if [ "$(file_sha256 "$PACKAGE")" != "$PAYLOAD_SHA256" ]; then
+    echo "[updater] payload changed during the update" >&2
+    exit 6
   fi
 
-  case "$PAYLOAD_PATH" in
+  case "$PACKAGE" in
     *.zip)
       if command -v unzip >/dev/null 2>&1; then
-        unzip -q "$PAYLOAD_PATH" -d "$EXTRACT_ROOT"
+        unzip -q "$PACKAGE" -d "$EXTRACT_ROOT"
       elif command -v python3 >/dev/null 2>&1; then
         # A minimal server has no unzip (LLNG-586). Keep the executable bits.
-        python3 -I - "$PAYLOAD_PATH" "$EXTRACT_ROOT" >&2 <<'PY'
+        python3 -I - "$PACKAGE" "$EXTRACT_ROOT" >&2 <<'PY'
 import os, sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as package:
     for entry in package.infolist():
@@ -394,13 +418,14 @@ PY
         echo "[updater] tar not available"
         exit 14
       fi
-      tar -xf "$PAYLOAD_PATH" -C "$EXTRACT_ROOT"
+      tar -xf "$PACKAGE" -C "$EXTRACT_ROOT"
       ;;
     *)
       echo "[updater] unsupported payload format for directory_swap: $PAYLOAD_PATH"
       exit 15
       ;;
   esac
+  rm -f "$PACKAGE"
   # A system-wide installation must not be writable for everybody, however the package was built.
   if [ "$(id -u)" -eq 0 ]; then
     chmod -R go-w "$EXTRACT_ROOT"
@@ -438,7 +463,8 @@ post_update_health_ok() {
 prune_backup_history() {
   KEEP_SESSION="$1"
   KEPT="0"
-  for DIR in $(ls -1dt "$BACKUP_ROOT"/* 2>/dev/null || true); do
+  # Line by line: a folder name or path with blanks must never reach "rm -rf" in pieces.
+  ls -1dt "$BACKUP_ROOT"/* 2>/dev/null | while IFS= read -r DIR; do
     [ -d "$DIR" ] || continue
     HAS_CURRENT="0"
     [ -d "$DIR/current" ] && HAS_CURRENT="1"

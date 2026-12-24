@@ -300,6 +300,9 @@ class PartyLanServer:
                     # directly; each one carries that player's ticket.
                     player = client
                     if message.get("token") is not None:
+                        # Nobody else may act under another ticket over their own connection.
+                        if not relay:
+                            return {"ok": False, "message": "party_unauthorized", "unauthorized": True}
                         player = service.registry.authenticate(message.get("token"))
                         if player is None:
                             return {"ok": False, "message": "party_unauthorized", "unauthorized": True}

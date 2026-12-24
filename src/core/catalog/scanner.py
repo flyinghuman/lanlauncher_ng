@@ -73,7 +73,7 @@ class InstallStateScanner:
             raw = ini_path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             return ""
-        parser = ConfigParser()
+        parser = ConfigParser(interpolation=None)  # a '%' in a version is text
         try:
             parser.read_string(raw)
         except ConfigParserError:

@@ -501,6 +501,8 @@ class PartyRelay:
                 event_type = value
             elif field == "data":
                 data_lines.append(value)
+                if sum(map(len, data_lines)) > _MAX_LINE_BYTES:
+                    raise ValueError("party_event_line_too_long")
 
     def _dispatch(self, event_id: str, event_type: str, raw_data: str) -> None:
         try:

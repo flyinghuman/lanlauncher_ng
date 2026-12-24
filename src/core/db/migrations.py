@@ -236,12 +236,19 @@ def apply_migrations(conn: sqlite3.Connection) -> int:
 
     for version in range(current + 1, SCHEMA_VERSION + 1):
         statements = MIGRATION_SQL.get(version, [])
-        with conn:
+        # An explicit transaction: sqlite3 opens none for DDL, and a half applied step could never run again.
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        try:
             for sql in statements:
                 conn.execute(sql)
             conn.execute(
                 "INSERT INTO schema_migrations(version, applied_at) VALUES (?, datetime('now'))",
                 (version,),
             )
+        except BaseException:
+            conn.rollback()
+            raise
+        conn.commit()
 
     return SCHEMA_VERSION

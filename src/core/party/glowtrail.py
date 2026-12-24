@@ -217,8 +217,9 @@ class PartyGlowtrail:
             if len(game["players"]) < 2:
                 return {"ok": False, "message": "party_glowtrail_too_few"}
             self._begin_locked(game)
+            round_id, heat = game["id"], game["heat"]  # a reset may follow at once
         self._changed()
-        self._start_loop(lambda: self._run(game["id"], game["heat"]))
+        self._start_loop(lambda: self._run(round_id, heat))
         return {"ok": True, "message": "ok"}
 
     def _rematch(self, client: PartyClient, payload: dict) -> dict:
@@ -239,8 +240,9 @@ class PartyGlowtrail:
                 for player in game["players"].values():
                     player["wins"] = 0
             self._begin_locked(game)
+            round_id, heat = game["id"], game["heat"]  # a reset may follow at once
         self._changed()
-        self._start_loop(lambda: self._run(game["id"], game["heat"]))
+        self._start_loop(lambda: self._run(round_id, heat))
         return {"ok": True, "message": "ok"}
 
     def _begin_locked(self, game: dict) -> None:
