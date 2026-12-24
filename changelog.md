@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.064
+
+### 2026-12-24
+
+- LLNG-611: While a game is being unpacked it is no longer marked as installed by the library scan, which showed **Installed: -** before the version was written.
+
 ## 0.8.063
 
 ### 2026-12-24

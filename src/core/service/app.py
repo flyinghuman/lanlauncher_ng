@@ -9450,6 +9450,7 @@ class Application(ShareGamesMixin):
         self._state.scanner = InstallStateScanner(
             self._state.repository,
             library_path=effective_library_path,
+            install_running=self._install_running,
         )
         self._state.game_manager = GameLifecycleManager(
             repo=self._state.repository,

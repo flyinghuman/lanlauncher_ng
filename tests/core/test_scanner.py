@@ -45,6 +45,25 @@ class InstallScannerTests(unittest.TestCase):
             self.assertEqual(second.scanned, 0)
             db.connection.close()
 
+    def test_a_running_installation_is_left_alone_and_a_dead_one_recovers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            library = Path(tmp) / "library"
+            (library / "g1" / "local").mkdir(parents=True)
+            (library / "g1" / "game_start.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+            db = open_database(str(Path(tmp) / "app.db"))
+            with db.connection:
+                db.connection.execute("INSERT INTO game_catalog(id, title_en, title_de, key) VALUES ('g1', 'G1', 'G1', 'K1')")
+            repo = CatalogRepository(db.connection)
+            repo.set_install_state("g1", "installing", "")
+            running = {"g1"}
+            scanner = InstallStateScanner(repo, str(library), install_running=lambda game_id: game_id in running)
+            scanner.scan(force=True)
+            self.assertEqual(repo.current_install_state("g1"), "installing")
+            running.clear()  # ended or the launcher was restarted
+            scanner.scan(force=True)
+            self.assertEqual(repo.current_install_state("g1"), "installed")
+            db.connection.close()
+
     def test_scanner_library_path_can_be_updated(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

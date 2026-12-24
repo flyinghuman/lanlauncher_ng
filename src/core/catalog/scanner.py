@@ -7,6 +7,7 @@ from configparser import ConfigParser
 from configparser import Error as ConfigParserError
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 from src.core.catalog.repository import CatalogRepository
 
@@ -24,11 +25,13 @@ class InstallStateScanner:
         repo: CatalogRepository,
         library_path: str,
         ttl_seconds: int = 30,
+        install_running: Callable[[str], bool] | None = None,
     ):
         self._repo = repo
         self._library = Path(library_path)
         self._ttl_seconds = ttl_seconds
         self._last_scan_at = 0.0
+        self._install_running = install_running
 
     def set_library_path(self, library_path: str) -> None:
         # Settings updates can move the library root without restarting the service.
@@ -101,6 +104,11 @@ class InstallStateScanner:
         missing = 0
 
         for game_id in game_ids:
+            # While it is unpacked, folder and start script can already be there but the version
+            # is not written yet: the running installation sets the state itself (LLNG-611).
+            if self._install_running is not None and self._install_running(game_id):
+                missing += 1
+                continue
             current_state = self._repo.current_install_state(game_id)
             if self._is_installed(game_id):
                 self._repo.set_install_state(
