@@ -195,5 +195,7 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-606 Library folder change: provider folders synced in the new folder, games used as they are and added on request, one folder per LLNG Share channel, sync again with each game's program.
 - [x] LLNG-607 One installation per game at a time: no second one from the watchdog or a second click, the tile switches to installing at once, honest label for downloads nothing installs, LLNG Share waits for the archive file.
 - [x] LLNG-608 Top bar traffic readout shows disk activity next to download and upload.
+- [x] LLNG-611 After deleting a game its tile and details update at once; the detail view never shows another game's installed version.
+- [x] LLNG-610 Minigame Space Engineer: cooperative 3D colony building on a low-gravity planet with split part types, generated buildings, economy, seasons, shield, upgrades and bots.
 - [x] LLNG-609 Resilio is asked once per status round: shared folder list, missing activity endpoint remembered.
 - [x] LLNG-605 LAN fee as tally item, LAN expenses, cash box entries for others, editing of tallies, payments and food orders.

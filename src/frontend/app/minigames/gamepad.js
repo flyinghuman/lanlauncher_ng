@@ -21,6 +21,11 @@
       move: ["left", "right", "up", "down"], repeat: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
       buttons: { 0: " ", 2: "1", 3: "2", 1: "3", 4: "4", 5: "5", ...PAUSE }, shiftButtons: [6],
     },
+    // Left stick flies (WASD), A up, B down, X sets, Y turns, LB/RB look around, the triggers take parts.
+    colony: {
+      move: ["left", "right", "up", "down"], moveKeys: { left: "a", right: "d", up: "w", down: "s" },
+      buttons: { 0: " ", 1: "Shift", 2: "e", 3: "r", 4: "ArrowLeft", 5: "ArrowRight", 6: "1", 7: "2", 8: "x", ...PAUSE },
+    },
     swarmwatch: { move: ["left", "right", "up", "down"], buttons: { 0: " ", 2: "1", 3: "2", 1: "3", ...PAUSE }, aim: true, fire: [5, 7] },
     bulwark: {
       move: ["left", "right", "up", "down"], buttons: { 0: " ", 2: "q", 3: "v", 1: "r", 8: "7", 4: "tool", ...PAUSE },
@@ -44,7 +49,7 @@
   function intents(profile, axes, pressed) {
     const dirs = directions(axes, pressed);
     const keys = new Set();
-    for (const name of profile.move || []) if (dirs[name]) keys.add(ARROWS[name]);
+    for (const name of profile.move || []) if (dirs[name]) keys.add((profile.moveKeys || ARROWS)[name]);
     for (const [index, key] of Object.entries(profile.buttons || {})) if (pressed[index] && key !== "tool") keys.add(key);
     const aimX = (axes && axes[2]) || 0;
     const aimY = (axes && axes[3]) || 0;

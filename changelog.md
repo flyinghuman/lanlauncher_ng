@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.063
+
+### 2026-12-24
+
+- LLNG-611: A deleted game's tile and details change at once, also while a sync had been running; the installed version of another game no longer appears in the detail view.
+- LLNG-610: New minigame Space Engineer: build a colony on a distant planet together in 3D. Everybody holds different part types; buildings are generated anew, supply the colony with water, air, food, material and power, can be upgraded, and grow it to a million residents. Bots help small crews.
+
 ## 0.8.062
 
 ### 2026-12-24

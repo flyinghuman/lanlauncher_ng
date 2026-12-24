@@ -30,7 +30,10 @@
     return pick;
   }
 
-  const api = { TICK_MS, MIN_AGE_MS, isBusy, next };
+  // An answer asked for before the game's data was removed still describes the old data.
+  const outdated = (forgottenAt, id, askedAt) => forgottenAt.has(id) && askedAt <= forgottenAt.get(id);
+
+  const api = { TICK_MS, MIN_AGE_MS, isBusy, next, outdated };
   if (typeof module === "object" && module.exports) module.exports = api;
   else window.LLNGTilePoll = api;
 })();

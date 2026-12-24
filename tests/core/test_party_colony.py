@@ -1,0 +1,229 @@
+"""Space Engineer: blueprints, crew, building rules, economy and bots (LLNG-610)."""
+
+from __future__ import annotations
+
+import random
+import tempfile
+import unittest
+from pathlib import Path
+
+from src.core.party import colony_rules as R
+from src.core.party.events import PartyEventBus
+from src.core.party.colony import ColonyStore, PartyColony
+from src.core.party.identity import PartyClient
+
+
+class _Bus:
+    closed = False
+
+    def __init__(self) -> None:
+        self.events: list[tuple[str, dict]] = []
+
+    def publish(self, event_type, data=None, **_kwargs):
+        self.events.append((event_type, data or {}))
+
+
+class _Service:
+    def __init__(self) -> None:
+        self.game_bus = _Bus()
+        self.actions = {}
+
+    def register_game_action(self, name, handler, **_kwargs):
+        self.actions[name] = handler
+
+    def add_offline_listener(self, listener):
+        self.offline = listener
+
+    def is_manager(self, _client):
+        return False
+
+
+def _client(name: str) -> PartyClient:
+    return PartyClient(client_id=name, nickname=name)
+
+
+class BlueprintTests(unittest.TestCase):
+    def test_every_blueprint_can_be_built_in_support_order(self) -> None:
+        for seed in range(60):
+            for building in R.BUILDING_KINDS:
+                parts = R.blueprint(building, seed)
+                for level in range(2, 5):
+                    parts = R.extension(parts, building, level, seed)
+                pending = list(parts)
+                while pending:
+                    ready = [part for part in pending if R.placeable(parts, part)]
+                    self.assertTrue(ready, (building, seed))
+                    for part in ready:
+                        part["done"] = True
+                    pending = [part for part in pending if not part["done"]]
+                places = {(p["x"], p["y"], p["z"]) for p in parts}
+                self.assertEqual(len(places), len(parts), (building, seed))
+
+    def test_part_types_are_shared_out(self) -> None:
+        for count in range(2, R.MAX_PLAYERS + 1):
+            hands = R.deal([str(i) for i in range(count)])
+            self.assertEqual(sorted(sum(hands.values(), [])), sorted(R.KINDS))
+            self.assertTrue(all(len(hand) < len(R.KINDS) for hand in hands.values()))
+
+
+class EconomyTests(unittest.TestCase):
+    def test_the_colony_recovers_from_nothing_in_winter(self) -> None:
+        colony = R.new_colony(1)
+        colony["time"] = R.SEASON_SECONDS
+        colony["stock"] = {name: 0.0 for name in colony["stock"]}
+        for _ in range(200):
+            report = R.step_economy(colony, 1.0)
+        self.assertGreater(colony["stock"]["iron"], 100)
+        self.assertGreaterEqual(colony["population"], R.CAPSULE_PEOPLE)
+        self.assertEqual(report["supplied"], 1.0)
+
+    def test_surplus_becomes_hydrogen_and_covers_a_dark_time(self) -> None:
+        colony = R.new_colony(1)
+        for kind in ("solar", "solar", "hydrogen"):
+            colony["buildings"].append({"id": len(colony["buildings"]) + 1, "kind": kind, "level": 1,
+                                        "damaged": False, "project": "", "parts": [], "plot": 0})
+        for _ in range(100):
+            R.step_economy(colony, 1.0)
+        self.assertGreater(colony["stock"]["hydrogen"], 300)
+
+
+class GameTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.now = 100.0
+        self.service = _Service()
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+        self.game = PartyColony(self.service, clock=lambda: self.now, start_loop=lambda _target: None,
+                                rng=random.Random(3), store=ColonyStore(self.folder))
+
+    def act(self, name: str, who: str = "ada", **payload):
+        if self.game._round is not None:
+            payload.setdefault("round", self.game._round["id"])
+        return self.service.actions[f"colony.{name}"](_client(who), payload)
+
+    def begin(self) -> None:
+        self.act("create")
+        self.act("start")
+
+    def players(self):
+        return self.game._round["players"]
+
+    def tick(self) -> None:
+        self.now += 0.1
+        self.game.step(self.game._round["id"], self.game._round["generation"])
+
+    def holder(self, kind: str) -> str:
+        return next(key for key, p in self.players().items() if kind in p["kinds"])
+
+    def test_bots_fill_the_crew_and_give_way_to_people(self) -> None:
+        self.begin()
+        self.assertEqual(sorted(p["bot"] for p in self.players().values()), [False, True, True])
+        self.act("join", "bo")
+        self.act("join", "cy")
+        self.assertFalse(any(p["bot"] for p in self.players().values()))
+        self.act("leave", "bo")
+        self.assertEqual(sum(p["bot"] for p in self.players().values()), 1)
+        self.assertEqual(sorted(sum((p["kinds"] for p in self.players().values()), [])), sorted(R.KINDS))
+
+    def test_the_round_ends_when_no_person_is_left(self) -> None:
+        self.begin()
+        self.service.offline("ada")
+        self.assertEqual(self.game._round["status"], "finished")
+
+    def test_a_part_needs_type_turn_support_and_reach(self) -> None:
+        self.act("create")
+        self.act("join", "bo")
+        self.act("join", "cy")
+        self.act("start")
+        self.assertTrue(self.act("plan", kind="habitat")["ok"])
+        building = self.game._round["colony"]["buildings"][0]
+        roof = next(p for p in building["parts"] if p["kind"] == "roof")
+        who = self.holder("roof")
+        person = self.players()[who]
+        self.assertEqual(self.act("take", who, kind="roof")["message"], "ok")
+
+        def place(part, turn=None):
+            return self.act("place", who, building=building["id"], part=part["id"],
+                            turn=part["turn"] if turn is None else turn)["message"]
+
+        self.assertEqual(place(roof), "party_colony_no_support")
+        for part in building["parts"]:
+            part["done"] = part["id"] < roof["id"]
+        self.assertEqual(place(roof, (roof["turn"] + 1) % 4), "party_colony_wrong_turn")
+        self.assertEqual(place(roof), "party_colony_slot_far")
+        person["x"], person["y"], person["z"] = R.world_position(building["plot"], roof)
+        self.assertEqual(place(roof), "ok")
+        self.assertEqual(person["carry"], "")
+        other = next(kind for kind in R.KINDS if kind not in person["kinds"])
+        self.assertEqual(self.act("take", who, kind=other)["message"], "party_colony_not_your_part")
+
+    def test_a_reported_position_cannot_jump(self) -> None:
+        self.begin()
+        self.act("input", x=0, y=1, z=0, seq=1)
+        self.now += 0.1
+        self.act("input", x=100, y=1, z=0, seq=2)
+        self.assertLess(self.players()["ada"]["x"], 10)
+
+    def test_pause_freezes_the_colony(self) -> None:
+        self.begin()
+        self.act("pause", paused=True)
+        before = self.game._round["colony"]["time"]
+        for _ in range(30):
+            self.tick()
+        self.assertEqual(self.game._round["colony"]["time"], before)
+
+    def test_bots_build_their_share_and_the_colony_is_saved(self) -> None:
+        self.begin()
+        self.act("plan", kind="solar")
+        building = self.game._round["colony"]["buildings"][0]
+        mine = self.players()["ada"]["kinds"]
+        for _ in range(3000):
+            self.tick()
+            for part in building["parts"]:
+                if part["kind"] in mine and R.placeable(building["parts"], part):
+                    part["done"] = True
+            if building["level"] or all(p["done"] for p in building["parts"]):
+                break
+        self.assertTrue(all(p["done"] for p in building["parts"]))
+        self.act("stop")
+        saved = ColonyStore(self.folder).load("ada")
+        self.assertEqual(saved["buildings"][0]["kind"], "solar")
+
+    def test_a_meteor_only_takes_parts_that_can_be_put_back(self) -> None:
+        colony = R.new_colony(5)
+        for number in range(1, 5):
+            parts = R.blueprint("habitat", number)
+            for part in parts:
+                part["done"] = True
+            colony["buildings"].append({"id": number, "kind": "habitat", "level": 1, "damaged": False,
+                                        "project": "", "parts": parts, "plot": number})
+        hit = R.meteor(colony, 0.0, random.Random(1))
+        self.assertFalse(hit["held"])
+        building = next(b for b in colony["buildings"] if b["id"] == hit["building"])
+        missing = [p for p in building["parts"] if not p["done"]]
+        self.assertTrue(missing)
+        self.assertTrue(all(R.placeable(building["parts"], p) for p in missing))
+
+
+class EventSizeTests(unittest.TestCase):
+    def test_board_events_of_the_largest_colony_fit_the_event_limit(self) -> None:
+        """Every plot used at the highest level: published through the real bus (it refuses big events)."""
+        service = _Service()
+        service.game_bus = PartyEventBus(64)
+        engine = PartyColony(service, start_loop=lambda target: None, store=ColonyStore())
+        client = _client("a")
+        service.actions["colony.create"](client, {})
+        colony = engine._round["colony"]
+        for index in range(R.MAX_BUILDINGS):
+            kind = R.BUILDING_KINDS[index % len(R.BUILDING_KINDS)]
+            parts = R.blueprint(kind, index)
+            for level in range(2, R.MAX_LEVEL + 1):
+                parts = R.extension(parts, kind, level, index)
+            colony["buildings"].append({"id": index + 1, "kind": kind, "level": R.MAX_LEVEL, "plot": index,
+                                        "damaged": True, "project": "repair", "parts": parts})
+        engine._publish_board()
+
+
+if __name__ == "__main__":
+    unittest.main()

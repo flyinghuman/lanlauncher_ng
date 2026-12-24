@@ -26,6 +26,8 @@ from src.core.party.food import PartyFood, sniff_image_type
 from src.core.party.pulseball import PartyPulseball
 from src.core.party.pages import PartyPages
 from src.core.party import techtree
+from src.core.party import colony, colony_rules
+from src.core.party.colony import PartyColony
 from src.core.party.tournament import PartyTournaments
 from src.core.party.events import GAME_BUS_CAPACITY, PartyEventBus
 from src.core.party.files import FILE_ID_PATTERN, PartyFiles, clean_file_name
@@ -77,6 +79,8 @@ GAME_SPECS = (
              {"max_players": arcfall.MAX_PLAYERS}),
     GameSpec("bulwark", lambda view, record, playing: PartyBulwark(view, record_win=record, playing=playing),
              {"max_players": bulwark.MAX_PLAYERS}),
+    GameSpec("colony", lambda view, record, playing: PartyColony(view, record_win=record, playing=playing),
+             {"max_players": colony_rules.MAX_PLAYERS}),
     GameSpec("swarmwatch", lambda view, record, playing: PartySwarmwatch(view, record_win=record, playing=playing),
              {"max_players": swarmwatch.MAX_PLAYERS}),
 )
@@ -175,6 +179,8 @@ class PartyHub:
         self.tournaments = PartyTournaments(self.service, self._state_dir)
         # The upgrade trees of the cooperative minigames live next to the other party data (LLNG-532).
         techtree.configure(self._state_dir)
+        # The saved colonies of Space Engineer (LLNG-610).
+        colony.configure(self._state_dir)
         # Many games of each kind at once (LLNG-392): one engine per room. Rooms that
         # players' machines run are listed and reached through game_hosts (ADR-0005).
         record, playing = self.tournaments.record_game_win, self.activity.set_minigame

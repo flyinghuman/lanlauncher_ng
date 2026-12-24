@@ -7239,6 +7239,7 @@
       if (window.SkidfireUI && window.SkidfirePhysics) add("skidfire", (ctx) => window.SkidfireUI.create(ctx));
       if (window.ArcfallUI) add("arcfall", (ctx) => window.ArcfallUI.create(ctx));
       if (window.BulwarkUI && window.BulwarkCore && window.BulwarkRender && window.GlowtrailGL) add("bulwark", (ctx) => window.BulwarkUI.create(ctx));
+      if (window.ColonyUI && window.ColonyCore && window.GlowtrailGL) add("colony", (ctx) => window.ColonyUI.create(ctx));
       if (window.SwarmwatchUI && window.SwarmwatchCore) add("swarmwatch", (ctx) => window.SwarmwatchUI.create(ctx));
       for (const name of window.CoopGames?.names || []) add(name, (ctx) => window.CoopGames.create(name, ctx));
       if (window.CardsUI) add("cards", (ctx) => window.CardsUI.create(ctx));
@@ -7247,7 +7248,7 @@
   }
 
   function applyMinigamesText() {
-    applyStaticTextList([["tab-minigames-label", "ui.minigames_tab", "Minigames"], ["minigame-tab-bulwark", "ui.bulwark_tab", "Bulwark"], ["minigame-tab-swarmwatch", "ui.swarmwatch_tab", "Swarm Watch"]]);
+    applyStaticTextList([["tab-minigames-label", "ui.minigames_tab", "Minigames"], ["minigame-tab-bulwark", "ui.bulwark_tab", "Bulwark"], ["minigame-tab-swarmwatch", "ui.swarmwatch_tab", "Swarm Watch"], ["minigame-tab-colony", "ui.colony_tab", "Space Engineer"]]);
     window.MinigameFullscreen?.applyText(t);
     for (const game of Object.values(minigameList())) game.applyText();
     renderMinigameBadges();
@@ -12798,6 +12799,7 @@
       if (!response?.result?.ok) {
         throw new Error(response?.result?.message || "delete_failed");
       }
+      forgetGameStatus(gameId);
       if (state.selectedGameId === gameId) {
         state.selectedGameId = "";
         state.selectedGame = null;
@@ -12862,6 +12864,38 @@
   // Between those rounds, only tiles with a running operation are asked, one per tick
   // (tile-poll.js, LLNG-471).
   const tileAskedAt = new Map();
+  const tileForgottenAt = new Map();
+
+  // The game's data was just removed: the tile must not keep its progress until the next poll.
+  // `installed: true` keeps the installation (only the downloaded data went away).
+  function forgetGameStatus(gameId, { installed = false } = {}) {
+    tileForgottenAt.set(gameId, performance.now());
+    const statuses = { ...state.listSyncStatus };
+    delete statuses[gameId];
+    state.listSyncStatus = statuses;
+    for (const item of installed ? [] : state.catalogItems || []) {
+      if (String(item?.id || "") === gameId) {
+        Object.assign(item, { install_state: "missing", sync_state: "missing", installed_version: "", needs_update: false });
+      }
+    }
+    if (state.selectedGameId === gameId && installed) {
+      appliedSyncRequest = ++syncRequest;
+      Object.assign(state.selectedGameSync || {}, { active: false, progress_percent: 0 });
+    } else if (state.selectedGameId === gameId) {
+      appliedSyncRequest = ++syncRequest;
+      state.selectedGameSync = {
+        active: false, progress_percent: 0, install_state: "missing", sync_state: "missing", installed: false,
+        needs_update: false, down_eta: 0, down_speed: 0, upload_speed: 0, down_status: 0, install_console_lines: [],
+      };
+      if (state.selectedGame) Object.assign(state.selectedGame, { install_state: "missing", installed_version: "", needs_update: false });
+    }
+    renderGameList(catalogItemsForRender());
+    if (state.selectedGameId === gameId) {
+      renderDetailMeta();
+      updateDetailBadges();
+      updateDetailActionStates();
+    }
+  }
 
   async function refreshBusyTile() {
     const ids = Array.from(el.gameList.querySelectorAll(".game-card[data-game-id]"), (card) => card.dataset.gameId);
@@ -12871,8 +12905,9 @@
       return;
     }
     tileAskedAt.set(id, now);
+    const askedAt = performance.now();
     const payload = await apiGet(`/catalog/games/${encodeURIComponent(id)}/sync-status`, { timeoutMs: POLL_TIMEOUT_MS });
-    if (!payload?.result) {
+    if (!payload?.result || window.LLNGTilePoll.outdated(tileForgottenAt, id, askedAt)) {
       return;
     }
     state.listSyncStatus = { ...state.listSyncStatus, [id]: listStatusFrom(payload.result) };
@@ -12900,13 +12935,14 @@
         )
         .map((item) => String(item?.id || ""))
         .filter((id) => id.length > 0);
-      const nextStatus = { ...state.listSyncStatus };
+      const fresh = {};
       // One request for many games (chunks keep the URL short and the answer quick); the
       // list used to send one request per game, two at a time (LLNG-414).
       const chunkSize = 40;
       for (let index = 0; index < gameIds.length; index += chunkSize) {
         const ids = gameIds.slice(index, index + chunkSize);
         let results = null;
+        const askedAt = performance.now();
         try {
           const payload = await apiGet(
             `/catalog/games/sync-status?ids=${encodeURIComponent(ids.join(","))}`,
@@ -12918,11 +12954,16 @@
         }
         for (const gameId of ids) {
           const result = results?.[gameId];
-          if (!result) {
+          if (!result || window.LLNGTilePoll.outdated(tileForgottenAt, gameId, askedAt)) {
             continue;
           }
-          nextStatus[gameId] = listStatusFrom(result);
+          fresh[gameId] = [listStatusFrom(result), askedAt];
         }
+      }
+      // Merged at the end, and checked again: a game can be deleted while the later chunks load.
+      const nextStatus = { ...state.listSyncStatus };
+      for (const [gameId, [status, askedAt]] of Object.entries(fresh)) {
+        if (!window.LLNGTilePoll.outdated(tileForgottenAt, gameId, askedAt)) nextStatus[gameId] = status;
       }
       state.listSyncStatus = nextStatus;
       renderGameList(catalogItemsForRender());
@@ -13480,6 +13521,10 @@
     }
   }
 
+  // Detail status answers can overtake each other, or arrive after another game was chosen.
+  let syncRequest = 0;
+  let appliedSyncRequest = 0;
+
   async function loadSelectedGameSyncStatus() {
     if (!state.selectedGameId) {
       state.selectedGameSync = {
@@ -13498,15 +13543,22 @@
       updateDetailActionStates();
       return;
     }
+    const gameId = state.selectedGameId;
+    const request = ++syncRequest;
     try {
       const [statusPayload, speedPayload] = await Promise.all([
         apiGet(
-          `/catalog/games/${encodeURIComponent(state.selectedGameId)}/sync-status`,
+          `/catalog/games/${encodeURIComponent(gameId)}/sync-status`,
         ),
         apiGet(
-          `/sync/speed?game_id=${encodeURIComponent(state.selectedGameId)}`,
+          `/sync/speed?game_id=${encodeURIComponent(gameId)}`,
         ),
       ]);
+      if (state.selectedGameId !== gameId || request < appliedSyncRequest
+        || (state.selectedGame && String(state.selectedGame.id) !== gameId)) {
+        return;
+      }
+      appliedSyncRequest = request;
       const payload = statusPayload;
       const result = payload?.result || {};
       const speed = normalizeTrafficSample(speedPayload?.speed || {});
@@ -13542,8 +13594,8 @@
         state.selectedGame.install_state = state.selectedGameSync.install_state;
         state.selectedGame.needs_update = state.selectedGameSync.needs_update;
         state.selectedGame.installed_version = String(
-          result.installed_version ||
-            state.selectedGame.installed_version ||
+          result.installed_version ??
+            state.selectedGame.installed_version ??
             "",
         );
         state.selectedGame.version = String(
@@ -14201,6 +14253,7 @@
     showDetailActionStatus(gameId, t("sync.remove_downloaded_data_running", "Removing downloaded data…"));
     try {
       const payload = await apiGet(`/catalog/games/${encodeURIComponent(gameId)}/sync-remove`);
+      if (payload?.result?.ok) forgetGameStatus(gameId, { installed: true });
       showDetailActionStatus(
         gameId,
         payload?.result?.ok
@@ -14589,6 +14642,7 @@
       );
       const ok = Boolean(payload?.result?.ok);
       if (ok) {
+        forgetGameStatus(gameId);
         const details = payload?.result?.details || {};
         const folder = String(details.folder || "");
         const syncDetail = String(details.sync_detail || "ok");

@@ -661,6 +661,23 @@ The server machine and admins build the plan:
 
 For the server machine and admins, **Export (.ics)** downloads the plan as an iCalendar file (UTC times) for any calendar app; **Print** prints a list by day. The plan is kept in `lan/party-schedule.json` on the server and survives restarts.
 
+#### Space Engineer
+
+![Space Engineer: the crew builds a colony on a distant planet](../assets/screenshots/en/party-colony.webp)
+
+A cooperative 3D building puzzle for up to six players. In spacesuits and under low gravity the crew flies over a foreign planet and builds a colony, part by part. There are six part types (foundation, frame, wall, window, roof, equipment), and **everybody holds different ones**, so a building is only finished together. Bots fill the crew up to three and make room for people who join.
+
+Fetch a part at the landing pad (**1–6**), fly to its glowing place, turn it with **R** until it fits and set it with **E**; **X** puts it away. Parts need support: a frame needs the foundation below, a roof needs the frames or walls. **WASD** flies, **Space** rises, **Shift** sinks, and the mouse or the arrow keys turn the view. Every building is generated anew. With a gamepad the left stick flies, A rises, B sinks, X sets, Y turns, LB/RB look around and LT/RT take a part.
+
+The list beside the view chooses what is built next; at most two sites are open at a time:
+
+- **Supplies:** ice wells (water), oxygen plants, fields, canteens and living quarters. The colony only grows as far as the scarcest of these allows; the panel names what is missing.
+- **Materials:** ore mines, smelters (iron from ore) and tree domes (wood). Buildings and upgrades cost iron and wood.
+- **Power:** solar plants (strong in summer), wind turbines (strong in winter), geothermal plants (steady), batteries and hydrogen plants, which store summer surplus for winter.
+- **Shield generators** hold the air in and stop meteorites. An unshielded hit knocks parts off a building, which the crew repairs.
+
+Summer and winter alternate; in winter heating needs extra power or wood. Finished buildings can be **upgraded** together, which adds parts and output. The goal is **1,000,000 residents**. The colony is saved for the player who opened it (in a game run on a player's computer, on that computer) and continues when they open it again. **Reset** gives it up and lands on a new planet.
+
 ## Firewall ports
 
 | Port | Protocol | Needed on | Purpose |

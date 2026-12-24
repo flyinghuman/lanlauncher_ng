@@ -1466,6 +1466,7 @@
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="skidfire">Skidfire</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="arcfall">Arcfall</button>
                 <button id="minigame-tab-bulwark" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="bulwark">Bulwark</button>
+                <button id="minigame-tab-colony" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="colony">Space Engineer</button>
                 <button id="minigame-tab-swarmwatch" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="swarmwatch">Swarm Watch</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="metrolink"></button>
                 <button id="minigame-tab-cards" type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="cards">Card games</button>
@@ -1691,6 +1692,33 @@
                         <h4 id="arcfall-players-label">Turrets</h4>
                         <ol id="arcfall-players" class="arcfall-players"></ol>
                         <p id="arcfall-keys" class="settings-hint"></p>
+                    </aside>
+                </div>
+            </div>
+            <div id="minigame-colony" data-minigame-panel="colony" hidden>
+                <div id="colony-rooms" class="minigame-rooms"></div>
+                <p id="colony-rules" class="settings-hint"></p>
+                <div class="party-toolbar">
+                    <button id="colony-create" type="button">Open a colony</button>
+                    <button id="colony-join" type="button" hidden>Join</button>
+                    <button id="colony-leave" type="button" hidden>Leave</button>
+                    <button id="colony-start" type="button" hidden>Start</button>
+                </div>
+                <div id="colony-controls" class="party-toolbar"></div>
+                <p id="colony-status" class="settings-hint" role="status"></p>
+                <div class="colony-area">
+                    <div id="colony-stage" class="colony-stage">
+                        <canvas id="colony-canvas" tabindex="0"></canvas>
+                        <div id="colony-hint" class="colony-hint" hidden></div>
+                        <div id="colony-nogl" class="colony-nogl" hidden></div>
+                    </div>
+                    <aside class="colony-side">
+                        <div id="colony-economy"></div>
+                        <h4 id="colony-players-label">Builders</h4>
+                        <ol id="colony-players" class="colony-players"></ol>
+                        <h4 id="colony-build-label" hidden>Build</h4>
+                        <div id="colony-build" class="colony-build"></div>
+                        <p id="colony-keys" class="settings-hint"></p>
                     </aside>
                 </div>
             </div>
@@ -2701,6 +2729,8 @@
         <script src="/app/minigames/skidfire-physics.js"></script>
         <script src="/app/minigames/skidfire-ui.js"></script>
         <script src="/app/minigames/arcfall-ui.js"></script>
+        <script src="/app/minigames/colony-core.js"></script>
+        <script src="/app/minigames/colony-ui.js"></script>
         <script src="/app/minigames/bulwark-core.js"></script>
         <script src="/app/minigames/bulwark-render.js"></script>
         <script src="/app/minigames/bulwark-ui.js"></script>

@@ -33,6 +33,7 @@ from src.core.catalog.repository import CatalogRepository  # noqa: E402
 from src.core.catalog.repository import ListQuery  # noqa: E402
 from src.core.db.store import open_database  # noqa: E402
 from src.core.party.beamer import BeamerServer  # noqa: E402
+from src.core.party import colony, colony_rules  # noqa: E402
 from src.core.party.hub import PartyHub  # noqa: E402
 from src.core.service.settings_store import default_ui_preferences  # noqa: E402
 
@@ -507,6 +508,7 @@ class DemoBackend:
             self._act(players[name], "swarmwatch.join", {"room": watch, "round": watch_id})
         team = [players[name] for name in ("Kestrel", "Nova", "Byteknight")] + [host]
         threading.Thread(target=self._play_swarm, args=(watch, team), daemon=True, name="demo-swarmwatch").start()
+        self._seed_colony(host)
         # Lumen's race runs on Lumen's own computer (ADR-0005), registered the normal way.
         self._host_on_player(players["Lumen"], "skidfire")
         # A child's device and the list of games for children (LLNG-475).
@@ -517,6 +519,21 @@ class DemoBackend:
             ("xonotic", "Xonotic"), ("supertuxkart", "SuperTuxKart"), ("0ad", "0 A.D."))], "duration_seconds": 300})
         for client, index in zip(list(players.values()), (0, 0, 1, 0, 2)):
             self._act(client, "vote.cast", {"poll_id": vote["poll"]["id"], "game_id": ("xonotic", "supertuxkart", "0ad")[index]})
+
+    def _seed_colony(self, host) -> None:
+        """A grown colony of the host, so Space Engineer opens with buildings (LLNG-610)."""
+        town = colony_rules.new_colony(7)
+        for index, kind in enumerate(("habitat", "solar", "icewell", "farm", "oxygen", "canteen", "wind", "shield", "forest", "mine", "smelter", "habitat")):
+            level = 1 + index % 3
+            parts = colony_rules.blueprint(kind, index + 3)
+            for step in range(2, level + 1):
+                parts = colony_rules.extension(parts, kind, step, index)
+            for part in parts:
+                part["done"] = True
+            town["buildings"].append({"id": index + 1, "kind": kind, "level": level, "plot": index, "damaged": False, "project": "", "parts": parts})
+        town["next_id"] = len(town["buildings"]) + 1
+        town["population"] = 2400
+        colony.shared().save(host.client_id, town)
 
     def _play_swarm(self, room: str, team: list) -> None:
         """Keeps the demo team of Swarm Watch moving and firing while its game runs."""

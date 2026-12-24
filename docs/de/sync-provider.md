@@ -661,6 +661,23 @@ Den Plan bauen der Server-Rechner und Admins:
 
 Für den Server-Rechner und Admins lädt **Exportieren (.ics)** den Plan als iCalendar-Datei (UTC-Zeiten) für jede Kalender-App herunter; **Drucken** druckt eine Liste nach Tagen. Der Plan liegt in `lan/party-schedule.json` auf dem Server und übersteht Neustarts.
 
+#### Space Engineer
+
+![Space Engineer: die Mannschaft baut eine Kolonie auf einem fernen Planeten](../assets/screenshots/de/party-colony.webp)
+
+Ein kooperatives 3D-Bau-Puzzle für bis zu sechs Spieler. In Raumanzügen und bei geringer Schwerkraft fliegt die Mannschaft über einen fremden Planeten und baut Teil für Teil eine Kolonie. Es gibt sechs Teilearten (Fundament, Gerüst, Wand, Fenster, Dach, Technik), und **jeder hat andere**, sodass ein Gebäude nur gemeinsam fertig wird. Bots füllen die Mannschaft auf drei auf und machen Platz, wenn jemand mitmacht.
+
+Hol ein Teil am Landeplatz (**1–6**), flieg zu seinem leuchtenden Platz, dreh es mit **R**, bis es passt, und setz es mit **E**; **X** legt es weg. Teile brauchen Halt: Ein Gerüst braucht darunter das Fundament, ein Dach braucht Gerüste oder Wände. **WASD** fliegt, die **Leertaste** steigt, **Umschalt** sinkt, und Maus oder Pfeiltasten drehen die Ansicht. Jedes Gebäude wird neu erzeugt. Mit dem Gamepad fliegt der linke Stick, A steigt, B sinkt, X setzt, Y dreht, LB/RB sehen sich um und LT/RT nehmen ein Teil.
+
+Die Liste neben der Ansicht legt fest, was als Nächstes gebaut wird; höchstens zwei Baustellen sind gleichzeitig offen:
+
+- **Versorgung:** Eisbrunnen (Wasser), Sauerstoffwerke, Felder, Kantinen und Wohngebäude. Die Kolonie wächst nur so weit, wie das Knappste davon reicht; die Anzeige nennt, was fehlt.
+- **Material:** Erzminen, Schmelzen (Eisen aus Erz) und Baumkuppeln (Holz). Gebäude und Ausbauten kosten Eisen und Holz.
+- **Strom:** Solaranlagen (stark im Sommer), Windräder (stark im Winter), Erdwärmekraftwerke (gleichmäßig), Batterien und Wasserstoffanlagen, die Sommerüberschuss für den Winter speichern.
+- **Schildgeneratoren** halten die Luft drin und Meteoriten ab. Ein Treffer ohne Schild reißt Teile aus einem Gebäude, die die Mannschaft repariert.
+
+Sommer und Winter wechseln sich ab; im Winter braucht das Heizen zusätzlich Strom oder Holz. Fertige Gebäude lassen sich gemeinsam **ausbauen**, was Teile und Leistung hinzufügt. Ziel sind **1.000.000 Einwohner**. Die Kolonie wird für den Spieler gespeichert, der sie eröffnet hat (bei einem auf einem Spielerrechner laufenden Spiel auf diesem Rechner), und geht weiter, wenn er sie wieder öffnet. **Zurücksetzen** gibt sie auf und landet auf einem neuen Planeten.
+
 ## Firewall-Ports
 
 | Port | Protokoll | Nötig auf | Zweck |

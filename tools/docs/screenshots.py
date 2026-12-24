@@ -200,6 +200,22 @@ SHOTS: dict[str, tuple[str, float]] = {
             "metrolink": [["blue", 0], ["blue", 1], ["gold", 1], ["gold", 2], ["pink", 2], ["pink", 4], ["blue", 3], ["blue", 2], ["gold", 0], ["gold", 1]],
         }.items()
     },
+    # Space Engineer: the host opens the saved demo colony, plans one more house and looks at it.
+    "party-colony": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="colony") + _ACT +
+        "const room=(await act('colony.create')).room;"
+        "const id=(await act('colony.state',{room})).round.id;"
+        "await act('colony.start',{room,round:id});"
+        "await act('colony.plan',{room,round:id,kind:'habitat'});"
+"await new Promise(r=>setTimeout(r,3000));"
+        # Turn the view from the landing pad to the new building site.
+        "const c=document.getElementById('colony-canvas');c.setPointerCapture=()=>{};"
+        "for(const [type,x] of [['pointerdown',600],['pointermove',354],['pointerup',354]])"
+        "c.dispatchEvent(new PointerEvent(type,{clientX:x,clientY:300,bubbles:true}));"
+        "c.dispatchEvent(new WheelEvent('wheel',{deltaY:200,bubbles:true,cancelable:true}));"
+        "await new Promise(r=>setTimeout(r,4000));",
+        0.3,
+    ),
     "party-swarmwatch": (
         _TAB.format(tab="minigames") + _MINIGAME.format(game="swarmwatch") + _ACT +
         "const room=(await act('swarmwatch.rooms')).rooms[0].room;"
