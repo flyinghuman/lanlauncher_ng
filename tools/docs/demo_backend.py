@@ -115,6 +115,7 @@ TEXT = {
             ("game", "0ad", "0 A.D.", -3, -1, "", None), ("food", "", "Pizza time", -1, 0, "Order closes at 20:00", None),
             ("game", "xonotic", "Xonotic Cup", 0, 2, "Bracket in the tournament tab", "cup"),
             ("game", "supertuxkart", "SuperTuxKart", 1, 3, "", None), ("game", "openttd", "OpenTTD", 3, 5, "", None),
+            ("game", "minigame:glowtrail", "Glowtrail round", 0, 1, "", None),
             ("ceremony", "", "Awards", 5, 6, "", None), ("break", "", "Night break", 6, 10, "", None),
             ("game", "wesnoth", "Wesnoth", 20, 22, "", None),
         ],
@@ -152,6 +153,7 @@ TEXT = {
             ("game", "0ad", "0 A.D.", -3, -1, "", None), ("food", "", "Pizza-Zeit", -1, 0, "Bestellung bis 20 Uhr", None),
             ("game", "xonotic", "Xonotic-Cup", 0, 2, "Turnierbaum im Turniere-Tab", "cup"),
             ("game", "supertuxkart", "SuperTuxKart", 1, 3, "", None), ("game", "openttd", "OpenTTD", 3, 5, "", None),
+            ("game", "minigame:glowtrail", "Glowtrail-Runde", 0, 1, "", None),
             ("ceremony", "", "Siegerehrung", 5, 6, "", None), ("break", "", "Nachtruhe", 6, 10, "", None),
             ("game", "wesnoth", "Wesnoth", 20, 22, "", None),
         ],
@@ -445,7 +447,9 @@ class DemoBackend:
         for kind, game_id, title, begin, end, note, link in text["schedule"]:
             entry = {"kind": kind, "title": title, "note": note, "start_ms": base + begin * hour, "end_ms": base + end * hour,
                      "tournament_id": cup_id if link else ""}
-            if game_id:
+            if game_id.startswith("minigame:"):
+                entry["minigame"] = game_id.removeprefix("minigame:")
+            elif game_id:
                 entry["game_id"] = game_id
             self._act(host, "schedule.add", entry)
         # Food order and drinks tally.
@@ -523,7 +527,9 @@ class DemoBackend:
     def _seed_colony(self, host) -> None:
         """A grown colony of the host, so Space Engineer opens with buildings (LLNG-610)."""
         town = colony_rules.new_colony(7)
-        for index, kind in enumerate(("habitat", "solar", "icewell", "farm", "oxygen", "canteen", "wind", "shield", "forest", "mine", "smelter", "habitat")):
+        for index, kind in enumerate(("habitat", "solar", "icewell", "farm", "oxygen", "canteen", "wind", "shield", "forest", "mine", "smelter", "habitat",
+                                      "warehouse", "lab", "alloyworks", "refinery", "factory", "hydrogen", "geothermal",
+                                      "geothermal", "geothermal", "shipyard")):
             level = 1 + index % 3
             parts = colony_rules.blueprint(kind, index + 3)
             for step in range(2, level + 1):
@@ -532,7 +538,10 @@ class DemoBackend:
                 part["done"] = True
             town["buildings"].append({"id": index + 1, "kind": kind, "level": level, "plot": index, "damaged": False, "project": "", "parts": parts})
         town["next_id"] = len(town["buildings"]) + 1
+        town["buildings"][-1]["level"] = 2  # two stages of the ship stand
         town["population"] = 2400
+        town["stock"].update(alloy=90, fuel=140, machines=45, research=520)
+        del town["tubes"]  # loading connects what already stands
         colony.shared().save(host.client_id, town)
 
     def _play_swarm(self, room: str, team: list) -> None:

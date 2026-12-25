@@ -198,7 +198,7 @@ Es gibt höchstens 30 Seiten mit je 20.000 Zeichen. Bearbeiten zwei Admins diese
 
 ![Laufendes K.-o.-Turnier mit Tabelle](../assets/screenshots/de/party-tournament.webp)
 
-Im Tab **Turniere** laufen Wettbewerbe. Der Server-Rechner und [Admins](#lan-party-admin) legen ein Turnier an: Name, optional ein Spiel, Spieler je Team und einer von drei Modi: K.-o.-System, Doppel-K.-o. (mit zweitem Finale, falls der Spieler aus der Verliererrunde das erste gewinnt) oder Jeder gegen jeden (3 Punkte je Sieg, 1 je Unentschieden, danach die Punktedifferenz).
+Im Tab **Turniere** laufen Wettbewerbe. Der Server-Rechner und [Admins](#lan-party-admin) legen ein Turnier an: Name, optional ein Spiel (ein [Minispiel](#minispiele) aus der Liste oder **Freitext**), Spieler je Team und einer von drei Modi: K.-o.-System, Doppel-K.-o. (mit zweitem Finale, falls der Spieler aus der Verliererrunde das erste gewinnt) oder Jeder gegen jeden (3 Punkte je Sieg, 1 je Unentschieden, danach die Punktedifferenz).
 
 1. **Anmeldung:** Alle machen mit einem Klick mit, bei Teams durch Eintippen eines neuen oder vorhandenen Teamnamens. Admins tragen außerdem Gäste ohne Launcher ein, allein oder in ein Team, und entfernen Teilnehmer.
 2. **Auslosen und starten:** Die Reihenfolge wird zufällig gelost, Freilose werden automatisch vergeben. Nötig sind mindestens 2 Teilnehmer (Doppel-K.-o.: 3), möglich höchstens 32 (Jeder gegen jeden: 16).
@@ -245,6 +245,8 @@ Der Tab **Wer hat was** zeigt zu jedem Spiel, welche Geräte, die online sind, e
 Im Tab **Jukebox** wünschen sich alle Lieder (**Lieder suchen** findet Audiodateien nach Name, ohne Rücksicht auf Groß-/Kleinschreibung und Akzente, jedes Wort muss passen; pro Treffer gibt es einen Knopf zum Wünschen, Enter wünscht den besten Treffer), und stimmen ab. Gewünscht werden können nur Lieder, die als Audiodatei in der Dateiablage liegen (`mp3`, `ogg`, `opus`, `m4a`, `aac`, `flac`, `wav`). Das Lied mit den meisten Stimmen kommt als Nächstes; ein zweiter Klick nimmt die Stimme zurück. Jeder kann 5 offene Wünsche haben.
 
 Die Musik kommt aus einem gewählten Gerät: Am Rechner mit den Lautsprechern, dem Server-Rechner oder irgendeinem Client, **Hier abspielen** drücken. Dessen Launcher-Fenster holt die Dateien vom Server und spielt sie ab (Streaming-Modus) und muss offen bleiben. Ein Admin kann die Musik mit **Abspielen auf** an jedes Online-Gerät schicken; verlässt das spielende Gerät die Party, kann jedes andere übernehmen. Ein Headless-Server (siehe [LLNG Headless](headless.md)) hat keine Lautsprecher, dort spielt ein Client. Admins (auch vom eigenen Rechner aus) überspringen, pausieren und regeln die Lautstärke. Ein Wunsch ohne Datei wird nur angezeigt; ihn selbst abspielen und **Nächstes Lied** drücken. Die Warteschlange wird beim Neustart des Servers geleert.
+
+**Endlos-Zufallsmodus:** Admins und der Server-Rechner können ihn in der Jukebox einschalten. Ist kein Lied gewünscht und spielt ein Gerät, kommen zufällige Audiodateien aus der Dateiablage, ohne sich bald zu wiederholen. Ein gewünschtes Lied folgt nach dem laufenden. Nach einem Neustart des Servers ist der Modus wieder aus.
 
 ### Minispiele
 
@@ -645,6 +647,7 @@ Der Tab **Spielplan** ist der Fahrplan der Party: ein Kalender mit einer Spalte 
 
 - **Spiel starten** startet das geplante Spiel auf diesem Gerät. Spielt es in der Lobby schon jemand, heißt der Knopf **Mitspielen (Name)** und tritt diesem Spiel bei, wie das **Mitspielen** der Lobby.
 - Fehlt das Spiel hier oder gibt es ein Update, führt der Knopf zur Spielseite, um es zuerst zu installieren. Die Karte sagt, welcher Fall vorliegt. Admins sehen außerdem, wie viele der meldenden Geräte bereit sind (zum Beispiel **3/8 bereit**).
+- Ein geplantes [Minispiel](#minispiele) hat stattdessen **Minispiel öffnen**; Installationscheck, Bereit-Check und die Hervorhebung in der Spieleliste gibt es dafür nicht.
 - **Turnier öffnen** erscheint, wenn der Eintrag mit einem [Turnier](#turniere) verknüpft ist.
 
 In der Spieleliste hat ein Spiel, das gerade im Plan steht, einen leuchtenden Rahmen und das Zeichen **Jetzt im Plan**; ein Spiel, das innerhalb von 30 Minuten beginnt, trägt **Gleich im Plan**. Der Tab zeigt **läuft**, solange ein Eintrag läuft.
@@ -655,7 +658,7 @@ Den Plan bauen der Server-Rechner und Admins:
 
 - **Beginn, Ende und Raster** legen die Länge des Plans fest (bis zu 7 Tage, er darf also über Mitternacht gehen) und das Raster: 2 Stunden, 1 Stunde, 30 oder 15 Minuten. Einträge rasten im Raster ein. Ein anderes Raster verschiebt nichts Bestehendes.
 - Einen Eintrag **ziehen** verschiebt ihn, auch auf einen anderen Tag; am **unteren Rand ziehen** ändert die Länge; ein Klick auf einen **leeren Platz** oder **Neuer Eintrag** legt einen an. Die Pfeiltasten verschieben einen gewählten Eintrag um einen Rasterschritt, Umschalt und Pfeiltasten ändern die Länge. Ein Eintrag, der genau um Mitternacht endet, lässt sich nicht mit dem Zeiger verlängern, weil der Zeiger seinen Tag verlässt; nutze Umschalt und Pfeiltasten oder den Editor. Einträge dürfen sich überschneiden und stehen dann nebeneinander.
-- Ein Klick auf einen Eintrag öffnet den Editor: Art (Spiel, Pause, Essen, Siegerehrung, Sonstiges), Spiel aus der Bibliothek (optional: ohne Spiel ist der Eintrag ein freier Platz, und Starten, Mitspielen, Installationscheck, Bereit-Check und die Hervorhebung in der Spieleliste entfallen), Titel (leer: Name des Spiels; ohne Spiel nötig), Beginn und Ende, Notiz, Farbe und ein verknüpftes Turnier.
+- Ein Klick auf einen Eintrag öffnet den Editor: Art (Spiel, Pause, Essen, Siegerehrung, Sonstiges), Spiel aus der Bibliothek oder ein Minispiel (optional: ohne Spiel ist der Eintrag ein freier Platz, und Starten, Mitspielen, Installationscheck, Bereit-Check und die Hervorhebung in der Spieleliste entfallen), Titel (leer: Name des Spiels; ohne Spiel nötig), Beginn und Ende, Notiz, Farbe und ein verknüpftes Turnier.
 - **Um 15 / 30 Min. später** und **Um 15 Min. früher** verschieben alles, was noch nicht begonnen hat, wenn die Party hinterherhängt. Einträge, die schon begonnen haben, behalten ihre Zeit.
 - Die **Erinnerung** schickt allen die gewählten Minuten vor dem Beginn eines Eintrags eine Meldung und eine weitere zum Beginn. Mit **Bereit-Check zu Spielbeginn** öffnet der Server zum Beginn eines Spieleintrags zusätzlich eine [Bereitschaftsabfrage](#spielabstimmung-und-bereitschaftsabfrage), sofern nicht schon eine läuft. Jeder Eintrag wird nur einmal angekündigt, auch über Server-Neustarts hinweg; ein Beginn, der verpasst wurde, während der Server aus war, wird nachträglich nicht mehr gemeldet.
 
@@ -667,16 +670,26 @@ Für den Server-Rechner und Admins lädt **Exportieren (.ics)** den Plan als iCa
 
 Ein kooperatives 3D-Bau-Puzzle für bis zu sechs Spieler. In Raumanzügen und bei geringer Schwerkraft fliegt die Mannschaft über einen fremden Planeten und baut Teil für Teil eine Kolonie. Es gibt sechs Teilearten (Fundament, Gerüst, Wand, Fenster, Dach, Technik), und **jeder hat andere**, sodass ein Gebäude nur gemeinsam fertig wird. Bots füllen die Mannschaft auf drei auf und machen Platz, wenn jemand mitmacht.
 
-Hol ein Teil am Landeplatz (**1–6**), flieg zu seinem leuchtenden Platz, dreh es mit **R**, bis es passt, und setz es mit **E**; **X** legt es weg. Teile brauchen Halt: Ein Gerüst braucht darunter das Fundament, ein Dach braucht Gerüste oder Wände. **WASD** fliegt, die **Leertaste** steigt, **Umschalt** sinkt, und Maus oder Pfeiltasten drehen die Ansicht. Jedes Gebäude wird neu erzeugt. Mit dem Gamepad fliegt der linke Stick, A steigt, B sinkt, X setzt, Y dreht, LB/RB sehen sich um und LT/RT nehmen ein Teil.
+Hol ein Teil am Landeplatz (Taste **1–6** oder mit der Maus, siehe unten), flieg zu seinem leuchtenden Platz, dreh es mit **R**, bis es passt, und setz es mit **E**; **X** legt es weg. Teile brauchen Halt: Ein Gerüst braucht darunter das Fundament, ein Dach braucht Gerüste oder Wände. **WASD** fliegt, die **Leertaste** steigt, **Umschalt** sinkt, und Maus oder Pfeiltasten drehen die Ansicht. Jedes Gebäude wird neu erzeugt. Mit dem Gamepad fliegt der linke Stick, A steigt, B sinkt, X setzt, Y dreht, LB/RB sehen sich um und LT/RT nehmen ein Teil.
+
+**Maus:** Ein Klick auf den Landeplatz fliegt hin und öffnet ein kleines Menü, welches Teil du nehmen willst. Mit einem Teil in der Hand fliegt ein Klick auf einen leuchtenden Platz dorthin und setzt es; die rechte Maustaste (oder **Drehen**) dreht es. Jede Flugtaste bricht den Anflug ab. **Landeplatz verlegen** (oder **L** für „hierher“) holt den Platz näher an die Baustellen; er braucht etwas Abstand zu Gebäuden und zur Zentrale.
+
+![Space Engineer: das Menü der Werft mit den Stufen des Raumschiffs und den Bedingungen für die nächste](../assets/screenshots/de/party-colony-building.webp)
+
+Ein Klick auf ein Gebäude zeigt, was es erzeugt, verbraucht, lagert und liefert, ob es an die Schienenröhren angeschlossen ist und alle Bedingungen der nächsten Stufe (✓/✗), mit dem Knopf, der den Ausbau beginnt. Höhere Stufen (ab 4) brauchen ein ausreichend ausgebautes Forschungslabor, und außer Kraftwerken und Stromspeichern auch genug Strom.
+
+**Schienenröhren** verbinden jedes fertige Gebäude mit der Zentrale in der Mitte. Ein automatischer Bautrupp legt sie von selbst, eine nach der anderen, unabhängig von Spielern und Bots. Angeschlossene Werke erzeugen ein Viertel mehr, und man sieht die Waren darauf fahren.
 
 Die Liste neben der Ansicht legt fest, was als Nächstes gebaut wird; höchstens zwei Baustellen sind gleichzeitig offen:
 
 - **Versorgung:** Eisbrunnen (Wasser), Sauerstoffwerke, Felder, Kantinen und Wohngebäude. Die Kolonie wächst nur so weit, wie das Knappste davon reicht; die Anzeige nennt, was fehlt.
 - **Material:** Erzminen, Schmelzen (Eisen aus Erz) und Baumkuppeln (Holz). Gebäude und Ausbauten kosten Eisen und Holz.
 - **Strom:** Solaranlagen (stark im Sommer), Windräder (stark im Winter), Erdwärmekraftwerke (gleichmäßig), Batterien und Wasserstoffanlagen, die Sommerüberschuss für den Winter speichern.
+- **Lager** schaffen mehr Platz für alle Waren.
+- **Raumfahrt:** Forschungslabor (Forschung), Legierungswerk (Legierung aus Eisen und Erz), Treibstoffgewinnung (Treibstoff aus Wasser), Fabrik (Maschinen) und die Werft. Sie bauen aufeinander auf; ein Schloss in der Liste nennt, was noch fehlt. Legierungswerk, Fabrik und Treibstoffgewinnung lassen einen Vorrat an Eisen und Wasser übrig.
 - **Schildgeneratoren** halten die Luft drin und Meteoriten ab. Ein Treffer ohne Schild reißt Teile aus einem Gebäude, die die Mannschaft repariert.
 
-Sommer und Winter wechseln sich ab; im Winter braucht das Heizen zusätzlich Strom oder Holz. Fertige Gebäude lassen sich gemeinsam **ausbauen**, was Teile und Leistung hinzufügt. Ziel sind **1.000.000 Einwohner**. Die Kolonie wird für den Spieler gespeichert, der sie eröffnet hat (bei einem auf einem Spielerrechner laufenden Spiel auf diesem Rechner), und geht weiter, wenn er sie wieder öffnet. **Zurücksetzen** gibt sie auf und landet auf einem neuen Planeten.
+Sommer und Winter wechseln sich ab; im Winter braucht das Heizen zusätzlich Strom oder Holz. Fertige Gebäude lassen sich gemeinsam **ausbauen**, was Teile und Leistung hinzufügt. Es gibt zwei Ziele: **1.000.000 Einwohner** und ein **Raumschiff**. Die Werft baut es in vier Stufen (Rumpf, Tanks, Triebwerke, Cockpit), dann werden 500 Treibstoff getankt und jemand startet es. Die Kolonie läuft danach weiter. Die Runde endet, wenn der letzte Mensch sie verlässt; hat sie anderthalb Minuten lang niemand mehr offen, endet sie ebenfalls, auch mit Bots. Gespeichert wird in beiden Fällen. Die Kolonie wird für den Spieler gespeichert, der sie eröffnet hat (bei einem auf einem Spielerrechner laufenden Spiel auf diesem Rechner), und geht weiter, wenn er sie wieder öffnet. **Zurücksetzen** gibt sie auf und landet auf einem neuen Planeten.
 
 ## Firewall-Ports
 

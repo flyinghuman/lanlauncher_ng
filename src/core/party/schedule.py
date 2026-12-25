@@ -38,6 +38,9 @@ TICK_MAX_SECONDS = 30.0
 COLOR_PATTERN = re.compile(r"^#[0-9a-fA-F]{6}$")
 REF_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 ID_PATTERN = re.compile(r"^[0-9a-f]{16}$")
+# A planned minigame ("glowtrail", "cards:skat"). Only the shape is checked: an entry must not be lost
+# because a later version renamed or removed a minigame.
+MINIGAME_PATTERN = re.compile(r"^[a-z]{1,20}(:[a-z]{1,20})?$")
 
 
 def _int(value: object) -> int | None:
@@ -158,6 +161,10 @@ class PartySchedule:
                 if option is None:
                     raise ValueError("party_schedule_invalid")
                 game_id, title = option["game_id"], option["title"]
+        # A minigame needs no installation, so it is kept apart from game_id and none of the features above apply.
+        minigame = raw.get("minigame", "") if kind == "game" and not game_id else ""
+        if not isinstance(minigame, str) or (minigame and not MINIGAME_PATTERN.fullmatch(minigame)):
+            raise ValueError("party_schedule_invalid")
         if not title:
             raise ValueError("party_schedule_invalid")
         note = _text(raw.get("note", ""), NOTE_MAX_LENGTH, multiline=True)
@@ -171,7 +178,7 @@ class PartySchedule:
             raise ValueError("party_schedule_invalid")
         return {
             "id": entry_id, "kind": kind, "game_id": game_id, "title": title, "note": note,
-            "color": color.lower(), "tournament_id": tournament, "start_ms": start, "end_ms": end,
+            "minigame": minigame, "color": color.lower(), "tournament_id": tournament, "start_ms": start, "end_ms": end,
         }
 
     def _in_range(self, entry: dict, settings: dict) -> bool:

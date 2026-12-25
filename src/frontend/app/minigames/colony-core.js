@@ -18,7 +18,13 @@
     habitat: [0.95, 0.55, 0.3], canteen: [0.9, 0.35, 0.55], icewell: [0.45, 0.8, 1], oxygen: [0.5, 0.95, 0.85],
     farm: [0.45, 0.8, 0.3], forest: [0.2, 0.55, 0.25], mine: [0.6, 0.45, 0.3], smelter: [1, 0.45, 0.15],
     solar: [0.2, 0.35, 0.85], wind: [0.92, 0.94, 0.98], geothermal: [0.8, 0.25, 0.2], battery: [0.95, 0.85, 0.25],
-    hydrogen: [0.65, 0.55, 0.95], shield: [0.25, 0.9, 1],
+    hydrogen: [0.65, 0.55, 0.95], shield: [0.25, 0.9, 1], warehouse: [0.72, 0.6, 0.42], lab: [0.85, 0.4, 1],
+    refinery: [1, 0.75, 0.1], alloyworks: [0.7, 0.8, 0.9], factory: [0.5, 0.62, 0.75], shipyard: [1, 0.3, 0.45],
+  };
+  // The goods on the rail tubes.
+  const GOODS_COLOURS = {
+    iron: [0.75, 0.78, 0.85], wood: [0.65, 0.45, 0.25], ore: [0.55, 0.38, 0.28], water: [0.3, 0.65, 1], food: [0.55, 0.9, 0.3],
+    alloy: [0.9, 0.95, 1], fuel: [1, 0.55, 0.1], machines: [0.3, 1, 0.8], research: [0.85, 0.4, 1],
   };
 
   // Velocity and position after one step of the jetpack; keys are -1, 0 or 1.
@@ -86,8 +92,101 @@
       });
       buildings.push(building);
     }
-    Object.assign(board, { buildings, options: update.options, upgrades: update.upgrades, full: update.full });
+    for (const [kind, option] of Object.entries(board.options || {})) option.missing = update.locked?.[kind] || [];
+    Object.assign(board, { buildings, upgrades: update.upgrades, full: update.full, depot: update.depot });
     return true;
+  }
+
+  // ---- the mouse ----------------------------------------------------------------
+  // The ray from the camera through a point of the view; nx and ny run from -1 to 1, up is positive.
+  function viewRay(eye, target, fovY, aspect, nx, ny) {
+    const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((c) => c / l); };
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const forward = unit(target.map((c, i) => c - eye[i]));
+    const right = unit(cross(forward, [0, 1, 0]));
+    const up = cross(right, forward);
+    const half = Math.tan(fovY / 2);
+    return { origin: eye, dir: unit(forward.map((c, i) => c + right[i] * nx * half * aspect + up[i] * ny * half)) };
+  }
+
+  // Distance along the ray to a box, or null.
+  function hitBox(ray, min, max) {
+    let near = 0, far = Infinity;
+    for (let i = 0; i < 3; i += 1) {
+      const inverse = 1 / (ray.dir[i] || 1e-9);
+      let a = (min[i] - ray.origin[i]) * inverse, b = (max[i] - ray.origin[i]) * inverse;
+      if (a > b) [a, b] = [b, a];
+      near = Math.max(near, a);
+      far = Math.min(far, b);
+      if (near > far) return null;
+    }
+    return near;
+  }
+
+  function buildingBox(building, rules) {
+    const half = rules.cell / 2;
+    const xs = building.parts.map((part) => part[2] * rules.cell), zs = building.parts.map((part) => part[4] * rules.cell);
+    const top = Math.max(1, ...building.parts.map((part) => heightOf(part[3], rules) + half));
+    return [[building.x + Math.min(...xs) - half, 0, building.z + Math.min(...zs) - half],
+      [building.x + Math.max(...xs) + half, top, building.z + Math.max(...zs) + half]];
+  }
+
+  // What is under the pointer: an open place for the carried part, the landing
+  // pad, a building or else the ground.
+  function pick(board, rules, ray, carried = "") {
+    let slot = null, thing = null;
+    const half = rules.cell / 2;
+    for (const building of board.buildings) {
+      if (building.project && carried) {
+        for (const part of building.parts) {
+          if (part[1] !== carried || part[6] || !part[8]) continue;
+          const at = partPosition(building, part, rules);
+          const distance = hitBox(ray, at.map((v) => v - half), at.map((v) => v + half));
+          if (distance !== null && (!slot || distance < slot.distance)) slot = { type: "slot", building: building.id, part: part[0], at, turn: part[5], distance };
+        }
+      }
+      const distance = hitBox(ray, ...buildingBox(building, rules));
+      if (distance !== null && (!thing || distance < thing.distance)) thing = { type: "building", building: building.id, distance };
+    }
+    if (slot) return slot;
+    const [x, z] = board.depot || [0, 0];
+    const pad = hitBox(ray, [x - 4.5, 0, z - 4.5], [x + 4.5, 2, z + 4.5]);
+    if (pad !== null && (!thing || pad < thing.distance)) return { type: "pad", at: [x, 1, z], distance: pad };
+    if (thing) return thing;
+    if (ray.dir[1] >= -1e-6) return null;
+    const distance = -ray.origin[1] / ray.dir[1];
+    return { type: "ground", at: [ray.origin[0] + ray.dir[0] * distance, 0, ray.origin[2] + ray.dir[2] * distance], distance };
+  }
+
+  // ---- rail tubes ---------------------------------------------------------------
+  // The corner points from a building to the central terminal: along x, then along z, per tube.
+  function tubePath(tubes, places, hub, from) {
+    const points = [];
+    let node = from;
+    for (let step = 0; step <= tubes.length && node !== 0; step += 1) {
+      const tube = tubes.find((item) => item[0] === node);
+      const start = places.get(node), end = tube && (tube[1] === 0 ? hub : places.get(tube[1]));
+      if (!start || !end) return [];
+      if (!points.length) points.push(start);
+      points.push([end[0], start[1]], end);
+      node = tube[1];
+    }
+    return points;
+  }
+
+  const pathLength = (points) => points.slice(1).reduce((sum, point, i) => sum + Math.hypot(point[0] - points[i][0], point[1] - points[i][1]), 0);
+
+  // The point `distance` metres along the path.
+  function alongPath(points, distance) {
+    for (let i = 1; i < points.length; i += 1) {
+      const a = points[i - 1], b = points[i], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (distance <= length || i === points.length - 1) {
+        const share = length ? Math.max(0, Math.min(1, distance / length)) : 0;
+        return [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share];
+      }
+      distance -= length;
+    }
+    return points[0] || [0, 0];
   }
 
   // ---- shapes: boxes of [x, y, z, width, height, depth, colour] around the cell centre ----
@@ -119,6 +218,12 @@
       case "wind": return [[0, 0, 0, 0.22, c, 0.22, trim], [0, c * 0.45, -0.2, c * 1.3, 0.16, 0.08, trim], [0, c * 0.45, -0.2, 0.16, c * 1.3, 0.08, trim], nose];
       case "farm": return [[-c * 0.25, -c * 0.3, 0, 0.3, 0.45, c * 0.8, trim], [c * 0.25, -c * 0.3, 0, 0.3, 0.45, c * 0.8, trim], [0, -c * 0.46, 0, c * 0.95, 0.1, c * 0.95, [0.4, 0.28, 0.18]], nose];
       case "forest": return [[0, -c * 0.25, 0, 0.25, c * 0.5, 0.25, [0.45, 0.3, 0.18]], [0, c * 0.1, 0, c * 0.6, c * 0.35, c * 0.6, trim], [0, c * 0.36, 0, c * 0.35, c * 0.25, c * 0.35, trim], nose];
+      case "warehouse": return [[0, -c * 0.3, 0, c * 0.8, c * 0.4, c * 0.8, trim], [-c * 0.2, c * 0.05, 0, c * 0.35, c * 0.3, c * 0.35, dark], [c * 0.2, c * 0.05, c * 0.15, c * 0.3, c * 0.3, c * 0.3, trim], nose];
+      case "lab": return [[0, -c * 0.3, 0, c * 0.7, c * 0.4, c * 0.7, dark], [0, c * 0.05, 0, c * 0.45, c * 0.3, c * 0.45, trim], [c * 0.2, c * 0.38, 0, 0.1, c * 0.35, 0.1, [1, 1, 1]], nose];
+      case "refinery": return [[-c * 0.22, -c * 0.05, 0, c * 0.32, c * 0.9, c * 0.32, trim], [c * 0.22, -c * 0.15, 0, c * 0.32, c * 0.7, c * 0.32, trim], [0, c * 0.1, 0, c * 0.6, 0.14, 0.14, dark], nose];
+      case "alloyworks": return [[0, -c * 0.25, 0, c * 0.75, c * 0.5, c * 0.65, dark], [-c * 0.2, c * 0.2, 0, 0.3, c * 0.45, 0.3, trim], [c * 0.2, c * 0.25, 0, 0.3, c * 0.55, 0.3, trim], [0, -c * 0.2, -c * 0.34, c * 0.3, c * 0.2, 0.08, [1, 0.5, 0.1]]];
+      case "factory": return [[0, -c * 0.25, 0, c * 0.85, c * 0.5, c * 0.7, trim], [-c * 0.2, c * 0.1, 0, c * 0.3, c * 0.2, c * 0.7, dark], [c * 0.2, c * 0.1, 0, c * 0.3, c * 0.2, c * 0.7, dark], nose];
+      case "shipyard": return [[0, -c * 0.4, 0, c * 0.95, c * 0.15, c * 0.95, dark], [-c * 0.35, 0, 0, 0.14, c, 0.14, trim], [c * 0.35, 0, 0, 0.14, c, 0.14, trim], [0, c * 0.45, 0, c * 0.85, 0.14, 0.14, trim], nose];
       case "shield": return [[0, -c * 0.25, 0, c * 0.5, c * 0.5, c * 0.5, dark], [0, c * 0.15, 0, c * 0.3, c * 0.3, c * 0.3, trim], [0, c * 0.4, 0, 0.1, c * 0.3, 0.1, trim], nose];
       default: return [[0, -c * 0.22, 0, c * 0.6, c * 0.56, c * 0.6, trim], [c * 0.15, c * 0.18, 0, 0.3, c * 0.3, 0.3, dark], nose];
     }
@@ -165,7 +270,7 @@
     ], at, turn);
   }
 
-  const api = { FLOATS, PART_COLOURS, BUILDING_COLOURS, fly, heightOf, partPosition, findSlot, applyUpdate, partBoxes, turned, pushBox, pushShape, pushAstronaut };
+  const api = { FLOATS, PART_COLOURS, BUILDING_COLOURS, GOODS_COLOURS, viewRay, hitBox, pick, tubePath, pathLength, alongPath, fly, heightOf, partPosition, findSlot, applyUpdate, partBoxes, turned, pushBox, pushShape, pushAstronaut };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.ColonyCore = api;
 })();

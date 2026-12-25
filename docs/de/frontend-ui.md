@@ -33,6 +33,10 @@ Die Renderschleife zeichnet mit 60 fps (30 bei **Niedrig**), geht ohne Fensterfo
 
 Der normale Desktopstart öffnet ein eigenes Chromium-, Edge- oder Brave-Fenster im App-Modus. Das Abfangen von F11 und gängigen Tastenkombinationen für Entwicklertools ist best-effort, weil der Browser reservierte Tastenkombinationen vor der Webseite behandeln kann. Beim Schließen des Fensters wird das Beenden des Backends angefordert.
 
+Rückfragen und Hinweise (zum Beispiel vor dem Löschen) erscheinen in einem eigenen Dialog der Oberfläche statt in den Boxen des Browsers (`src/frontend/app/dialog.js`). **Esc** bricht ab; bei Löschfragen ist **Abbrechen** vorausgewählt.
+
+![Rückfrage vor dem Löschen eines Turniers](../assets/screenshots/de/dialog-confirm.webp)
+
 ## Daten- und Zuständigkeitsgrenzen
 
 Der Katalog wird über die lokale Katalog-API des Backends geladen. Katalog, Installationsstatus, Providerstatus und Anzeigeeinstellungen sind getrennt: Ein fehlgeschlagener Statusabruf soll einen bereits angezeigten Katalog nicht verwerfen oder den letzten Fortschrittswert zurücksetzen. Während der Start wiederholt wird, bleibt die Katalog-Ladeanzeige sichtbar.

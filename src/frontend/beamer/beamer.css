@@ -39,7 +39,10 @@ aside { width: 30%; margin-left: 2vw; display: flex; flex-direction: column; min
 #chat b { color: #1fd8ff; margin-right: 0.5rem; }
 #chat li.admin b { color: #ffc24d; }
 #chat li.empty { color: #93a4c7; border: 0; }
-footer { display: flex; align-items: center; border-top: 0.2rem solid #2b3a5c; padding-top: 0.8rem; min-height: 5.2rem; }
+footer { position: relative; display: flex; align-items: center; border-top: 0.2rem solid #2b3a5c; padding-top: 0.8rem; min-height: 5.2rem; }
+/* Runs along the line above the footer and is full when the next page comes (LLNG-615). */
+#page-timer { position: absolute; left: 0; right: 0; top: -0.2rem; height: 0.2rem; background: #1fd8ff;
+  -webkit-transform-origin: left; transform-origin: left; -webkit-transform: scaleX(0); transform: scaleX(0); }
 #song { flex: 1; min-width: 0; }
 #song strong { display: block; font-size: 1.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #song span, #queue, #screen small { font-size: 1.05rem; color: #93a4c7; }

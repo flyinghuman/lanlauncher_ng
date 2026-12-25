@@ -460,3 +460,35 @@ class HubScheduleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MinigameEntryTests(ScheduleCase):
+    """A planned minigame is kept apart from the library games (LLNG-613)."""
+
+    def entry(self) -> dict:
+        return self.state()["entries"][0]
+
+    def test_minigame_entry_survives_a_restart_and_a_move(self) -> None:
+        added = self.add(kind="game", game_id="", title="Skat", minigame="cards:skat")
+        self.assertTrue(added["ok"], added)
+        self.perform(_admin(), "schedule.update", {"id": added["id"], "start_ms": START + 3 * HOUR, "end_ms": START + 4 * HOUR})
+        self.assertEqual(("cards:skat", ""), (self.entry()["minigame"], self.entry()["game_id"]))
+        self.schedule = self._make()
+        self.assertEqual("cards:skat", self.entry()["minigame"])
+
+    def test_a_library_game_or_another_kind_drops_the_minigame(self) -> None:
+        added = self.add(kind="game", game_id="", title="Round", minigame="glowtrail")
+
+        def update(**fields):
+            return self.perform(_admin(), "schedule.update", {"id": added["id"], **fields})
+
+        update(game_id="openttd")
+        self.assertEqual(("", "openttd"), (self.entry()["minigame"], self.entry()["game_id"]))
+        update(game_id="", minigame="glowtrail")
+        self.assertEqual("glowtrail", self.entry()["minigame"])
+        update(kind="break")
+        self.assertEqual("", self.entry()["minigame"])
+
+    def test_the_shape_of_the_key_is_checked(self) -> None:
+        for bad in ("Glow Trail", "../x", "a:b:c", 5):
+            self.assertFalse(self.add(kind="game", game_id="", title="Round", minigame=bad)["ok"], bad)

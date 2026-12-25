@@ -70,7 +70,7 @@
     hint.className = "minigame-controls-hint";
     box.append(hint);
 
-    const ask = (text) => typeof window.confirm !== "function" || window.confirm(text);
+    const ask = (text) => (window.LLNGDialog ? window.LLNGDialog.confirm(text, { danger: true }) : true);
     const confirmNeeded = () => (options.confirm ? options.confirm() : true);
 
     function pauseToggle() {
@@ -79,12 +79,12 @@
     }
 
     buttons.pause.addEventListener("click", pauseToggle);
-    buttons.stop.addEventListener("click", () => {
-      if (!state.stop || (confirmNeeded() && !ask(t(...TEXT.stopConfirm)))) return;
+    buttons.stop.addEventListener("click", async () => {
+      if (!state.stop || (confirmNeeded() && !await ask(t(...TEXT.stopConfirm))) || !state.stop) return;
       options.onStop?.();
     });
-    buttons.reset.addEventListener("click", () => {
-      if (!state.reset || (confirmNeeded() && !ask(t(...TEXT.resetConfirm)))) return;
+    buttons.reset.addEventListener("click", async () => {
+      if (!state.reset || (confirmNeeded() && !await ask(t(...TEXT.resetConfirm))) || !state.reset) return;
       options.onReset?.();
     });
     buttons.sound.addEventListener("click", () => sound?.toggle());

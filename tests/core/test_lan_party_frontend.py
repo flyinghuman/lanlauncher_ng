@@ -281,6 +281,8 @@ assert.equal(jukeboxPlayerStep(data(song), true, "").type, "load");
 assert.equal(jukeboxPlayerStep(data(song), true, "a").type, "keep");
 assert.deepEqual(jukeboxPlayerStep(data(null, [song]), true, ""), { type: "next", after: "" });
 assert.equal(jukeboxPlayerStep(data(null), true, "a").type, "stop");
+assert.equal(jukeboxPlayerStep({ ...data(null), random_ready: true }, true, "").type, "next");
+assert.equal(jukeboxPlayerStep({ ...data(null), random_ready: true, paused: true }, true, "").type, "stop");
 '''
         result = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -984,3 +986,15 @@ const document = {createElement: () => ({})};
 '''
         result = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class LanServerLayoutTests(unittest.TestCase):
+    def test_server_sections_take_the_whole_width(self) -> None:
+        """The free-flow reset of the categories must not leave them in one narrow column (LLNG-612)."""
+        css = Path("src/frontend/styles/hud.css").read_text(encoding="utf-8")
+        rule = css[css.index("#settings-body .settings-category > #game-lists-section,"):]
+        rule = rule[: rule.index("}")]
+        for section in ("status-lan-games-section", "lan-server-settings-section", "party-admin-box"):
+            self.assertIn(f"#settings-body .settings-category > #{section}", rule)
+        self.assertIn("grid-column: 1 / -1;", rule)
+

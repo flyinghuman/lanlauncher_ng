@@ -4766,7 +4766,7 @@
 
   async function deleteTallyRecord(type, payload, label, statusElement = el.tallyAdminStatus) {
     const question = t("ui.tally_delete_confirm", "Delete \"{entry}\"?").replace("{entry}", label);
-    if (typeof window.confirm === "function" && !window.confirm(question)) return;
+    if (!await askConfirm(question, { danger: true })) return;
     await runTallyAction(type, payload, statusElement);
   }
 
@@ -4995,9 +4995,10 @@
       }
     });
     el.tallyExport?.addEventListener("click", exportTallyCsv);
-    el.tallyReset?.addEventListener("click", () => {
-      if (typeof window.confirm === "function" && !window.confirm(t("ui.tally_reset_confirm", "Delete all tallies and payments?"))) return;
-      runTallyAction("tally.reset", { items: Boolean(el.tallyResetItems.checked), expenses: Boolean(el.tallyResetExpenses.checked) });
+    el.tallyReset?.addEventListener("click", async () => {
+      const choice = { items: Boolean(el.tallyResetItems.checked), expenses: Boolean(el.tallyResetExpenses.checked) };
+      if (!await askConfirm(t("ui.tally_reset_confirm", "Delete all tallies and payments?"), { danger: true })) return;
+      runTallyAction("tally.reset", choice);
     });
     bindCashboxForms();
   }
@@ -5282,7 +5283,7 @@
   async function deleteFoodOrder(order) {
     const question = t("ui.food_delete_confirm", "Delete the entry \"{number}\" of {name}?")
       .replace("{number}", order.number).replace("{name}", order.name);
-    if (typeof window.confirm === "function" && !window.confirm(question)) return;
+    if (!await askConfirm(question, { danger: true })) return;
     if (state.foodEditId === order.id) resetFoodForm();
     await runFoodAction("food.order_delete", { id: order.id }, el.foodOrderStatus);
   }
@@ -5494,18 +5495,20 @@
       }
       runFoodAction("food.set_notice", { notice: String(el.foodNoticeText.value || "").trim(), fee_cents: fee });
     });
-    el.foodReset?.addEventListener("click", () => {
-      if (typeof window.confirm === "function" && !window.confirm(t("ui.food_reset_confirm", "Delete all orders and reset the food order?"))) return;
-      runFoodAction("food.reset", { flyers: Boolean(el.foodResetFlyers.checked) });
+    el.foodReset?.addEventListener("click", async () => {
+      const flyers = Boolean(el.foodResetFlyers.checked);
+      if (!await askConfirm(t("ui.food_reset_confirm", "Delete all orders and reset the food order?"), { danger: true })) return;
+      runFoodAction("food.reset", { flyers });
     });
     el.foodFlyerUpload?.addEventListener("change", (event) => uploadFoodFlyerFiles([...(event.currentTarget.files || [])]));
     el.foodFlyerLeft?.addEventListener("click", () => runFoodAction("food.flyer_move", { id: selectedFoodFlyerId(), direction: -1 }, el.foodFlyerStatus));
     el.foodFlyerRight?.addEventListener("click", () => runFoodAction("food.flyer_move", { id: selectedFoodFlyerId(), direction: 1 }, el.foodFlyerStatus));
     el.foodFlyerRotateLeft?.addEventListener("click", () => transformFoodFlyer({ rotate: -90 }));
     el.foodFlyerRotateRight?.addEventListener("click", () => transformFoodFlyer({ rotate: 90 }));
-    el.foodFlyerDelete?.addEventListener("click", () => {
-      if (typeof window.confirm === "function" && !window.confirm(t("ui.food_flyer_delete_confirm", "Delete this flyer image?"))) return;
-      runFoodAction("food.flyer_delete", { id: selectedFoodFlyerId() }, el.foodFlyerStatus);
+    el.foodFlyerDelete?.addEventListener("click", async () => {
+      const id = selectedFoodFlyerId();
+      if (!await askConfirm(t("ui.food_flyer_delete_confirm", "Delete this flyer image?"), { danger: true })) return;
+      runFoodAction("food.flyer_delete", { id }, el.foodFlyerStatus);
     });
     el.foodFlyerCrop?.addEventListener("click", startFoodCrop);
     el.foodFlyerCropCancel?.addEventListener("click", () => {
@@ -5764,7 +5767,7 @@
   }
 
   async function setPartyDeviceChild(device, child) {
-    if (child && !window.confirm(
+    if (child && !await askConfirm(
       t("ui.kids_confirm", "Set {name} as a child? That device then shows only the games of the kids list.").replace("{name}", device.nickname),
     )) return;
     const status = document.getElementById("party-devices-status");
@@ -5875,8 +5878,9 @@
   }
 
   async function setPartyDeviceBlocked(device, blocked) {
-    if (blocked && !window.confirm(
+    if (blocked && !await askConfirm(
       t("ui.party_device_block_confirm", "Block {name} from the LAN party until unblocked?").replace("{name}", device.nickname),
+      { danger: true },
     )) return;
     const status = document.getElementById("party-devices-status");
     try {
@@ -5991,7 +5995,7 @@
 
   async function installServerUpdate() {
     const question = t("ui.server_update_confirm", "Install the update on the server now? The server restarts; downloads and the party pause for a moment.");
-    if (typeof window.confirm === "function" && !window.confirm(question)) return;
+    if (!await askConfirm(question)) return;
     try {
       const { update } = await partyAction("server.call", { call: "update_install" });
       state.serverUpdate = update;
@@ -6750,6 +6754,9 @@
         actions.push(makePartyButton(t("ui.schedule_open_game", "Open game page"), () => openScheduleGame(entry.game_id)));
       }
     }
+    if (entry.kind === "game" && MINIGAME_CHOICES.some(([key]) => key === entry.minigame)) {
+      actions.push(makePartyButton(t("ui.schedule_open_minigame", "Open minigame"), () => openMinigame(entry.minigame)));
+    }
     if (entry.tournament_id) {
       actions.push(makePartyButton(t("ui.schedule_open_tournament", "Open tournament"), () => {
         state.tournamentId = entry.tournament_id;
@@ -6812,6 +6819,19 @@
     select.value = value;
   }
 
+  // Minigames and library games in one list; "minigame:" cannot clash, game ids hold no colon.
+  function fillScheduleGameSelect(select, games, values) {
+    const minigames = MINIGAME_CHOICES.map(([key]) => [`minigame:${key}`, minigameLabel(key)]);
+    const value = values.minigame ? `minigame:${values.minigame}` : values.game_id || "";
+    if (values.minigame && !minigames.some(([option]) => option === value)) minigames.push([value, values.title]);
+    select.replaceChildren(
+      selectOption("", t("ui.schedule_no_game", "No game (free entry)")),
+      selectGroup(t("ui.minigames_tab", "Minigames"), minigames),
+      selectGroup(t("ui.schedule_library_games", "Games"), games.map((game) => [game.game_id, game.title])),
+    );
+    select.value = value;
+  }
+
   function openScheduleEditor(entryId, preset) {
     const data = state.schedule;
     if (!data?.can_manage) return;
@@ -6825,8 +6845,7 @@
     const games = scheduleGames();
     if (values.game_id && !games.some((game) => game.game_id === values.game_id)) games.push({ game_id: values.game_id, title: values.title });
     // The game is optional: "no game" leaves out start, join, install and ready check and the list highlight.
-    fillScheduleSelect(scheduleNode("schedule-field-game"),
-      [["", t("ui.schedule_no_game", "No game (free entry)")], ...games.map((game) => [game.game_id, game.title])], values.game_id || "");
+    fillScheduleGameSelect(scheduleNode("schedule-field-game"), games, values);
     fillScheduleSelect(scheduleNode("schedule-field-tournament"),
       [["", t("ui.schedule_no_tournament", "No tournament")], ...state.tournaments.map((item) => [String(item.id), String(item.title || item.id)])],
       values.tournament_id);
@@ -6872,9 +6891,12 @@
     };
     if (kind === "game") {
       const select = scheduleNode("schedule-field-game");
-      payload.game_id = select.value;
+      const minigame = select.value.startsWith("minigame:") ? select.value.slice("minigame:".length) : "";
+      payload.minigame = minigame;
+      payload.game_id = minigame ? "" : select.value;
       // Left empty, the entry carries the game's own title; without a game the title is required.
-      if (!payload.title && select.value) payload.title = scheduleGames().find((game) => game.game_id === select.value)?.title || select.value;
+      if (!payload.title && minigame) payload.title = minigameLabel(minigame);
+      if (!payload.title && payload.game_id) payload.title = scheduleGames().find((game) => game.game_id === payload.game_id)?.title || payload.game_id;
     }
     const id = state.scheduleEdit?.id;
     if (await runScheduleAction(id ? "schedule.update" : "schedule.add", id ? { id, ...payload } : payload)) closeScheduleEditor();
@@ -6883,7 +6905,7 @@
   async function deleteScheduleEntry() {
     const id = state.scheduleEdit?.id;
     if (!id) return;
-    if (typeof window.confirm === "function" && !window.confirm(t("ui.schedule_delete_confirm", "Delete this entry?"))) return;
+    if (!await askConfirm(t("ui.schedule_delete_confirm", "Delete this entry?"), { danger: true })) return;
     if (await runScheduleAction("schedule.remove", { id })) closeScheduleEditor();
   }
 
@@ -7288,6 +7310,7 @@
     ["jukebox-player-hint", "ui.jukebox_player_hint", "Music plays on the chosen device as long as its launcher window stays open."],
     ["jukebox-player-pick-label", "ui.jukebox_player_pick", "Play on"],
     ["jukebox-file-label", "ui.jukebox_file", "Audio file from Files"],
+    ["jukebox-random-label", "ui.jukebox_random", "Endless random mode"],
     ["jukebox-add", "ui.jukebox_add", "Request"], ["jukebox-search-label", "ui.jukebox_search", "Search songs"],
   ];
   const JUKEBOX_AUDIO = /\.(mp3|ogg|oga|opus|m4a|aac|flac|wav)$/i;
@@ -7398,7 +7421,9 @@
   // What the player has to do so that it matches the server's state.
   function jukeboxPlayerStep(data, playHere, loadedId) {
     if (!playHere || !data) return { type: "stop" };
-    if (!data.current) return data.queue.length ? { type: "next", after: "" } : { type: "stop" };
+    if (!data.current) {
+      return data.queue.length || (data.random_ready && !data.paused) ? { type: "next", after: "" } : { type: "stop" };
+    }
     return { type: data.current.id === loadedId ? "keep" : "load", song: data.current, paused: data.paused };
   }
 
@@ -7410,6 +7435,8 @@
     if (data) audio.volume = data.volume / 100;
     if (step.type === "load") {
       state.jukeboxLoadedId = step.song.id;
+      // The message about the song before does not concern this one.
+      document.getElementById("jukebox-status").textContent = "";
       audio.src = `/party/shared/${encodeURIComponent(step.song.file_id)}`;
     }
     if (step.type === "load" || step.type === "keep") {
@@ -7434,10 +7461,11 @@
     if (!table || !data) return;
     const manage = Boolean(data.can_manage);
     document.getElementById("jukebox-current").textContent = data.current
-      ? `${data.current.title} (${data.current.requester})`
+      ? `${data.current.title} (${data.current.random ? t("ui.jukebox_random_pick", "random") : data.current.requester})`
       : t("ui.jukebox_nothing", "Nothing is playing.");
     document.getElementById("jukebox-controls").hidden = !manage;
     document.getElementById("jukebox-pause").textContent = data.paused ? t("ui.jukebox_resume", "Resume") : t("ui.jukebox_pause", "Pause");
+    document.getElementById("jukebox-random").checked = Boolean(data.random);
     const volume = document.getElementById("jukebox-volume");
     if (document.activeElement !== volume) volume.value = String(data.volume);
     const playingHere = Boolean(data.player_is_me) && !state.jukeboxLocalOff;
@@ -7489,7 +7517,13 @@
     audio?.addEventListener("error", () => {
       if (!audio.getAttribute("src")) return;
       document.getElementById("jukebox-status").textContent = t("ui.jukebox_play_failed", "This file cannot be played here.");
+      // A broken file must not stop endless playback; wait a little in case all of them are broken.
+      const id = state.jukeboxLoadedId;
+      if (state.jukebox?.current?.random && state.jukebox.current.id === id) {
+        window.setTimeout(() => { if (state.jukeboxLoadedId === id) songEnded(); }, 3000);
+      }
     });
+    document.getElementById("jukebox-random")?.addEventListener("change", (event) => runJukeboxAction("jukebox.random", { enabled: Boolean(event.target.checked) }));
     document.getElementById("jukebox-play-here")?.addEventListener("click", async () => {
       const data = state.jukebox;
       state.jukeboxLoadedId = "";
@@ -7773,11 +7807,74 @@
     });
   }
 
+  // Questions in the look of LLNG (LLNG-616); the answer has to be awaited.
+  function askConfirm(message, options) {
+    return window.LLNGDialog.confirm(message, options);
+  }
+
+  function showNotice(message) {
+    return window.LLNGDialog.alert(message);
+  }
+
+  // ---- minigames that can be planned (LLNG-613) ----
+  // Key and the name the server uses: a tournament stores that name, so duels of the
+  // minigame are entered into its matches. Card games open their own tab.
+  const MINIGAME_CHOICES = [
+    ["rowstorm", "Rowstorm"], ["glowtrail", "Glowtrail"], ["pulseball", "Pulseball"], ["skidfire", "Skidfire"],
+    ["arcfall", "Arcfall"], ["bulwark", "Bulwark"], ["colony", "Space Engineer"], ["swarmwatch", "Swarm Watch"],
+    ["metrolink", "Metro Link"], ["cards:maumau", "Mau-Mau"], ["cards:skat", "Skat"], ["cards:romme", "Rommé"],
+  ];
+  const MINIGAME_LABEL_KEYS = { bulwark: "ui.bulwark_tab", colony: "ui.colony_tab", swarmwatch: "ui.swarmwatch_tab", metrolink: "ui.coop_metrolink" };
+
+  function minigameLabel(key) {
+    const title = MINIGAME_CHOICES.find(([name]) => name === key)?.[1] || key;
+    return MINIGAME_LABEL_KEYS[key] ? t(MINIGAME_LABEL_KEYS[key], title) : title;
+  }
+
+  function openMinigame(key) {
+    const [name, variant] = String(key).split(":");
+    setActiveTab("minigames");
+    selectMinigame(name);
+    if (variant) minigameList()[name]?.showVariant?.(variant);
+  }
+
+  function selectOption(value, text) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = text;
+    return option;
+  }
+
+  function selectGroup(label, options) {
+    const group = document.createElement("optgroup");
+    group.label = label;
+    group.append(...options.map(([value, text]) => selectOption(value, text)));
+    return group;
+  }
+
+  // "Free text" or one of the minigames; the text field is only there for free text.
+  function fillTournamentGameChoice() {
+    const select = tournamentNode("tournament-game-choice");
+    if (!select) return;
+    const chosen = select.value;
+    select.replaceChildren(
+      selectOption("", t("ui.tournament_game_free", "Free text")),
+      selectGroup(t("ui.minigames_tab", "Minigames"), MINIGAME_CHOICES.map(([key]) => [key, minigameLabel(key)])),
+    );
+    select.value = chosen || "";
+    syncTournamentGameChoice();
+  }
+
+  function syncTournamentGameChoice() {
+    const row = tournamentNode("tournament-game-free");
+    if (row) row.hidden = Boolean(tournamentNode("tournament-game-choice")?.value);
+  }
+
   // ---- LAN party tournaments (LLNG-346) ----
   const TOURNAMENT_STATIC_TEXT = [
     ["tab-tournament-label", "ui.tournament_tab", "Tournaments"], ["tournament-empty", "ui.tournament_empty", "No tournament yet."],
     ["tournament-new-title", "ui.tournament_new", "New tournament"], ["tournament-title-label", "ui.tournament_title_label", "Name"],
-    ["tournament-game-label", "ui.tournament_game", "Game"], ["tournament-format-label", "ui.tournament_format", "Mode"],
+    ["tournament-game-label", "ui.tournament_game", "Game"], ["tournament-game-free-label", "ui.tournament_game_name", "Name of the game"], ["tournament-format-label", "ui.tournament_format", "Mode"],
     ["tournament-team-size-label", "ui.tournament_team_size", "Players per team"],
     ["tournament-create", "ui.tournament_create", "Create"],
   ];
@@ -7824,6 +7921,7 @@
       }));
       format.value = chosen || "single";
     }
+    fillTournamentGameChoice();
     renderTournaments();
   }
 
@@ -7849,7 +7947,7 @@
     } catch (error) {
       // A corrected winner may invalidate later matches; ask before dropping those.
       if (error?.message === "party_tournament_later_results" && !payload.discard_later) {
-        if (window.confirm(t("ui.tournament_discard_later_confirm", "Later results build on this match and will be deleted. Continue?"))) {
+        if (await askConfirm(t("ui.tournament_discard_later_confirm", "Later results build on this match and will be deleted. Continue?"), { danger: true })) {
           return runTournamentAction(type, { ...payload, discard_later: true });
         }
       } else {
@@ -7954,8 +8052,8 @@
       renderTournamentStandings(view, item, names);
     }
     if (manage) {
-      const remove = makePartyButton(t("ui.tournament_delete", "Delete tournament"), () => {
-        if (window.confirm(t("ui.tournament_delete_confirm", "Delete the tournament \"{title}\" with all results?").replace("{title}", item.title))) {
+      const remove = makePartyButton(t("ui.tournament_delete", "Delete tournament"), async () => {
+        if (await askConfirm(t("ui.tournament_delete_confirm", "Delete the tournament \"{title}\" with all results?").replace("{title}", item.title), { danger: true })) {
           runTournamentAction("tournament.delete", { id: item.id });
         }
       });
@@ -8129,7 +8227,8 @@
     event.preventDefault();
     const result = await runTournamentAction("tournament.create", {
       title: tournamentNode("tournament-title-input").value,
-      game: tournamentNode("tournament-game").value,
+      game: MINIGAME_CHOICES.find(([key]) => key === tournamentNode("tournament-game-choice").value)?.[1]
+        || tournamentNode("tournament-game").value,
       format: tournamentNode("tournament-format").value,
       team_size: Number(tournamentNode("tournament-team-size").value) || 1,
     });
@@ -8144,6 +8243,7 @@
     onPartyEvent("tournament.changed", () => loadTournaments().catch(() => {}));
     onPartyEvent("party.resync", () => loadTournaments().catch(() => {}));
     tournamentNode("tournament-form")?.addEventListener("submit", createTournament);
+    tournamentNode("tournament-game-choice")?.addEventListener("change", syncTournamentGameChoice);
   }
 
   // ---- LAN party info pages (LLNG-343) ----
@@ -8403,10 +8503,10 @@
     pageNode("info-edit")?.addEventListener("click", () => editPage(selectedPage()));
     pageNode("info-up")?.addEventListener("click", () => runPageAction("pages.move", { id: state.pageId, step: -1 }));
     pageNode("info-down")?.addEventListener("click", () => runPageAction("pages.move", { id: state.pageId, step: 1 }));
-    pageNode("info-delete")?.addEventListener("click", () => {
+    pageNode("info-delete")?.addEventListener("click", async () => {
       const page = selectedPage();
       if (!page) return;
-      if (!window.confirm(t("ui.pages_delete_confirm", "Delete the page \"{title}\" for everyone?").replace("{title}", page.title))) return;
+      if (!await askConfirm(t("ui.pages_delete_confirm", "Delete the page \"{title}\" for everyone?").replace("{title}", page.title), { danger: true })) return;
       runPageAction("pages.delete", { id: page.id });
     });
     pageNode("info-editor")?.addEventListener("submit", savePage);
@@ -8670,13 +8770,13 @@
     if (await runFolderAction("files.folder_create", { name, parent: state.filesFolder })) el.filesFolderName.value = "";
   }
 
-  function renameSharedFolder(folder) {
-    const name = window.prompt(t("ui.files_folder_rename_prompt", "New name for the folder"), folder.name);
+  async function renameSharedFolder(folder) {
+    const name = await window.LLNGDialog.prompt(t("ui.files_folder_rename_prompt", "New name for the folder"), folder.name);
     if (name && name.trim() && name !== folder.name) runFolderAction("files.folder_rename", { id: folder.id, name });
   }
 
-  function deleteSharedFolder(folder) {
-    if (!window.confirm(t("ui.files_folder_delete_confirm", "Delete the folder \"{name}\"?").replace("{name}", folder.name))) return;
+  async function deleteSharedFolder(folder) {
+    if (!await askConfirm(t("ui.files_folder_delete_confirm", "Delete the folder \"{name}\"?").replace("{name}", folder.name), { danger: true })) return;
     runFolderAction("files.folder_delete", { id: folder.id });
   }
 
@@ -8975,10 +9075,11 @@
     return row;
   }
 
-  function downloadSharedFile(file) {
-    if (file.executable && !window.confirm(
+  async function downloadSharedFile(file) {
+    if (file.executable && !await askConfirm(
       t("ui.files_executable_confirm", "\"{name}\" is a program or script from {uploader}. It can harm this computer. Download it only if you trust this person. Continue?")
         .replace("{name}", file.name).replace("{uploader}", file.uploader),
+      { danger: true },
     )) return;
     const link = document.createElement("a");
     link.href = `/party/shared/${encodeURIComponent(file.id)}`;
@@ -8994,7 +9095,7 @@
     const question = name
       ? t("ui.files_delete_one_confirm", "Delete \"{name}\" for everyone?").replace("{name}", name)
       : t("ui.files_delete_many_confirm", "Delete {count} files for everyone?").replace("{count}", String(ids.length));
-    if (!window.confirm(question)) return;
+    if (!await askConfirm(question, { danger: true })) return;
     let deleted = 0;
     try {
       for (let start = 0; start < ids.length; start += FILES_DELETE_BATCH) {
@@ -10925,11 +11026,12 @@
 
   async function onExtraSyncDeleteItem(gameId) {
     if (
-      !window.confirm(
+      !await askConfirm(
         t(
           "settings.extra_sync_confirm_delete_item",
           "Delete item from settings and sync?",
         ),
+        { danger: true },
       )
     ) {
       return;
@@ -10949,11 +11051,12 @@
 
   async function onExtraSyncDeleteData(gameId) {
     if (
-      !window.confirm(
+      !await askConfirm(
         t(
           "settings.extra_sync_confirm_delete_data",
           "Delete local data and remove from sync?",
         ),
+        { danger: true },
       )
     ) {
       return;
@@ -10973,11 +11076,12 @@
 
   async function onExtraSyncWipe(gameId) {
     if (
-      !window.confirm(
+      !await askConfirm(
         t(
           "settings.extra_sync_confirm_wipe",
           "Wipe item from settings, sync, and disk?",
         ),
+        { danger: true },
       )
     ) {
       return;
@@ -12754,7 +12858,7 @@
     const confirmKey = hidden
       ? "game.catalog_hide_confirm"
       : "game.catalog_unhide_confirm";
-    if (!window.confirm(t(confirmKey, "Update catalog visibility for {title}?").replace("{title}", title))) {
+    if (!await askConfirm(t(confirmKey, "Update catalog visibility for {title}?").replace("{title}", title))) {
       return;
     }
     try {
@@ -12786,10 +12890,10 @@
       return;
     }
     const title = String(item?.title || gameId);
-    if (!window.confirm(t(
+    if (!await askConfirm(t(
       "game.catalog_delete_local_confirm",
       "Delete the local entry for {title}? Game data will be preserved.",
-    ).replace("{title}", title))) {
+    ).replace("{title}", title), { danger: true })) {
       return;
     }
     try {
@@ -13849,14 +13953,14 @@
   }
 
   // The estimate may be wrong, so the player decides (LLNG-496).
-  function confirmDriveSpace({ download, extract }) {
+  async function confirmDriveSpace({ download, extract }) {
     const needed = window.LLNGDiskSpace.needed(
       state.selectedGame?.size_gb,
       state.selectedGameSync?.progress_percent,
       { download, extract },
     );
     if (!window.LLNGDiskSpace.shortfall(state.libraryDrive, needed)) return true;
-    return window.confirm(
+    return askConfirm(
       t(
         "game.drive_space_warning",
         "There is probably not enough space on the drive: about {needed} are needed, {free} are free. Continue anyway?",
@@ -14160,7 +14264,7 @@
       verb === "sync-start" &&
       !state.settings.sync_only_mode &&
       !isInstalled(state.selectedGame?.install_state);
-    if (!confirmDriveSpace({ download: true, extract })) {
+    if (!await confirmDriveSpace({ download: true, extract })) {
       return;
     }
     const payload = await apiGet(
@@ -14242,8 +14346,9 @@
   async function onSyncRemoveData() {
     const gameId = state.selectedGameId;
     if (!gameId) return;
-    const confirmed = window.confirm(
+    const confirmed = await askConfirm(
       t("sync.remove_downloaded_data_confirm", "Remove this game's downloaded data? The installed game will remain."),
+      { danger: true },
     );
     if (!confirmed) return;
     const failed = t("sync.remove_downloaded_data_failed", "Could not remove the downloaded data.");
@@ -14282,7 +14387,7 @@
       Boolean(state.selectedGame?.needs_update)
         ? "update"
         : "install";
-    if (!confirmDriveSpace({ download: false, extract: true })) {
+    if (!await confirmDriveSpace({ download: false, extract: true })) {
       return;
     }
     el.installAnywayBtn.disabled = true;
@@ -14400,10 +14505,10 @@
     try {
       const payload = await apiGet("/platform/open-folder?path=library");
       if (!payload.action.ok) {
-        alert(t("ui.open_folder_failed", "Could not open folder."));
+        showNotice(t("ui.open_folder_failed", "Could not open folder."));
       }
     } catch (_err) {
-      alert(t("ui.open_folder_failed", "Could not open folder."));
+      showNotice(t("ui.open_folder_failed", "Could not open folder."));
     }
   }
 
@@ -14418,10 +14523,10 @@
         `/platform/open-folder?path=${encodeURIComponent(path)}`,
       );
       if (!payload.action.ok) {
-        alert(t("ui.open_folder_failed", "Could not open folder."));
+        showNotice(t("ui.open_folder_failed", "Could not open folder."));
       }
     } catch (_err) {
-      alert(t("ui.open_folder_failed", "Could not open folder."));
+      showNotice(t("ui.open_folder_failed", "Could not open folder."));
     }
   }
 
@@ -14429,7 +14534,7 @@
     const target = String(state.settings.local_docs_file_url || "").trim();
     const localPath = String(state.settings.local_docs_file_path || "").trim();
     if (!target && !localPath) {
-      alert(
+      showNotice(
         t(
           "ui.local_docs_unavailable",
           "Local documentation is not available on this installation.",
@@ -14450,7 +14555,7 @@
     apiGet(`/platform/open-folder?path=${encodeURIComponent(localPath)}`)
       .then((payload) => {
         if (!payload?.action?.ok) {
-          alert(
+          showNotice(
             t(
               "ui.local_docs_unavailable",
               "Local documentation is not available on this installation.",
@@ -14459,7 +14564,7 @@
         }
       })
       .catch(() => {
-        alert(
+        showNotice(
           t(
             "ui.local_docs_unavailable",
             "Local documentation is not available on this installation.",
@@ -14605,11 +14710,12 @@
     const gameId = state.selectedGameId;
     const gameTitle = String(state.selectedGame.title || state.selectedGameId);
     const isLocalGame = selectedGameProviderType() === "local";
-    const confirmed = window.confirm(
+    const confirmed = await askConfirm(
       t(
         isLocalGame ? "game.delete_local_confirm" : "game.delete_confirm",
         "Do you really want to delete {title}?",
       ).replace("{title}", gameTitle),
+      { danger: true },
     );
     if (!confirmed) {
       return;
@@ -15760,6 +15866,7 @@
   }
 
   async function bootstrap() {
+    window.LLNGDialog.configure(t);
     // Calls off the shutdown a reload of this page has just announced.
     fetch("/app/ui-opened", { cache: "no-store" }).catch(() => {});
     bindEvents();

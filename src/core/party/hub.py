@@ -170,7 +170,7 @@ class PartyHub:
         self.food = PartyFood(self.service, self._state_dir)
         self.tally = PartyTally(self.service, self.food, self._state_dir)
         self.files = PartyFiles(self.service, self._state_dir)
-        self.jukebox = PartyJukebox(self.service, shared_name=self.files.name_of)
+        self.jukebox = PartyJukebox(self.service, shared_name=self.files.name_of, shared_files=self.files.names)
         self.displays = BeamerDisplays()
         self.jukebox.displays = self.displays
         self.displays.on_change = self.jukebox.display_changed

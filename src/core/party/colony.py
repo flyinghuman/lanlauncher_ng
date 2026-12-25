@@ -36,7 +36,8 @@ SAVE_EVERY = 100
 BOT_SPEED = 9.0
 BOT_PLACE_SECONDS = 0.8
 BOT_NAMES = ("Nova", "Orbit", "Pulsar", "Comet", "Quasar", "Vega")
-BOARD_KINDS = ("place", "plan", "cancel")
+# Nobody of the crew has had the game open for this long: it ends, bots or not (LLNG-617).
+IDLE_SECONDS = 90.0
 
 
 class ColonyStore:
@@ -100,7 +101,7 @@ def _astronaut(name: str, slot: int, bot: bool = False) -> dict:
     angle = math.tau * slot / R.MAX_PLAYERS
     return {"name": name, "slot": slot, "bot": bot, "x": 5 * math.cos(angle), "y": 1.0, "z": 5 * math.sin(angle),
             "yaw": 0.0, "carry": "", "turn": 0, "kinds": [], "placed": 0, "seen": 0.0, "goal": None,
-            "wait": 0.0, "input_seq": 0}
+            "wait": 0.0, "input_seq": 0, "alive": 0.0}
 
 
 class PartyColony:
@@ -131,7 +132,8 @@ class PartyColony:
             ("colony.leave", self._leave), ("colony.start", self._start), ("colony.input", self._input),
             ("colony.take", self._take), ("colony.drop", self._drop), ("colony.place", self._place),
             ("colony.plan", self._plan), ("colony.cancel", self._cancel), ("colony.pause", self._pause),
-            ("colony.stop", self._stop), ("colony.reset", self._reset),
+            ("colony.stop", self._stop), ("colony.reset", self._reset), ("colony.alive", self._alive),
+            ("colony.depot", self._move_depot), ("colony.inspect", self._inspect), ("colony.launch", self._launch),
         ):
             service.register_game_action(name, handler)
         service.add_offline_listener(self._offline)
@@ -172,17 +174,20 @@ class PartyColony:
                 "parts": [[p["id"], p["kind"], p["x"], p["y"], p["z"], p["turn"], p["done"], p["tier"],
                            R.placeable(building["parts"], p)] for p in building["parts"]],
             })
-        options = {kind: R.cost_of(kind, 1) for kind in R.BUILDING_KINDS}
-        upgrades = {str(b["id"]): R.cost_of(b["kind"], b["level"] + 1) for b in colony["buildings"]
-                    if not b["project"] and 0 < b["level"] < R.MAX_LEVEL}
-        return {"buildings": buildings, "options": options, "upgrades": upgrades,
-                "full": len(colony["buildings"]) >= R.MAX_BUILDINGS}
+        options = {kind: {"cost": R.cost_of(kind, 1), "missing": [row for row in R.requirements(colony, kind)
+                          if row[0] == "research" or row[0].startswith("building:") if not row[3]]}
+                   for kind in R.BUILDING_KINDS}
+        upgrades = [b["id"] for b in colony["buildings"]
+                    if not b["project"] and 0 < b["level"] < R.max_level(b["kind"])]
+        return {"buildings": buildings, "options": options, "upgrades": upgrades, "depot": list(colony["depot"]),
+                "full": [kind for kind in R.BUILDING_KINDS if R.next_plot(colony, kind) is None]}
 
     @staticmethod
     def _economy_locked(game: dict) -> dict:
         colony = game["colony"]
         return {
-            **game["report"], "population": int(colony["population"]), "best": colony["best"],
+            **{key: value for key, value in game["report"].items() if key != "works"},
+            "population": int(colony["population"]), "best": colony["best"],
             "goal": R.GOAL, "won": colony["won"],
             "stock": {name: int(value) for name, value in colony["stock"].items()},
         }
@@ -199,6 +204,8 @@ class PartyColony:
         board["buildings"] = [[b["id"], b["level"], b["project"], b["damaged"], len(b["parts"]),
                                "" if all(p[6] for p in b["parts"]) else "".join("1" if p[6] else "2" if p[8] else "0" for p in b["parts"])]
                               for b in board["buildings"]]
+        # The prices are fixed and the window has them; only what is locked changes.
+        board["locked"] = {kind: item["missing"] for kind, item in board.pop("options").items() if item["missing"]}
         return board
 
     def _publish_board(self) -> None:
@@ -216,7 +223,8 @@ class PartyColony:
             result = {
                 "ok": True, "message": "ok", "round": self._view_locked(), "client_id": client.client_id,
                 "can_manage": self._service.is_manager(client),
-                "rules": {"cell": R.CELL, "plinth": R.PLINTH, "kinds": list(R.KINDS), "turning": sorted(R.TURNING), "reach": R.REACH,
+                "rules": {"specs": R.BUILDINGS, "hub": list(R.HUB), "level_factor": R.LEVEL_FACTOR,
+                          "tube_bonus": R.TUBE_BONUS, "cell": R.CELL, "plinth": R.PLINTH, "kinds": list(R.KINDS), "turning": sorted(R.TURNING), "reach": R.REACH,
                           "depot": list(R.DEPOT), "depot_reach": R.DEPOT_REACH, "half": R.WORLD_HALF,
                           "top": R.WORLD_TOP, "max_speed": R.MAX_SPEED, "goal": R.GOAL},
             }
@@ -260,6 +268,7 @@ class PartyColony:
             taken = {player["name"].casefold() for player in game["players"].values()}
             name = next((name for name in BOT_NAMES if name.casefold() not in taken), BOT_NAMES[0])
             game["players"][f"bot-{index}"] = _astronaut(name, self._free_slot_locked(game), bot=True)
+            self._to_depot(game, game["players"][f"bot-{index}"])
         if not game["players"]:
             return
         order = sorted(game["players"], key=lambda key: game["players"][key]["slot"])
@@ -269,16 +278,27 @@ class PartyColony:
             if player["carry"] not in kinds:
                 player["carry"], player["goal"] = "", None
 
+    @staticmethod
+    def _depot(game: dict) -> tuple[float, float, float]:
+        x, z = game["colony"]["depot"]
+        return (x, R.DEPOT[1], z)
+
+    def _to_depot(self, game: dict, player: dict) -> None:
+        angle = math.tau * player["slot"] / R.MAX_PLAYERS
+        x, _y, z = self._depot(game)
+        player["x"], player["y"], player["z"] = x + 5 * math.cos(angle), 1.0, z + 5 * math.sin(angle)
+
     def _create(self, client: PartyClient, _payload: dict) -> dict:
         with self._lock:
             if self._round is not None and self._round["status"] != "finished":
                 return {"ok": False, "message": "party_colony_busy"}
-            colony = self._colonies.load(client.client_id) or R.new_colony(self._rng.randrange(1, 10**9))
+            colony = R.normalise(self._colonies.load(client.client_id) or R.new_colony(self._rng.randrange(1, 10**9)))
             self._round = {
                 "id": secrets.token_hex(8), "status": "lobby", "creator_id": client.client_id, "colony": colony,
                 "players": {client.client_id: _astronaut(client.nickname, 1)}, "generation": 0, "ticks": 0,
                 "report": {}, **gameflow.fresh(),
             }
+            self._to_depot(self._round, self._round["players"][client.client_id])
             self._round["report"] = R.step_economy(colony, 0.0)
             self._crew_locked(self._round)
         self._changed()
@@ -294,6 +314,8 @@ class PartyColony:
                 if not self._free_slot_locked(game):
                     del game["players"][next(key for key, p in game["players"].items() if p["bot"])]
                 game["players"][client.client_id] = _astronaut(client.nickname, self._free_slot_locked(game))
+                game["players"][client.client_id]["alive"] = self._clock()
+                self._to_depot(game, game["players"][client.client_id])
                 self._crew_locked(game)
                 if game["status"] == "running":
                     self._playing(client.client_id, TITLE)
@@ -301,14 +323,19 @@ class PartyColony:
         return {"ok": True, "message": "ok"}
 
     def _remove_locked(self, game: dict, client_id: str) -> None:
-        if game["players"].pop(client_id, None) is None:
+        player = game["players"].pop(client_id, None)
+        if player is None:
             return
+        if not player["bot"]:
+            self._playing(client_id, "")
         if not self._humans(game):
             self._end_locked(game)
         else:
             self._crew_locked(game)
 
     def _end_locked(self, game: dict, *, stopped: bool = False) -> None:
+        for key in self._humans(game):
+            self._playing(key, "")
         self._colonies.save(game["creator_id"], game["colony"])
         gameflow.clear(game, stopped=stopped)
         game["status"] = "finished"
@@ -341,10 +368,63 @@ class PartyColony:
             game["generation"] += 1
             generation = game["generation"]
             for key in self._humans(game):
+                game["players"][key]["alive"] = self._clock()
                 self._playing(key, TITLE)
         self._changed()
         self._publish_board()
         self._start_loop(lambda: self._run(game["id"], generation))
+        return {"ok": True, "message": "ok"}
+
+    def _alive(self, client: PartyClient, payload: dict) -> dict:
+        """The window says that the game is still open; also while paused or while nothing moves."""
+        with self._lock:
+            game = self._current_locked(payload, "lobby", "running")
+            if client.client_id in game["players"]:
+                game["players"][client.client_id]["alive"] = self._clock()
+        return {"ok": True, "message": "ok"}
+
+    def _move_depot(self, client: PartyClient, payload: dict) -> dict:
+        with self._lock:
+            game, _player = self._member_locked(client, payload)
+            x = round(_number(payload.get("x"), -R.WORLD_HALF, R.WORLD_HALF), 1)
+            z = round(_number(payload.get("z"), -R.WORLD_HALF, R.WORLD_HALF), 1)
+            if not R.depot_fits(game["colony"], x, z):
+                return {"ok": False, "message": "party_colony_depot_blocked"}
+            game["colony"]["depot"] = [x, z]
+            self._colonies.save(game["creator_id"], game["colony"])
+        self._publish_board()
+        return {"ok": True, "message": "ok"}
+
+    def _inspect(self, client: PartyClient, payload: dict) -> dict:
+        """What the window shows about one building, or about a kind that could be planned."""
+        with self._lock:
+            game = self._current_locked(payload, "running")
+            colony = game["colony"]
+            supplied = game["report"].get("supplied", 1.0)
+            building = next((b for b in colony["buildings"] if b["id"] == payload.get("building")), None)
+            if building is None:
+                return {"ok": False, "message": "party_colony_no_slot"}
+            level = building["level"]
+            # A running project is already paid: there is no next level to list until it stands.
+            more = 0 < level < R.max_level(building["kind"]) and not building["project"]
+            pace = game["report"].get("works", {}).get(building["id"], (1.0, ""))
+            return {"ok": True, "message": "ok", "id": building["id"], "kind": building["kind"], "level": level,
+                    "max_level": R.max_level(building["kind"]), "damaged": building["damaged"],
+                    "project": building["project"], "connected": building["id"] in R.connected(colony),
+                    "production": R.production(colony, building, supplied, *pace),
+                    "upgrade": R.requirements(colony, building["kind"], building, supplied) if more else []}
+
+    def _launch(self, client: PartyClient, payload: dict) -> dict:
+        with self._lock:
+            game, _player = self._member_locked(client, payload)
+            state = R.ship(game["colony"])
+            if state["launched"] or not state["ready"]:
+                return {"ok": False, "message": "party_colony_ship_not_ready"}
+            game["colony"]["launched"] = True
+            game["report"] = R.step_economy(game["colony"], 0.0)
+            self._colonies.save(game["creator_id"], game["colony"])
+        self._service.game_bus.publish("colony.launch", {"round": game["id"], "by": client.nickname})
+        self._publish_board()
         return {"ok": True, "message": "ok"}
 
     # -- flying and building --------------------------------------------------------
@@ -367,7 +447,7 @@ class PartyColony:
             player["yaw"] = _number(payload.get("yaw", 0), -1000.0, 1000.0)
             turn = payload.get("turn", player["turn"])
             player["turn"] = turn % 4 if type(turn) is int else player["turn"]
-            player["seen"] = now
+            player["seen"] = player["alive"] = now
         return {"ok": True, "message": "ok"}
 
     def _take(self, client: PartyClient, payload: dict) -> dict:
@@ -376,7 +456,7 @@ class PartyColony:
             kind = payload.get("kind")
             if kind not in player["kinds"]:
                 return {"ok": False, "message": "party_colony_not_your_part"}
-            if math.dist((player["x"], player["y"], player["z"]), R.DEPOT) > R.DEPOT_REACH:
+            if math.dist((player["x"], player["y"], player["z"]), self._depot(game)) > R.DEPOT_REACH:
                 return {"ok": False, "message": "party_colony_depot_far"}
             player["carry"] = kind
         self._publish_tick()
@@ -438,31 +518,36 @@ class PartyColony:
 
     def _plan_locked(self, game: dict, kind, building_id=None) -> str:
         colony = game["colony"]
-        if sum(1 for b in colony["buildings"] if b["project"] in ("build", "upgrade")) >= 2:
-            return "party_colony_site_busy"
         upgraded = None
         if building_id is not None:
             upgraded = next((b for b in colony["buildings"] if b["id"] == building_id), None)
-            if upgraded is None or upgraded["project"] or upgraded["level"] >= R.MAX_LEVEL:
+            if upgraded is None or upgraded["project"] or upgraded["level"] >= R.max_level(upgraded["kind"]):
                 return "party_colony_no_upgrade"
-            kind, level = upgraded["kind"], upgraded["level"] + 1
+            kind = upgraded["kind"]
         elif kind not in R.BUILDINGS:
             return "party_action_invalid"
-        elif len(colony["buildings"]) >= R.MAX_BUILDINGS:
-            return "party_colony_no_plot"
-        else:
-            level = 1
-        cost = R.cost_of(kind, level)
-        if any(colony["stock"][name] < amount for name, amount in cost.items()):
+        elif kind == "shipyard" and any(b["kind"] == kind for b in colony["buildings"]):
+            return "party_colony_one_shipyard"
+        missing = [row[0] for row in R.requirements(colony, kind, upgraded, game["report"].get("supplied", 1.0))
+                   if not row[3]]
+        if missing:
+            if "sites" in missing:
+                return "party_colony_site_busy"
+            if set(missing) - {"iron", "wood", "alloy", "machines"}:
+                return "party_colony_locked"
             return "party_colony_no_material"
-        for name, amount in cost.items():
+        plot = None
+        if upgraded is None:
+            plot = R.next_plot(colony, kind)
+            if plot is None:
+                return "party_colony_no_plot"
+        level = upgraded["level"] + 1 if upgraded else 1
+        for name, amount in R.cost_of(kind, level).items():
             colony["stock"][name] -= amount
         if upgraded is not None:
             upgraded["parts"] = R.extension(upgraded["parts"], kind, level, colony["seed"] + upgraded["id"])
             upgraded["project"] = "upgrade"
         else:
-            used = {b["plot"] for b in colony["buildings"]}
-            plot = next(i for i in range(R.MAX_BUILDINGS + 1) if i not in used)
             number = colony["next_id"]
             colony["next_id"] += 1
             colony["buildings"].append({"id": number, "kind": kind, "level": 0, "plot": plot, "damaged": False,
@@ -519,6 +604,7 @@ class PartyColony:
                 game["status"] = "lobby"
             for player in game["players"].values():
                 player["carry"], player["goal"], player["placed"] = "", None, 0
+                self._to_depot(game, player)
             self._crew_locked(game)
         self._changed()
         self._publish_board()
@@ -538,34 +624,47 @@ class PartyColony:
 
     def step(self, round_id: str, generation: int, seconds: float = TICK_SECONDS) -> bool:
         """One tick; False ends the loop (tests call it directly)."""
-        board = economy = False
+        board = economy = removed = False
         event = None
         with self._lock:
             game = self._round
             if (game is None or game["id"] != round_id or game["generation"] != generation
                     or game["status"] != "running"):
                 return False
-            if gameflow.frozen(game, self._clock()):
-                return True
-            game["ticks"] += 1
-            colony = game["colony"]
-            for player in game["players"].values():
-                if player["bot"]:
-                    board = self._bot_locked(game, player, seconds) or board
-            if game["ticks"] % ECONOMY_EVERY == 0:
-                passed = seconds * ECONOMY_EVERY
-                game["report"] = R.step_economy(colony, passed)
-                economy = True
-                colony["meteor_in"] -= passed
-                if colony["meteor_in"] <= 0:
-                    colony["meteor_in"] = self._rng.uniform(45.0, 90.0)
-                    event = R.meteor(colony, game["report"]["shield"], self._rng)
-                    board = board or bool(event and not event["held"])
-                if not colony["won"] and colony["population"] >= R.GOAL:
-                    colony["won"] = True
+            # Bots alone do not keep a game going: without anybody who has it open, it ends.
+            for key in [key for key in self._humans(game)
+                        if self._clock() - game["players"][key]["alive"] > IDLE_SECONDS]:
+                self._remove_locked(game, key)
+                removed = True
+            ended = game["status"] != "running"
+            frozen = not ended and gameflow.frozen(game, self._clock())
+            if not ended and not frozen:
+                game["ticks"] += 1
+                colony = game["colony"]
+                for player in game["players"].values():
+                    if player["bot"]:
+                        board = self._bot_locked(game, player, seconds) or board
+                if game["ticks"] % ECONOMY_EVERY == 0:
+                    passed = seconds * ECONOMY_EVERY
+                    game["report"] = R.step_economy(colony, passed)
+                    economy = True
+                    colony["meteor_in"] -= passed
+                    if colony["meteor_in"] <= 0:
+                        colony["meteor_in"] = self._rng.uniform(45.0, 90.0)
+                        event = R.meteor(colony, game["report"]["shield"], self._rng)
+                        board = board or bool(event and not event["held"])
+                    if not colony["won"] and colony["population"] >= R.GOAL:
+                        colony["won"] = True
+                        self._colonies.save(game["creator_id"], colony)
+                if game["ticks"] % SAVE_EVERY == 0:
                     self._colonies.save(game["creator_id"], colony)
-            if game["ticks"] % SAVE_EVERY == 0:
-                self._colonies.save(game["creator_id"], colony)
+        # Also when others stay: their part types were dealt again.
+        if removed:
+            self._changed()
+        if ended:
+            return False
+        if frozen:
+            return True
         if event:
             self._service.game_bus.publish("colony.meteor", {"round": round_id, **event})
         if board:
@@ -612,12 +711,13 @@ class PartyColony:
             player["carry"] = player["carry"] if found and player["carry"] == found[1]["kind"] else ""
             if not found:
                 player["goal"] = None
-                self._fly(player, (R.DEPOT[0] + 4 * player["slot"] - 12, 1.0, 6.0), seconds)
+                x, _y, z = self._depot(game)
+                self._fly(player, (x + 4 * player["slot"] - 12, 1.0, z + 6.0), seconds)
                 return False
             building, part = found
             player["goal"] = [building["id"], part["id"]]
         if player["carry"] != part["kind"]:
-            if self._fly(player, R.DEPOT, seconds):
+            if self._fly(player, self._depot(game), seconds):
                 player["carry"], player["wait"] = part["kind"], BOT_PLACE_SECONDS
             return False
         if not self._fly(player, R.world_position(building["plot"], part), seconds):

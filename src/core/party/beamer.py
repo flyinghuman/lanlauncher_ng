@@ -207,13 +207,14 @@ def snapshot(service: PartyService) -> dict:
         ],
         "jukebox": {
             "current": {"id": current["id"], "title": current["title"], "requester": current["requester"],
-                        "file_id": current["file_id"] or ""} if current else None,
+                        "file_id": current["file_id"] or "", "random": bool(current.get("random"))} if current else None,
             "queue": [
                 {"title": s["title"], "requester": s["requester"], "votes": s["votes"]}
                 for s in jukebox.get("queue", [])[:QUEUE_LINES]
             ],
             "queued": len(jukebox.get("queue", [])),
             "paused": bool(jukebox.get("paused")),
+            "random_ready": bool(jukebox.get("random_ready")),
             "volume": jukebox.get("volume", 0),
         },
     }

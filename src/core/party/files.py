@@ -373,6 +373,10 @@ class PartyFiles:
         with self._lock:
             return next((item["name"] for item in self._state["files"] if item["id"] == file_id), None)
 
+    def names(self) -> list[tuple[str, str]]:
+        with self._lock:
+            return [(item["id"], item["name"]) for item in self._state["files"]]
+
     # -- folders ------------------------------------------------------------
     def _folder_locked(self, folder_id: object) -> dict:
         folder = next((item for item in self._state["folders"] if item["id"] == folder_id), None)

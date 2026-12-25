@@ -3146,3 +3146,14 @@ button.is-ready { border-color: var(--accent-2); box-shadow: 0 0 0.6rem color-mi
 .colony-build button { text-align: left; font-size: 0.8rem; }
 @media (max-width: 900px) { .colony-area { grid-template-columns: 1fr; } .colony-side { max-height: none; } }
 .colony-hint[hidden], .colony-nogl[hidden] { display: none; }
+.colony-tools { position: absolute; left: 0.6rem; top: 0.6rem; display: flex; gap: 0.3rem; flex-wrap: wrap; max-width: 60%; }
+.colony-tools button, .colony-hud button { font-size: 0.8rem; }
+.colony-hud { position: absolute; right: 0.6rem; top: 0.6rem; width: 18rem; max-width: calc(100% - 1.2rem); max-height: calc(100% - 4.5rem); overflow-y: auto; display: grid; align-content: start; gap: 0.25rem; padding: 0.6rem 0.8rem; background: rgba(3, 6, 13, 0.9); border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.6); color: #e8fbff; font-size: 0.82rem; }
+.colony-hud header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.colony-hud h4, .colony-hud p { margin: 0; }
+.colony-hud-part { display: grid; gap: 0.25rem; }
+.colony-hud .colony-warn { color: #ffb020; }
+.colony-hud .colony-hud-head { margin-top: 0.4rem; font-weight: 700; }
+.colony-hud button { text-align: left; }
+.colony-hud .colony-primary:not(:disabled) { border-color: #39ff88; }
+.colony-tools[hidden], .colony-hud[hidden] { display: none; }

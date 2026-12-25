@@ -5,6 +5,26 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.065
+
+### 2026-12-25
+
+- LLNG-623: Space Engineer: rail tubes connect the buildings and carry the goods; an automatic building crew lays them. Warehouses hold more.
+- LLNG-622: Space Engineer has a second goal, a spaceship. Research lab, fuel refinery, alloy works, factory and shipyard build on one another.
+- LLNG-621: Space Engineer: clicking a building shows its production and what the next level needs, with the button to start the upgrade. High levels now need a research lab.
+- LLNG-620: Space Engineer can be played with the mouse: pick the part in a menu at the pad, click its place, right-click to turn.
+- LLNG-619: Space Engineer: the landing pad can be moved.
+- LLNG-617: Space Engineer: a game no longer runs on with only bots: it is saved and ends when nobody has had it open for a while.
+- LLNG-616: Questions before deleting or resetting, the folder rename and notices appear in LLNG's own dialog instead of the browser's boxes. For deletions, Cancel is preselected.
+- LLNG-615: The big screen view shows a bar above the footer that fills until the next page comes.
+- LLNG-614: A player's device that was chosen to play the music now moves on to the next song; before, only an admin's device did.
+- LLNG-614: The jukebox has an endless random mode: while nothing is requested, it plays random audio files from Files.
+- LLNG-613: Minigames can be picked in the schedule and for tournaments, beside library games and free text. A planned minigame has an "Open minigame" button.
+
+### 2026-12-24
+
+- LLNG-612: Settings > LAN server is readable again: its sections use the whole width instead of narrow columns, game cards and server settings are arranged side by side.
+
 ## 0.8.064
 
 ### 2026-12-24

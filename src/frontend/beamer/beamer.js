@@ -6,6 +6,7 @@
   var POLL_MS = 2000;
   var PAGE_MS = 15000;
   var ASKING_PAGE_MS = 30000; // votes and ready checks need a second look
+  var timerUntil = 0;
   var ANNOUNCEMENT_MS = 15000;
   var MAX_ROWS = 8; // longer lists continue on further pages
 
@@ -204,6 +205,25 @@
     return list;
   }
 
+  // Every poll renders again; the bar only starts over when the page's end changes.
+  function runTimer(duration) {
+    var until = duration ? pageUntil : 0;
+    if (until === timerUntil) return;
+    timerUntil = until;
+    var bar = byId("page-timer");
+    var left = Math.max(0, until - Date.now());
+    scaleTimer(bar, "none", until ? Math.max(0, 1 - left / duration) : 0);
+    if (!until) return;
+    void bar.offsetWidth; // apply the start position before the run begins
+    scaleTimer(bar, "transform " + left + "ms linear", 1);
+  }
+
+  function scaleTimer(bar, transition, share) {
+    bar.style.webkitTransition = transition === "none" ? "none" : "-webkit-" + transition;
+    bar.style.transition = transition;
+    bar.style.webkitTransform = bar.style.transform = "scaleX(" + share + ")";
+  }
+
   function renderStage(advance) {
     var list = pages();
     var index = -1;
@@ -220,10 +240,14 @@
       byId("page-title").textContent = "";
       fill(byId("page"), [el("p", "idle", t("idle"))]);
       fill(byId("dots"), []);
+      runTimer(0);
       return;
     }
-    if (page.key !== pageKey || !pageUntil) pageUntil = Date.now() + (page.asking ? ASKING_PAGE_MS : PAGE_MS);
+    var duration = page.asking ? ASKING_PAGE_MS : PAGE_MS;
+    if (page.key !== pageKey || !pageUntil) pageUntil = Date.now() + duration;
     pageKey = page.key;
+    // With a single page there is no next one to wait for.
+    runTimer(list.length > 1 ? duration : 0);
     byId("page-title").textContent = page.title;
     fill(byId("page"), (page.note ? [el("p", "sub", page.note)] : []).concat(page.rows));
     fill(byId("dots"), list.length > 1 ? list.map(function (_item, at) { return el("i", at === index ? "on" : ""); }) : []);
@@ -282,13 +306,19 @@
     var box = data.jukebox;
     var failed = playFailed && box.current && box.current.id === loadedSong;
     byId("song-by").textContent = !box.current ? t("jukebox")
-      : box.current.requester + (failed ? " · " + t("play_failed") : box.paused ? " · " + t("paused") : "");
+      : (box.current.random ? t("random") : box.current.requester) + (failed ? " · " + t("play_failed") : box.paused ? " · " + t("paused") : "");
   }
 
   function failPlayback() {
     if (!loadedSong) return;
     playFailed = true;
     renderSongLine();
+    // A broken file must not stop endless playback; wait a little in case all of them are broken.
+    var box = data && data.jukebox;
+    var id = loadedSong;
+    if (box && box.current && box.current.random && box.current.id === id) {
+      window.setTimeout(function () { if (loadedSong === id) songEnded(id); }, 3000);
+    }
   }
 
   // The same steps as the player of the app (jukeboxPlayerStep), without its manual controls.
@@ -303,7 +333,7 @@
     audio.volume = box.volume / 100;
     if (!box.current) {
       stopAudio(audio);
-      if (box.queued) songEnded("");
+      if (box.queued || (box.random_ready && !box.paused)) songEnded("");
       return;
     }
     if (loadedSong !== box.current.id) {
@@ -351,7 +381,7 @@
     if (!data) return;
     showAnnouncement();
     if (pageUntil && Date.now() >= pageUntil) { pageUntil = 0; renderStage(true); }
-  }, 1000);
+  }, 250);
 
   poll();
 }());

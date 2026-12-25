@@ -198,7 +198,7 @@ There are at most 30 pages of 20,000 characters each. If two admins edit the sam
 
 ![Running single elimination bracket with standings](../assets/screenshots/en/party-tournament.webp)
 
-The **Tournaments** tab runs competitions. The server machine and [admins](#lan-party-admin) create a tournament with a name, an optional game, the number of players per team and one of three modes: single elimination, double elimination (with a second grand final if the player from the losers bracket wins the first) or round robin (3 points for a win, 1 for a draw; then score difference).
+The **Tournaments** tab runs competitions. The server machine and [admins](#lan-party-admin) create a tournament with a name, an optional game (a [minigame](#minigames) from the list or **Free text**), the number of players per team and one of three modes: single elimination, double elimination (with a second grand final if the player from the losers bracket wins the first) or round robin (3 points for a win, 1 for a draw; then score difference).
 
 1. **Sign-up:** everyone joins with one click; with teams, by typing a new or existing team name. Admins also enter guests without a launcher, alone or into a team, and remove entrants.
 2. **Draw and start:** the order is drawn at random. Byes are placed automatically. At least 2 entrants are needed (3 for double elimination), at most 32 (16 for round robin).
@@ -245,6 +245,8 @@ The **Who has what** tab shows for every game which online devices have it insta
 In the **Jukebox** tab everyone requests songs (**Search songs** finds audio files by name, ignoring case and accents, every word must match; a button per hit requests it, Enter requests the best match), and votes. Only songs that are in the file storage as an audio file can be requested (`mp3`, `ogg`, `opus`, `m4a`, `aac`, `flac`, `wav`). The song with the most votes plays next; a second click takes a vote back. Each player can have 5 open requests.
 
 The music comes out of one chosen device: press **Play on this device** on the computer with the speakers, the server machine or any other client. That launcher window fetches the files from the server and plays them, so it has to stay open (streaming mode). An admin can send the music to any online device with **Play on**; if the playing device leaves, any device can take over. A headless server (see [LLNG Headless](headless.md)) has no speakers, so a client plays there. Admins (also from their own computer) skip, pause and set the volume. A request without a file is only shown; play it yourself and press **Next song**. The queue is emptied when the server restarts.
+
+**Endless random mode:** admins and the server machine can switch it on in the jukebox. With nothing requested and a device playing, random audio files from Files are played, without repeating soon. A requested song follows the current one. After a server restart the mode is off again.
 
 ### Minigames
 
@@ -645,6 +647,7 @@ The **Schedule** tab is the plan of the party: a calendar with one column per da
 
 - **Start game** starts the planned game on this device. If someone in the lobby already plays it, the button reads **Play too (Name)** and joins that game like the lobby's **Play too**.
 - If the game is missing here or has an update, the button leads to the game page to install it first. The card says which. Admins also see how many of the devices that reported are ready (for example **3/8 ready**).
+- A planned [minigame](#minigames) has **Open minigame** instead; install check, ready check and the highlight in the game list do not apply to it.
 - **Open tournament** appears when the entry is linked to a [tournament](#tournaments).
 
 In the game list, a game that is in the plan right now has a glowing frame and a **Now in the plan** badge; a game that starts within 30 minutes has a **Soon in the plan** badge. The tab shows **now** while an entry runs.
@@ -655,7 +658,7 @@ The server machine and admins build the plan:
 
 - **Start, End and Grid** set the length of the plan (up to 7 days, so it may cross midnight) and the grid: 2 hours, 1 hour, 30 or 15 minutes. Entries snap to the grid. Changing the grid moves nothing that exists.
 - **Drag** an entry to move it, also to another day; **drag its lower edge** to change the length; click an **empty slot** or **New entry** to add one. The arrow keys move a selected entry by one grid step, Shift and the arrow keys change its length. An entry that ends exactly at midnight cannot be stretched by pointer, because the pointer leaves its day; use Shift and the arrow keys or the editor. Entries may overlap and then stand side by side.
-- Clicking an entry opens the editor: type (game, break, meal, ceremony, other), game from the library (optional: without a game the entry is a free slot, and start, join, install check, ready check and the highlight in the game list do not apply), title (empty: the game's name; required without a game), start and end, note, colour and a linked tournament.
+- Clicking an entry opens the editor: type (game, break, meal, ceremony, other), game from the library or a minigame (optional: without a game the entry is a free slot, and start, join, install check, ready check and the highlight in the game list do not apply), title (empty: the game's name; required without a game), start and end, note, colour and a linked tournament.
 - **Delay by 15 / 30 min** and **Earlier by 15 min** shift everything that has not started yet, for when the party runs late. Entries that already started keep their time.
 - **Reminder** sends a toast to everyone the chosen minutes before an entry starts, and another one when it starts. With **Ready check at the start of a game** the server also opens a [ready check](#game-vote-and-ready-check) for a game entry at its start, unless another check is open. Entries are announced once, also across server restarts; a start that was missed while the server was down is not announced afterwards.
 
@@ -667,16 +670,26 @@ For the server machine and admins, **Export (.ics)** downloads the plan as an iC
 
 A cooperative 3D building puzzle for up to six players. In spacesuits and under low gravity the crew flies over a foreign planet and builds a colony, part by part. There are six part types (foundation, frame, wall, window, roof, equipment), and **everybody holds different ones**, so a building is only finished together. Bots fill the crew up to three and make room for people who join.
 
-Fetch a part at the landing pad (**1–6**), fly to its glowing place, turn it with **R** until it fits and set it with **E**; **X** puts it away. Parts need support: a frame needs the foundation below, a roof needs the frames or walls. **WASD** flies, **Space** rises, **Shift** sinks, and the mouse or the arrow keys turn the view. Every building is generated anew. With a gamepad the left stick flies, A rises, B sinks, X sets, Y turns, LB/RB look around and LT/RT take a part.
+Fetch a part at the landing pad (keys **1–6** or with the mouse, see below), fly to its glowing place, turn it with **R** until it fits and set it with **E**; **X** puts it away. Parts need support: a frame needs the foundation below, a roof needs the frames or walls. **WASD** flies, **Space** rises, **Shift** sinks, and the mouse or the arrow keys turn the view. Every building is generated anew. With a gamepad the left stick flies, A rises, B sinks, X sets, Y turns, LB/RB look around and LT/RT take a part.
+
+**Mouse:** a click on the landing pad flies there and opens a small menu asking which part to take. With a part in hand, a click on a glowing place flies there and sets it; the right mouse button (or **Turn**) turns it. Any flying key cancels the approach. **Move landing pad** (or **L** for “here”) brings the pad closer to the building sites; it needs some distance to buildings and to the terminal.
+
+![Space Engineer: the panel of the shipyard with the ship stages and the conditions of the next one](../assets/screenshots/en/party-colony-building.webp)
+
+A click on a building shows what it makes, uses, stores and supplies, whether it is connected to the rail tubes, and every condition of its next level (✓/✗) with the button that starts the upgrade. Higher levels (from 4) need a research lab that is far enough, and apart from power plants and stores also enough power.
+
+**Rail tubes** connect every finished building with the terminal in the middle. An automatic building crew lays them on its own, one after the other, independent of players and bots. Connected works make a quarter more, and you see the goods riding on the tubes.
 
 The list beside the view chooses what is built next; at most two sites are open at a time:
 
 - **Supplies:** ice wells (water), oxygen plants, fields, canteens and living quarters. The colony only grows as far as the scarcest of these allows; the panel names what is missing.
 - **Materials:** ore mines, smelters (iron from ore) and tree domes (wood). Buildings and upgrades cost iron and wood.
 - **Power:** solar plants (strong in summer), wind turbines (strong in winter), geothermal plants (steady), batteries and hydrogen plants, which store summer surplus for winter.
+- **Warehouses** add room for every good.
+- **Spaceflight:** research lab (research), alloy works (alloy from iron and ore), fuel refinery (fuel from water), factory (machines) and the shipyard. They build on one another; a lock in the list names what is still missing. Alloy works, factory and refinery leave a reserve of iron and water.
 - **Shield generators** hold the air in and stop meteorites. An unshielded hit knocks parts off a building, which the crew repairs.
 
-Summer and winter alternate; in winter heating needs extra power or wood. Finished buildings can be **upgraded** together, which adds parts and output. The goal is **1,000,000 residents**. The colony is saved for the player who opened it (in a game run on a player's computer, on that computer) and continues when they open it again. **Reset** gives it up and lands on a new planet.
+Summer and winter alternate; in winter heating needs extra power or wood. Finished buildings can be **upgraded** together, which adds parts and output. There are two goals: **1,000,000 residents** and a **spaceship**. The shipyard builds it in four stages (hull, tanks, engines, cockpit), then 500 fuel are loaded and somebody launches it. The colony goes on afterwards. The round ends when the last person leaves it; if nobody has had it open for a minute and a half, it ends too, bots or not. It is saved in both cases. The colony is saved for the player who opened it (in a game run on a player's computer, on that computer) and continues when they open it again. **Reset** gives it up and lands on a new planet.
 
 ## Firewall ports
 

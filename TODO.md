@@ -195,6 +195,17 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-606 Library folder change: provider folders synced in the new folder, games used as they are and added on request, one folder per LLNG Share channel, sync again with each game's program.
 - [x] LLNG-607 One installation per game at a time: no second one from the watchdog or a second click, the tile switches to installing at once, honest label for downloads nothing installs, LLNG Share waits for the archive file.
 - [x] LLNG-608 Top bar traffic readout shows disk activity next to download and upload.
+- [x] LLNG-623 Space Engineer: rail tubes between the buildings with visibly carried goods, laid by an automatic building crew; warehouses.
+- [x] LLNG-622 Space Engineer: second goal, a spaceship built by a shipyard, with research lab, fuel refinery, alloy works and factory depending on each other.
+- [x] LLNG-621 Space Engineer: a panel for each building with its production, the conditions of the next level and the upgrade button.
+- [x] LLNG-620 Space Engineer: parts can be picked up and set with the mouse, with a menu for the part.
+- [x] LLNG-619 Space Engineer: the landing pad can be moved closer to the building sites.
+- [x] LLNG-617 Space Engineer: a round ends when the last person leaves or nobody has it open any more, also with bots in it; the players' activity is cleared.
+- [x] LLNG-616 Questions and notices use LLNG's own dialog instead of the browser's boxes, everywhere in the interface.
+- [x] LLNG-615 Big screen view: a bar above the footer shows when the next page comes.
+- [x] LLNG-614 Jukebox: endless random mode that plays stored audio files while nothing is requested.
+- [x] LLNG-613 Schedule and tournaments: minigames can be picked beside library games and free text; a planned minigame opens from the plan.
+- [x] LLNG-612 Settings, LAN server: the sections use the whole width again; LAN game cards and server settings are laid out in columns.
 - [x] LLNG-611 After deleting a game its tile and details update at once; the detail view never shows another game's installed version.
 - [x] LLNG-610 Minigame Space Engineer: cooperative 3D colony building on a low-gravity planet with split part types, generated buildings, economy, seasons, shield, upgrades and bots.
 - [x] LLNG-609 Resilio is asked once per status round: shared folder list, missing activity endpoint remembered.

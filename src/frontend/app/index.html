@@ -1167,6 +1167,7 @@
                 <section id="lan-server-settings-section" class="settings-group lan-server-settings" hidden>
                     <h4 id="lan-server-settings-title">LAN server settings</h4>
                     <p id="lan-server-settings-hint" class="settings-hint lan-server-full-width">These settings are shared with every connected client.</p>
+                    <div class="lan-server-column">
                     <div class="lan-server-fields lan-server-full-width">
                         <div class="lan-server-field">
                             <label for="lan-server-title" id="lan-server-title-label">LAN title</label>
@@ -1193,6 +1194,8 @@
                     <div id="lan-server-links-list" class="lan-server-links-list lan-server-full-width"></div>
                     <button id="lan-server-settings-save" class="lan-server-full-width" type="button">Save server settings</button>
                     <p id="lan-server-settings-status" class="settings-hint lan-server-full-width" role="status"></p>
+                    </div>
+                    <div class="lan-server-column">
                     <h5 id="lan-party-settings-title" class="lan-server-full-width">LAN party</h5>
                     <div class="lan-server-field lan-server-full-width">
                         <label for="lan-party-admin-password" id="lan-party-admin-password-label">New admin password (at least 6 characters)</label>
@@ -1207,6 +1210,8 @@
                     </div>
                     <button id="lan-party-food-password-save" class="lan-server-full-width" type="button">Change food admin password</button>
                     <p id="lan-party-food-password-status" class="settings-hint lan-server-full-width" role="status"></p>
+                    </div>
+                    <div class="lan-server-column">
                     <div id="beamer-settings" class="lan-server-full-width files-settings">
                         <label class="inline-check" for="beamer-view-checkbox"><input id="beamer-view-checkbox" type="checkbox" /> <span id="beamer-view-label">Big screen view (projector, TV)</span></label>
                         <small id="beamer-view-hint" class="settings-hint">A web page without login: everyone in the LAN can see the chat, nicknames and the current song there.</small>
@@ -1219,6 +1224,7 @@
                         <label><span id="lan-party-files-max-label">Largest single file (GB)</span><input id="lan-party-files-max" type="text" inputmode="decimal" maxlength="8" /></label>
                         <button id="lan-party-files-save" type="button">Save file sharing settings</button>
                         <p id="lan-party-files-status" class="settings-hint" role="status"></p>
+                    </div>
                     </div>
                 </section>
                     <section id="party-admin-box" class="settings-group files-settings" aria-labelledby="party-admin-title" hidden>
@@ -1269,9 +1275,11 @@
                                 <ul id="server-games" class="files-upload-list server-games"></ul>
                                 <p id="server-games-status" class="settings-hint" role="status"></p>
                             </div>
+                            <div id="party-devices-box" class="files-settings">
                             <strong id="party-devices-title">Devices</strong>
                             <ul id="party-devices" class="files-upload-list"></ul>
                             <p id="party-devices-status" class="settings-hint" role="status"></p>
+                            </div>
                         </div>
                     </section>
                 <section id="game-lists-section" class="settings-group" aria-labelledby="game-lists-title" hidden>
@@ -1356,7 +1364,8 @@
                 <form id="tournament-form" class="tournament-form" hidden>
                     <strong id="tournament-new-title">New tournament</strong>
                     <label><span id="tournament-title-label">Name</span><input id="tournament-title-input" type="text" maxlength="60" required /></label>
-                    <label><span id="tournament-game-label">Game</span><input id="tournament-game" type="text" maxlength="60" /></label>
+                    <label><span id="tournament-game-label">Game</span><select id="tournament-game-choice"></select></label>
+                    <label id="tournament-game-free"><span id="tournament-game-free-label">Name of the game</span><input id="tournament-game" type="text" maxlength="60" /></label>
                     <label><span id="tournament-format-label">Mode</span><select id="tournament-format"></select></label>
                     <label><span id="tournament-team-size-label">Players per team</span><input id="tournament-team-size" type="number" min="1" max="16" value="1" /></label>
                     <button id="tournament-create" type="submit">Create</button>
@@ -1428,6 +1437,7 @@
                 <div id="jukebox-controls" class="party-toolbar" hidden>
                     <button id="jukebox-skip" type="button">Next song</button>
                     <button id="jukebox-pause" type="button">Pause</button>
+                    <label class="inline-check"><input id="jukebox-random" type="checkbox" /> <span id="jukebox-random-label">Endless random mode</span></label>
                     <label><span id="jukebox-volume-label">Volume</span> <input id="jukebox-volume" type="range" min="0" max="100" /></label>
                 </div>
                 <div id="jukebox-player" class="party-toolbar" hidden>
@@ -1709,6 +1719,12 @@
                 <div class="colony-area">
                     <div id="colony-stage" class="colony-stage">
                         <canvas id="colony-canvas" tabindex="0"></canvas>
+                        <div id="colony-tools" class="colony-tools" hidden>
+                            <button id="colony-move" type="button">Move landing pad</button>
+                            <button id="colony-turn" type="button" hidden>Turn</button>
+                            <button id="colony-away" type="button" hidden>Put away</button>
+                        </div>
+                        <div id="colony-hud" class="colony-hud" hidden></div>
                         <div id="colony-hint" class="colony-hint" hidden></div>
                         <div id="colony-nogl" class="colony-nogl" hidden></div>
                     </div>
@@ -2715,6 +2731,7 @@
             role="menu"
             hidden
         ></div>
+        <script src="/app/dialog.js"></script>
         <script src="/app/minigames/sound.js"></script>
         <script src="/app/minigames/controls.js"></script>
         <script src="/app/minigames/techtree.js"></script>

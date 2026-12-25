@@ -33,6 +33,10 @@ The render loop draws at 60 fps (30 on **Low**), drops to 12 fps when the window
 
 The standard desktop launch starts a dedicated Chromium, Edge, or Brave app-mode window. Shortcut filtering for F11 and common developer tools is best-effort because the browser may handle reserved shortcuts before the page receives them. Closing the app window requests backend shutdown.
 
+Questions and notices (before deleting something, for example) appear in the interface's own dialog instead of the browser's boxes (`src/frontend/app/dialog.js`). **Esc** cancels; for deletions **Cancel** is preselected.
+
+![Question before deleting a tournament](../assets/screenshots/en/dialog-confirm.webp)
+
 ## Data and behavior boundaries
 
 The catalog is loaded from the backend's local catalog API. Catalog state, install state, provider status, and display preferences are separate: a failed status refresh should not discard an already displayed catalog or reset the last valid progress value. Initial catalog loading remains visible while startup requests retry.

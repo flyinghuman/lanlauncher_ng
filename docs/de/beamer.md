@@ -17,7 +17,7 @@ Die Sprache folgt dem Browser; die Einstellung **Sprache der Beamer-Ansicht** od
 ## Was angezeigt wird
 
 - Oben der Name des Servers, ob die Essensbestellung offen ist, und die Uhrzeit des Servers.
-- In der Mitte im Wechsel (etwa alle 15 Sekunden): Spielplan, gerade gespielte Spiele, Turniere, Abstimmung und Bereit-Check. Leere Seiten fallen weg; eine neue Abstimmung erscheint sofort und bleibt länger stehen.
+- In der Mitte im Wechsel (etwa alle 15 Sekunden): Spielplan, gerade gespielte Spiele, Turniere, Abstimmung und Bereit-Check. Leere Seiten fallen weg; eine neue Abstimmung erscheint sofort und bleibt länger stehen. Ein Balken auf der Linie über der Fußzeile zeigt, wann die nächste Seite kommt; gibt es nur eine Seite, fehlt er.
 - Rechts der Chat, unten das laufende Lied und die nächsten Wünsche.
 - Neue Ankündigungen erscheinen für 15 Sekunden bildschirmfüllend.
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from src.core.party import colony_rules as R
 from src.core.party.events import PartyEventBus
-from src.core.party.colony import ColonyStore, PartyColony
+from src.core.party.colony import IDLE_SECONDS, ColonyStore, PartyColony
 from src.core.party.identity import PartyClient
 
 
@@ -87,6 +87,52 @@ class EconomyTests(unittest.TestCase):
         self.assertGreater(colony["stock"]["hydrogen"], 300)
 
 
+class TubeTests(unittest.TestCase):
+    def test_the_crew_lays_one_tube_after_the_other_without_any_builder(self) -> None:
+        colony = R.new_colony(1)
+        for number, kind in ((1, "mine"), (2, "solar")):
+            colony["buildings"].append({"id": number, "kind": kind, "level": 1, "plot": number, "damaged": False,
+                                        "project": "", "parts": []})
+        R.step_economy(colony, 1.0)
+        self.assertEqual(len(colony["tubes"]), 1)
+        self.assertLess(colony["tubes"][0][2], 1.0)
+        for _ in range(200):
+            R.step_economy(colony, 1.0)
+        self.assertEqual(R.connected(colony), {1, 2})
+
+    def test_a_tube_raises_what_a_works_makes(self) -> None:
+        def mined(tubes):
+            colony = R.new_colony(1)
+            colony["buildings"].append({"id": 1, "kind": "mine", "level": 1, "plot": 0, "damaged": False,
+                                        "project": "", "parts": []})
+            colony["tubes"] = tubes
+            R.step_economy(colony, 1.0)
+            return colony["stock"]["ore"]
+
+        self.assertAlmostEqual(mined([[1, 0, 1.0]]), mined([[1, 0, 0.0]]) * R.TUBE_BONUS, delta=0.2)
+
+    def test_a_colony_of_an_earlier_version_loads(self) -> None:
+        colony = R.new_colony(1)
+        for key in ("depot", "tubes", "launched", "fuelled"):
+            del colony[key]
+        for name in ("alloy", "fuel", "machines", "research"):
+            del colony["stock"][name]
+        colony["buildings"].append({"id": 1, "kind": "habitat", "level": 2, "plot": 0, "damaged": False,
+                                    "project": "", "parts": []})
+        R.step_economy(R.normalise(colony), 1.0)
+        self.assertEqual(R.connected(colony), {1})
+        self.assertEqual(colony["depot"], [0.0, 0.0])
+
+    def test_a_warehouse_adds_room_once(self) -> None:
+        colony = R.new_colony(1)
+        colony["buildings"].append({"id": 1, "kind": "warehouse", "level": 2, "plot": 0, "damaged": False,
+                                    "project": "", "parts": []})
+        colony["stock"]["iron"] = 10 ** 9
+        R.step_economy(colony, 0.0)
+        holds = R.BUILDINGS["warehouse"]["holds"]["iron"]
+        self.assertEqual(colony["stock"]["iron"], R.STOCK_LIMIT["iron"] * R.factor(2) + holds * R.factor(2))
+
+
 class GameTests(unittest.TestCase):
     def setUp(self) -> None:
         self.now = 100.0
@@ -130,6 +176,127 @@ class GameTests(unittest.TestCase):
         self.begin()
         self.service.offline("ada")
         self.assertEqual(self.game._round["status"], "finished")
+
+    def test_bots_alone_do_not_keep_a_game_running(self) -> None:
+        cleared = []
+        self.game._playing = lambda client_id, title: cleared.append((client_id, title))
+        self.begin()
+        for _ in range(5):
+            self.now += IDLE_SECONDS / 2
+            self.act("alive")
+            self.tick()
+        self.assertEqual(self.game._round["status"], "running")
+        self.now += IDLE_SECONDS + 1
+        self.tick()
+        self.assertEqual(self.game._round["status"], "finished")
+        self.assertEqual(cleared[-1], ("ada", ""))
+        self.assertIsNotNone(ColonyStore(self.folder).load("ada"))
+
+    def test_a_paused_game_nobody_has_open_ends_too(self) -> None:
+        self.begin()
+        self.act("pause", paused=True)
+        self.now += IDLE_SECONDS + 1
+        self.tick()
+        self.assertEqual(self.game._round["status"], "finished")
+
+    def test_leaving_ends_the_round_although_bots_are_in(self) -> None:
+        self.begin()
+        self.act("leave")
+        self.assertEqual(self.game._round["status"], "finished")
+
+    def test_the_landing_zone_moves_and_parts_are_fetched_there(self) -> None:
+        self.begin()
+        self.act("plan", kind="habitat")
+        x, z = R.plot_position(self.game._round["colony"]["buildings"][0]["plot"])
+        self.assertEqual(self.act("depot", x=x, z=z)["message"], "party_colony_depot_blocked")
+        self.assertTrue(self.act("depot", x=50, z=50)["ok"])
+        kind = self.players()["ada"]["kinds"][0]
+        self.assertEqual(self.act("take", kind=kind)["message"], "party_colony_depot_far")
+        self.players()["ada"].update(x=51.0, y=1.0, z=50.0)
+        self.assertTrue(self.act("take", kind=kind)["ok"])
+        self.assertEqual(self.act("state")["board"]["depot"], [50.0, 50.0])
+
+    def test_a_locked_building_needs_its_predecessors_and_research(self) -> None:
+        self.begin()
+        colony = self.game._round["colony"]
+        colony["stock"].update(iron=10_000, wood=10_000)
+        self.assertEqual(self.act("plan", kind="alloyworks")["message"], "party_colony_locked")
+        for number, kind in ((101, "smelter"), (102, "lab")):
+            colony["buildings"].append({"id": number, "kind": kind, "level": 1, "plot": number - 90,
+                                        "damaged": False, "project": "", "parts": []})
+        self.assertEqual(self.act("plan", kind="alloyworks")["message"], "party_colony_locked")
+        colony["stock"]["research"] = 60
+        self.assertTrue(self.act("plan", kind="alloyworks")["ok"])
+
+    def test_the_building_view_names_every_condition_of_an_upgrade(self) -> None:
+        self.begin()
+        colony = self.game._round["colony"]
+        colony["buildings"].append({"id": 5, "kind": "habitat", "level": 3, "plot": 2, "damaged": False,
+                                    "project": "", "parts": R.blueprint("habitat", 1)})
+        rows = {row[0]: row for row in self.act("inspect", building=5)["upgrade"]}
+        self.assertEqual(rows["lab"], ["lab", 0, 1, False])
+        self.assertIn("iron", rows)
+        self.assertEqual(self.act("plan", building=5)["message"], "party_colony_locked")
+
+    def test_the_ship_launches_when_built_and_fuelled(self) -> None:
+        self.begin()
+        colony = self.game._round["colony"]
+        colony["buildings"].append({"id": 9, "kind": "shipyard", "level": len(R.SHIP_STAGES), "plot": 3,
+                                    "damaged": False, "project": "", "parts": []})
+        self.assertEqual(self.act("launch")["message"], "party_colony_ship_not_ready")
+        colony["stock"]["fuel"] = R.SHIP_FUEL
+        for _ in range(100):
+            R.step_economy(colony, 1.0)
+        self.assertTrue(self.act("launch")["ok"])
+        self.assertTrue(colony["launched"])
+        self.assertIn("colony.launch", [event for event, _data in self.service.game_bus.events])
+
+    def test_the_others_learn_when_an_idle_person_is_dropped(self) -> None:
+        for paused in (False, True):
+            with self.subTest(paused=paused):
+                self.game._round = None
+                self.begin()
+                self.act("join", "bo")
+                if paused:
+                    self.act("pause", paused=True)
+                self.now += IDLE_SECONDS + 1
+                self.act("alive")
+                self.service.game_bus.events.clear()
+                self.tick()
+                self.assertNotIn("bo", self.players())
+                told = [data for event, data in self.service.game_bus.events if event == "colony.round"]
+                self.assertTrue(told)
+                self.assertEqual(self.game._round["status"], "running")
+
+    def test_a_full_colony_can_still_reach_both_goals(self) -> None:
+        colony = R.new_colony(1)
+        for number in range(R.MAX_BUILDINGS):
+            colony["buildings"].append({"id": number + 1, "kind": "habitat", "level": 1, "plot": number,
+                                        "damaged": False, "project": "", "parts": []})
+        self.assertIsNone(R.next_plot(colony, "habitat"))
+        for number, kind in enumerate(R.ESSENTIAL):
+            plot = R.next_plot(colony, kind)
+            self.assertIsNotNone(plot, kind)
+            colony["buildings"].append({"id": 100 + number, "kind": kind, "level": 1, "plot": plot,
+                                        "damaged": False, "project": "", "parts": []})
+            self.assertIsNone(R.next_plot(colony, kind))
+
+    def test_the_building_view_shows_what_really_happens(self) -> None:
+        self.begin()
+        colony = self.game._round["colony"]
+        colony["buildings"].append({"id": 5, "kind": "smelter", "level": 1, "plot": 2, "damaged": False,
+                                    "project": "", "parts": []})
+        colony["stock"]["ore"] = 0.0
+        self.game._round["report"] = R.step_economy(colony, 0.0)
+        made = self.act("inspect", building=5)["production"]
+        self.assertEqual(made["makes"]["iron"], 0.0)
+        self.assertEqual(made["reasons"], ["missing:ore"])
+        colony["stock"].update(ore=100.0, iron=10 ** 6)
+        self.game._round["report"] = R.step_economy(colony, 0.0)
+        self.assertEqual(self.act("inspect", building=5)["production"]["reasons"], ["full"])
+        colony["buildings"][0]["project"] = "upgrade"
+        self.assertEqual(self.act("inspect", building=5)["upgrade"], [])
+        self.assertNotIn("works", self.act("state")["economy"])
 
     def test_a_part_needs_type_turn_support_and_reach(self) -> None:
         self.act("create")
@@ -179,6 +346,7 @@ class GameTests(unittest.TestCase):
         building = self.game._round["colony"]["buildings"][0]
         mine = self.players()["ada"]["kinds"]
         for _ in range(3000):
+            self.act("alive")
             self.tick()
             for part in building["parts"]:
                 if part["kind"] in mine and R.placeable(building["parts"], part):
@@ -215,13 +383,20 @@ class EventSizeTests(unittest.TestCase):
         client = _client("a")
         service.actions["colony.create"](client, {})
         colony = engine._round["colony"]
-        for index in range(R.MAX_BUILDINGS):
+        for index in range(R.MOST_BUILDINGS):
             kind = R.BUILDING_KINDS[index % len(R.BUILDING_KINDS)]
             parts = R.blueprint(kind, index)
             for level in range(2, R.MAX_LEVEL + 1):
                 parts = R.extension(parts, kind, level, index)
             colony["buildings"].append({"id": index + 1, "kind": kind, "level": R.MAX_LEVEL, "plot": index,
                                         "damaged": True, "project": "repair", "parts": parts})
+            colony["tubes"].append([index + 1, index, 0.55])
+        for name in colony["stock"]:
+            colony["stock"][name] = 10 ** 8
+        for number in range(1, R.MAX_PLAYERS):
+            service.actions["colony.join"](_client(f"player-{number}-with-a-very-long-nickname"),
+                                           {"round": engine._round["id"]})
+        engine._round["report"] = R.step_economy(colony, 0.0)
         engine._publish_board()
 
 

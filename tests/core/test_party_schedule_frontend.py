@@ -168,3 +168,21 @@ class ScheduleStaticTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MinigameChoiceTests(unittest.TestCase):
+    """The plannable minigames match what the app and the server call them (LLNG-613)."""
+
+    def test_keys_are_tabs_and_names_are_the_ones_results_arrive_with(self) -> None:
+        import re
+        from src.core.party import arcfall, glowtrail, pulseball, rowstorm, skidfire
+
+        source = Path("src/frontend/app/app.js").read_text(encoding="utf-8")
+        block = source[source.index("const MINIGAME_CHOICES = ["):]
+        choices = dict(re.findall(r'\["([a-z:]+)", "([^"]+)"\]', block[: block.index("];")]))
+        html = Path("src/frontend/app/index.html").read_text(encoding="utf-8")
+        tabs = set(re.findall(r'data-minigame="([a-z]+)"', html))
+        self.assertEqual(tabs, {key.split(":")[0] for key in choices})
+        # A tournament stores the name; record_game_win compares it with the game's TITLE.
+        for module in (rowstorm, glowtrail, pulseball, skidfire, arcfall):
+            self.assertEqual(module.TITLE, choices[module.__name__.rsplit(".", 1)[1]])

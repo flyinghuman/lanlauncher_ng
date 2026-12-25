@@ -10,31 +10,44 @@
   const SEND_GAP_MS = 100;
   const STAGE_MIN_PX = 380;
   const STAGE_BOTTOM_PX = 44;
+  const ALIVE_MS = 15000;   // the server ends a game nobody has open
+  const CLICK_PX = 6;       // a pointer that moved less was a click, not a look around
+  const AUTO_SPEED = 9;
   const SUIT_COLOURS = [[0.13, 0.9, 1], [1, 0.25, 0.95], [1, 0.7, 0.12], [0.5, 1, 0.23], [0.6, 0.42, 1], [1, 0.3, 0.37]];
   const BUILDING_NAMES = {
     habitat: "Living quarters", canteen: "Canteen", icewell: "Ice well", oxygen: "Oxygen plant", farm: "Fields",
     forest: "Tree dome", mine: "Ore mine", smelter: "Smelter", solar: "Solar plant", wind: "Wind turbines",
     geothermal: "Geothermal plant", battery: "Battery store", hydrogen: "Hydrogen plant", shield: "Shield generator",
+    warehouse: "Warehouse", lab: "Research lab", refinery: "Fuel refinery", alloyworks: "Alloy works", factory: "Factory",
+    shipyard: "Shipyard",
   };
   const BUILDING_HINTS = {
     habitat: "room for residents", canteen: "meals", icewell: "water from the ice", oxygen: "air to breathe", farm: "food",
     forest: "wood", mine: "ore", smelter: "iron from ore", solar: "power, best in summer", wind: "power, best in winter",
     geothermal: "steady power", battery: "stores power", hydrogen: "stores surplus as hydrogen", shield: "keeps air in and meteorites out",
+    warehouse: "more room for every good", lab: "research that unlocks more", refinery: "fuel from water",
+    alloyworks: "alloy from iron and ore", factory: "ship machines", shipyard: "builds the spaceship, stage by stage",
   };
   const KIND_NAMES = { foundation: "Foundation", frame: "Frame", wall: "Wall", window: "Window", roof: "Roof", module: "Equipment" };
-  const STOCK_NAMES = { iron: "Iron", wood: "Wood", ore: "Ore", water: "Water", food: "Food", charge: "Battery", hydrogen: "Hydrogen" };
+  const STOCK_NAMES = {
+    iron: "Iron", wood: "Wood", ore: "Ore", water: "Water", food: "Food", charge: "Battery", hydrogen: "Hydrogen",
+    alloy: "Alloy", fuel: "Fuel", machines: "Machines", research: "Research",
+  };
+  const GIVES_NAMES = { housing: "Places to live", meals: "Meals", water: "Water supply", oxygen: "Air", food: "Food supply" };
+  const STAGE_NAMES = ["hull", "tanks", "engines", "cockpit"];
+  const STAGE_TEXT = { hull: "Hull", tanks: "Tanks", engines: "Engines", cockpit: "Cockpit" };
   const NEEDS = { housing: "living quarters", meals: "canteens", water: "water", oxygen: "oxygen", food: "food" };
   const STATIC_TEXT = [
-    ["colony-rules", "ui.colony_rules", "Build a colony on a distant planet, together. Everybody holds different part types: fetch a part at the landing pad, fly to its glowing place, turn it until it fits and set it. Grow to 1,000,000 residents."],
+    ["colony-rules", "ui.colony_rules", "Build a colony on a distant planet, together. Everybody holds different part types: fetch a part at the landing pad, fly to its glowing place, turn it until it fits and set it. Two goals: grow to 1,000,000 residents and build a spaceship."],
     ["colony-create", "ui.colony_create", "Open a colony"], ["colony-join", "ui.colony_join", "Join"],
     ["colony-leave", "ui.colony_leave", "Leave"], ["colony-start", "ui.colony_start", "Start"],
     ["colony-build-label", "ui.colony_build_label", "Build"], ["colony-players-label", "ui.colony_players", "Builders"],
-    ["colony-keys", "ui.colony_keys", "WASD fly, Space up, Shift down, drag the mouse or use the arrow keys to look. 1–6 take a part at the pad, R turns it, E sets it, X puts it away."],
+    ["colony-keys", "ui.colony_keys", "WASD fly, Space up, Shift down, drag the mouse or use the arrow keys to look. 1–6 take a part at the pad, R turns it, E sets it, X puts it away, L brings the landing pad here. Or use the mouse: click the pad to choose a part, a glowing place to set it, a building to see it; right-click turns."],
   ];
 
   const name = (t, kind) => t(`ui.colony_building_${kind}`, BUILDING_NAMES[kind]);
   const partName = (t, kind) => t(`ui.colony_part_${kind}`, KIND_NAMES[kind]);
-  const number = (value) => Math.round(Number(value) || 0).toLocaleString(document?.documentElement?.lang || "en");
+  const number = (value) => Math.round(Number(value) || 0).toLocaleString(globalThis.document?.documentElement?.lang || "en");
 
   // ---- pure helpers (tested in Node) ----
   function statusLine(t, round, selfId) {
@@ -50,11 +63,56 @@
     return t("ui.colony_running", "Build together: everybody holds other parts.");
   }
 
+  // The builder's part types with the number of places that could take one now.
+  function neededParts(board, kinds) {
+    return kinds.map((kind) => ({
+      kind,
+      count: board.buildings.reduce((sum, b) => sum + (b.project ? b.parts.filter((p) => p[1] === kind && !p[6] && p[8]).length : 0), 0),
+    }));
+  }
+
+  // One condition of the server, [key, have, need, met], in words.
+  function conditionText(t, [key, have, need, met]) {
+    const fill = Controls.fill, mark = met ? "✓" : "✗";
+    let text;
+    if (key.startsWith("building:")) text = fill(t("ui.colony_cond_building", "{name} stands"), { name: name(t, key.slice(9)) });
+    else if (key === "research") text = fill(t("ui.colony_cond_research", "Research {have} of {need}"), { have: number(have), need: number(need) });
+    else if (key === "lab") text = fill(t("ui.colony_cond_lab", "Research lab level {need} (now {have})"), { have, need });
+    else if (key === "power") text = t("ui.colony_cond_power", "Enough power");
+    else if (key === "intact") text = t("ui.colony_cond_intact", "Finished and undamaged");
+    else if (key === "sites") text = fill(t("ui.colony_cond_sites", "A free building site ({have} of {need} in use)"), { have, need });
+    else text = `${t(`ui.colony_stock_${key}`, STOCK_NAMES[key])} ${number(have)} / ${number(need)}`;
+    return `${mark} ${text}`;
+  }
+
+  // What a building does right now, one line each; the server works out the numbers.
+  function productionLines(t, info) {
+    const fill = Controls.fill, now = info.production, lines = [];
+    const stock = (key) => t(`ui.colony_stock_${key}`, STOCK_NAMES[key]);
+    const amount = (value) => (Math.round(value * 10) / 10).toLocaleString(globalThis.document?.documentElement?.lang || "en");
+    for (const [key, value] of Object.entries(now.makes)) lines.push({ text: fill(t("ui.colony_makes", "Makes {amount} {what} a second"), { amount: amount(value), what: stock(key) }) });
+    for (const [key, value] of Object.entries(now.uses)) lines.push({ text: fill(t("ui.colony_uses", "Uses {amount} {what} a second"), { amount: amount(value), what: stock(key) }) });
+    if (now.power > 0) lines.push({ text: fill(t("ui.colony_gives_power", "Power: +{amount}"), { amount: amount(now.power) }) });
+    if (now.power < 0) lines.push({ text: fill(t("ui.colony_takes_power", "Needs power: {amount}"), { amount: amount(-now.power) }) });
+    for (const [key, value] of Object.entries(now.gives)) lines.push({ text: `${t(`ui.colony_gives_${key}`, GIVES_NAMES[key])}: ${number(value)}` });
+    for (const [key, value] of Object.entries(now.stores)) lines.push({ text: fill(t("ui.colony_holds", "Stores {amount} {what}"), { amount: number(value), what: stock(key) }) });
+    if (now.shield > 0) lines.push({ text: fill(t("ui.colony_gives_shield", "Shield: {amount}"), { amount: number(now.shield) }) });
+    for (const reason of now.reasons) {
+      const [why, what] = reason.split(":");
+      const text = why === "full" ? t("ui.colony_why_full", "Stopped: the store is full.")
+        : why === "missing" ? fill(t("ui.colony_why_missing", "Slowed: not enough {what}."), { what: stock(what) })
+          : why === "power" ? t("ui.colony_why_power", "Slowed: not enough power.")
+            : t("ui.colony_why_winter", "Winter: less food and wood.");
+      lines.push({ text, warn: true });
+    }
+    return lines;
+  }
+
   // What to do next, in one line.
   function hint(t, board, me, slot, atDepot) {
     const fill = Controls.fill;
     if (!me) return "";
-    if (!board.buildings.some((building) => building.project)) return t("ui.colony_hint_plan", "Choose what to build next in the list on the right.");
+    if (!me.carry && !board.buildings.some((building) => building.project)) return t("ui.colony_hint_plan", "Choose what to build next in the list on the right.");
     if (me.carry) {
       if (!slot) return fill(t("ui.colony_hint_no_slot", "No free place for your {part} yet: others have to build first. X puts it away."), { part: partName(t, me.carry) });
       if (slot.distance > 4.5) return fill(t("ui.colony_hint_fly", "Fly to the glowing place ({metres} m)."), { metres: Math.round(slot.distance) });
@@ -73,7 +131,7 @@
     const sound = (name) => { if (ctx.isActive()) playSound(name); };
     const shared = { round: null, selfId: "", canManage: false, rules: null, board: null, economy: null, terrain: null };
     const body = { x: 5, y: 1, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0 };
-    const view = { yaw: -Math.PI / 2, pitch: 0.45, distance: 11, held: new Set(), frame: 0, last: 0, sent: 0, seq: 0, turn: 0, placed: false, message: "", meteor: null, gl: null, others: new Map(), menu: "" };
+    const view = { yaw: -Math.PI / 2, pitch: 0.45, distance: 11, held: new Set(), frame: 0, last: 0, sent: 0, seq: 0, turn: 0, placed: false, message: "", meteor: null, gl: null, others: new Map(), menu: "", camera: null, auto: null, moving: null, hud: null, info: null, shown: null, asked: 0, liftoff: 0, economyShown: "" };
     let controls = null;
 
     const me = () => shared.round?.players.find((player) => player.client_id === shared.selfId) || null;
@@ -94,7 +152,7 @@
       shared.selfId = result.client_id;
       shared.canManage = Boolean(result.can_manage);
       shared.rules = result.rules;
-      shared.board = result.board || { buildings: [], options: {}, upgrades: {} };
+      shared.board = result.board || { buildings: [], options: {}, upgrades: [], full: [] };
       shared.economy = result.economy || null;
       shared.terrain = result.terrain || { things: [] };
       const mine = me();
@@ -107,7 +165,9 @@
         view.yaw = Math.atan2(site.x - mine.x, site.z - mine.z);
       }
       if (view.gl) view.gl.dirty = true;
+      if (!shared.round || shared.round.status !== "running") { view.hud = null; view.moving = null; view.auto = null; view.liftoff = 0; }
       render();
+      refreshInfo(true);
       ensureLoop();
     }
 
@@ -132,6 +192,7 @@
       shared.economy = data.economy;
       if (view.gl) view.gl.dirty = true;
       render();
+      refreshInfo();
       ensureLoop();
     }
 
@@ -145,7 +206,7 @@
         if (player.carry !== carry) changed = true;
         Object.assign(player, { x, y, z, yaw, carry, turn });
       }
-      if (changed) render();
+      if (changed) { render(); refreshInfo(); }
       ensureLoop();
     }
 
@@ -154,7 +215,7 @@
       return Core.findSlot(shared.board, mine.carry, view.turn, [body.x, body.y, body.z], shared.rules, reach);
     }
 
-    const atDepot = () => shared.rules && Math.hypot(body.x - shared.rules.depot[0], body.y - shared.rules.depot[1], body.z - shared.rules.depot[2]) <= shared.rules.depot_reach;
+    const atDepot = () => shared.rules && Math.hypot(body.x - depot()[0], body.y - 1, body.z - depot()[1]) <= shared.rules.depot_reach;
 
     function report(now, force = false) {
       if (!playing() || (!force && now - view.sent < SEND_GAP_MS)) return Promise.resolve();
@@ -163,9 +224,9 @@
       return ctx.partyAction("colony.input", { round: shared.round.id, x: body.x, y: body.y, z: body.z, yaw: body.yaw, turn: view.turn, seq: view.seq }).catch(() => {});
     }
 
-    async function place() {
-      const slot = slotFor(me(), shared.rules.reach);
-      if (!slot) return;
+    async function place(chosen = null) {
+      const slot = chosen || slotFor(me(), shared.rules.reach);
+      if (!slot || !me()?.carry) return;
       await report(performance.now(), true);
       if (await action("place", { building: slot.building, part: slot.part, turn: view.turn })) sound("drop");
     }
@@ -175,6 +236,202 @@
       if (!kind) return;
       await report(performance.now(), true);
       if (await action("take", { kind })) sound("pickup");
+    }
+
+    // ---- the mouse and the HUD ------------------------------------------------------
+    const canSteer = () => Boolean(shared.round && (shared.canManage || shared.round.creator_id === shared.selfId));
+    const depot = () => shared.board?.depot || [0, 0];
+    const depotFits = (x, z) => Math.hypot(x - shared.rules.hub[0], z - shared.rules.hub[1]) >= 7
+      && shared.board.buildings.every((building) => Math.hypot(building.x - x, building.z - z) >= 9);
+
+    function closeHud() {
+      view.hud = null;
+      view.info = null;
+      renderHud();
+      node("colony-canvas").focus({ preventScroll: true });
+    }
+
+    async function moveDepot(x, z) {
+      view.moving = null;
+      if (await action("depot", { x, z })) sound("drop");
+      render();
+    }
+
+    async function openParts() {
+      view.hud = { type: "parts" };
+      renderHud();
+    }
+
+    function openBuilding(building) {
+      view.hud = { type: "building", building };
+      view.info = null;
+      refreshInfo(true);
+    }
+
+    async function refreshInfo(now = false) {
+      const hud = view.hud;
+      if (hud?.type !== "building") { renderHud(); return; }
+      if (!now && performance.now() - view.asked < 900) return;
+      view.asked = performance.now();
+      let info;
+      try {
+        info = await ctx.partyAction("colony.inspect", { round: shared.round.id, building: hud.building });
+      } catch {
+        if (view.hud === hud) closeHud();
+        return;
+      }
+      if (view.hud !== hud) return;
+      view.info = info;
+      renderHud();
+    }
+
+    // What the HUD shows: a title, lines of text and buttons.
+    function hudContent() {
+      const mine = me(), lines = [], buttons = [];
+      if (view.hud.type === "parts") {
+        if (!mine) return null;
+        neededParts(shared.board, mine.kinds).forEach(({ kind, count }, index) => {
+          buttons.push({ text: `${index + 1} ${partName(t, kind)} – ${Controls.fill(t("ui.colony_needed", "{count} needed"), { count })}`, off: !playing(), primary: count > 0,
+            run: () => { closeHud(); take(index); } });
+        });
+        return { title: t("ui.colony_take_title", "Which part?"), lines, buttons };
+      }
+      const info = view.info;
+      if (!info) return null;
+      const state = info.damaged ? t("ui.colony_damaged", "Damaged: it needs repair.") : info.project === "upgrade" ? t("ui.colony_upgrading", "Upgrade")
+        : info.project === "build" ? t("ui.colony_building", "Under construction") : "";
+      lines.push({ text: Controls.fill(t("ui.colony_level", "Level {level} of {max}"), { level: info.level, max: info.max_level }) });
+      if (state) lines.push({ text: state, warn: info.damaged });
+      if (info.level) {
+        lines.push({ text: info.connected ? t("ui.colony_connected", "Connected to the rail tubes.") : t("ui.colony_unconnected", "Waiting for the building crew to lay the rail tube."), warn: !info.connected });
+        lines.push(...productionLines(t, info));
+      }
+      const ship = shared.economy?.ship;
+      if (info.kind === "shipyard" && ship) {
+        STAGE_NAMES.forEach((stage, index) => lines.push({ text: `${index < ship.stages ? "✓" : "○"} ${t(`ui.colony_stage_${stage}`, STAGE_TEXT[stage])}` }));
+        lines.push({ text: Controls.fill(t("ui.colony_ship_fuel", "Fuel aboard: {have} of {need}"), { have: number(ship.fuel), need: number(ship.fuel_needed) }) });
+        if (ship.ready && !ship.launched) buttons.push({ text: t("ui.colony_launch", "Launch the spaceship"), off: !playing(), primary: true, run: () => action("launch") });
+      }
+      if (info.upgrade.length) {
+        lines.push({ text: Controls.fill(t("ui.colony_upgrade_needs", "Level {level} needs:"), { level: info.level + 1 }), head: true });
+        for (const row of info.upgrade) lines.push({ text: conditionText(t, row), warn: !row[3] });
+        buttons.push({ text: t("ui.colony_upgrade_start", "Start the upgrade"), primary: true, off: !playing() || info.upgrade.some((row) => !row[3]),
+          run: async () => { if (await action("plan", { building: info.id })) { sound("pickup"); refreshInfo(true); } } });
+      }
+      if (info.project === "build" && canSteer()) buttons.push({ text: t("ui.colony_cancel_site", "Tear down (material comes back)"), off: !playing(), run: async () => { if (await action("cancel", { building: info.id })) closeHud(); } });
+      return { title: name(t, info.kind), lines, buttons };
+    }
+
+    // Stock numbers change every second. Only the lines are written again then: a button that
+    // was replaced between press and release would swallow the click.
+    function renderHud() {
+      const panel = node("colony-hud");
+      const content = view.hud && shared.board ? hudContent() : null;
+      panel.hidden = !content;
+      if (!content) { view.shown = null; panel.replaceChildren(); return; }
+      if (!view.shown) {
+        const head = document.createElement("header");
+        const title = document.createElement("h4");
+        const close = document.createElement("button");
+        close.type = "button";
+        close.textContent = "✕";
+        close.addEventListener("click", closeHud);
+        head.append(title, close);
+        const text = document.createElement("div"), actions = document.createElement("div");
+        text.className = actions.className = "colony-hud-part";
+        panel.replaceChildren(head, text, actions);
+        view.shown = { title, close, text, actions, lines: "", buttons: "", run: [] };
+      }
+      const shown = view.shown;
+      shown.title.textContent = content.title;
+      shown.close.setAttribute("aria-label", t("ui.colony_close", "Close"));
+      const lines = JSON.stringify(content.lines);
+      if (lines !== shown.lines) {
+        shown.lines = lines;
+        shown.text.replaceChildren(...content.lines.map((line) => {
+          const item = document.createElement("p");
+          item.textContent = line.text;
+          item.classList.toggle("colony-warn", Boolean(line.warn));
+          item.classList.toggle("colony-hud-head", Boolean(line.head));
+          return item;
+        }));
+      }
+      shown.run = content.buttons.map((entry) => entry.run);
+      const buttons = JSON.stringify(content.buttons.map((b) => [b.text, b.off, b.primary]));
+      if (buttons === shown.buttons) return;
+      shown.buttons = buttons;
+      shown.actions.replaceChildren(...content.buttons.map((entry, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = entry.text;
+        button.disabled = entry.off;
+        button.classList.toggle("colony-primary", Boolean(entry.primary));
+        button.addEventListener("click", () => { shown.run[index](); node("colony-canvas").focus({ preventScroll: true }); });
+        return button;
+      }));
+    }
+
+    function renderTools() {
+      const mine = me(), active = playing();
+      node("colony-tools").hidden = !active;
+      node("colony-move").textContent = view.moving ? t("ui.colony_move_cancel", "Cancel moving") : t("ui.colony_move", "Move landing pad");
+      node("colony-turn").hidden = !mine?.carry;
+      node("colony-away").hidden = !mine?.carry;
+    }
+
+    function pointerRay(event) {
+      const canvas = node("colony-canvas"), box = canvas.getBoundingClientRect(), camera = view.camera;
+      return Core.viewRay(camera.eye, camera.target, camera.fov, box.width / box.height,
+        ((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2);
+    }
+
+    function turnPart() {
+      if (!playing()) return;
+      view.turn = (view.turn + 1) % 4;
+      report(performance.now(), true);
+      sound("rotate");
+    }
+
+    // Fly there on its own, then do the thing; any flying key takes over.
+    function flyTo(at, within, then) {
+      view.auto = { at, within, then };
+      ensureLoop();
+    }
+
+    function onClick(event) {
+      if (!view.camera || !shared.board) return;
+      const ray = pointerRay(event);
+      const mine = me();
+      if (view.moving) {
+        const ground = Core.pick({ buildings: [], depot: [1e9, 1e9] }, shared.rules, ray);
+        if (ground && playing()) moveDepot(ground.at[0], ground.at[2]);
+        return;
+      }
+      const hit = Core.pick(shared.board, shared.rules, ray, mine?.carry || "");
+      view.auto = null;
+      if (!hit || hit.type === "ground") { closeHud(); return; }
+      if (hit.type === "building") { openBuilding(hit.building); return; }
+      closeHud();
+      if (!playing()) return;
+      if (hit.type === "pad") flyTo([hit.at[0], 1.5, hit.at[2]], shared.rules.depot_reach - 3, openParts);
+      else flyTo([hit.at[0], hit.at[1], hit.at[2]], shared.rules.reach - 1.5, () => place({ building: hit.building, part: hit.part }));
+    }
+
+    function autopilot(seconds) {
+      const auto = view.auto;
+      const delta = auto.at.map((value, i) => value - [body.x, body.y, body.z][i]);
+      const distance = Math.hypot(...delta);
+      if (distance <= auto.within) {
+        view.auto = null;
+        body.vx = body.vy = body.vz = 0;
+        auto.then();
+        return;
+      }
+      const step = Math.min(distance, AUTO_SPEED * seconds) / distance;
+      body.x += delta[0] * step;
+      body.y = Math.max(1, body.y + delta[1] * step);
+      body.z += delta[2] * step;
+      body.yaw = Math.atan2(delta[0], delta[2]);
     }
 
     // ---- drawing ------------------------------------------------------------------
@@ -218,7 +475,7 @@
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), usage);
         target.count = data.length / Core.FLOATS;
       };
-      return { gl, G, program, uniforms, mesh, upload, still: mesh(), sites: mesh(), moving: mesh(), clear: mesh(), settled: "", dirty: true };
+      return { gl, G, program, uniforms, mesh, upload, still: mesh(), tubes: mesh(), sites: mesh(), moving: mesh(), clear: mesh(), settled: "", laid: "", dirty: true };
     }
 
     function pushBuildings(out, buildings) {
@@ -237,7 +494,105 @@
     // The first rock tells planets apart: a reset starts again with the same building numbers.
     const settledKey = () => `${shared.economy?.season}|${shared.terrain?.things?.[0]}|${settled().map((building) => `${building.id}:${building.parts.length}`).join()}`;
 
-    // Ground, landing pad, rocks and every finished building.
+    // ---- rail tubes, the landing pad and the ship -------------------------------
+    const places = () => new Map(shared.board.buildings.map((building) => [building.id, [building.x, building.z]]));
+
+    function pushRail(out, from, to, height, width, colour) {
+      const dx = to[0] - from[0], dz = to[1] - from[1];
+      if (Math.abs(dx) + Math.abs(dz) < 0.01) return;
+      Core.pushBox(out, from[0] + dx / 2, height, from[1] + dz / 2, Math.abs(dx) + width, width, Math.abs(dz) + width, colour);
+    }
+
+    // Changes rarely: pad, terminal and tubes. A tube under construction grows with the crew.
+    function tubeMesh() {
+      const out = [], [px, pz] = depot(), [hx, hz] = shared.rules.hub;
+      Core.pushBox(out, px, 0.06, pz, 9, 0.12, 9, [0.24, 0.27, 0.34]);
+      Core.pushBox(out, px, 0.14, pz, 5, 0.06, 0.6, [1, 0.8, 0.2]);
+      Core.pushBox(out, px, 0.14, pz, 0.6, 0.06, 5, [1, 0.8, 0.2]);
+      for (const corner of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) Core.pushBox(out, px + corner[0], 1, pz + corner[1], 0.3, 2, 0.3, [0.13, 0.9, 1]);
+      Core.pushBox(out, hx, 0.8, hz, 4, 1.6, 4, [0.3, 0.34, 0.45]);
+      Core.pushBox(out, hx, 1.9, hz, 2.4, 0.6, 2.4, [0.13, 0.9, 1]);
+      const at = places();
+      for (const [from, to, done] of shared.economy?.tubes || []) {
+        const start = to === 0 ? shared.rules.hub : at.get(to), end = at.get(from);
+        if (!start || !end) continue;
+        const points = [start, [start[0], end[1]], end];
+        let left = Core.pathLength(points) * done;
+        for (let i = 1; i < points.length && left > 0; i += 1) {
+          const length = Core.pathLength([points[i - 1], points[i]]);
+          const stop = length > left ? Core.alongPath([points[i - 1], points[i]], left) : points[i];
+          pushRail(out, points[i - 1], stop, 0.75, 0.45, [0.5, 0.56, 0.68]);
+          for (let s = 3; s < Math.min(length, left); s += 6) {
+            const post = Core.alongPath([points[i - 1], points[i]], s);
+            Core.pushBox(out, post[0], 0.27, post[1], 0.22, 0.55, 0.22, [0.28, 0.3, 0.38]);
+          }
+          left -= length;
+        }
+      }
+      return out;
+    }
+
+    const tubeKey = () => `${depot()}|${(shared.economy?.tubes || []).join(";")}|${shared.board?.buildings.length}`;
+
+    // Goods ride from the works to the terminal, ingredients from there to the works.
+    function pushGoods(out, now) {
+      const tubes = shared.economy?.tubes || [];
+      if (!tubes.length) return;
+      const at = places(), done = new Set(tubes.filter((tube) => tube[2] >= 1).map((tube) => tube[0]));
+      const stopped = shared.round?.paused || shared.round?.status !== "running";
+      if (!stopped) view.flow = now;
+      const seconds = (view.flow || 0) / 1000;
+      for (const building of shared.board.buildings) {
+        const spec = shared.rules.specs[building.kind];
+        if (!done.has(building.id) || building.damaged || !building.level || !spec.makes) continue;
+        const path = Core.tubePath(tubes, at, shared.rules.hub, building.id), length = Core.pathLength(path);
+        if (!length) continue;
+        const ride = (good, backwards, offset) => {
+          const travelled = (seconds * 6 + offset) % length;
+          const spot = Core.alongPath(path, backwards ? length - travelled : travelled);
+          Core.pushBox(out, spot[0], 1.2, spot[1], 0.55, 0.45, 0.55, Core.GOODS_COLOURS[good]);
+        };
+        Object.keys(spec.makes).forEach((good, i) => ride(good, false, building.id * 7 + i * 3));
+        Object.keys(spec.uses || {}).forEach((good, i) => ride(good, true, building.id * 11 + i * 5));
+      }
+    }
+
+    // The automatic building crew: a cart and its drone at the growing end of the tube.
+    function pushCrew(out, now) {
+      const tube = (shared.economy?.tubes || []).find((item) => item[2] < 1);
+      if (!tube) return;
+      const at = places(), start = tube[1] === 0 ? shared.rules.hub : at.get(tube[1]), end = at.get(tube[0]);
+      if (!start || !end) return;
+      const points = [start, [start[0], end[1]], end];
+      const [x, z] = Core.alongPath(points, Core.pathLength(points) * tube[2]);
+      Core.pushBox(out, x, 0.45, z, 1.3, 0.6, 1.3, [1, 0.75, 0.1]);
+      Core.pushBox(out, x, 2.2 + 0.3 * Math.sin(now / 220), z, 0.7, 0.25, 0.7, [1, 0.75, 0.1]);
+      if (Math.floor(now / 140) % 2) Core.pushBox(out, x, 1.2, z, 0.2, 0.2, 0.2, [1, 1, 0.8]);
+    }
+
+    // The ship grows beside the shipyard, one stage at a time, and flies when launched.
+    function pushShip(out, ghosts, now) {
+      const ship = shared.economy?.ship;
+      const yard = shared.board?.buildings.find((building) => building.kind === "shipyard");
+      if (!yard || !ship) return;
+      const age = view.liftoff ? (now - view.liftoff) / 1000 : 0;
+      if (ship.launched && (!view.liftoff || age > 8)) return;
+      const x = yard.x + 6.5, z = yard.z, lift = age > 1 ? (age - 1) ** 2 * 3 : 0;
+      if (ship.stages >= 1) Core.pushBox(out, x, 3 + lift, z, 2.2, 5, 2.2, [0.9, 0.92, 0.96]);
+      if (ship.stages >= 2) for (const side of [-1.6, 1.6]) Core.pushBox(out, x + side, 2.4 + lift, z, 0.9, 3.8, 0.9, [1, 0.55, 0.1]);
+      if (ship.stages >= 3) for (const side of [-1.6, 0, 1.6]) Core.pushBox(out, x + side, 0.3 + lift, z, 0.8, 0.6, 0.8, [0.25, 0.27, 0.34]);
+      if (ship.stages >= 4) {
+        Core.pushBox(out, x, 6.2 + lift, z, 1.6, 1.4, 1.6, [0.9, 0.92, 0.96]);
+        Core.pushBox(out, x, 6.3 + lift, z, 1.7, 0.6, 1.7, [0.3, 0.8, 1]);
+        Core.pushBox(out, x, 7.4 + lift, z, 0.6, 1.1, 0.6, [1, 0.3, 0.45]);
+      }
+      if (age > 0.4) for (let i = 0; i < 6; i += 1) {
+        const tail = ((now / 90 + i) % 6);
+        Core.pushBox(ghosts, x, lift - tail * 1.4, z, 2.4 - tail * 0.3, 1.2, 2.4 - tail * 0.3, [1, 0.6, 0.15], 0.8 - tail * 0.12);
+      }
+    }
+
+    // Ground, rocks and every finished building.
     function stillMesh() {
       const out = [], rules = shared.rules;
       const winter = shared.economy?.season === "winter";
@@ -249,10 +604,6 @@
           Core.pushBox(out, x + size / 2, -0.5, z + size / 2, size, 1, size, ground);
         }
       }
-      Core.pushBox(out, 0, 0.06, 0, 9, 0.12, 9, [0.24, 0.27, 0.34]);
-      Core.pushBox(out, 0, 0.14, 0, 5, 0.06, 0.6, [1, 0.8, 0.2]);
-      Core.pushBox(out, 0, 0.14, 0, 0.6, 0.06, 5, [1, 0.8, 0.2]);
-      for (const corner of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) Core.pushBox(out, corner[0], 1, corner[1], 0.3, 2, 0.3, [0.13, 0.9, 1]);
       for (const [kind, x, z, s] of shared.terrain?.things || []) {
         const colour = kind === "ice" ? [0.75, 0.9, 1] : kind === "crystal" ? [0.6, 0.35, 0.95] : [0.36, 0.24, 0.22];
         if (kind === "crystal") {
@@ -278,6 +629,8 @@
         renderer.upload(renderer.sites, pushBuildings([], (shared.board?.buildings || []).filter((building) => building.project)), gl.DYNAMIC_DRAW);
         renderer.dirty = false;
       }
+      const laid = tubeKey();
+      if (laid !== renderer.laid) { renderer.upload(renderer.tubes, tubeMesh(), gl.DYNAMIC_DRAW); renderer.laid = laid; }
       const solid = [], ghosts = [], rules = shared.rules;
       const mine = me(), pulse = 0.5 + 0.5 * Math.sin(now / 180);
       for (const player of shared.round?.players || []) {
@@ -335,6 +688,13 @@
           if (age > 0.62) Core.pushBox(ghosts, view.meteor.x, height0, view.meteor.z, age * 14, view.meteor.held ? 0.3 : age * 6, age * 14, view.meteor.held ? [0.3, 0.9, 1] : [1, 0.6, 0.2], (1 - age) * 1.4);
         }
       }
+      pushGoods(solid, now);
+      pushCrew(solid, now);
+      pushShip(solid, ghosts, now);
+      if (view.moving) {
+        const [x, z] = view.moving, colour = depotFits(x, z) ? [0.3, 1, 0.4] : [1, 0.3, 0.3];
+        Core.pushBox(ghosts, x, 0.4, z, 9, 0.5, 9, colour, 0.45);
+      }
       renderer.upload(renderer.moving, solid, gl.STREAM_DRAW);
       renderer.upload(renderer.clear, ghosts, gl.STREAM_DRAW);
 
@@ -347,6 +707,7 @@
         Math.max(0.6, target[1] + Math.sin(pitch) * distance),
         target[2] - Math.cos(yaw) * Math.cos(pitch) * distance,
       ];
+      view.camera = { eye, target, fov: 1.05 };
       const matrix = G.multiply(G.perspective(1.05, width / height, 0.3, 500), G.lookAt(eye, target, [0, 1, 0]));
       const winter = economy?.season === "winter";
       const sky = winter ? [0.09, 0.11, 0.2] : [0.16, 0.07, 0.16];
@@ -357,7 +718,7 @@
       gl.useProgram(renderer.program);
       gl.uniformMatrix4fv(uniforms.m, false, matrix);
       gl.uniform3f(uniforms.fog, sky[0], sky[1], sky[2]);
-      for (const mesh of [renderer.still, renderer.sites, renderer.moving, renderer.clear]) {
+      for (const mesh of [renderer.still, renderer.tubes, renderer.sites, renderer.moving, renderer.clear]) {
         const seeThrough = mesh === renderer.clear;
         if (seeThrough) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
         gl.bindVertexArray(mesh.array);
@@ -378,7 +739,10 @@
       if (held.has("arrowdown")) view.pitch = Math.min(1.35, view.pitch + seconds);
       if (playing()) {
         const axis = (plus, minus) => (held.has(plus) ? 1 : 0) - (held.has(minus) ? 1 : 0);
-        Core.fly(body, { forward: axis("w", "s"), side: axis("d", "a"), lift: axis(" ", "shift") }, view.yaw, seconds, shared.rules);
+        const keys = { forward: axis("w", "s"), side: axis("d", "a"), lift: axis(" ", "shift") };
+        if (keys.forward || keys.side || keys.lift) view.auto = null;
+        if (view.auto) autopilot(seconds);
+        else Core.fly(body, keys, view.yaw, seconds, shared.rules);
         report(now);
       }
       if (view.gl) draw(now);
@@ -404,7 +768,8 @@
     function renderHint() {
       const overlay = node("colony-hint");
       const mine = me();
-      const text = mine && running() ? hint(t, shared.board, mine, slotFor(mine, Infinity), atDepot()) : "";
+      let text = mine && running() ? hint(t, shared.board, mine, slotFor(mine, Infinity), atDepot()) : "";
+      if (view.moving) text = t("ui.colony_move_hint", "Click where the landing pad should be. Green means it fits there.");
       overlay.hidden = !text;
       if (overlay.textContent !== text) overlay.textContent = text;
     }
@@ -432,7 +797,10 @@
       line(fill(t("ui.colony_shield", "Shield: {have} of {need}"), { have: number(economy.shield), need: number(economy.shield_needed) }), economy.shield < economy.shield_needed);
       line(Object.entries(STOCK_NAMES).map(([key, fallback]) => `${t(`ui.colony_stock_${key}`, fallback)} ${number(economy.stock[key])}`).join(" · "));
       line(fill(t("ui.colony_lacking", "Growth needs more {what}."), { what: t(`ui.colony_need_${economy.lacking}`, NEEDS[economy.lacking]) }), true);
+      const ship = economy.ship;
+      if (ship) line(fill(t("ui.colony_ship", "Spaceship: stage {stages} of {of}, fuel {fuel} of {need}"), { stages: ship.stages, of: ship.of, fuel: number(ship.fuel), need: number(ship.fuel_needed) }));
       if (economy.won) line(t("ui.colony_won", "One million residents: your colony has made it!"));
+      if (ship?.launched) line(t("ui.colony_launched", "Your spaceship is on its way to the stars!"));
     }
 
     function renderMenu() {
@@ -449,18 +817,23 @@
           const open = building.parts.filter((part) => !part[6]).length;
           const label = building.project === "repair" ? t("ui.colony_repair", "Repair") : building.project === "upgrade" ? t("ui.colony_upgrading", "Upgrade") : t("ui.colony_building", "Under construction");
           entries.push({ text: `${label}: ${name(t, building.kind)} – ${Controls.fill(t("ui.colony_parts_left", "{count} parts left"), { count: open })}`,
-            title: "", off: building.project !== "build" || !(shared.canManage || shared.round.creator_id === shared.selfId), run: () => action("cancel", { building: building.id }) });
+            title: "", off: false, run: () => openBuilding(building.id) });
         }
-        for (const [kind, cost] of Object.entries(board.options)) {
+        for (const [kind, option] of Object.entries(board.options)) {
           const count = board.buildings.filter((item) => item.kind === kind).length;
-          entries.push({ text: `${name(t, kind)}${count ? ` ×${count}` : ""} – ${price(cost)}`, title: t(`ui.colony_hint_${kind}`, BUILDING_HINTS[kind]),
-            off: board.full || !affordable(cost), run: () => action("plan", { kind }) });
+          if (kind === "shipyard" && count) continue;
+          // Research counts up by itself, so the list asks the stock, not the last answer.
+          const missing = option.missing.map((row) => (row[0] === "research" ? ["research", economy.stock.research, row[2], economy.stock.research >= row[2]] : row)).filter((row) => !row[3]);
+          const hintText = t(`ui.colony_hint_${kind}`, BUILDING_HINTS[kind]);
+          entries.push({ text: `${missing.length ? "🔒 " : ""}${name(t, kind)}${count ? ` ×${count}` : ""} – ${price(option.cost)}`,
+            title: [hintText, ...missing.map((row) => conditionText(t, row))].join("\n"),
+            off: board.full.includes(kind) || missing.length > 0 || !affordable(option.cost), run: () => action("plan", { kind }) });
         }
-        for (const [id, cost] of Object.entries(board.upgrades)) {
-          const building = board.buildings.find((item) => String(item.id) === id);
+        for (const id of board.upgrades) {
+          const building = board.buildings.find((item) => item.id === id);
           if (!building) continue;
-          entries.push({ text: `▲ ${name(t, building.kind)} ${building.level} → ${building.level + 1} – ${price(cost)}`, title: t(`ui.colony_hint_${building.kind}`, BUILDING_HINTS[building.kind]),
-            off: !affordable(cost), run: () => action("plan", { building: building.id }) });
+          entries.push({ text: `▲ ${name(t, building.kind)} ${building.level} → ${building.level + 1}`, title: t(`ui.colony_hint_${building.kind}`, BUILDING_HINTS[building.kind]),
+            off: false, run: () => openBuilding(building.id) });
         }
       }
       const signature = JSON.stringify(entries.map((entry) => [entry.text, entry.off]));
@@ -500,6 +873,8 @@
       }));
       renderColony();
       renderMenu();
+      renderTools();
+      renderHud();
       renderHint();
       ctx.setBadge(round?.status === "lobby" && !mine ? String(round.players.length) : "");
     }
@@ -508,6 +883,9 @@
       for (const [id, key, fallback] of STATIC_TEXT) if (node(id)) node(id).textContent = t(key, fallback);
       node("colony-nogl").textContent = t("ui.colony_no_webgl", "This game needs 3D graphics (WebGL 2), which is not available here.");
       view.menu = "";
+      view.shown = null;
+      node("colony-turn").textContent = t("ui.colony_turn", "Turn");
+      node("colony-away").textContent = t("ui.colony_put_away", "Put away");
       render();
     }
 
@@ -517,10 +895,12 @@
       const key = event.key.toLowerCase();
       if (!down) { view.held.delete(key); return; }
       if (!ctx.isActive() || !playing() || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (key === "escape" && (view.hud || view.moving)) { view.moving = null; closeHud(); renderTools(); event.preventDefault(); return; }
       if (event.target.closest?.("input, textarea, select, button")) return;
       if (KEYS.has(key)) view.held.add(key);
       else if (event.repeat) return;
-      else if (key === "r") { view.turn = (view.turn + 1) % 4; report(performance.now(), true); sound("rotate"); }
+      else if (key === "r") turnPart();
+      else if (key === "l") moveDepot(body.x, body.z);
       else if (key === "e") place();
       else if (key === "x") action("drop");
       else if (key >= "1" && key <= "6") take(Number(key) - 1);
@@ -532,7 +912,7 @@
       controls = Controls.create({
         prefix: "colony", t, isActive: ctx.isActive,
         onPause: (paused) => { view.held.clear(); action("pause", { paused }); }, onStop: () => action("stop"),
-        onReset: () => { if (window.confirm(t("ui.colony_reset_confirm", "Give up this colony and land on a new planet? Everything built is lost."))) action("reset"); },
+        onReset: async () => { if (await window.LLNGDialog.confirm(t("ui.colony_reset_confirm", "Give up this colony and land on a new planet? Everything built is lost."), { danger: true })) action("reset"); },
       });
       ctx.onPartyEvent("colony.round", () => load().catch(() => {}));
       ctx.onPartyEvent("colony.board", onBoard);
@@ -543,7 +923,20 @@
         shared.economy = data.economy;
         renderColony();
         renderMenu();
+        refreshInfo();
       });
+      ctx.onPartyEvent("colony.launch", (data) => {
+        if (!shared.round || data.round !== shared.round.id) return;
+        view.liftoff = performance.now();
+        sound("shield");
+        ensureLoop();
+      });
+      // Says that the game is still open here; without that it ends after a while.
+      window.setInterval(() => {
+        if (me() && shared.round.status !== "finished" && ctx.isActive() && !document.hidden) {
+          ctx.partyAction("colony.alive", { round: shared.round.id }).catch(() => {});
+        }
+      }, ALIVE_MS);
       ctx.onPartyEvent("colony.meteor", (data) => {
         const building = shared.board?.buildings.find((item) => item.id === data.building);
         const angle = Math.random() * Math.PI * 2;
@@ -560,15 +953,40 @@
         node(id).addEventListener("click", () => canvas.focus({ preventScroll: true }));
       }
       let drag = null;
-      canvas.addEventListener("pointerdown", (event) => { drag = [event.clientX, event.clientY]; canvas.focus({ preventScroll: true }); canvas.setPointerCapture(event.pointerId); });
+      canvas.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        drag = { x: event.clientX, y: event.clientY, moved: 0 };
+        canvas.focus({ preventScroll: true });
+        canvas.setPointerCapture(event.pointerId);
+      });
       canvas.addEventListener("pointermove", (event) => {
+        if (view.moving && view.camera) {
+          const ground = Core.pick({ buildings: [], depot: [1e9, 1e9] }, shared.rules, pointerRay(event));
+          if (ground) view.moving = [ground.at[0], ground.at[2]];
+        }
         if (!drag) return;
-        view.yaw -= (event.clientX - drag[0]) * 0.006;
-        view.pitch = Math.max(-0.1, Math.min(1.35, view.pitch + (event.clientY - drag[1]) * 0.004));
-        drag = [event.clientX, event.clientY];
+        const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+        drag.moved += Math.abs(dx) + Math.abs(dy);
+        Object.assign(drag, { x: event.clientX, y: event.clientY });
+        if (drag.moved < CLICK_PX) return;
+        view.yaw -= dx * 0.006;
+        view.pitch = Math.max(-0.1, Math.min(1.35, view.pitch + dy * 0.004));
         ensureLoop();
       });
-      canvas.addEventListener("pointerup", () => { drag = null; });
+      canvas.addEventListener("pointerup", (event) => {
+        if (drag && drag.moved < CLICK_PX) onClick(event);
+        drag = null;
+      });
+      canvas.addEventListener("pointercancel", () => { drag = null; });
+      canvas.addEventListener("contextmenu", (event) => { event.preventDefault(); turnPart(); });
+      node("colony-move").addEventListener("click", () => {
+        view.moving = view.moving ? null : depot().slice();
+        closeHud();
+        renderTools();
+        renderHint();
+      });
+      node("colony-turn").addEventListener("click", () => { turnPart(); canvas.focus({ preventScroll: true }); });
+      node("colony-away").addEventListener("click", () => { action("drop"); canvas.focus({ preventScroll: true }); });
       canvas.addEventListener("wheel", (event) => {
         event.preventDefault();
         view.distance = Math.max(5, Math.min(60, view.distance * Math.exp(Math.max(-200, Math.min(200, event.deltaY)) * 0.0015)));
@@ -583,7 +1001,7 @@
     return { applyText, load: () => load().then(ensureLoop), bind };
   }
 
-  const api = { create, statusLine, hint };
+  const api = { create, statusLine, hint, neededParts, conditionText, productionLines };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.ColonyUI = api;
 })();

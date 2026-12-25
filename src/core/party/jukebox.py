@@ -9,6 +9,7 @@ fetches the song from the server and plays it (streaming mode, LLNG-520).
 from __future__ import annotations
 
 import os
+import random
 import secrets
 import threading
 import time
@@ -44,6 +45,8 @@ class PartyJukebox:
         *,
         shared_name: Callable[[str], str | None] = lambda _file_id: None,
         clock: Callable[[], float] = time.time,
+        shared_files: Callable[[], list[tuple[str, str]]] = lambda: [],
+        choose: Callable[[list], tuple] = random.choice,
     ) -> None:
         self._service = service
         self._shared_name = shared_name
@@ -52,6 +55,11 @@ class PartyJukebox:
         self._queue: list[dict] = []
         self._current: dict | None = None
         self._history: list[str] = []
+        # Endless random mode (LLNG-614): with nothing requested, any stored audio file is played.
+        self._shared_files = shared_files
+        self._choose = choose
+        self._random = False
+        self._played: list[str] = []  # file ids, so random songs do not repeat soon
         self._volume = DEFAULT_VOLUME
         self._paused = False
         # The device that plays (a client id); empty: nobody, the first device to press "Play on this device" is.
@@ -63,10 +71,11 @@ class PartyJukebox:
             ("jukebox.add", self._add, False),
             ("jukebox.vote", self._vote, False),
             ("jukebox.remove", self._remove, False),
-            ("jukebox.next", self._next, True),
+            ("jukebox.next", self._next, False),
             ("jukebox.pause", self._pause, True),
             ("jukebox.volume", self._set_volume, True),
             ("jukebox.set_player", self._set_player, False),
+            ("jukebox.random", self._set_random, True),
         ):
             service.register_action(name, handler, manager_only=manager_only)
         # Everyone sees at once when the playing device leaves or comes back, or is removed.
@@ -127,6 +136,7 @@ class PartyJukebox:
             "votes": len(song["votes"]),
             "voted": client.client_id in song["votes"],
             "mine": song["requester_id"] == client.client_id,
+            "random": song.get("random", False),
         }
 
     def _player_view_locked(self, client: PartyClient) -> dict:
@@ -152,6 +162,9 @@ class PartyJukebox:
                 "history": list(reversed(self._history)),
                 "volume": self._volume,
                 "paused": self._paused,
+                "random": self._random,
+                # Only true with something to pick, or a player would ask for a next song forever.
+                "random_ready": self._random and bool(self._audio()),
                 "can_manage": self._service.is_manager(client),
                 "displays": self.displays.listing() if self.displays and self._service.is_manager(client) else [],
             }
@@ -169,7 +182,8 @@ class PartyJukebox:
             return {"ok": False, "message": "party_jukebox_not_audio"}
         title = _title(stem[:TITLE_MAX_LENGTH] or name[:TITLE_MAX_LENGTH])
         with self._lock:
-            known = self._queue + ([self._current] if self._current else [])
+            # A song that only plays by chance may still be requested.
+            known = self._queue + ([self._current] if self._current and not self._current.get("random") else [])
             if any(s["file_id"] == file_id or s["title"].casefold() == title.casefold() for s in known):
                 return {"ok": False, "message": "party_jukebox_duplicate"}
             mine = sum(1 for song in self._queue if song["requester_id"] == client.client_id)
@@ -212,11 +226,17 @@ class PartyJukebox:
         self._changed()
         return {"ok": True, "message": "ok"}
 
-    def _next(self, _client: PartyClient, payload: dict) -> dict:
+    def _next(self, client: PartyClient | None, payload: dict) -> dict:
         """Start the next song. ``after`` names the song that ended, so a late or
-        repeated report does not skip a second one."""
+        repeated report does not skip a second one.
+
+        Besides managers, the playing device may report that (``after``), but not skip at will.
+        ``client`` is None for a big screen, which was checked by display_ended."""
+        manager = client is None or self._service.is_manager(client)
         with self._lock:
             after = payload.get("after")
+            if not manager and (client.client_id != self._player or not isinstance(after, str)):
+                return {"ok": False, "message": "party_manager_required"}
             if after is not None and after != (self._current["id"] if self._current else ""):
                 return {"ok": True, "message": "ok"}
             if self._current is not None:
@@ -225,7 +245,40 @@ class PartyJukebox:
             self._current = ordered[0] if ordered else None
             if self._current is not None:
                 self._queue.remove(self._current)
+            elif self._random:
+                self._current = self._random_song_locked()
+            if self._current is not None:
+                self._played = [*self._played, self._current["file_id"]][-HISTORY:]
             self._paused = False
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _audio(self) -> list[tuple[str, str]]:
+        return [(file_id, name) for file_id, name in self._shared_files()
+                if os.path.splitext(name)[1].lower() in AUDIO_SUFFIXES]
+
+    def _random_song_locked(self) -> dict | None:
+        files = self._audio()
+        # Leave out what was just played, but never so much that nothing is left.
+        recent = set(self._played[-min(HISTORY, len(files) - 1):]) if len(files) > 1 else set()
+        fresh = [item for item in files if item[0] not in recent] or files
+        if not fresh:
+            return None
+        file_id, name = self._choose(fresh)
+        stem = os.path.splitext(name)[0]
+        try:
+            title = _title(stem[:TITLE_MAX_LENGTH] or name[:TITLE_MAX_LENGTH])
+        except ValueError:
+            title = "♪"
+        return {"id": secrets.token_hex(8), "title": title, "file_id": file_id, "requester": "",
+                "requester_id": "", "votes": set(), "order": (self._clock(), 0), "random": True}
+
+    def _set_random(self, _client: PartyClient, payload: dict) -> dict:
+        enabled = payload.get("enabled")
+        if not isinstance(enabled, bool):
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            self._random = enabled
         self._changed()
         return {"ok": True, "message": "ok"}
 

@@ -17,7 +17,7 @@ The language follows the browser; the setting **Language of the big screen view*
 ## What it shows
 
 - At the top the server's name, whether food orders are open, and the server's time.
-- In the middle, in turns (about every 15 seconds): schedule, games being played, tournaments, vote and ready check. Empty pages are left out; a new vote shows up at once and stays longer.
+- In the middle, in turns (about every 15 seconds): schedule, games being played, tournaments, vote and ready check. Empty pages are left out; a new vote shows up at once and stays longer. A bar on the line above the footer shows when the next page comes; with only one page there is none.
 - The chat on the right, the current song and the next requests at the bottom.
 - New announcements fill the screen for 15 seconds.
 

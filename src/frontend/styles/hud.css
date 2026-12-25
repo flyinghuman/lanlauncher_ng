@@ -1234,9 +1234,51 @@ progress {
     grid-column: 1 / -1;
 }
 
-/* Stronger than the grid-area reset above: the two game lists need the whole width. */
-#settings-body .settings-category > #game-lists-section {
+/* Stronger than the grid-area reset above: these sections need the whole width.
+   The reset also undid the rule before it, which left the LAN server page in narrow
+   columns beside an empty one (LLNG-612). */
+#settings-body .settings-category > #game-lists-section,
+#settings-body .settings-category > #status-lan-games-section,
+#settings-body .settings-category > #lan-server-settings-section,
+#settings-body .settings-category > #party-admin-box {
     grid-column: 1 / -1;
+}
+
+/* Inside a full-width section the content flows in columns instead of stretching. */
+#lan-server-settings-section:not([hidden]),
+#party-manage:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    gap: 0.6rem 1.6rem;
+    align-items: start;
+}
+
+.lan-server-column {
+    display: grid;
+    gap: 0.55rem;
+    align-content: start;
+    min-width: 0;
+}
+
+.lan-server-field > input,
+.lan-server-link-row input {
+    width: 100%;
+    min-width: 0;
+}
+
+#status-lan-games-section .settings-lan-games-folder-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+}
+
+#status-lan-games-folder-list > .status-empty {
+    grid-column: 1 / -1;
+}
+
+#status-lan-games-section button,
+#status-lan-games-section .settings-lan-games-actions,
+#party-admin-box > button,
+#party-admin-login {
+    justify-self: start;
 }
 
 .is-search-hidden {
@@ -1816,4 +1858,66 @@ body.hud-sidebar-collapsed .hud-sidebar .app-tab.has-update::after {
 
 #stop-app-btn[hidden] {
     display: none;
+}
+
+/* Questions and notices (LLNG-616). A modal <dialog> lies above everything, also a full screen game. */
+dialog.llng-dialog {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--text);
+    width: min(30rem, calc(100vw - 2rem));
+}
+
+dialog.llng-dialog::backdrop {
+    background: rgba(4, 8, 14, 0.72);
+    backdrop-filter: blur(2px);
+}
+
+.llng-dialog .wizard-modal {
+    width: 100%;
+    box-sizing: border-box;
+    gap: 0.8rem;
+    padding: 1.1rem 1.2rem;
+    border-color: var(--hud-accent);
+    box-shadow: 0 0 28px rgba(var(--hud-accent-rgb), 0.25), 0 22px 40px rgba(0, 0, 0, 0.45);
+}
+
+.llng-dialog h3 {
+    margin: 0;
+    font-size: 0.82rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--hud-accent);
+}
+
+.llng-dialog-text {
+    margin: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.llng-dialog-actions {
+    display: flex;
+    flex-direction: row-reverse;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.llng-dialog-actions button {
+    min-width: 7rem;
+}
+
+dialog.llng-dialog.is-danger .wizard-modal {
+    border-color: #ff5d6c;
+    box-shadow: 0 0 28px rgba(255, 93, 108, 0.22), 0 22px 40px rgba(0, 0, 0, 0.45);
+}
+
+dialog.llng-dialog.is-danger h3 {
+    color: #ff8a95;
+}
+
+dialog.llng-dialog.is-danger .llng-dialog-ok {
+    border-color: #ff5d6c;
+    background: rgba(255, 93, 108, 0.2);
 }

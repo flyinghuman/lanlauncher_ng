@@ -103,6 +103,13 @@ SHOTS: dict[str, tuple[str, float]] = {
         "if(b)b.click();",
         1.5,
     ),
+    # A question in LLNG's own dialog (LLNG-616), here before deleting a tournament.
+    "dialog-confirm": (
+        _TAB.format(tab="tournament")
+        + "await new Promise(r=>setTimeout(r,1000));"
+        "[...document.querySelectorAll('#tournament-panel button')].find(n=>n.parentElement&&/(Turnier löschen|Delete tournament)/.test(n.textContent)).click();",
+        1.0,
+    ),
     "party-minigames": (_TAB.format(tab="minigames") + _MINIGAME.format(game="rowstorm"), 1.5),
     # Rowstorm against bots (LLNG-403): the nine other fields, and the tab badges
     # that show where games are open.
@@ -215,6 +222,13 @@ SHOTS: dict[str, tuple[str, float]] = {
         "c.dispatchEvent(new WheelEvent('wheel',{deltaY:200,bubbles:true,cancelable:true}));"
         "await new Promise(r=>setTimeout(r,4000));",
         0.3,
+    ),
+    # The panel of a building (LLNG-621), here the shipyard with its ship stages; continues the round above.
+    "party-colony-building": (
+        "[...document.querySelectorAll('#colony-build button')]"
+        ".find(b=>/▲ (Werft|Shipyard)/.test(b.textContent))?.click();"
+        "await new Promise(r=>setTimeout(r,800));",
+        0.6,
     ),
     "party-swarmwatch": (
         _TAB.format(tab="minigames") + _MINIGAME.format(game="swarmwatch") + _ACT +

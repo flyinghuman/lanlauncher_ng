@@ -48,6 +48,26 @@ const me = { kinds: ["wall"], carry: "" };
 assert.strictEqual(ui.hint(t, board, me, null, true), "Take a part: 1 Wall");
 assert.strictEqual(ui.hint(t, board, { ...me, carry: "wall" }, { distance: 2, fits: false }, false), "Turn the part with R until it fits.");
 assert.ok(ui.hint(t, { buildings: [] }, me, null, false).startsWith("Choose what to build"));
+// The part menu counts the places that could take a part now.
+assert.deepStrictEqual(ui.neededParts(board, ["wall", "roof"]), [{ kind: "wall", count: 2 }, { kind: "roof", count: 0 }]);
+assert.strictEqual(ui.conditionText(t, ["iron", 5, 90, false]), "✗ Iron 5 / 90");
+
+// A click hits the open place in front of the camera, else the pad or the ground.
+const site = { buildings: [{ id: 1, project: "build", x: 20, z: 0, parts: [[0, "wall", 0, 1, 0, 0, false, 1, true]] }], depot: [0, 0] };
+const at = (x, y, z, carried) => core.pick(site, rules, core.viewRay([x, 30, z - 30], [x, y, z], 1, 1.5, 0, 0), carried);
+assert.strictEqual(at(20, 1.5, 0, "wall").type, "slot");
+assert.strictEqual(at(20, 1.5, 0, "").type, "building");
+assert.strictEqual(at(0, 0, 0, "").type, "pad");
+const ground = at(-30, 0, 5, "");
+assert.ok(ground.type === "ground" && Math.abs(ground.at[0] + 30) < 0.01 && Math.abs(ground.at[2] - 5) < 0.01);
+
+// Goods follow the tubes through other buildings to the terminal.
+const places = new Map([[1, [10, 0]], [2, [20, 10]]]);
+const path = core.tubePath([[1, 0, 1], [2, 1, 1]], places, [0, -10], 2);
+assert.deepStrictEqual(path[0], [20, 10]);
+assert.deepStrictEqual(path[path.length - 1], [0, -10]);
+assert.strictEqual(core.pathLength(path), 40);
+assert.deepStrictEqual(core.alongPath(path, 5), [15, 10]);
 console.log("ok");
 """
 

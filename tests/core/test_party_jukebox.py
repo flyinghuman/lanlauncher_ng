@@ -47,7 +47,7 @@ class JukeboxTests(unittest.TestCase):
         second = self.state()["queue"][1]["id"]
         self.act(self.b, "jukebox.vote", id=second)
         self.assertEqual(self.state(self.b)["queue"][0], {
-            "id": second, "title": "Intro Theme", "file_id": "f1", "requester": self.c.nickname,
+            "id": second, "title": "Intro Theme", "file_id": "f1", "requester": self.c.nickname, "random": False,
             "votes": 2, "voted": True, "mine": False,
         })
         self.act(self.b, "jukebox.vote", id=second)  # a second click takes the vote back
@@ -90,3 +90,64 @@ class JukeboxTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RandomModeTests(unittest.TestCase):
+    """Endless random playback while nothing is requested (LLNG-614)."""
+
+    def setUp(self) -> None:
+        self.files = [("a", "One.mp3"), ("b", "Two.ogg"), ("n", "notes.txt")]
+        self.service = PartyService(PartyClientRegistry(None, admin_identity=_server), PartyEventBus(), admin_identity=_server)
+
+        def names():
+            return list(self.files)
+
+        self.jukebox = PartyJukebox(self.service, shared_name=lambda key: dict(self.files).get(key), shared_files=names)
+
+    def act(self, action, **payload) -> dict:
+        return self.service.perform(_server(), action, payload)
+
+    def state(self) -> dict:
+        return self.act("jukebox.state")
+
+    def test_random_songs_follow_each_other_and_requests_go_first(self) -> None:
+        self.act("jukebox.next", after="")
+        self.assertIsNone(self.state()["current"])
+        self.act("jukebox.random", enabled=True)
+        self.assertTrue(self.state()["random_ready"])
+        played = []
+        for _ in range(4):
+            current = self.state()["current"]
+            self.act("jukebox.next", after=current["id"] if current else "")
+            played.append(self.state()["current"]["file_id"])
+        self.assertEqual({"a", "b"}, set(played))
+        self.assertTrue(all(one != two for one, two in zip(played, played[1:])), played)
+        current = self.state()["current"]
+        self.assertTrue(current["random"])
+        self.assertTrue(self.act("jukebox.add", file_id=current["file_id"])["ok"])
+        self.act("jukebox.next", after=current["id"])
+        self.assertFalse(self.state()["current"]["random"])
+
+    def test_nothing_to_play_is_not_ready(self) -> None:
+        self.files = [("n", "notes.txt")]
+        self.act("jukebox.random", enabled=True)
+        self.act("jukebox.next", after="")
+        self.assertEqual((None, False), (self.state()["current"], self.state()["random_ready"]))
+
+
+class PlayingDeviceTests(unittest.TestCase):
+    """The chosen device need not be a manager (LLNG-614)."""
+
+    setUp, tick, act, state = JukeboxTests.setUp, JukeboxTests.tick, JukeboxTests.act, JukeboxTests.state
+
+    def test_the_playing_device_moves_on_but_cannot_skip(self) -> None:
+        self.assertTrue(self.act(self.b, "jukebox.add", file_id="one")["ok"])
+        self.assertTrue(self.act(self.b, "jukebox.add", file_id="two")["ok"])
+        self.service.is_online = lambda _client_id: True
+        self.assertTrue(self.act(self.b, "jukebox.set_player", client_id=self.b.client_id)["ok"])
+        self.assertTrue(self.act(self.b, "jukebox.next", after="")["ok"])
+        first = self.state()["current"]
+        self.assertFalse(self.act(self.b, "jukebox.next")["ok"])
+        self.assertFalse(self.act(self.c, "jukebox.next", after=first["id"])["ok"])
+        self.assertTrue(self.act(self.b, "jukebox.next", after=first["id"])["ok"])
+        self.assertEqual("two", self.state()["current"]["title"])
