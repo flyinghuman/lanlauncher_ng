@@ -3116,6 +3116,12 @@ button.is-ready { border-color: var(--accent-2); box-shadow: 0 0 0.6rem color-mi
   outline: 3px solid #39ff88; outline-offset: 1px; animation: llng-live-pulse 1.6s ease-in-out infinite;
 }
 .game-card.is-being-played .game-card-btn { position: relative; }
+/* LLNG-625: the same mark for running minigames: minigame tab and start page (the menu keeps its number). */
+.app-tab.is-being-played, .home-minigame.is-being-played {
+  outline: 2px solid #39ff88; outline-offset: -2px; animation: llng-live-pulse 1.6s ease-in-out infinite;
+}
+.home-minigames { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin: 0 0 0.8rem; }
+.home-minigames[hidden] { display: none; }
 .live-badge {
   display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; background: #39ff88; color: #04150b;
   font-size: 0.72rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap;
@@ -3127,13 +3133,14 @@ button.is-ready { border-color: var(--accent-2); box-shadow: 0 0 0.6rem color-mi
   50% { box-shadow: 0 0 22px 6px rgba(57, 255, 136, 0.9); }
 }
 @media (prefers-reduced-motion: reduce) {
+  .app-tab.is-being-played, .home-minigame.is-being-played,
   .game-card.is-being-played, .game-row.is-being-played { animation: none; box-shadow: 0 0 14px 3px rgba(57, 255, 136, 0.75); }
 }
 
 /* Space Engineer (LLNG-610) */
 .colony-area { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 0.8rem; align-items: start; }
 .colony-stage { position: relative; height: 68vh; min-height: 380px; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.35); background: #120a14; overflow: hidden; }
-.colony-stage canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; cursor: grab; }
+.colony-stage #colony-canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; cursor: grab; }
 .colony-hint { position: absolute; left: 50%; bottom: 0.8rem; transform: translateX(-50%); max-width: 92%; padding: 0.4rem 0.9rem; background: rgba(3, 6, 13, 0.78); color: #e8fbff; font-weight: 600; text-align: center; pointer-events: none; }
 .colony-nogl { position: absolute; inset: 0; display: grid; place-items: center; padding: 1rem; color: #e8fbff; text-align: center; }
 .colony-side { max-height: 68vh; overflow-y: auto; font-size: 0.85rem; }
@@ -3146,7 +3153,9 @@ button.is-ready { border-color: var(--accent-2); box-shadow: 0 0 0.6rem color-mi
 .colony-build button { text-align: left; font-size: 0.8rem; }
 @media (max-width: 900px) { .colony-area { grid-template-columns: 1fr; } .colony-side { max-height: none; } }
 .colony-hint[hidden], .colony-nogl[hidden] { display: none; }
-.colony-tools { position: absolute; left: 0.6rem; top: 0.6rem; display: flex; gap: 0.3rem; flex-wrap: wrap; max-width: 60%; }
+.colony-map { position: absolute; left: 0.6rem; top: 0.6rem; width: 150px; height: 150px; border-radius: 50%; background: rgba(3, 6, 13, 0.78); border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.6); pointer-events: none; }
+.colony-map[hidden] { display: none; }
+.colony-tools { position: absolute; left: 0.6rem; top: calc(150px + 1.1rem); display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; }
 .colony-tools button, .colony-hud button { font-size: 0.8rem; }
 .colony-hud { position: absolute; right: 0.6rem; top: 0.6rem; width: 18rem; max-width: calc(100% - 1.2rem); max-height: calc(100% - 4.5rem); overflow-y: auto; display: grid; align-content: start; gap: 0.25rem; padding: 0.6rem 0.8rem; background: rgba(3, 6, 13, 0.9); border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.6); color: #e8fbff; font-size: 0.82rem; }
 .colony-hud header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }

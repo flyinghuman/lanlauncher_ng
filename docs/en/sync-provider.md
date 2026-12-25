@@ -664,6 +664,8 @@ The server machine and admins build the plan:
 
 For the server machine and admins, **Export (.ics)** downloads the plan as an iCalendar file (UTC times) for any calendar app; **Print** prints a list by day. The plan is kept in `lan/party-schedule.json` on the server and survives restarts.
 
+While a minigame is running (your own too), the tab of that game glows green, and the start page shows a button above the games for each running minigame that leads straight there.
+
 #### Space Engineer
 
 ![Space Engineer: the crew builds a colony on a distant planet](../assets/screenshots/en/party-colony.webp)
@@ -671,6 +673,8 @@ For the server machine and admins, **Export (.ics)** downloads the plan as an iC
 A cooperative 3D building puzzle for up to six players. In spacesuits and under low gravity the crew flies over a foreign planet and builds a colony, part by part. There are six part types (foundation, frame, wall, window, roof, equipment), and **everybody holds different ones**, so a building is only finished together. Bots fill the crew up to three and make room for people who join.
 
 Fetch a part at the landing pad (keys **1–6** or with the mouse, see below), fly to its glowing place, turn it with **R** until it fits and set it with **E**; **X** puts it away. Parts need support: a frame needs the foundation below, a roof needs the frames or walls. **WASD** flies, **Space** rises, **Shift** sinks, and the mouse or the arrow keys turn the view. Every building is generated anew. With a gamepad the left stick flies, A rises, B sinks, X sets, Y turns, LB/RB look around and LT/RT take a part.
+
+**Finding the way:** a green arrow above your astronaut shows where to go next: to the place for the part in your hand, to the landing pad while one of your part types is needed, else to the nearest building site. The map at the top left turns with your view and shows you (white wedge), the target (green), buildings, landing pad (yellow), terminal and the others.
 
 **Mouse:** a click on the landing pad flies there and opens a small menu asking which part to take. With a part in hand, a click on a glowing place flies there and sets it; the right mouse button (or **Turn**) turns it. Any flying key cancels the approach. **Move landing pad** (or **L** for “here”) brings the pad closer to the building sites; it needs some distance to buildings and to the terminal.
 

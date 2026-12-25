@@ -13,6 +13,8 @@
   const ALIVE_MS = 15000;   // the server ends a game nobody has open
   const CLICK_PX = 6;       // a pointer that moved less was a click, not a look around
   const AUTO_SPEED = 9;
+  const MAP_PX = 300;       // drawn at twice the shown size, so it stays sharp
+  const MAP_GAP_MS = 80;
   const SUIT_COLOURS = [[0.13, 0.9, 1], [1, 0.25, 0.95], [1, 0.7, 0.12], [0.5, 1, 0.23], [0.6, 0.42, 1], [1, 0.3, 0.37]];
   const BUILDING_NAMES = {
     habitat: "Living quarters", canteen: "Canteen", icewell: "Ice well", oxygen: "Oxygen plant", farm: "Fields",
@@ -131,7 +133,7 @@
     const sound = (name) => { if (ctx.isActive()) playSound(name); };
     const shared = { round: null, selfId: "", canManage: false, rules: null, board: null, economy: null, terrain: null };
     const body = { x: 5, y: 1, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0 };
-    const view = { yaw: -Math.PI / 2, pitch: 0.45, distance: 11, held: new Set(), frame: 0, last: 0, sent: 0, seq: 0, turn: 0, placed: false, message: "", meteor: null, gl: null, others: new Map(), menu: "", camera: null, auto: null, moving: null, hud: null, info: null, shown: null, asked: 0, liftoff: 0, economyShown: "" };
+    const view = { yaw: -Math.PI / 2, pitch: 0.45, distance: 11, held: new Set(), frame: 0, last: 0, sent: 0, seq: 0, turn: 0, placed: false, message: "", meteor: null, gl: null, others: new Map(), menu: "", camera: null, mapped: 0, auto: null, moving: null, hud: null, info: null, shown: null, asked: 0, liftoff: 0, economyShown: "" };
     let controls = null;
 
     const me = () => shared.round?.players.find((player) => player.client_id === shared.selfId) || null;
@@ -417,6 +419,75 @@
       else flyTo([hit.at[0], hit.at[1], hit.at[2]], shared.rules.reach - 1.5, () => place({ building: hit.building, part: hit.part }));
     }
 
+    function goal() {
+      const mine = me();
+      if (!playing() || !view.placed || !shared.board) return null;
+      return Core.nextTarget(shared.board, mine, slotFor(mine, Infinity), [body.x, body.y, body.z]);
+    }
+
+    function drawMap(now, force = false) {
+      const canvas = node("colony-map");
+      const shown = Boolean(shared.round?.status === "running" && shared.board && shared.rules);
+      canvas.hidden = !shown;
+      if (!shown || (!force && now - view.mapped < MAP_GAP_MS)) return;
+      view.mapped = now;
+      const paint = canvas.getContext("2d");
+      const mine = me(), next = goal(), board = shared.board;
+      const at = mine && view.placed ? [body.x, body.z] : null;
+      const places = [...board.buildings.map((b) => [b.x, b.z]), depot(), shared.rules.hub, ...(at ? [at] : [])];
+      const radius = Math.max(35, ...places.map(([x, z]) => Math.hypot(x, z) + 8));
+      const spot = (x, z) => Core.mapPoint(x, z, view.yaw, radius, MAP_PX);
+      const rgb = (colour) => `rgb(${colour.map((v) => Math.round(v * 255)).join(",")})`;
+      const square = ([x, z], size, colour, open = false) => {
+        const [px, py] = spot(x, z);
+        paint.fillStyle = paint.strokeStyle = colour;
+        if (open) { paint.lineWidth = 3; paint.strokeRect(px - size / 2, py - size / 2, size, size); }
+        else paint.fillRect(px - size / 2, py - size / 2, size, size);
+      };
+      const dot = ([x, z], size, colour) => {
+        paint.fillStyle = colour;
+        paint.beginPath();
+        paint.arc(...spot(x, z), size, 0, Math.PI * 2);
+        paint.fill();
+      };
+      paint.clearRect(0, 0, MAP_PX, MAP_PX);
+      for (const building of board.buildings) square([building.x, building.z], 12, rgb(Core.BUILDING_COLOURS[building.kind]), Boolean(building.project));
+      square(shared.rules.hub, 10, "#22e5ff");
+      square(depot(), 16, "#ffcc33");
+      for (const player of shared.round.players) {
+        if (player.client_id !== shared.selfId) dot([player.x, player.z], 5, rgb(SUIT_COLOURS[(player.slot - 1) % SUIT_COLOURS.length]));
+      }
+      if (!at) return;
+      if (next) {
+        const end = [next.at[0], next.at[2]];
+        paint.strokeStyle = "#39ff88";
+        paint.lineWidth = 3;
+        paint.setLineDash([7, 6]);
+        paint.beginPath();
+        paint.moveTo(...spot(...at));
+        paint.lineTo(...spot(...end));
+        paint.stroke();
+        paint.setLineDash([]);
+        paint.beginPath();
+        paint.arc(...spot(...end), 10 + 3 * Math.sin(now / 200), 0, Math.PI * 2);
+        paint.stroke();
+      }
+      // Oneself: a wedge that points where the astronaut looks.
+      const [x, y] = spot(...at);
+      paint.save();
+      paint.translate(x, y);
+      paint.rotate(view.yaw - body.yaw);
+      paint.fillStyle = "#ffffff";
+      paint.beginPath();
+      paint.moveTo(0, -13);
+      paint.lineTo(9, 9);
+      paint.lineTo(0, 4);
+      paint.lineTo(-9, 9);
+      paint.closePath();
+      paint.fill();
+      paint.restore();
+    }
+
     function autopilot(seconds) {
       const auto = view.auto;
       const delta = auto.at.map((value, i) => value - [body.x, body.y, body.z][i]);
@@ -691,6 +762,13 @@
       pushGoods(solid, now);
       pushCrew(solid, now);
       pushShip(solid, ghosts, now);
+      // The pointer to the next place, floating above the own astronaut.
+      const next = goal();
+      if (next) {
+        const from = [body.x, body.y + 2.3, body.z];
+        const dir = next.at.map((value, i) => value - [body.x, body.y, body.z][i]);
+        if (Math.hypot(...dir) > 3) Core.pushArrow(ghosts, from, dir, [0.25, 1, 0.45], 0.9 + 0.08 * Math.sin(now / 160), 0.45);
+      }
       if (view.moving) {
         const [x, z] = view.moving, colour = depotFits(x, z) ? [0.3, 1, 0.4] : [1, 0.3, 0.3];
         Core.pushBox(ghosts, x, 0.4, z, 9, 0.5, 9, colour, 0.45);
@@ -746,6 +824,7 @@
         report(now);
       }
       if (view.gl) draw(now);
+      drawMap(now);
       renderHint();
       const live = shared.round?.status === "running";
       window.LLNGFx?.setBusy(live);
@@ -876,6 +955,7 @@
       renderTools();
       renderHud();
       renderHint();
+      drawMap(performance.now(), true);
       ctx.setBadge(round?.status === "lobby" && !mine ? String(round.players.length) : "");
     }
 

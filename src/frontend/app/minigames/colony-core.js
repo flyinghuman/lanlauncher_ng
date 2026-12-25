@@ -158,6 +158,57 @@
     return { type: "ground", at: [ray.origin[0] + ray.dir[0] * distance, 0, ray.origin[2] + ray.dir[2] * distance], distance };
   }
 
+  // ---- where to go next ---------------------------------------------------------
+  // The place a builder should head for: the slot for the carried part, else the pad
+  // while one of the own part types is needed, else the nearest building site.
+  function nextTarget(board, me, slot, position) {
+    if (!me) return null;
+    const open = (building) => building.parts.filter((part) => !part[6]);
+    const sites = board.buildings.filter((building) => building.project);
+    if (!sites.length) return null;
+    if (me.carry && slot) return { kind: "slot", at: slot.at };
+    if (!me.carry && sites.some((b) => open(b).some((part) => part[8] && me.kinds.includes(part[1])))) {
+      const [x, z] = board.depot || [0, 0];
+      return { kind: "pad", at: [x, 1, z] };
+    }
+    const away = (b) => Math.hypot(b.x - position[0], b.z - position[2]);
+    const near = sites.reduce((best, b) => (away(b) < away(best) ? b : best));
+    return { kind: "site", at: [near.x, 2, near.z] };
+  }
+
+  // A world point on the minimap, turned so that the looking direction points up.
+  function mapPoint(x, z, yaw, radius, size) {
+    const scale = size / 2 / radius, sin = Math.sin(yaw), cos = Math.cos(yaw);
+    return [size / 2 + (-x * cos + z * sin) * scale, size / 2 - (x * sin + z * cos) * scale];
+  }
+
+  // A solid arrow from `at` along `dir`, about two metres long.
+  function pushArrow(out, at, dir, colour, scale = 1, alpha = 1) {
+    const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((c) => c / l); };
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const forward = unit(dir);
+    const side = unit(Math.abs(forward[1]) > 0.99 ? [1, 0, 0] : cross(forward, [0, 1, 0]));
+    const up = cross(side, forward);
+    const point = (f, s, u) => at.map((c, i) => c + (forward[i] * f + side[i] * s + up[i] * u) * scale);
+    const triangle = (a, b, c, normal, shade) => {
+      for (const p of [a, b, c]) out.push(...p, ...normal, ...colour.map((v) => v * shade), alpha);
+    };
+    // Outline seen from above, extruded: head (tip and two wings) and shaft.
+    for (const outline of [[[1.1, 0], [0.2, 0.55], [0.2, -0.55]], [[0.2, 0.2], [-0.9, 0.2], [-0.9, -0.2], [0.2, -0.2]]]) {
+      const top = outline.map(([f, s]) => point(f, s, 0.14)), bottom = outline.map(([f, s]) => point(f, s, -0.14));
+      for (let i = 1; i + 1 < outline.length; i += 1) {
+        triangle(top[0], top[i], top[i + 1], up, 1);
+        triangle(bottom[0], bottom[i + 1], bottom[i], up.map((v) => -v), 0.8);
+      }
+      outline.forEach((_, i) => {
+        const j = (i + 1) % outline.length;
+        const normal = unit(cross(up, top[j].map((c, k) => c - top[i][k])));
+        triangle(top[i], top[j], bottom[j], normal, 0.9);
+        triangle(top[i], bottom[j], bottom[i], normal, 0.9);
+      });
+    }
+  }
+
   // ---- rail tubes ---------------------------------------------------------------
   // The corner points from a building to the central terminal: along x, then along z, per tube.
   function tubePath(tubes, places, hub, from) {
@@ -270,7 +321,7 @@
     ], at, turn);
   }
 
-  const api = { FLOATS, PART_COLOURS, BUILDING_COLOURS, GOODS_COLOURS, viewRay, hitBox, pick, tubePath, pathLength, alongPath, fly, heightOf, partPosition, findSlot, applyUpdate, partBoxes, turned, pushBox, pushShape, pushAstronaut };
+  const api = { FLOATS, PART_COLOURS, BUILDING_COLOURS, GOODS_COLOURS, viewRay, hitBox, pick, nextTarget, mapPoint, pushArrow, tubePath, pathLength, alongPath, fly, heightOf, partPosition, findSlot, applyUpdate, partBoxes, turned, pushBox, pushShape, pushAstronaut };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.ColonyCore = api;
 })();

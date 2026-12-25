@@ -68,6 +68,24 @@ assert.deepStrictEqual(path[0], [20, 10]);
 assert.deepStrictEqual(path[path.length - 1], [0, -10]);
 assert.strictEqual(core.pathLength(path), 40);
 assert.deepStrictEqual(core.alongPath(path, 5), [15, 10]);
+// The next place: the slot for the carried part, else the pad, else the nearest site.
+const builder = { kinds: ["wall"], carry: "" };
+const town = { depot: [3, 4], buildings: [{ id: 1, project: "build", x: 20, z: 0, parts: [[0, "wall", 0, 1, 0, 0, false, 1, true]] }] };
+assert.deepStrictEqual(core.nextTarget(town, builder, null, [0, 1, 0]), { kind: "pad", at: [3, 1, 4] });
+assert.strictEqual(core.nextTarget(town, { ...builder, carry: "wall" }, { at: [20, 1, 0] }, [0, 1, 0]).kind, "slot");
+assert.strictEqual(core.nextTarget(town, { kinds: ["roof"], carry: "" }, null, [0, 1, 0]).kind, "site");
+assert.strictEqual(core.nextTarget({ buildings: [] }, builder, null, [0, 1, 0]), null);
+// On the minimap the looking direction points up, the right-hand side is right.
+for (const yaw of [0, 1.3]) {
+  const ahead = core.mapPoint(Math.sin(yaw) * 10, Math.cos(yaw) * 10, yaw, 20, 200);
+  assert.ok(Math.abs(ahead[0] - 100) < 1e-9 && Math.abs(ahead[1] - 50) < 1e-9, String(ahead));
+  const right = core.mapPoint(-Math.cos(yaw) * 10, Math.sin(yaw) * 10, yaw, 20, 200);
+  assert.ok(Math.abs(right[0] - 150) < 1e-9 && Math.abs(right[1] - 100) < 1e-9, String(right));
+}
+const arrow = [];
+core.pushArrow(arrow, [0, 0, 0], [0, 0, 1], [0, 1, 0]);
+assert.strictEqual(arrow.length % (core.FLOATS * 3), 0);
+assert.ok(Math.max(...arrow.filter((_, i) => i % core.FLOATS === 2)) > 1);
 console.log("ok");
 """
 

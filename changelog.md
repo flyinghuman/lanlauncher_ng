@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.066
+
+### 2026-12-25
+
+- LLNG-625: Running minigames glow like games being played, on their tab and as a button on the start page.
+- LLNG-624: Space Engineer: a see-through green arrow shows where to go next, and a minimap at the top left shows where you are and the target.
+
 ## 0.8.065
 
 ### 2026-12-25

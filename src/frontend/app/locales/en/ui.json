@@ -1406,6 +1406,7 @@
   "ui.seats_person_me": "Myself",
   "status.error_party_seats_unknown_person": "This player is not known (any more).",
   "status.error_party_seats_taken": "This seat is already taken.",
+  "ui.minigames_running": "Running minigames",
   "ui.minigames_tab": "Minigames",
   "ui.minigame_pause": "Pause",
   "ui.minigame_resume": "Resume",

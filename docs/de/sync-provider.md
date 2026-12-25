@@ -664,6 +664,8 @@ Den Plan bauen der Server-Rechner und Admins:
 
 Für den Server-Rechner und Admins lädt **Exportieren (.ics)** den Plan als iCalendar-Datei (UTC-Zeiten) für jede Kalender-App herunter; **Drucken** druckt eine Liste nach Tagen. Der Plan liegt in `lan/party-schedule.json` auf dem Server und übersteht Neustarts.
 
+Läuft ein Minispiel (auch das eigene), leuchtet der Reiter des Spiels grün, und auf der Startseite steht über den Spielen ein Knopf je laufendem Minispiel, der direkt dorthin führt.
+
 #### Space Engineer
 
 ![Space Engineer: die Mannschaft baut eine Kolonie auf einem fernen Planeten](../assets/screenshots/de/party-colony.webp)
@@ -671,6 +673,8 @@ Für den Server-Rechner und Admins lädt **Exportieren (.ics)** den Plan als iCa
 Ein kooperatives 3D-Bau-Puzzle für bis zu sechs Spieler. In Raumanzügen und bei geringer Schwerkraft fliegt die Mannschaft über einen fremden Planeten und baut Teil für Teil eine Kolonie. Es gibt sechs Teilearten (Fundament, Gerüst, Wand, Fenster, Dach, Technik), und **jeder hat andere**, sodass ein Gebäude nur gemeinsam fertig wird. Bots füllen die Mannschaft auf drei auf und machen Platz, wenn jemand mitmacht.
 
 Hol ein Teil am Landeplatz (Taste **1–6** oder mit der Maus, siehe unten), flieg zu seinem leuchtenden Platz, dreh es mit **R**, bis es passt, und setz es mit **E**; **X** legt es weg. Teile brauchen Halt: Ein Gerüst braucht darunter das Fundament, ein Dach braucht Gerüste oder Wände. **WASD** fliegt, die **Leertaste** steigt, **Umschalt** sinkt, und Maus oder Pfeiltasten drehen die Ansicht. Jedes Gebäude wird neu erzeugt. Mit dem Gamepad fliegt der linke Stick, A steigt, B sinkt, X setzt, Y dreht, LB/RB sehen sich um und LT/RT nehmen ein Teil.
+
+**Orientierung:** Ein grüner Pfeil über deiner Figur zeigt, wohin es als Nächstes geht: zum Platz für das Teil in der Hand, zum Landeplatz, wenn eines deiner Teile gebraucht wird, sonst zur nächsten Baustelle. Die Karte oben links dreht sich mit der Blickrichtung und zeigt dich (weißer Keil), das Ziel (grün), Gebäude, Landeplatz (gelb), Zentrale und die anderen.
 
 **Maus:** Ein Klick auf den Landeplatz fliegt hin und öffnet ein kleines Menü, welches Teil du nehmen willst. Mit einem Teil in der Hand fliegt ein Klick auf einen leuchtenden Platz dorthin und setzt es; die rechte Maustaste (oder **Drehen**) dreht es. Jede Flugtaste bricht den Anflug ab. **Landeplatz verlegen** (oder **L** für „hierher“) holt den Platz näher an die Baustellen; er braucht etwas Abstand zu Gebäuden und zur Zentrale.
 

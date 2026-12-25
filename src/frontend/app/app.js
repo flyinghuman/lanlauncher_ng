@@ -7187,6 +7187,7 @@
   // running, and their sum on the Minigames tab, so nobody has to click through
   // every game to find one. The counts follow the server's "games.rooms" events.
   const minigameOpen = {};
+  const minigameRunning = {};   // the running games of each kind, for the live marks (LLNG-625)
   const minigameBadgeTimers = {};
 
   function renderMinigameBadges() {
@@ -7203,7 +7204,9 @@
       badge.hidden = !count;
       badge.textContent = String(count);
       badge.title = window.MinigameRooms?.badgeTitle(t, count) || "";
+      button.classList.toggle("is-being-played", Boolean(minigameRunning[button.dataset.minigame]?.length));
     }
+    renderRunningMinigames();
     const badge = document.getElementById("tab-minigames-badge");
     if (!badge) return;
     const shown = total ? String(total) : Object.values(minigameBadges).find(Boolean) || "";
@@ -7213,7 +7216,32 @@
 
   function setMinigameRooms(name, rooms) {
     minigameOpen[name] = window.MinigameRooms?.openCount(rooms) || 0;
+    minigameRunning[name] = (rooms || []).filter((room) => room.status === "running");
     renderMinigameBadges();
+  }
+
+  // On the start page: every running minigame as a glowing button, like the games being played.
+  function renderRunningMinigames() {
+    const box = document.getElementById("home-minigames");
+    if (!box) return;
+    const entries = [...document.querySelectorAll("[data-minigame]")]
+      .map((tab) => ({ name: tab.dataset.minigame, title: tab.firstChild?.textContent || tab.dataset.minigame, rooms: minigameRunning[tab.dataset.minigame] || [] }))
+      .filter((entry) => entry.rooms.length);
+    // Rebuilt only on a change, so a button does not vanish under the pointer.
+    const signature = JSON.stringify([state.locale, entries.map((entry) => [entry.name, entry.title, entry.rooms.map((room) => room.host)])]);
+    if (box.dataset.signature === signature) return;
+    box.dataset.signature = signature;
+    box.hidden = !entries.length;
+    const label = document.createElement("strong");
+    label.textContent = t("ui.minigames_running", "Running minigames");
+    box.replaceChildren(label, ...entries.map((entry) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "home-minigame is-being-played";
+      button.textContent = `${entry.title} · ${entry.rooms.map((room) => room.host).join(", ")}`;
+      button.addEventListener("click", () => { setActiveTab("minigames"); selectMinigame(entry.name); });
+      return button;
+    }));
   }
 
   async function refreshMinigameBadge(name) {

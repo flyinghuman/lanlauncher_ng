@@ -195,6 +195,8 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-606 Library folder change: provider folders synced in the new folder, games used as they are and added on request, one folder per LLNG Share channel, sync again with each game's program.
 - [x] LLNG-607 One installation per game at a time: no second one from the watchdog or a second click, the tile switches to installing at once, honest label for downloads nothing installs, LLNG Share waits for the archive file.
 - [x] LLNG-608 Top bar traffic readout shows disk activity next to download and upload.
+- [x] LLNG-625 Running minigames are marked like games being played: minigame tab and a button on the start page.
+- [x] LLNG-624 Space Engineer: a 3D arrow to the next place and a minimap at the top left.
 - [x] LLNG-623 Space Engineer: rail tubes between the buildings with visibly carried goods, laid by an automatic building crew; warehouses.
 - [x] LLNG-622 Space Engineer: second goal, a spaceship built by a shipyard, with research lab, fuel refinery, alloy works and factory depending on each other.
 - [x] LLNG-621 Space Engineer: a panel for each building with its production, the conditions of the next level and the upgrade button.
