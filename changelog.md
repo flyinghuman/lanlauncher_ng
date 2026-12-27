@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.068
+
+### 2026-12-27
+
+- LLNG-627: Light theme: notices, announcements, the catalog context menu, the traffic details and the netboot console are readable again (light background instead of a dark one under dark text).
+
 ## 0.8.067
 
 ### 2026-12-27

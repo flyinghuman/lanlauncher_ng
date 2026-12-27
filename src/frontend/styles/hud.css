@@ -1921,3 +1921,27 @@ dialog.llng-dialog.is-danger .llng-dialog-ok {
     border-color: #ff5d6c;
     background: rgba(255, 93, 108, 0.2);
 }
+
+/* ---- light theme: floating messages keep a light surface under dark text (LLNG-627) ---- */
+body[data-theme="light"] .hud-toast,
+body[data-theme="light"] .party-announcement-popup,
+body[data-theme="light"] .catalog-context-menu,
+body[data-theme="light"] .top-traffic-info {
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.97), rgba(238, 244, 252, 0.97));
+}
+
+body[data-theme="light"] .hud-toast strong {
+    color: var(--text);
+}
+
+body[data-theme="light"] .hud-toast-label {
+    color: color-mix(in srgb, var(--hud-accent) 40%, var(--text));
+}
+
+body[data-theme="light"] .top-traffic-info {
+    text-shadow: none;
+}
+
+body[data-theme="light"] .netboot-console-log {
+    background: var(--panel-2);
+}
