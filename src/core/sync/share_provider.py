@@ -67,6 +67,9 @@ class _Call:
 class ShareSyncProvider:
     """Drive one ``llng-share daemon`` process."""
 
+    # Set while the user has stopped this provider (LLNG-643): nothing may start it.
+    user_stopped = False
+
     def __init__(
         self,
         *,
@@ -295,6 +298,8 @@ class ShareSyncProvider:
     # -- provider interface -----------------------------------------------
 
     def start(self) -> SyncStatus:
+        if self.user_stopped:
+            return self.status()
         with self._lock:
             self._desired_running = True
             if not self._alive():
@@ -487,6 +492,20 @@ class ShareSyncProvider:
             if entry:
                 return dict(entry)
         return None
+
+    def resume_publication(self, folder_path: str) -> None:
+        """Offer a folder again after it was taken out of sync."""
+        with self._lock:
+            name = channel_name(folder_path, publishing=True)
+            entry = self._wanted.get(name)
+            if not entry or not entry.get("paused"):
+                return
+            self._wanted[name] = {**entry, "paused": False}
+            try:
+                self._save_wanted()
+                self._apply(name)
+            except (ShareError, OSError) as exc:
+                logging.getLogger(__name__).warning("share_resume_failed: %s", exc)
 
     def pause_folder_sync(self, folder_path: str) -> tuple[bool, str]:
         if channel_name(folder_path) not in self._wanted:

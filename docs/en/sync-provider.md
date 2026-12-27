@@ -16,6 +16,12 @@ The Status overview lists the Resilio and LLNG Share process IDs separately unde
 
 Resilio is optional and its binary is not shipped with LLNG. If the configured binary is absent, Resilio reports a blocked/unavailable state and the automatic watchdog does not retry it. If you add the binary later, Resilio can be started normally from the Provider controls or on the next launcher start. While no Resilio process of LLNG's own runs, LLNG looks at the local Resilio API port at most every ten seconds and sends no API request in between: Windows lets every attempt on a closed local port run into its timeout, which made the window's status, speed and log requests slow and delayed everything else the window sent, such as a minigame's key reports. An instance started outside LLNG is therefore noticed after up to ten seconds. Without the program the header shows no Resilio widget either.
 
+## Stopping
+
+A provider you stop stays stopped, also after a restart of LLNG, until you start it again. Neither the watchdog nor a download starts it on its own.
+
+**Settings → Library and Scan → Remove All Games from Sync** stops downloading and offering every game. Downloaded and installed files stay. **Re-Add Games to Sync** brings the games with local data back. Resilio must be running for its games to be removed.
+
 ## LLNG Share
 
 LLNG Share (`llng-share`, bundled for Windows and Linux, see [ADR-0007](../shared/adr/ADR-0007.md)) is the default provider. It replaced Ouisync.

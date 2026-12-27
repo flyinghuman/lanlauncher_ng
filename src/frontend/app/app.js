@@ -339,6 +339,7 @@
     gridSizeSelect: document.getElementById("grid-size-select"),
     rescanBtn: document.getElementById("rescan-btn"),
     installCheckBtn: document.getElementById("install-check-btn"),
+    syncRemoveAllBtn: document.getElementById("sync-remove-all-btn"),
     gameList: document.getElementById("game-list"),
     viewListBtn: document.getElementById("view-list-btn"),
     viewGridBtn: document.getElementById("view-grid-btn"),
@@ -11654,6 +11655,7 @@
       "ui.install_check",
       "Re-Add Games to Sync",
     );
+    el.syncRemoveAllBtn.textContent = t("ui.sync_remove_all", "Remove All Games from Sync");
     if (el.labelGridSize) {
       el.labelGridSize.textContent = t("ui.tile_size", "Tile size");
     }
@@ -14134,6 +14136,27 @@
     await startInstallCheckBackground(true);
   }
 
+  async function onSyncRemoveAll() {
+    const question = t("ui.sync_remove_all_confirm", "Stop syncing all games? Downloaded and installed files stay.");
+    if (!await askConfirm(question, { danger: true })) return;
+    el.syncRemoveAllBtn.disabled = true;
+    try {
+      const result = (await apiGet("/catalog/sync-remove-all")).result || {};
+      const lines = [t("settings.sync_remove_all_done", "Games removed from sync: {count}").replace("{count}", result.removed || 0)];
+      if (result.failed) lines.push(t("settings.sync_remove_all_failed", "Failed: {count}").replace("{count}", result.failed));
+      if ((result.unreachable || []).length) {
+        lines.push(t("settings.sync_remove_all_unreachable", "Resilio is not running; its games were not changed."));
+      }
+      el.settingsStatus.textContent = lines.join(" | ");
+      await loadCatalog();
+      if (state.selectedGameId) await loadGameDetail(state.selectedGameId);
+    } catch (_err) {
+      el.settingsStatus.textContent = t("settings.sync_remove_all_error", "Removing the games from sync failed.");
+    } finally {
+      el.syncRemoveAllBtn.disabled = false;
+    }
+  }
+
   async function refreshInstallStateBackground() {
     try {
       await apiGet("/catalog/scan?force=false");
@@ -14412,6 +14435,7 @@
       const detailKey = {
         lan_game_unavailable: "sync.lan_game_unavailable",
         download_only_save_failed: "sync.download_only_save_failed",
+        sync_provider_stopped: "sync.provider_stopped",
       }[reason];
       message = detailKey
         ? t(detailKey, "Could not start item sync.")
@@ -15667,6 +15691,7 @@
       renderGameList(catalogItemsForRender());
     });
     el.installCheckBtn.addEventListener("click", onInstallCheck);
+    el.syncRemoveAllBtn.addEventListener("click", onSyncRemoveAll);
     el.syncStart.addEventListener("click", onSyncStart);
     if (el.syncOnly) {
       el.syncOnly.addEventListener("click", (event) => onSyncStart(event, "download-start"));

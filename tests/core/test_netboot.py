@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import hashlib
 import json
 import subprocess
@@ -267,7 +268,13 @@ class HttpTests(unittest.TestCase):
 
     def test_downloads_show_up_as_client_activity(self) -> None:
         self.get("/netboot/image/3.1/vmlinuz").read()
-        clients = self.server.activity.snapshot()
+        # The server notes the progress after it has sent the bytes, so it may lag behind.
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            clients = self.server.activity.snapshot()
+            if clients and "vmlinuz" in clients[0]["files"]:
+                break
+            time.sleep(0.01)
         self.assertEqual(clients[0]["address"], "127.0.0.1")
         self.assertEqual(clients[0]["files"]["vmlinuz"], {"sent": 10, "total": 10})
 

@@ -146,6 +146,9 @@ def _parse_json_or_jsonp(payload: str) -> dict | list:
 
 
 class ResilioSyncProvider:
+    # Set while the user has stopped this provider (LLNG-643): nothing may start it.
+    user_stopped = False
+
     def __init__(
         self,
         binary_path: str,
@@ -1504,6 +1507,8 @@ class ResilioSyncProvider:
         return self._binary_path.is_file()
 
     def start(self) -> SyncStatus:
+        if self.user_stopped:
+            return SyncStatus(provider="resilio", running=False, state="stopped", pid=None, last_error="")
         # The watchdog and a request of the window may start at the same time.
         with self._start_lock:
             return self._start_locked()
@@ -1721,6 +1726,8 @@ class ResilioSyncProvider:
         return self.status()
 
     def recover_if_unhealthy(self) -> SyncStatus:
+        if self.user_stopped:
+            return self.start()
         """Recheck a failed API and restart its process only if it stays unreachable."""
         status = self.status()
         if status.running or status.state != "failed" or self._startup_grace_active():

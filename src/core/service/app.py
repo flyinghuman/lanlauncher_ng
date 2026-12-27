@@ -729,6 +729,8 @@ class Application(ShareGamesMixin):
         self._distribution_pauses = LanShareStore(self._lan_state_dir / "distribution-paused.json")
         # Games to download but not install (LLNG-492), and who waits for installation (LLNG-493).
         self._download_only = LanShareStore(self._lan_state_dir / "download-only.json")
+        # Providers the user stopped; they stay stopped over restarts (LLNG-643).
+        self._stopped_providers = LanShareStore(self._lan_state_dir / "providers-stopped.json")
         self._install_queue = InstallQueue()
         # Network boot of player computers (ADR-0008); on a Linux server only.
         self._netboot = NetbootService(
@@ -870,6 +872,7 @@ class Application(ShareGamesMixin):
             self._lan_disabled_game_ids,
             self._share_channels_read,
             self._extra_sync_items_import_bootstrap,
+            sync_remove_all=self._sync_remove_all,
             party_hub=self._party,
             firewall_status=self._firewall_status,
             firewall_repair=self._firewall_repair,
@@ -2229,6 +2232,8 @@ class Application(ShareGamesMixin):
                 if access is None or not folder.is_dir() or not any(folder.iterdir()):
                     progress["skipped"] += 1
                 else:
+                    share.resume_publication(str(folder))
+                    share.resume_publication(str(folder.parent))
                     ok, detail = share.ensure_folder_synced(str(folder), access.token)
                     progress["added" if ok else "failed"] += 1
                     if not ok:
@@ -2363,6 +2368,7 @@ class Application(ShareGamesMixin):
                 "last_error": "library_path_not_initialized",
             }
         self._play_pause.user_override()
+        self._set_providers_stopped(("resilio", "iroh"), False)
         self._state.sync_watchdog_paused = False
         self._state.desired_sync_running = True
         self._state.sync_watchdog_last_restart_at = time.monotonic()
@@ -2416,11 +2422,74 @@ class Application(ShareGamesMixin):
         self._state.sync_watchdog_paused = True
         self._state.desired_sync_running = False
         self._state.sync_watchdog_last_restart_at = 0.0
+        self._set_providers_stopped(("resilio", "iroh"), True)
         status = self._state.sync_provider.stop()
         logging.getLogger(__name__).info(
             "sync_stop requested running=%s pid=%s", status.running, status.pid
         )
         return self._sync_status_payload(status)
+
+    def _set_providers_stopped(self, provider_types: tuple[str, ...], stopped: bool) -> None:
+        for provider_type in provider_types:
+            try:
+                self._stopped_providers.set_shared(provider_type, stopped)
+            except (OSError, InvalidLanShares):
+                logging.getLogger(__name__).warning("provider_stop_save_failed provider=%s", provider_type)
+            provider = self._sync_provider_for_type(provider_type)
+            if provider is not None:
+                provider.user_stopped = stopped
+
+    def _apply_provider_stops(self) -> None:
+        """Tell the providers what the user stopped before this start."""
+        try:
+            stopped = set(self._stopped_providers.read())
+        except InvalidLanShares:
+            logging.getLogger(__name__).warning("provider_stop_list_invalid")
+            return
+        for provider_type in ("resilio", "iroh"):
+            provider = self._sync_provider_for_type(provider_type)
+            if provider is not None:
+                provider.user_stopped = provider_type in stopped
+
+    def _sync_remove_all(self) -> dict:
+        """Stop syncing and offering every game; the files stay (LLNG-644)."""
+        repo = self._state.repository
+        if repo is None:
+            return {"ok": False, "removed": 0, "failed": 0, "unreachable": []}
+        library = Path(self._effective_library_path())
+        share = self._share_provider()
+        removed = failed = 0
+        unreachable: set[str] = set()
+        for target in repo.list_sync_targets():
+            game_id = str(target.get("id", "") or "")
+            if not game_id or not (library / game_id).is_dir():
+                continue
+            if self._resolve_game_provider_type(game_id) == "iroh":
+                if share is None:
+                    continue
+                folder = self._share_folder(game_id)
+                download = share.wanted(str(folder))
+                offered = [download, share.wanted(str(folder.parent))]
+                if not any(entry and not entry.get("paused") for entry in offered):
+                    continue
+                ok = True
+                if download and download.get("kind") == "subscribe" and not download.get("paused"):
+                    ok = bool(self._game_sync_stop(game_id).get("ok"))
+                self._share_set_distributed(game_id, False)
+            else:
+                provider = self._sync_provider_for_game(game_id)
+                if provider is None:
+                    continue
+                if not provider.status().running:
+                    unreachable.add("resilio")
+                    continue
+                if not provider.folder_sync_status(str(library / game_id)).get("active"):
+                    continue
+                ok = bool(self._game_sync_stop(game_id).get("ok"))
+            removed += ok
+            failed += not ok
+        logging.getLogger(__name__).info("sync_remove_all removed=%s failed=%s", removed, failed)
+        return {"ok": not failed, "removed": removed, "failed": failed, "unreachable": sorted(unreachable)}
 
     def _sync_provider_action(self, provider_type: str, action: str) -> dict:
         if self._state.sync_provider is None:
@@ -2468,6 +2537,7 @@ class Application(ShareGamesMixin):
                     "last_error": "library_path_not_initialized",
                 }
 
+        self._set_providers_stopped((normalized_provider_type,), action_name == "stop")
         if action_name == "stop":
             status = provider.stop()
             logging.getLogger(__name__).info(
@@ -4833,6 +4903,8 @@ class Application(ShareGamesMixin):
 
     def _game_sync_start(self, game_id: str, download_only: bool | None = False) -> dict:
         """download_only: False installs when complete, True only downloads, None keeps the choice."""
+        if getattr(self._sync_provider_for_game(game_id), "user_stopped", False) is True:
+            return {"ok": False, "message": "sync_provider_stopped", "active": False, "progress_percent": 0}
         self._end_play_pause_for_user()
         # Stored before the start: complete data would otherwise be installed right away.
         newly_marked = bool(download_only) and game_id.casefold() not in self._download_only_games()
@@ -8449,7 +8521,7 @@ class Application(ShareGamesMixin):
                     ):
                         _wait_for_stop(self._state.sync_watchdog_stop, 2.0)
                         continue
-                    if not status.running:
+                    if not status.running and getattr(provider, "user_stopped", False) is not True:
                         self._persist_resilio_library_path(
                             self._effective_library_path()
                         )
@@ -8536,7 +8608,7 @@ class Application(ShareGamesMixin):
                 if provider_type == "iroh" and run_game_tasks:
                     self._share_watch_ng_provider()
                 continue
-            if state in {"blocked", "starting", "stopping"}:
+            if state in {"blocked", "starting", "stopping"} or getattr(selected, "user_stopped", False) is True:
                 continue
             if (
                 self._state.sync_watchdog_last_restart_at > 0
@@ -9441,6 +9513,7 @@ class Application(ShareGamesMixin):
                     "linux_proton_paths_autodiscovery_save_failed error=%s", exc
                 )
         self._prepare_share_start()
+        self._apply_provider_stops()
         self._state.desired_sync_running = self._state.user_settings.auto_start_sync
         self._state.sync_watchdog_paused = False
         # Longer than bootstrap plus a failed first start and its retry.

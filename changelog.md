@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.073
+
+### 2026-12-27
+
+- LLNG-643: A sync provider you stop stays stopped, also after a restart, until you start it again.
+- LLNG-644: Settings offer "Remove All Games from Sync"; the files stay, and "Re-Add Games to Sync" brings the games back.
+
 ## 0.8.072
 
 ### 2026-12-27

@@ -155,6 +155,7 @@ def make_handler(
     library_folder_create: Callable[[dict], dict] | None = None,
     distribution_pause_set: Callable[[str, bool], dict] | None = None,
     netboot_call: Callable[[str, str, dict], dict] | None = None,
+    sync_remove_all: Callable[[], dict] | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """Create request handler bound to runtime callbacks."""
     # A page that is only reloading also reports that it is leaving. Wait for it to come back.
@@ -601,6 +602,10 @@ def make_handler(
             if route == "/catalog/scan":
                 force = params.get("force", ["false"])[0].lower() == "true"
                 self._send_json({"scan": scan_run(force)})
+                return
+
+            if route == "/catalog/sync-remove-all" and sync_remove_all is not None:
+                self._send_json({"result": sync_remove_all()})
                 return
 
             if route == "/catalog/rescan-status":
@@ -1437,6 +1442,7 @@ def create_server(
     library_folder_create: Callable[[dict], dict] | None = None,
     distribution_pause_set: Callable[[str, bool], dict] | None = None,
     netboot_call: Callable[[str, str, dict], dict] | None = None,
+    sync_remove_all: Callable[[], dict] | None = None,
 ) -> ThreadingHTTPServer:
     handler = make_handler(
         started_ok,
@@ -1513,5 +1519,6 @@ def create_server(
         library_folder_create=library_folder_create,
         distribution_pause_set=distribution_pause_set,
         netboot_call=netboot_call,
+        sync_remove_all=sync_remove_all,
     )
     return _ApiHttpServer((host, port), handler)

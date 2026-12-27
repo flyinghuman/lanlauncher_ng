@@ -91,6 +91,8 @@ class BeamerServerTests(unittest.TestCase):
         self.assertEqual("open", data["food"])
         self.assertEqual("Hallo", data["chat"][0]["text"])
         self.assertEqual(2, len(data["poll"]["options"]))
+        # The end of the poll is a clock value whose digits may contain the price.
+        body = body.replace(str(data["poll"]["closes_at"]), "")
         for hidden in (CLIENT, "NOVAAAA", "server-device", "192.0.2.55", "Salami", "950", "client_id", SCREEN,
                        "creator_id", BeamerDisplays.handle(SCREEN)):
             self.assertNotIn(hidden, body)
