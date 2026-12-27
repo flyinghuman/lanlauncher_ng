@@ -58,13 +58,45 @@ async fn endpoint(key: SecretKey) -> Result<Endpoint> {
     })
 }
 
+/// What matters of a network card for finding others.
+struct Card {
+    addrs: Vec<Ipv4Addr>,
+    down: bool,
+    loopback: bool,
+}
+
+/// The addresses to search and announce on. The system would pick one card only, and with two
+/// default routes that may be the one without the LAN (LLNG-641).
+fn multicast_addresses(cards: &[Card]) -> Vec<Ipv4Addr> {
+    let mut addrs: Vec<Ipv4Addr> =
+        cards.iter().filter(|c| !c.down && !c.loopback).flat_map(|c| c.addrs.iter().copied()).collect();
+    addrs.sort();
+    addrs.dedup();
+    addrs
+}
+
+fn lan_cards() -> Vec<Ipv4Addr> {
+    let cards: Vec<Card> = netdev::get_interfaces()
+        .into_iter()
+        .map(|i| Card {
+            down: i.oper_state() == netdev::interface::state::OperState::Down,
+            loopback: i.is_loopback(),
+            addrs: i.ipv4.iter().map(|net| net.addr()).collect(),
+        })
+        .collect();
+    multicast_addresses(&cards)
+}
+
 /// Announce this node on the local network and collect the others (not with NET=lan).
 async fn discover_lan(endpoint: &Endpoint, lan: engine::Lan) -> Result<()> {
     if std::env::var("NET").is_ok_and(|net| net == "lan") {
         return Ok(());
     }
     // An own service name, so that only llng-share nodes show up.
-    let mdns = MdnsAddressLookup::builder().service_name("llng-share").build(endpoint.id())?;
+    let mdns = MdnsAddressLookup::builder()
+        .service_name("llng-share")
+        .multicast_interfaces_v4(lan_cards)
+        .build(endpoint.id())?;
     endpoint.address_lookup()?.add(mdns.clone());
     let mut events = mdns.subscribe().await;
     tokio::spawn(async move {
@@ -145,6 +177,21 @@ async fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mdns_runs_on_every_connected_card() {
+        // LLNG-641: with two default routes the system picked the card without the LAN.
+        let card = |addr: &str, down: bool, loopback: bool| Card { addrs: vec![addr.parse().unwrap()], down, loopback };
+        let cards = [
+            card("10.0.0.2", false, false),
+            card("192.0.2.24", false, false),
+            card("192.0.2.24", false, false),
+            card("169.254.1.1", true, false),
+            card("127.0.0.1", false, true),
+        ];
+        let expected: Vec<Ipv4Addr> = vec!["10.0.0.2".parse().unwrap(), "192.0.2.24".parse().unwrap()];
+        assert_eq!(multicast_addresses(&cards), expected);
+    }
 
     #[test]
     fn token_names_channel_and_publisher() {

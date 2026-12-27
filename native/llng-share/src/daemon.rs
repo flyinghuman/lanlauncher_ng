@@ -45,7 +45,9 @@ async fn execute(engine: &Engine, command: Command) -> Result<Value> {
     Ok(match command {
         Command::Node => {
             let port = engine.endpoint.bound_sockets().iter().find(|a| a.is_ipv4()).map_or(0, |a| a.port());
-            json!({"node": engine.endpoint.id().to_string(), "port": port})
+            let nearby: Vec<Value> =
+                engine.nearby().into_iter().map(|(id, addrs)| json!({"id": id.to_string(), "addrs": addrs})).collect();
+            json!({"node": engine.endpoint.id().to_string(), "port": port, "nearby": nearby})
         }
         Command::Status => json!({"channels": engine.status()}),
         Command::Publish { name, folder, allow, exclude } => {

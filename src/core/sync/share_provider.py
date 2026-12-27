@@ -643,6 +643,11 @@ class ShareSyncProvider:
         """The UDP port actually in use; another program may hold the configured one."""
         return int(self._call("node").get("port", 0))
 
+    def publishers_nearby(self) -> list[dict[str, Any]]:
+        """Where the publishers of the wanted channels are on the local network."""
+        wanted = {str(e.get("token", ""))[-64:] for e in list(self._wanted.values()) if e.get("kind") == "subscribe"}
+        return [peer for peer in self._call("node").get("nearby", []) if peer.get("id") in wanted]
+
     def set_network(self, network: str) -> None:
         """"n0" for the internet, "mdns" to stay on the local network."""
         with self._lock:

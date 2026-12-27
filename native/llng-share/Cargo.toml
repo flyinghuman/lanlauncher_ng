@@ -1,6 +1,6 @@
 [package]
 name = "llng-share"
-version = "0.8.71"
+version = "0.8.72"
 edition = "2024"
 description = "LANLauncherNG file distribution over iroh (LLNG-467)"
 license = "AGPL-3.0-or-later"
@@ -14,7 +14,9 @@ path = "src/main.rs"
 anyhow = "1"
 blake3 = "1"
 iroh = "1"
-iroh-mdns-address-lookup = "0.6"
+# A copy with one addition (LLNG-641), see its README.
+iroh-mdns-address-lookup = { path = "patched/iroh-mdns-address-lookup" }
+netdev = "0.48"
 n0-future = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

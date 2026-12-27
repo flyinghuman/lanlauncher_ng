@@ -7,6 +7,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from src.core.catalog.game_index import ShareAccess
@@ -174,6 +175,30 @@ class ShareGameActionTests(unittest.TestCase):
             self.app._share_watch_ng_provider()
         refresh.assert_called_once()
         cleanup.assert_called_once()
+
+    def test_the_server_hands_on_where_the_publisher_is(self) -> None:
+        # LLNG-642: a client that cannot find the publisher itself learns its address.
+        publisher = {"id": "ab" * 32, "addrs": ["192.0.2.7:4434"]}
+        catalog = self.library / "locallansync" / ".iroh"
+        self.provider.publishers_nearby.return_value = [publisher, {"id": "x", "addrs": ["nonsense"]}]
+        self.provider.publish_folder.return_value = TOKEN
+        self.app._share_publish_catalog()
+        self.assertEqual(json.loads((catalog / "nearby.json").read_text()), [publisher])
+
+        seed = {"id": "cd" * 32, "addrs": ["192.0.2.7:4433"]}
+        access = {"server_id": "s", "catalog_token": TOKEN, "seeds": [seed]}
+        self.provider.wanted.return_value = {"token": TOKEN}
+        with patch.object(self.app, "_lan_pair_access_read", return_value=access):
+            self.app._share_lan_catalog_cycle()
+        self.provider.set_seeds.assert_called_with([seed, publisher])
+
+    def test_only_publishers_of_wanted_channels_are_handed_on(self) -> None:
+        nearby = [{"id": "ab" * 32, "addrs": ["192.0.2.7:4434"]}, {"id": "ee" * 32, "addrs": ["192.0.2.9:4433"]}]
+        provider = SimpleNamespace(
+            _wanted={"c": {"kind": "subscribe", "token": "llng1:" + "0f" * 32 + "ab" * 32}},
+            _call=lambda command: {"nearby": nearby},
+        )
+        self.assertEqual(ShareSyncProvider.publishers_nearby(provider), nearby[:1])
 
 
 if __name__ == "__main__":

@@ -5,7 +5,11 @@ Mixed into ``Application``. A game's channel lives in ``<library>/<game>/.iroh``
 
 from __future__ import annotations
 
+import ipaddress
+import json
 import logging
+import os
+import re
 import shutil
 from pathlib import Path
 from threading import Thread
@@ -15,6 +19,8 @@ from src.core.sync.share_assets import copy_channel_assets
 from src.core.sync.share_provider import ShareError
 
 SHARE_FOLDER = ".iroh"
+# In the LAN catalog: where the server sees the publishers of its channels (LLNG-642).
+NEARBY_FILE = "nearby.json"
 # Hidden files never come from a channel: this one records which revision is installed.
 INSTALLED_REVISION = ".installed-revision"
 SHARE_INSTALL_INTERRUPTED = "share_install_interrupted"
@@ -36,6 +42,25 @@ _NOT_OFFERED = ("local", "ouisyncmount")
 def _failed(message: str) -> dict:
     return {"ok": False, "message": message, "active": False, "progress_percent": 0}
 
+
+def _valid_peers(value: object) -> list[dict]:
+    """Node ids with IPv4 addresses; what is anything else is left out."""
+    peers = []
+    for item in value[:32] if isinstance(value, list) else []:
+        if not isinstance(item, dict) or not re.fullmatch(r"[0-9a-f]{64}", str(item.get("id", ""))):
+            continue
+        addrs = []
+        for addr in item.get("addrs", [])[:8] if isinstance(item.get("addrs"), list) else []:
+            host, _, port = str(addr).rpartition(":")
+            try:
+                ip = ipaddress.IPv4Address(host)
+            except ValueError:
+                continue
+            if port.isdigit() and 0 < int(port) <= 65535 and not (ip.is_loopback or ip.is_unspecified):
+                addrs.append(f"{ip}:{int(port)}")
+        if addrs:
+            peers.append({"id": item["id"], "addrs": addrs})
+    return peers
 
 class ShareGamesMixin:
     def _share_folder(self, game_id: str) -> Path:
@@ -325,6 +350,20 @@ class ShareGamesMixin:
             if folder not in keep:
                 provider.unpublish(folder)
 
+    def _share_write_nearby(self, folder: Path) -> None:
+        provider = self._share_provider()
+        try:
+            peers = _valid_peers(provider.publishers_nearby())
+            text = json.dumps(peers, sort_keys=True)
+            target = folder / NEARBY_FILE
+            # An empty view, right after a start, keeps what was known.
+            if peers and (not target.is_file() or target.read_text(encoding="utf-8") != text):
+                temporary = folder / ("." + NEARBY_FILE)
+                temporary.write_text(text, encoding="utf-8")
+                os.replace(temporary, target)
+        except (ShareError, OSError, UnicodeError) as exc:
+            logging.getLogger(__name__).debug("share_nearby_failed: %s", exc)
+
     def _share_publish_catalog(self) -> str:
         """Offer the LAN catalog; returns its token."""
         provider = self._share_provider()
@@ -332,6 +371,7 @@ class ShareGamesMixin:
             raise ValueError("share_publisher_unavailable")
         folder = Path(self._effective_library_path()) / "locallansync" / SHARE_FOLDER
         folder.mkdir(parents=True, exist_ok=True)
+        self._share_write_nearby(folder)
         try:
             return provider.publish_folder(str(folder.resolve()))
         except ShareError as exc:
@@ -343,8 +383,12 @@ class ShareGamesMixin:
         provider = self._share_provider()
         if access is None or provider is None:
             return
-        provider.set_seeds(access.get("seeds", []))
         folder = Path(self._effective_library_path()) / "locallansync" / SHARE_FOLDER
+        try:
+            nearby = _valid_peers(json.loads((folder / NEARBY_FILE).read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            nearby = []
+        provider.set_seeds([*access.get("seeds", []), *nearby])
         folder.mkdir(parents=True, exist_ok=True)
         wanted = provider.wanted(str(folder))
         if wanted is None or wanted.get("token") != access["catalog_token"]:

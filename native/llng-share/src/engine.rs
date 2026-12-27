@@ -363,6 +363,15 @@ impl Engine {
         Ok(())
     }
 
+    /// Nodes found on the local network, so that others can be told where they are.
+    pub fn nearby(&self) -> Vec<(EndpointId, Vec<std::net::SocketAddr>)> {
+        let lan = self.lan.lock().unwrap();
+        let mut list: Vec<_> = lan.values().map(|peer| (peer.id, usable(peer.ip_addrs().copied()))).collect();
+        list.retain(|(_, addrs)| !addrs.is_empty());
+        list.sort_by_key(|(id, _)| id.to_string());
+        list
+    }
+
     pub fn set_seeds(&self, seeds: Vec<Seed>) {
         *self.seeds.lock().unwrap() = seeds.iter().map(|s| peer_addr(s.id, &s.addrs)).collect();
         for running in self.channels.lock().unwrap().values() {
@@ -412,6 +421,13 @@ impl Engine {
         list.sort_by(|a, b| a.name.cmp(&b.name));
         list
     }
+}
+
+fn usable(addrs: impl Iterator<Item = std::net::SocketAddr>) -> Vec<std::net::SocketAddr> {
+    let mut addrs: Vec<_> = addrs.filter(|a| a.is_ipv4() && !a.ip().is_loopback()).collect();
+    addrs.sort();
+    addrs.dedup();
+    addrs
 }
 
 async fn stop(task: Option<JoinHandle<()>>) {
@@ -742,6 +758,13 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         panic!("{what} did not happen");
+    }
+
+    #[test]
+    fn nearby_addresses_are_those_others_can_use() {
+        let all = ["192.0.2.7:4434", "127.0.0.1:4434", "[::1]:4434", "10.0.0.2:4434", "192.0.2.7:4434"];
+        let kept = usable(all.iter().map(|a| a.parse().unwrap()));
+        assert_eq!(kept, ["10.0.0.2:4434".parse().unwrap(), "192.0.2.7:4434".parse().unwrap()]);
     }
 
     #[tokio::test(flavor = "multi_thread")]

@@ -1277,8 +1277,6 @@ dependencies = [
 [[package]]
 name = "iroh-mdns-address-lookup"
 version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7e00b132891c9cfad726fb437b62315e722949d409717b6c7dcb535e9f24112"
 dependencies = [
  "data-encoding",
  "derive_more",
@@ -1497,13 +1495,14 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "llng-share"
-version = "0.8.71"
+version = "0.8.72"
 dependencies = [
  "anyhow",
  "blake3",
  "iroh",
  "iroh-mdns-address-lookup",
  "n0-future",
+ "netdev",
  "serde",
  "serde_json",
  "tokio",

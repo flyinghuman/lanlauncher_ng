@@ -5,6 +5,13 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.072
+
+### 2026-12-27
+
+- LLNG-641: LLNG Share searches the local network over every network card, so downloads also start on computers with more than one connection.
+- LLNG-642: A client paired with a LAN server also learns from it where to get the games.
+
 ## 0.8.071
 
 ### 2026-12-27
