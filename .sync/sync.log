@@ -1,0 +1,5 @@
+﻿platform: Linux 6.12.122+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.122-1 (2026-12-15) x86_64
+version: 3.1.2.1076
+[20261227 20:24:48.945] ZIP: Can't locate [version] in zip, error -100.
+[20261227 20:24:48.947] Torrent session shutdown: done waiting
+[20261227 20:24:48.947] Shutdown. Saving config sync.dat

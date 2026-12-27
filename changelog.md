@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.070
+
+### 2026-12-27
+
+- LLNG-640: Linux: Resilio starts again; its license is no longer refused because the identity was still being set up.
+
 ## 0.8.069
 
 ### 2026-12-27

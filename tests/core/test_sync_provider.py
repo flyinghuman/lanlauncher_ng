@@ -8,6 +8,7 @@ import platform
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -1174,6 +1175,7 @@ class ResilioProviderTests(unittest.TestCase):
                     str(binary),
                     "--storage",
                     runtime_storage,
+                    "--nodaemon",
                     "--identity",
                     "LauncherNG",
                 ],
@@ -1184,6 +1186,7 @@ class ResilioProviderTests(unittest.TestCase):
                     str(binary),
                     "--storage",
                     runtime_storage,
+                    "--nodaemon",
                     "--license",
                     str(key.resolve()),
                 ],
@@ -1194,6 +1197,39 @@ class ResilioProviderTests(unittest.TestCase):
             if provider._state.log_handle is not None:  # noqa: SLF001 test cleanup
                 provider._state.log_handle.close()  # noqa: SLF001 test cleanup
                 provider._state.log_handle = None  # noqa: SLF001 test cleanup
+
+    def test_parallel_starts_activate_the_license_once(self) -> None:
+        # LLNG-640: a second rslsync command on the same storage fails on the lock of the first.
+        with tempfile.TemporaryDirectory() as tmp:
+            provider = ResilioSyncProvider(
+                binary_path=str(Path(tmp) / "rslsync"), config_path=str(Path(tmp) / "config.json"),
+                pid_path=str(Path(tmp) / "rslsync.pid"), log_path=str(Path(tmp) / "sync.log"),
+                license_key_path=str(Path(tmp) / "llng.btskey"), api_url="http://127.0.0.1:9", api_key="",
+                request_timeout_seconds=1.0, retry_count=1, startup_retry_seconds=0.2,
+            )
+            Path(tmp, "rslsync").write_text("", encoding="utf-8")
+            running, most = [], []
+
+            def activate() -> bool:
+                running.append(1)
+                most.append(len(running))
+                time.sleep(0.2)
+                running.pop()
+                provider._state.last_error = "sync_license_activation_failed"  # noqa: SLF001
+                return False
+
+            with (
+                patch.object(provider, "_prepare_runtime_storage", return_value=True),
+                patch.object(provider, "_is_running", return_value=(False, None)),
+                patch.object(provider, "_is_api_reachable", return_value=False),
+                patch.object(provider, "_ensure_identity_and_license", side_effect=activate),
+            ):
+                threads = [threading.Thread(target=provider.start) for _ in range(3)]
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join()
+            self.assertEqual(max(most), 1)
 
     def test_start_blocked_when_license_activation_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

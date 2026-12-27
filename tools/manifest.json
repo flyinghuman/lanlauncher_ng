@@ -24,8 +24,8 @@
       "name": "llng-window",
       "platform": "windows-amd64",
       "path": "vendor/bin/windows-amd64/llng-window.exe",
-      "version": "0.8.069",
-      "sha256": "6d1c0131e0d087ce98963df15eb4f05aa0f2bb886028a8603abb03720687d96f",
+      "version": "0.8.070",
+      "sha256": "ba21622ebed729b1978376488ad03a68c5894fee6a052388a609adcc1f47a7fe",
       "license_file": "vendor/licenses/llng-window/THIRD-PARTY-NOTICES.txt",
       "required": false,
       "notes": "Native LANLauncherNG window (Rust + WebView2, tray, ADR-0006); built from native/llng-window with tools/scripts/build-llng-window.sh. Optional: without it or without the WebView2 runtime the launcher falls back to a browser app window"
@@ -34,8 +34,8 @@
       "name": "llng-share",
       "platform": "windows-amd64",
       "path": "vendor/bin/windows-amd64/llng-share.exe",
-      "version": "0.8.069",
-      "sha256": "27802b9550bd201636bf906a46e4d0c38c8c57906dbfe2a63eadf9e7a475f38d",
+      "version": "0.8.070",
+      "sha256": "1cd02324b031e413165c7a5d5448ab60b2e5a2e464aedc8dec8c12e7911fddfd",
       "license_file": "vendor/licenses/llng-share/THIRD-PARTY-NOTICES.txt",
       "required": true,
       "notes": "Distribution of games and updates over iroh (Rust, ADR-0007); built from native/llng-share with tools/scripts/build-llng-share.sh. Linux needs glibc 2.36 or newer"
@@ -44,8 +44,8 @@
       "name": "llng-share",
       "platform": "linux-x64",
       "path": "vendor/bin/linux-x64/llng-share",
-      "version": "0.8.069",
-      "sha256": "d36a20475816d86614688427344d246db4af0818ae9e135c73f6c667009f7e2d",
+      "version": "0.8.070",
+      "sha256": "909e7d72638d93b6c6cf342d8e59a5cd8a6f50d6b224dc63c2929e7c669235d5",
       "license_file": "vendor/licenses/llng-share/THIRD-PARTY-NOTICES.txt",
       "required": true,
       "notes": "Distribution of games and updates over iroh (Rust, ADR-0007); built from native/llng-share with tools/scripts/build-llng-share.sh. Linux needs glibc 2.36 or newer"

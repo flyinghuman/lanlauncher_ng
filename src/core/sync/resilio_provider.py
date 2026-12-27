@@ -170,6 +170,7 @@ class ResilioSyncProvider:
         self._retry_count = max(1, retry_count)
         self._startup_retry_seconds = startup_retry_seconds
         self._state = _ProcessState()
+        self._start_lock = Lock()
         self._license_bootstrap_done = False
         self._license_activation_ok = False
         self._api_auth_header: str = ""
@@ -288,7 +289,9 @@ class ResilioSyncProvider:
             return variants
 
         storage = self._storage_path_from_config()
-        return [[exe, "--storage", storage, "--identity", "LauncherNG"]]
+        # --nodaemon: otherwise rslsync goes to the background, keeps the lock on the storage for some
+        # seconds, and the license command right after it fails (LLNG-640).
+        return [[exe, "--storage", storage, "--nodaemon", "--identity", "LauncherNG"]]
 
     def _build_license_command_variants(self) -> list[list[str]]:
         exe = str(self._binary_path)
@@ -300,10 +303,10 @@ class ResilioSyncProvider:
             return variants
 
         storage = self._storage_path_from_config()
-        return [[exe, "--storage", storage, "--license", key]]
+        return [[exe, "--storage", storage, "--nodaemon", "--license", key]]
 
     def _run_cli_command(
-        self, cmd: list[str], timeout_seconds: float = 15.0
+        self, cmd: list[str], timeout_seconds: float = 45.0
     ) -> tuple[bool, str]:
         logger = logging.getLogger(__name__)
         cwd: str | None = None
@@ -1500,6 +1503,11 @@ class ResilioSyncProvider:
         return self._binary_path.is_file()
 
     def start(self) -> SyncStatus:
+        # The watchdog and a request of the window may start at the same time.
+        with self._start_lock:
+            return self._start_locked()
+
+    def _start_locked(self) -> SyncStatus:
         self._folder_list_cache = None
         if not self._binary_path.is_file():
             self._state.last_error = f"binary_missing:{self._binary_path}"

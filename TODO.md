@@ -195,6 +195,7 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-606 Library folder change: provider folders synced in the new folder, games used as they are and added on request, one folder per LLNG Share channel, sync again with each game's program.
 - [x] LLNG-607 One installation per game at a time: no second one from the watchdog or a second click, the tile switches to installing at once, honest label for downloads nothing installs, LLNG Share waits for the archive file.
 - [x] LLNG-608 Top bar traffic readout shows disk activity next to download and upload.
+- [x] LLNG-640 Linux: Resilio stayed blocked because the license command collided with the identity command still running in the background.
 - [x] LLNG-639 A changed nickname reaches games hosted by players; a refused name is shown.
 - [x] LLNG-638 Netboot console: live text filter.
 - [x] LLNG-637 The party dock and its chat use more of the window height.
