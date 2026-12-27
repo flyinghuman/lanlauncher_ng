@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.074
+
+### 2026-12-27
+
+- LLNG-645: Development: the tests run on all processor cores.
+
 ## 0.8.073
 
 ### 2026-12-27

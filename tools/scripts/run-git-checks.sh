@@ -17,4 +17,4 @@ printf '%s\n' 'Running Ruff autofixes and lint checks...'
 "$python" -m ruff check --fix .
 
 printf '%s\n' 'Running the full unittest suite...'
-"$python" -m unittest discover -s tests -p 'test_*.py' -t .
+"$python" tools/scripts/run_tests.py

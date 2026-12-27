@@ -33,7 +33,7 @@ Always run tests from repository root (`LANLauncherNG`) using the project virtua
 
 ### Linux
 ```bash
-./.venv/bin/python -m unittest discover -s tests
+./.venv/bin/python tools/scripts/run_tests.py
 ```
 
 ### Optional: run one test module

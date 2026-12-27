@@ -53,7 +53,7 @@ Run commands from the repository root with the project-local environment.
 
 Linux full suite:
 ```bash
-./.venv/bin/python -m unittest discover -s tests -p 'test_*.py' -t .
+./.venv/bin/python tools/scripts/run_tests.py
 ```
 
 Windows full suite:
