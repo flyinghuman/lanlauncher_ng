@@ -96,6 +96,19 @@ class GameRoomTests(unittest.TestCase):
         self.assertEqual((again["ok"], again["room"]), (True, first))
         self.assertEqual(self.listing("arcfall")[0]["status"], "lobby")
 
+    def test_a_new_game_ends_the_creators_running_one(self) -> None:
+        first = self.act(self.b, "arcfall.create")["room"]
+        round_id = self.act(self.b, "arcfall.state", room=first)["round"]["id"]
+        self.act(self.c, "arcfall.join", room=first, round=round_id)
+        self.act(self.b, "arcfall.start", room=first, round=round_id)
+        other = self.act(self.c, "skidfire.create")["room"]
+        again = self.act(self.b, "arcfall.create")
+        self.assertTrue(again["ok"])
+        self.assertNotEqual(again["room"], first)
+        self.assertEqual([(r["room"], r["status"]) for r in self.listing("arcfall")], [(again["room"], "lobby")])
+        # Games of other players are left alone.
+        self.assertEqual([r["room"] for r in self.listing("skidfire")], [other])
+
     def test_empty_and_long_finished_rooms_disappear(self) -> None:
         room = self.act(self.b, "pulseball.create")["room"]
         match = self.act(self.b, "pulseball.state", room=room)["round"]

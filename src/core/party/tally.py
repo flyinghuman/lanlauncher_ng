@@ -20,6 +20,7 @@ MAX_ITEMS = 50
 MAX_ENTRIES = 5000
 MAX_PAYMENTS = 1000
 MAX_TALLY_QUANTITY = 10
+MAX_ADMIN_QUANTITY = 100  # the food admin books a whole crate at once (LLNG-631)
 MAX_PAYMENT_CENTS = 1_000_000
 UNDO_SECONDS = 600
 MAX_PERSONS = 300
@@ -128,7 +129,7 @@ class PartyTally:
             return None
         quantity, price, ts = entry.get("quantity"), entry.get("price_cents"), entry.get("ts")
         client_id = entry.get("client_id")
-        if type(quantity) is not int or not 1 <= quantity <= MAX_TALLY_QUANTITY:
+        if type(quantity) is not int or not 1 <= quantity <= MAX_ADMIN_QUANTITY:
             return None
         if type(price) is not int or not 0 <= price <= MAX_PRICE_CENTS or type(ts) is not int:
             return None
@@ -279,10 +280,10 @@ class PartyTally:
         return next((entry for entry in self._state["items"] if entry["id"] == item_id), None)
 
     @staticmethod
-    def _entry_fields(payload: dict) -> tuple[str, int]:
+    def _entry_fields(payload: dict, limit: int = MAX_TALLY_QUANTITY) -> tuple[str, int]:
         name = _clean_text(payload.get("name"), min_length=1, max_length=32, key="party_food_name_invalid")
         quantity = payload.get("quantity", 1)
-        if type(quantity) is not int or not 1 <= quantity <= MAX_TALLY_QUANTITY:
+        if type(quantity) is not int or not 1 <= quantity <= limit:
             raise ValueError("party_food_quantity_invalid")
         return name, quantity
 
@@ -293,7 +294,8 @@ class PartyTally:
         raise ValueError("party_action_invalid")
 
     def _add(self, client: PartyClient, payload: dict) -> dict:
-        name, quantity = self._entry_fields(payload)
+        limit = MAX_ADMIN_QUANTITY if self._food.is_food_admin(client) else MAX_TALLY_QUANTITY
+        name, quantity = self._entry_fields(payload, limit)
         owner = client.client_id
         # The food admin also tallies for others, so that it shows up in their account.
         if "client_id" in payload and self._food.is_food_admin(client):
@@ -320,7 +322,7 @@ class PartyTally:
 
     def _entry_update(self, client: PartyClient, payload: dict) -> dict:
         self._require_admin(client)
-        name, quantity = self._entry_fields(payload)
+        name, quantity = self._entry_fields(payload, MAX_ADMIN_QUANTITY)
         price = payload.get("price_cents")
         if type(price) is not int or not 0 <= price <= MAX_PRICE_CENTS:
             return {"ok": False, "message": "party_food_price_invalid"}
@@ -500,8 +502,11 @@ class PartyTally:
     def _reset(self, client: PartyClient, payload: dict) -> dict:
         self._require_admin(client)
         with self._lock:
-            self._state["entries"] = []
-            self._state["payments"] = []
+            # Tallies and payments can be cleared on their own (LLNG-632).
+            if payload.get("entries") is not False:
+                self._state["entries"] = []
+            if payload.get("payments") is not False:
+                self._state["payments"] = []
             if payload.get("items") is True:
                 self._state["items"] = []
             if payload.get("expenses") is True:

@@ -43,7 +43,7 @@ Beim eigenen DHCP-Server stellst du hier auch **erste und letzte Adresse** und d
 
     **Automatisch mit dem Server starten** ist eingeschaltet: DNS (wenn eingeschaltet), der eigene DHCP-Server und bei gewähltem Abbild der Netzwerk-Boot starten bei jedem Start des Servers, auch wenn du sie vorher beendet hattest. Ist das Netzwerk dann noch nicht bereit, versucht der Server es alle 30 Sekunden erneut. Schalte die Option aus und speichere, um nur von Hand zu starten.
 
-7. **Konsole** (unter dem Status): eine Live-Liste dessen, was die Rechner anfragen. DHCP- und PXE-Anfragen, DNS-Abfragen (wenn DNS an ist), die Lader-Dateien über TFTP und die Abbild-Dateien über HTTP mit Fortschritt, jeweils mit der Adresse des Rechners. Nach Art filtern, mit **Pause** in Ruhe lesen, mit **Leeren** neu beginnen. Die letzten 400 Zeilen bleiben stehen; der Server hält die letzten 600 und kürzt seine Logdatei bei 8 MB.
+7. **Konsole** (unter dem Status): eine Live-Liste dessen, was die Rechner anfragen. DHCP- und PXE-Anfragen, DNS-Abfragen (wenn DNS an ist), die Lader-Dateien über TFTP und die Abbild-Dateien über HTTP mit Fortschritt, jeweils mit der Adresse des Rechners. Nach Art filtern oder in **Filtern** tippen (sucht in Text und Adresse), mit **Pause** in Ruhe lesen, mit **Leeren** neu beginnen. Die letzten 400 Zeilen bleiben stehen; der Server hält die letzten 600 und kürzt seine Logdatei bei 8 MB.
 
 **Anderer DHCP-Server im Netz:** Ist der eigene DHCP-Server eingestellt und antwortet schon ein anderer, startet bei eingeschaltetem DNS trotzdem der DNS-Dienst. Der Bereich meldet, dass DHCP nicht aktiviert werden konnte, und LLNG prüft alle 30 Sekunden erneut; ist der andere Server weg, startet DHCP (und der Netzwerk-Boot) von selbst.
 

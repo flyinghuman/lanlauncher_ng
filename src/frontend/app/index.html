@@ -366,6 +366,7 @@
                     <span class="hud-stat hud-stat-up" title="Upload">↑ <b id="hud-stat-up">0 B/s</b></span>
                 </div>
             </div>
+            <div id="hud-ips" class="hud-stats hud-ips" hidden></div>
             <button id="hud-sidebar-toggle" class="hud-sidebar-toggle" type="button" aria-expanded="true" aria-label="Collapse navigation" title="Collapse navigation">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
             </button>
@@ -2139,6 +2140,7 @@
                 <h3 id="tally-title">Drinks &amp; tab</h3>
                 <div class="tally-player">
                     <label class="tally-name"><span id="tally-name-label">Tally for</span><input id="tally-name" type="text" maxlength="32" list="party-persons" /></label>
+                    <label id="tally-quantity-row" class="tally-name" hidden><span id="tally-quantity-label">Quantity</span><input id="tally-quantity" type="number" min="1" max="100" value="1" /></label>
                     <datalist id="party-persons"></datalist>
                     <p id="tally-person-hint" class="settings-hint" hidden></p>
                     <div id="tally-items" class="tally-items"></div>
@@ -2183,7 +2185,7 @@
                     <form id="tally-entry-form" class="food-inline-form" hidden>
                         <input id="tally-entry-name" type="text" maxlength="32" list="party-persons" required />
                         <select id="tally-entry-item"></select>
-                        <input id="tally-entry-quantity" type="number" min="1" max="10" required />
+                        <input id="tally-entry-quantity" type="number" min="1" max="100" required />
                         <input id="tally-entry-price" type="text" inputmode="decimal" maxlength="10" required />
                         <button id="tally-entry-submit" type="submit">Save</button>
                         <button id="tally-entry-cancel" type="button">Cancel editing</button>
@@ -2196,6 +2198,8 @@
                     <p id="tally-grand-total" class="food-total"></p>
                     <div class="food-inline-form food-danger-zone">
                         <button id="tally-export" type="button">Export CSV</button>
+                        <label class="food-checkbox"><input id="tally-reset-entries" type="checkbox" checked /><span id="tally-reset-entries-label">Tallies</span></label>
+                        <label class="food-checkbox"><input id="tally-reset-payments" type="checkbox" checked /><span id="tally-reset-payments-label">Payments</span></label>
                         <label class="food-checkbox"><input id="tally-reset-items" type="checkbox" /><span id="tally-reset-items-label">Also delete items</span></label>
                         <label class="food-checkbox"><input id="tally-reset-expenses" type="checkbox" /><span id="tally-reset-expenses-label">Also delete expenses, people and the LAN fee</span></label>
                         <button id="tally-reset" type="button" class="danger">Reset tally</button>
@@ -2264,7 +2268,7 @@
                     <p id="food-grand-total" class="food-total"></p>
                     <div class="food-inline-form food-danger-zone">
                         <label class="food-checkbox"><input id="food-reset-flyers" type="checkbox" /><span id="food-reset-flyers-label">Also delete flyers</span></label>
-                        <button id="food-reset" type="button" class="danger">Reset everything</button>
+                        <button id="food-reset" type="button" class="danger">Reset food order</button>
                     </div>
                 </div>
                 <p id="food-admin-status" class="settings-hint" role="status"></p>

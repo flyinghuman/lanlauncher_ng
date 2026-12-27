@@ -372,22 +372,22 @@
     drawGraph(ctx, w, h) {
       if (this.nodes.length < 2) return;
       const layout = C.graphLayout(this.nodes, w, h, this.time);
-      const self = layout.find((node) => node.self) || layout[0];
+      const centre = layout.find((node) => node.hub) || layout.find((node) => node.self) || layout[0];
       // Strong enough to show as a glowing structure through the frosted panels.
       ctx.lineWidth = 2;
       for (const node of layout) {
-        if (node === self) continue;
+        if (node === centre) continue;
         ctx.strokeStyle = rgba(this.rgb, node.playing ? 0.5 : 0.3);
         ctx.beginPath();
-        ctx.moveTo(self.x, self.y);
+        ctx.moveTo(centre.x, centre.y);
         ctx.lineTo(node.x, node.y);
         ctx.stroke();
         // Packets travel faster and more often with more traffic.
         const packets = 1 + Math.round(this.traffic * 3);
         for (let index = 0; index < packets; index += 1) {
           const phase = (this.time * (0.15 + this.traffic * 0.6) + index / packets + (node.x % 7) / 7) % 1;
-          const px = node.x + (self.x - node.x) * phase;
-          const py = node.y + (self.y - node.y) * phase;
+          const px = node.x + (centre.x - node.x) * phase;
+          const py = node.y + (centre.y - node.y) * phase;
           ctx.globalAlpha = 0.8;
           ctx.drawImage(this.whiteSprite, px - 7, py - 7, 14, 14);
         }

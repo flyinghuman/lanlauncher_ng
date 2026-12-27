@@ -130,8 +130,8 @@ class FrontendDefaultsTests(unittest.TestCase):
         self.assertIn("function updateTopbarTrafficSizing()", app_js)
         self.assertIn("--top-traffic-basis", app_js)
         self.assertIn("--top-traffic-max-width", app_js)
-        self.assertIn('const minWidth = state.updateAvailable ? 148 : 160;', app_js)
-        self.assertIn('const maxWidth = state.updateAvailable ? 184 : 196;', app_js)
+        self.assertIn('const minWidth = state.updateAvailable ? 200 : 212;', app_js)
+        self.assertIn('const maxWidth = state.updateAvailable ? 236 : 248;', app_js)
         # Bars of all series share one x position, the largest drawn first.
         self.assertIn("Series share one x position and are drawn largest first", app_js)
         self.assertIn(".sort((a, b) => b.value - a.value)", app_js)

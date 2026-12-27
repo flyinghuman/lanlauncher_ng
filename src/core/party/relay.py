@@ -176,6 +176,10 @@ class PartyRelay:
                 "client": dict(self._client),
             }
 
+    def reconnect(self) -> None:
+        """Drop the streams; they are opened again at once."""
+        self._interrupt()
+
     def sync_nickname(self) -> None:
         """Send the local nickname again if it changed since the last send."""
         with self._lock:

@@ -157,6 +157,18 @@ class HostingTests(unittest.TestCase):
         self.assertTrue(self._server_call(PLAYER_ID)("arcfall.create", {})["ok"])
         self.assertIn("half-made", self.server_rooms.room_ids())
 
+    def test_a_renamed_player_joins_with_the_new_name(self) -> None:
+        room = self.act(self.host, "arcfall.create")["room"]
+        self.assertTrue(_wait(lambda: any(item["room"] == room for item in self.listing(PLAYER_ID))))
+        self.player.learn("arcfall.rooms", {}, {"rooms": self.listing(PLAYER_ID)})
+        state = self.act(self.player, "arcfall.state", room=room)  # the player holds a ticket now
+        self.registry.set_nickname(PLAYER_ID, "Neo")
+        self.player._identity = lambda: PartyClient(client_id=PLAYER_ID, nickname="Neo")  # noqa: SLF001
+        self.assertTrue(self.act(self.player, "arcfall.join", room=room, round=state["round"]["id"])["ok"])
+        players = json.dumps(self.act(self.player, "arcfall.state", room=room)["round"]["players"])
+        self.assertIn("Neo", players)
+        self.assertNotIn("Cleo", players)
+
     def test_the_host_runs_the_game_and_players_reach_it_directly(self) -> None:
         created = self.act(self.host, "arcfall.create")
         self.assertTrue(created["ok"], created)

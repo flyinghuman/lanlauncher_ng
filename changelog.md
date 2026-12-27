@@ -5,6 +5,23 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.069
+
+### 2026-12-27
+
+- LLNG-639: A changed nickname reaches games hosted by players; a refused name is shown.
+- LLNG-638: Netboot console: live text filter.
+- LLNG-637: The party dock and its chat use more of the window height.
+- LLNG-636: The sidebar shows the IP addresses of this computer.
+- LLNG-635: The traffic readout in the top bar is wide enough for the disk value.
+- LLNG-634: The network graph in the background connects to the party server, not to another player.
+- LLNG-633: Tournaments can be changed afterwards and their sign-up reopened.
+- LLNG-632: Food order, tallies and payments are reset separately.
+- LLNG-631: Drinks tally: food admins book several of an item at once for anyone and edit entries.
+- LLNG-630: Food and drinks: admins see their own orders and tallies.
+- LLNG-629: Opening a new minigame ends the creator's game that is still running.
+- LLNG-628: Running minigames are marked with a still frame in the design colours instead of a green pulsing one.
+
 ## 0.8.068
 
 ### 2026-12-27

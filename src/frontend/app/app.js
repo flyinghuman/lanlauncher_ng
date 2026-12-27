@@ -188,6 +188,7 @@
     tournamentId: "",
     tournamentDrafts: {},
     tournamentEdit: "",
+    tournamentMetaEdit: "",
     pages: { list: [], revision: 0 },
     pageId: "",
     pageDraft: null,
@@ -1253,8 +1254,9 @@
       0,
       gapValue || 0,
     );
-    const minWidth = state.updateAvailable ? 148 : 160;
-    const maxWidth = state.updateAvailable ? 184 : 196;
+    // Wide enough for "1023 MB/s" in both columns, so the disk value stays inside (LLNG-635).
+    const minWidth = state.updateAvailable ? 200 : 212;
+    const maxWidth = state.updateAvailable ? 236 : 248;
     const availableWidth = Math.max(
       minWidth,
       topActionsWidth - reservedWidth - gapWidth - 2,
@@ -3491,6 +3493,11 @@
       payload = { role: "off" };
     }
     const wasActive = isPartyActive();
+    // A name the server rejects would otherwise only show in the settings (LLNG-639).
+    const nameError = String(payload.last_error || "");
+    if (nameError.startsWith("party_nickname") && nameError !== state.party?.last_error) {
+      fxEmit("toast", { title: t("settings.nickname", "Nickname"), text: providerErrorLabel(nameError), kind: "chat" });
+    }
     state.party = payload;
     partyDebug.setEnabled(payload.role === "client" && payload.debug === true);
     renderLanPartyStatus();
@@ -3890,14 +3897,18 @@
       .sort((a, b) => Number(b.admin) - Number(a.admin) || String(a.nickname).localeCompare(String(b.nickname), state.locale));
     el.partyLobbyList.replaceChildren();
     fxEmit("party", { online: online.length, playing: online.filter((member) => member.activity && member.activity.game_id).length });
-    fxEmit("network", {
-      nodes: online.map((member) => ({
-        id: member.client_id,
-        label: String(member.nickname || ""),
-        self: member.client_id === selfId,
-        playing: Boolean(member.activity && member.activity.game_id),
-      })),
-    });
+    const nodes = online.map((member) => ({
+      id: member.client_id,
+      label: String(member.nickname || ""),
+      self: member.client_id === selfId,
+      hub: Boolean(member.admin),
+      playing: Boolean(member.activity && member.activity.game_id),
+    }));
+    // All connections run to the party server. A headless one is no member, so it gets its own node.
+    if (nodes.length && !isPartyServer() && !nodes.some((node) => node.hub)) {
+      nodes.unshift({ id: "party-server", label: t("ui.diag_server", "Server"), self: false, hub: true, playing: false });
+    }
+    fxEmit("network", { nodes });
     for (const member of online) {
       const item = document.createElement("li");
       item.className = "party-lobby-item";
@@ -4451,7 +4462,8 @@
     tallyPaymentCancel: "tally-payment-cancel", tallyEntryForm: "tally-entry-form", tallyEntryName: "tally-entry-name",
     tallyEntryItem: "tally-entry-item", tallyEntryQuantity: "tally-entry-quantity", tallyEntryPrice: "tally-entry-price",
     tallyEntryCancel: "tally-entry-cancel", tallyEntryFilter: "tally-entry-filter", tallyEntryAll: "tally-entry-all",
-    tallyResetExpenses: "tally-reset-expenses", expensesEmpty: "expenses-empty", expensesTable: "expenses-table",
+    tallyResetExpenses: "tally-reset-expenses", tallyResetEntries: "tally-reset-entries", tallyResetPayments: "tally-reset-payments",
+    tallyQuantity: "tally-quantity", tallyQuantityRow: "tally-quantity-row",expensesEmpty: "expenses-empty", expensesTable: "expenses-table",
     expensesBody: "expenses-body", expensesTotal: "expenses-total", expensesAdmin: "expenses-admin",
     expenseForm: "expense-form", expenseTitle: "expense-title", expenseAmount: "expense-amount", expenseNote: "expense-note",
     expenseSubmit: "expense-submit", expenseCancel: "expense-cancel", feeForm: "fee-form", feeParticipants: "fee-participants",
@@ -4593,9 +4605,16 @@
   // Without the rights there is nothing to send, the server takes the sender.
   function partyPersonId(name) {
     if (!state.tally?.is_admin || !Array.isArray(state.tally.persons)) return {};
+    // Own name means oneself, even if an older device of the same name is still known.
+    if (partySelfId() && isOwnPartyName(name)) return { client_id: partySelfId() };
     const wanted = String(name).trim().toLocaleLowerCase(state.locale);
     const person = state.tally.persons.find((entry) => String(entry.name).toLocaleLowerCase(state.locale) === wanted);
     return { client_id: person ? person.client_id : "" };
+  }
+
+  function isOwnPartyName(name) {
+    const own = String(state.party?.client?.nickname || state.settings?.nickname || "").trim().toLocaleLowerCase(state.locale);
+    return Boolean(own) && String(name).trim().toLocaleLowerCase(state.locale) === own;
   }
 
   function formatAmountInput(cents) {
@@ -4635,9 +4654,11 @@
       el.partyPersons.append(option);
     }
     el.tallyPersonHint.hidden = !tally.is_admin;
+    el.tallyQuantityRow.hidden = !tally.is_admin;
     el.tallyEmpty.hidden = active.length > 0;
     const selfId = partySelfId();
-    const mine = tally.entries.filter((entry) => entry.client_id === selfId);
+    // A food admin sees all entries: those under the own name are theirs too (LLNG-630).
+    const mine = tally.entries.filter((entry) => entry.client_id === selfId || (tally.is_admin && isOwnPartyName(entry.name)));
     const myNames = new Set(mine.map((entry) => String(entry.name).toLocaleLowerCase(state.locale)));
     el.tallyMyAccounts.replaceChildren();
     for (const account of tallyAccounts(mine, tally.payments.filter((p) => myNames.has(String(p.name).toLocaleLowerCase(state.locale))))) {
@@ -4650,6 +4671,7 @@
     for (const entry of [...mine].reverse().slice(0, 20)) {
       const item = document.createElement("li");
       item.textContent = tallyEntryText(entry);
+      if (tally.is_admin) item.append(" ", makePartyButton(t("ui.food_edit", "Edit"), () => editTallyEntry(entry)));
       if (tally.is_admin || now - Number(entry.ts) < Number(tally.undo_seconds) * 1000) {
         item.append(" ", makePartyButton(t("ui.tally_undo", "Undo"), () => runTallyAction("tally.entry_delete", { id: entry.id }, el.tallyStatus)));
       }
@@ -4903,9 +4925,13 @@
 
   async function addTally(item) {
     const name = String(el.tallyName.value || "").trim();
-    const result = await runTallyAction("tally.add", { name, item_id: item.id, quantity: 1, ...partyPersonId(name) }, el.tallyStatus);
+    // Only the food admin books several at once; the field goes back to one afterwards.
+    const quantity = state.tally?.is_admin ? Number.parseInt(el.tallyQuantity.value, 10) || 0 : 1;
+    const result = await runTallyAction("tally.add", { name, item_id: item.id, quantity, ...partyPersonId(name) }, el.tallyStatus);
+    if (result?.entry) el.tallyQuantity.value = "1";
     if (result?.entry) {
-      el.tallyStatus.textContent = t("ui.tally_added", "1× {item} for {name} added.")
+      el.tallyStatus.textContent = t("ui.tally_added", "{quantity}× {item} for {name} added.")
+        .replace("{quantity}", String(result.entry.quantity))
         .replace("{item}", tallyItemTitle(item))
         .replace("{name}", result.entry.name);
     }
@@ -4996,8 +5022,14 @@
     });
     el.tallyExport?.addEventListener("click", exportTallyCsv);
     el.tallyReset?.addEventListener("click", async () => {
-      const choice = { items: Boolean(el.tallyResetItems.checked), expenses: Boolean(el.tallyResetExpenses.checked) };
-      if (!await askConfirm(t("ui.tally_reset_confirm", "Delete all tallies and payments?"), { danger: true })) return;
+      const choice = {
+        entries: Boolean(el.tallyResetEntries.checked), payments: Boolean(el.tallyResetPayments.checked),
+        items: Boolean(el.tallyResetItems.checked), expenses: Boolean(el.tallyResetExpenses.checked),
+      };
+      const picked = [...el.tallyReset.parentElement.querySelectorAll("input:checked")].map((box) => box.parentElement.textContent.trim());
+      if (!picked.length) return;
+      const question = t("ui.tally_reset_confirm", "Delete now: {parts}?").replace("{parts}", picked.join(", "));
+      if (!await askConfirm(question, { danger: true })) return;
       runTallyAction("tally.reset", choice);
     });
     bindCashboxForms();
@@ -5145,7 +5177,7 @@
 
   function renderFoodMyOrders(open, admin, fee) {
     const selfId = partySelfId();
-    const mine = (state.food?.orders || []).filter((order) => order.client_id === selfId);
+    const mine = (state.food?.orders || []).filter((order) => order.client_id === selfId || (admin && isOwnPartyName(order.name)));
     el.foodMyOrdersBody.replaceChildren();
     for (const order of mine) {
       const row = document.createElement("tr");
@@ -5572,7 +5604,9 @@
     ["food-admin-col-wishes", "ui.food_field_wishes", "Wishes"], ["food-admin-col-price", "ui.food_price", "Price"],
     ["food-admin-col-total", "ui.food_total", "Total"], ["food-people-title", "ui.food_people_title", "Per person"],
     ["food-phone-title", "ui.food_phone_title", "For the phone call"], ["food-reset-flyers-label", "ui.food_reset_flyers", "Also delete flyers"],
-    ["food-reset", "ui.food_reset", "Reset everything"], ["lan-party-settings-title", "ui.lan_party_settings_title", "LAN party"],
+    ["food-reset", "ui.food_reset", "Reset food order"],
+    ["tally-quantity-label", "ui.food_field_quantity", "Quantity"],
+    ["tally-reset-entries-label", "ui.tally_reset_entries", "Tallies"], ["tally-reset-payments-label", "ui.tally_reset_payments", "Payments"], ["lan-party-settings-title", "ui.lan_party_settings_title", "LAN party"],
     ["lan-party-food-password-label", "ui.food_new_password", "New food admin password"],
     ["lan-party-food-password-save", "ui.food_password_save", "Change food admin password"],
     ["tally-title", "ui.tally_title", "Drinks & tab"], ["tally-name-label", "ui.tally_name", "Tally for"],
@@ -8070,6 +8104,7 @@
     const meta = [item.game, tournamentFormatText(item.format), tournamentStatusText(item.status)];
     if (item.team_size > 1) meta.push(t("ui.tournament_teams_of", "Teams of {count}").replace("{count}", String(item.team_size)));
     view.append(tournamentElement("h2", item.title), tournamentElement("p", meta.filter(Boolean).join(" · "), "settings-hint"));
+    if (manage) renderTournamentEditor(view, item);
     if (item.status === "finished") {
       const winners = item.standings.filter((row) => row.rank === 1).map((row) => names.get(row.entrant));
       view.append(tournamentElement("p", t("ui.tournament_winner", "Winner: {name}").replace("{name}", winners.join(", ")), "tournament-winner"));
@@ -8087,6 +8122,66 @@
       });
       view.append(remove);
     }
+  }
+
+  // Change a tournament afterwards (LLNG-633): name and game always, the rest during sign-up.
+  function renderTournamentEditor(view, item) {
+    const keys = ["title", "game", "format", "team_size"].map((name) => `${item.id}:edit-${name}`);
+    const close = () => {
+      state.tournamentMetaEdit = "";
+      for (const key of keys) delete state.tournamentDrafts[key];
+    };
+    const bar = tournamentElement("div", undefined, "files-toolbar");
+    view.append(bar);
+    if (state.tournamentMetaEdit !== item.id) {
+      bar.append(makePartyButton(t("ui.tournament_edit_settings", "Edit tournament"), () => {
+        close();
+        state.tournamentMetaEdit = item.id;
+        keys.forEach((key, index) => { state.tournamentDrafts[key] = String([item.title, item.game || "", item.format, item.team_size][index]); });
+        renderTournaments();
+      }));
+      if (item.status !== "signup") {
+        bar.append(makePartyButton(t("ui.tournament_reopen", "Reopen sign-up"), async () => {
+          if (await askConfirm(t("ui.tournament_reopen_confirm", "Reopen sign-up? The draw and all results are deleted."), { danger: true })) {
+            runTournamentAction("tournament.reopen", { id: item.id });
+          }
+        }));
+      }
+      return;
+    }
+    const title = tournamentInput(keys[0], { type: "text", maxLength: 60, required: true });
+    title.setAttribute("aria-label", t("ui.tournament_title_label", "Name"));
+    const game = tournamentInput(keys[1], { type: "text", maxLength: 60 });
+    game.setAttribute("aria-label", t("ui.tournament_game_name", "Name of the game"));
+    game.placeholder = t("ui.tournament_game_name", "Name of the game");
+    const format = document.createElement("select");
+    format.dataset.draft = keys[2];
+    format.setAttribute("aria-label", t("ui.tournament_format", "Mode"));
+    for (const [id] of TOURNAMENT_FORMATS) {
+      const option = tournamentElement("option", tournamentFormatText(id));
+      option.value = id;
+      format.append(option);
+    }
+    format.value = state.tournamentDrafts[keys[2]];
+    format.addEventListener("change", () => { state.tournamentDrafts[keys[2]] = format.value; });
+    const size = tournamentInput(keys[3], { type: "number", min: "1", max: "16" });
+    size.setAttribute("aria-label", t("ui.tournament_team_size", "Players per team"));
+    format.disabled = size.disabled = item.status !== "signup";
+    const form = tournamentElement("form", undefined, "files-toolbar");
+    const save = tournamentElement("button", t("ui.tally_save", "Save"));
+    save.type = "submit";
+    form.append(title, game, format, size, save, makePartyButton(t("ui.pages_cancel", "Cancel"), () => { close(); renderTournaments(); }));
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const result = await runTournamentAction("tournament.update", {
+        id: item.id, title: title.value, game: game.value, format: format.value, team_size: Number(size.value) || 1,
+      });
+      if (result) {
+        close();
+        renderTournaments();
+      }
+    });
+    bar.append(form);
   }
 
   function renderTournamentSignup(view, item, manage) {
@@ -13962,7 +14057,20 @@
     return `${gib >= 100 ? Math.round(gib) : gib.toFixed(1)} GB`;
   }
 
+  // The addresses of this computer, bottom left in the sidebar (LLNG-636).
+  function renderLocalAddresses(speed) {
+    const box = document.getElementById("hud-ips");
+    if (!box) return;
+    const addresses = Array.isArray(speed?.local_addresses) ? speed.local_addresses : [];
+    box.hidden = !addresses.length;
+    box.title = t("ui.local_addresses", "IP addresses of this computer");
+    const text = addresses.join("\n");
+    // Rewritten only on a change, so a selected address stays selected.
+    if (box.textContent !== text) box.textContent = text;
+  }
+
   function renderLibraryDrive(speed) {
+    renderLocalAddresses(speed);
     state.libraryDrive = window.LLNGDiskSpace.fill(speed);
     const box = document.getElementById("hud-disk");
     if (!box) return;

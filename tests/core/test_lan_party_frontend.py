@@ -652,8 +652,9 @@ renderFood();
 assert.equal(el.foodNotice.textContent, "Bis 20:45 bestellen Plus €2.00 delivery fee per entry.");
 assert.equal(el.foodNotice.hidden, false);
 assert.equal(el.foodFieldName.value, "Neo");
-assert.equal(el.foodMyOrdersBody.children.length, 2);
-assert.equal(el.foodMyTotal.textContent, "Your total: €29.50 (incl. €4.00 fees)");
+// An admin also sees what was entered for the own name on another device.
+assert.equal(el.foodMyOrdersBody.children.length, 3);
+assert.equal(el.foodMyTotal.textContent, "Your total: €37.50 (incl. €6.00 fees)");
 assert.equal(el.foodLoginForm.hidden, true);
 assert.equal(el.foodAdminTools.hidden, false);
 assert.equal(el.foodToggleOpen.textContent, "Close ordering");
@@ -718,7 +719,7 @@ const undoable = el.tallyMyEntries.children.map((c) => c.children.filter((x) => 
 assert.deepEqual(undoable, [1, 0]);
 assert.equal(el.tallyAdmin.hidden, true);
 
-actionResult = {ok: true, entry: {name: "Neo"}};
+actionResult = {ok: true, entry: {name: "Neo", quantity: 1}};
 el.tallyItems.children[0].listeners.click[0]();
 await new Promise((r) => setImmediate(r));
 assert.deepEqual(calls.find((c) => c.type === "tally.add"), {type: "tally.add", payload: {name: "Neo", item_id: "c", quantity: 1}});

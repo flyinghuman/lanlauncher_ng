@@ -460,6 +460,15 @@
         label.append(box, el("span", "", t(`netboot.console.kind_${kind}`, kind.toUpperCase())));
         head.append(label);
       }
+      // Live filter over names and addresses, for example one domain or one computer (LLNG-638).
+      const filter = document.createElement("input");
+      filter.type = "search";
+      filter.id = "netboot-console-filter";
+      filter.value = log.filter || "";
+      filter.placeholder = t("netboot.console.filter", "Filter");
+      filter.setAttribute("aria-label", filter.placeholder);
+      filter.addEventListener("input", () => { log.filter = filter.value; paintConsole(); });
+      head.append(filter);
       const pause = el("button", "", t("netboot.console.pause", "Pause"));
       pause.type = "button";
       pause.addEventListener("click", () => {
@@ -482,8 +491,12 @@
       if (!body) return;
       const follow = body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
       body.textContent = "";
-      const rows = log.lines.filter((event) => !log.hidden.has(event.kind));
-      if (!rows.length) body.append(el("div", "netboot-console-empty", t("netboot.console.empty", "Nothing yet. Requests of the computers appear here.")));
+      const needle = String(log.filter || "").trim().toLowerCase();
+      const rows = log.lines.filter((event) => !log.hidden.has(event.kind)
+        && (!needle || consoleText(event, t).toLowerCase().includes(needle)));
+      if (!rows.length) body.append(el("div", "netboot-console-empty", needle
+        ? t("netboot.console.no_match", "No line matches the filter.")
+        : t("netboot.console.empty", "Nothing yet. Requests of the computers appear here.")));
       for (const event of rows) {
         const row = el("div", `netboot-console-line is-${event.kind}`);
         const time = new Date(Number(event.ts) * 1000).toTimeString().slice(0, 8);

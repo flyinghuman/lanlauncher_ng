@@ -119,6 +119,21 @@ class TournamentTests(unittest.TestCase):
             self.assertEqual(result["message"], "party_manager_required", name)
         self.assertEqual(self.act(_server(), "tournament.start", id=tid)["message"], "party_tournament_too_few")
 
+    def test_admins_change_a_tournament_afterwards(self) -> None:
+        tid = self.create()
+        for client in (self.b, self.c):
+            self.act(client, "tournament.join", id=tid)
+        self.act(_server(), "tournament.start", id=tid)
+        self.assertEqual(self.act(self.b, "tournament.update", id=tid, title="X")["message"], "party_manager_required")
+        self.assertTrue(self.act(_server(), "tournament.update", id=tid, title="Finals", game="Quake")["ok"])
+        self.assertEqual((self.view()["title"], self.view()["game"], self.view()["status"]), ("Finals", "Quake", "running"))
+        changed = self.act(_server(), "tournament.update", id=tid, title="Finals", format="double")
+        self.assertEqual(changed["message"], "party_tournament_closed")
+        self.assertTrue(self.act(_server(), "tournament.reopen", id=tid)["ok"])
+        self.assertEqual((self.view()["status"], self.view()["matches"]), ("signup", []))
+        self.assertTrue(self.act(_server(), "tournament.update", id=tid, title="Finals", team_size=2)["ok"])
+        self.assertEqual(self.view()["team_size"], 2)
+
     def test_admins_enter_and_correct_results(self) -> None:
         tid = self.create()
         for client in (self.b, self.c, self.d):

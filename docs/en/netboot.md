@@ -43,7 +43,7 @@ With the own DHCP server the **first and last address** and the **lease time** (
 
     **Start automatically with the server** is on: DNS (when switched on), the own DHCP server and, with an image chosen, network boot start at every start of the server, also if you stopped them before. If the network is not ready yet, the server tries again every 30 seconds. Switch the option off and save to start by hand only.
 
-7. **Console** (below the status): a live list of what the computers ask for. DHCP and PXE requests, DNS lookups (when DNS is on), the boot loader files over TFTP and the image files over HTTP with their progress, each with the address of the computer. Filter by kind, **Pause** to read, **Clear** to start fresh. The last 400 lines are kept; the server keeps the latest 600 and cuts its log file at 8 MB.
+7. **Console** (below the status): a live list of what the computers ask for. DHCP and PXE requests, DNS lookups (when DNS is on), the boot loader files over TFTP and the image files over HTTP with their progress, each with the address of the computer. Filter by kind or type into **Filter** (matches text and address), **Pause** to read, **Clear** to start fresh. The last 400 lines are kept; the server keeps the latest 600 and cuts its log file at 8 MB.
 
 **Another DHCP server on the network:** with the own DHCP server chosen and another one already answering, the DNS service still starts if DNS is on. The section says that DHCP could not be activated, and LLNG looks again every 30 seconds; once the other server is gone, DHCP (and network boot) start by themselves.
 

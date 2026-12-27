@@ -185,11 +185,19 @@ class PartyHub:
         # players' machines run are listed and reached through game_hosts (ADR-0005).
         record, playing = self.tournaments.record_game_win, self.activity.set_minigame
         self.game_hosts = PartyGameHosts(self.service, record_win=record, playing=playing)
+        game_rooms: list[PartyGameRooms] = []
+
+        def end_running_games(client_id: str) -> None:
+            for other in game_rooms:
+                other.end_running(client_id)
+
         for spec in GAME_SPECS:
             rooms = PartyGameRooms(
                 self.service, spec.prefix,
-                lambda view, spec=spec: spec.factory(view, record, playing), hosts=self.game_hosts, **spec.options,
+                lambda view, spec=spec: spec.factory(view, record, playing), hosts=self.game_hosts,
+                before_create=end_running_games, **spec.options,
             )
+            game_rooms.append(rooms)
             setattr(self, spec.prefix, rooms)
         self.diagnostics = PartyDiagnostics(self.service)
         # Client debugging the server switches on (LLNG-409): the switch and the files here...

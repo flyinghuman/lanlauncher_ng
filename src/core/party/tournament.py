@@ -63,6 +63,8 @@ class PartyTournaments:
             ("tournament.set_result", self._set_result, True),
             ("tournament.clear_result", self._clear_result, True),
             ("tournament.delete", self._delete, True),
+            ("tournament.update", self._update, True),
+            ("tournament.reopen", self._reopen, True),
         ):
             service.register_action(name, handler, manager_only=manager_only)
 
@@ -196,6 +198,39 @@ class PartyTournaments:
             self._tournaments.append(item)
             self._changed_locked(item["id"])
         return {"ok": True, "message": "ok", "id": item["id"]}
+
+    def _update(self, _client: PartyClient, payload: dict) -> dict:
+        """Change name and game at any time; mode and team size only while sign-up is open."""
+        title = _clean_text(payload.get("title"), TITLE_MAX_LENGTH, "party_tournament_title_invalid")
+        game = _clean_text(
+            payload.get("game", ""), TITLE_MAX_LENGTH, "party_tournament_title_invalid", required=False
+        )
+        with self._lock:
+            item = self._find_locked(payload)
+            format_name = payload.get("format", item["format"])
+            team_size = payload.get("team_size", item["team_size"])
+            if format_name not in bracket.FORMATS or type(team_size) is not int or not 1 <= team_size <= MAX_TEAM_SIZE:
+                return {"ok": False, "message": "party_action_invalid"}
+            if (format_name, team_size) != (item["format"], item["team_size"]):
+                if item["status"] != "signup":
+                    return {"ok": False, "message": "party_tournament_closed"}
+                if len(item["entrants"]) > MAX_ENTRANTS[format_name]:
+                    return {"ok": False, "message": "party_tournament_full"}
+                if any(len(entrant["members"]) > team_size for entrant in item["entrants"]):
+                    return {"ok": False, "message": "party_tournament_team_full"}
+            item.update(title=title, game=game, format=format_name, team_size=team_size)
+            self._changed_locked(item["id"])
+        return {"ok": True, "message": "ok"}
+
+    def _reopen(self, _client: PartyClient, payload: dict) -> dict:
+        """Back to sign-up so that entrants can change; the draw and all results go."""
+        with self._lock:
+            item = self._find_locked(payload)
+            if item["status"] == "signup":
+                return {"ok": False, "message": "party_tournament_not_running"}
+            item.update(status="signup", seeds=[], results={}, finished=0)
+            self._changed_locked(item["id"])
+        return {"ok": True, "message": "ok"}
 
     def _new_entrant_locked(self, item: dict, name: str, members: list[dict]) -> dict:
         if len(item["entrants"]) >= MAX_ENTRANTS[item["format"]]:

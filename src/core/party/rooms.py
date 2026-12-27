@@ -95,6 +95,7 @@ class PartyGameRooms:
         tags: Callable[[], dict] | None = None,
         hosts=None,
         on_rooms_changed: Callable[[str], None] | None = None,
+        before_create: Callable[[str], None] | None = None,
     ) -> None:
         # game_bus/tags: where the engines publish and what every event carries (a
         # player's machine tags its rooms with its id); hosts: the server's list of
@@ -104,6 +105,8 @@ class PartyGameRooms:
         self._tags = tags
         self._hosts = hosts
         self._on_rooms_changed = on_rooms_changed
+        # Called with the creator's id; the owner of all games ends their running rounds there.
+        self._before_create = before_create or self.end_running
         self._prefix = prefix
         self._factory = factory
         self._max_players = max_players
@@ -250,6 +253,9 @@ class PartyGameRooms:
     def _create(self, client: PartyClient, payload: dict) -> dict:
         name = f"{self._prefix}.create"
         variant = payload.get(self._variant_key) if self._variant_key else ""
+        # Who starts a new game has left their running one (dropped out, closed the window).
+        # Outside the lock: this reaches into the rooms of the other games too.
+        self._before_create(client.client_id)
         with self._lock:
             summaries = {summary["room"]: summary for summary in self._sweep_locked()}
             hosted = [room for room in self._rooms.values()
@@ -278,6 +284,17 @@ class PartyGameRooms:
             return result
         self._touched(room["id"])
         return {**result, "room": room["id"]}
+
+    def end_running(self, client_id: str) -> None:
+        """End the rounds under way that this player created; lobbies and results stay."""
+        with self._lock:
+            ended = [summary["room"] for summary in self._sweep_locked()
+                     if summary["host_id"] == client_id and summary["status"] not in ("lobby", "finished")]
+            rooms = [self._rooms.pop(room_id) for room_id in ended]
+        for room in rooms:
+            room["service"].game_bus.close()
+        if rooms:
+            self._announce()
 
     def _offline(self, client_id: str) -> None:
         with self._lock:

@@ -73,7 +73,7 @@ The LAN party connection is the base for the planned party features, such as cha
 
 - **Server:** In server mode, LLNG listens on TCP port `28385` on all IPv4 interfaces. Allow incoming TCP `28385` in the firewall of the server machine; see [Firewall ports](#firewall-ports). Clients need no inbound rule for the party connection; only a client that hosts minigames listens on this port (see [Games on the players' computers](#games-on-the-players-computers)).
 - **Pairing:** While the listener runs, each pairing reply also contains an access token for that client. Clients that paired before the feature was turned on must pair again once. The server keeps only SHA-256 hashes of the tokens, in `lan/party-clients.json`. The three newest tokens of each client stay valid, because a UDP retry can deliver an older reply. The client stores its token in `lan/party-access.json`.
-- **Nickname:** The client's party nickname is its launcher nickname. Nicknames have 1 to 32 visible characters and are unique, ignoring case. The server's nickname is reserved. If a nickname is taken, the status line shows this and the client stays connected under a default name such as `Player-ABCD`.
+- **Nickname:** The client's party nickname is its launcher nickname. Nicknames have 1 to 32 visible characters and are unique, ignoring case. The server's nickname is reserved. If a nickname is taken, the status line shows this and the client stays connected under a default name such as `Player-ABCD`. A change applies to the server and to new games at once; a name the server refuses is shown as a notice.
 - **Status:** **Settings → LAN mode** shows the connection state: hosting with the number of online participants, connected as a nickname, connecting, not paired, or access revoked.
 - **Reconnects:** Clients reconnect on their own, waiting 1 s at first and doubling up to 30 s. They receive the events they missed from the last 1,000. After a server restart, or after a longer outage, they get a `party.resync` event and reload the current state instead.
 - **Limits:** Requests may be at most 16 KiB, with about 20 actions per second per client (bursts up to 40). The server allows up to 128 open event streams and sends a heartbeat every 15 s.
@@ -137,7 +137,7 @@ While the party connection is active, launchers show a **Food & drinks** tab.
   - open and close ordering (everyone gets a popup);
   - show a notice to everyone, optionally with a fee per entry, for example "2 € delivery fee per entry"; it appears as a popup and stays at the top of the Food tab, and all totals include the fee;
   - see all orders, mark entries or a whole person as paid, edit or delete any entry (also after ordering closed), read a merged list for the phone call, and see the grand total and the amount already paid;
-  - reset everything (orders, notice, fee, status), optionally including the flyers;
+  - reset the food order (orders, notice, fee, status), optionally including the flyers; the drinks tally is not touched;
   - add entries while ordering is closed, for any person: pick a launcher user or a person added by hand in **Name**, or type a new name. The entry shows up for that person.
 - Orders, flyers and the password hash are stored on the server in `lan/party-food.json` and `lan/party-food-flyers/`. Prices are shown in euros.
 
@@ -146,7 +146,7 @@ While the party connection is active, launchers show a **Food & drinks** tab.
 The **Drinks & tab** section of the same tab works like a tally sheet at the bar. Food admins also manage it.
 
 - **Tallying:** enter the name (prefilled with the launcher nickname, changeable to tally for someone else) and click an item to add one at its current price. You can undo your own tallies for 10 minutes. Below, you see your accounts with consumed, paid and open amounts, and your latest tallies. Players only see their own tallies and the payments for those names.
-- **Food admins can:** add items with prices, rename them, change prices (tallies already booked keep their price), deactivate or delete items; see every account; book payments per name (negative amounts record refunds or corrections) and delete them; delete any tally; export everything as CSV; and reset the tally, optionally including the items.
+- **Food admins can:** add items with prices, rename them, change prices (tallies already booked keep their price), deactivate or delete items; see every account; book several of an item at once for anyone (**Quantity**, up to 100); book payments per name (negative amounts record refunds or corrections) and delete them; delete any tally; export everything as CSV; and reset the tally: **Tallies** and **Payments** are cleared together or each on its own, optionally including the items.
 - **CSV export:** one line per tally and per payment, followed by the balance per name. German launchers write `;` as separator and decimal commas, so spreadsheet apps open the file directly. Cells that would start a spreadsheet formula get a leading `'`.
 - **Cash box for others:** food admins pick a launcher user or a person added by hand in **Tally for** (or type a new name) and click the item; the tally shows up in that person's account. People without a launcher can be added, renamed (their tallies and payments move along) and deleted (what was booked stays).
 - **Corrections:** food admins edit tallies (name, item, quantity, unit price) and payments (name, amount, note) or delete them. **Show all** or the name search reaches older tallies.
@@ -204,6 +204,7 @@ The **Tournaments** tab runs competitions. The server machine and [admins](#lan-
 2. **Draw and start:** the order is drawn at random. Byes are placed automatically. At least 2 entrants are needed (3 for double elimination), at most 32 (16 for round robin).
 3. **Results:** only admins enter them. The tab shows participants how many of their matches are due.
 4. **Corrections:** admins edit or delete a result at any time, also after the end. If someone else advances because of it and later results build on that match, they are deleted after a confirmation.
+5. **Changing a tournament:** **Edit tournament** changes name and game at any time, mode and team size only during sign-up. **Reopen sign-up** goes back to it and deletes the draw and all results.
 
 Bracket and standings update live for everyone. Finished tournaments stay as history; the server keeps up to 30 tournaments in `lan/party-tournaments.json` and drops the oldest finished one for a new one.
 
@@ -271,7 +272,7 @@ A client runs the games it opens itself, and the other players connect to that c
 - **Check:** before a game opens on your computer, the server connects to it and checks that it really is your LLNG. If that fails (blocked port, other subnet), the game opens on the server and the line below the switch says so.
 - **Access:** every player gets a ticket from the server, valid for ten minutes and renewed in the background; your computer accepts only these tickets. It needs no pairing with the other players.
 - **Fallback:** if a player cannot reach your computer directly, their actions and your game's updates go through the server. Nobody has to do anything; the player only has one hop more.
-- **Leaving:** if you close LLNG or go offline, your games end like a game everyone has left. Players who go offline are reported to your computer by the server; the games give their seats to bots as usual. Tournament entries and the "playing" note in the lobby go through the server as before.
+- **Leaving:** if you close LLNG or go offline, your games end like a game everyone has left. Players who go offline are reported to your computer by the server; the games give their seats to bots as usual. Tournament entries and the "playing" note in the lobby go through the server as before. Opening a new game also ends a game of yours that is still running.
 
 #### Pause, stop, reset and sound
 

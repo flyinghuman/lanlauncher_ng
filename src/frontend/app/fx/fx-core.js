@@ -242,8 +242,10 @@
     const cx = width * 0.72;
     const cy = height * 0.55;
     const base = Math.min(width, height) * 0.16;
-    const others = nodes.filter((node) => !node.self);
-    const placed = nodes.filter((node) => node.self).map((node) => ({ ...node, x: cx, y: cy }));
+    // The party server is the hub of all connections (LLNG-634); without one, oneself.
+    const centre = nodes.find((node) => node.hub) || nodes.find((node) => node.self);
+    const others = nodes.filter((node) => node !== centre);
+    const placed = centre ? [{ ...centre, x: cx, y: cy }] : [];
     others.forEach((node, index) => {
       const ring = Math.floor(index / 10);
       const inRing = Math.min(10, others.length - ring * 10);

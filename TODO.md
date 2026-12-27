@@ -195,6 +195,18 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-606 Library folder change: provider folders synced in the new folder, games used as they are and added on request, one folder per LLNG Share channel, sync again with each game's program.
 - [x] LLNG-607 One installation per game at a time: no second one from the watchdog or a second click, the tile switches to installing at once, honest label for downloads nothing installs, LLNG Share waits for the archive file.
 - [x] LLNG-608 Top bar traffic readout shows disk activity next to download and upload.
+- [x] LLNG-639 A changed nickname reaches games hosted by players; a refused name is shown.
+- [x] LLNG-638 Netboot console: live text filter.
+- [x] LLNG-637 The party dock and its chat use more of the window height.
+- [x] LLNG-636 The sidebar shows the IP addresses of this computer.
+- [x] LLNG-635 The traffic readout in the top bar is wide enough for the disk value.
+- [x] LLNG-634 The network graph in the background connects to the party server, not to another player.
+- [x] LLNG-633 Tournaments can be changed afterwards and their sign-up reopened.
+- [x] LLNG-632 Food order, tallies and payments are reset separately.
+- [x] LLNG-631 Drinks tally: food admins book several of an item at once for anyone and edit entries.
+- [x] LLNG-630 Food and drinks: admins see their own orders and tallies.
+- [x] LLNG-629 Opening a new minigame ends the creator's game that is still running.
+- [x] LLNG-628 Running minigames are marked with a still frame in the design colours instead of a green pulsing one.
 - [x] LLNG-627 Light theme: notices and other floating messages showed dark text on a dark background.
 - [x] LLNG-626 Windows: installing a .tar.gz game failed with `archive_member_invalid` when the archive held folders differing only in case (Perl `Pod`/`pod`); repeated folder entries are merged, repeated files stay refused.
 - [x] LLNG-625 Running minigames are marked like games being played: minigame tab and a button on the start page.

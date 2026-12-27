@@ -88,6 +88,7 @@ from src.core.sync.resilio_provider import (
 )
 from src.core.party.activity import detect_running_game
 from src.core.platform.common.firewall import required_rules
+from src.core.platform.common.netinfo import local_addresses
 from src.core.netboot.image import load_image as load_netboot_image, locate_image as locate_netboot_image
 from src.core.netboot.service import NetbootService
 from src.core.service.server_update import ServerUpdate
@@ -2344,6 +2345,7 @@ class Application(ShareGamesMixin):
             "provider_game_id": game_id or "",
             **disk_metrics,
             **library_disk_usage(self._effective_library_path()),
+            "local_addresses": local_addresses(),
         }
 
     def _sync_start(self) -> dict:

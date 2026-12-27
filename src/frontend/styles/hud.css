@@ -440,6 +440,8 @@ body[data-theme="light"] .hud-sidebar {
     white-space: nowrap;
 }
 
+.hud-ips { white-space: pre-line; font-family: var(--hud-mono); user-select: text; }
+
 #hud-stats-party {
     flex-wrap: wrap;
 }
@@ -1565,6 +1567,10 @@ body[data-theme="light"] .wizard-modal {
 
 body.fx-spectrum-on .party-dock {
     bottom: 5rem;
+}
+
+body.fx-spectrum-on .party-dock-body {
+    height: calc(100vh - 12rem);
 }
 
 .catalog-context-menu {

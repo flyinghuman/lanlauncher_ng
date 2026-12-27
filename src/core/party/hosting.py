@@ -574,6 +574,9 @@ class _HostLink:
         self.address = ""
         self.port = 0
         self.ticket = ""
+        self.ticket_name = ""
+        self.stream_name = ""  # the name the open stream signed in with
+        self.reopened_for = ""
         self.renew_at = 0.0
         self.failed_until = 0.0
         self.via_server: bool | None = None
@@ -583,8 +586,10 @@ class _HostLink:
         self.relay: PartyRelay | None | bool = None  # False while it is being opened
 
     def fresh_ticket(self) -> str | None:
+        # The ticket carries the player's name: after a rename the old one is not used on (LLNG-639).
+        name = self.owner._identity().nickname
         with self.lock:
-            if self.ticket and self.owner._clock() < self.renew_at:
+            if self.ticket and name == self.ticket_name and self.owner._clock() < self.renew_at:
                 return self.ticket
         result = self.owner._server_action("games.ticket", {"host": self.host_id})
         if not result.get("ok") or not isinstance(result.get("ticket"), str):
@@ -593,6 +598,7 @@ class _HostLink:
             return None
         with self.lock:
             self.ticket = result["ticket"]
+            self.ticket_name = name
             self.address = str(result.get("address") or "")
             self.port = int(result.get("port") or 0)
             seconds = float(result.get("expires_in") or TICKET_SECONDS)
@@ -711,9 +717,14 @@ class GameHosting:
                 return spec.factory(view, self._record, self._playing)
 
             self.rooms[spec.prefix] = PartyGameRooms(self.service, spec.prefix, factory, game_bus=tee, tags=tags,
-                                                     on_rooms_changed=self._rooms_changed, **spec.options)
+                                                     on_rooms_changed=self._rooms_changed,
+                                                     before_create=self._end_running_games, **spec.options)
 
     # -- small helpers ---------------------------------------------------------
+    def _end_running_games(self, client_id: str) -> None:
+        for rooms in self.rooms.values():
+            rooms.end_running(client_id)
+
     def _publish_local(self, event_type: str, data: dict, audience: set[str] | None = None) -> None:
         # Own games: to the players on the listener and to this machine's window.
         if not self.service.game_bus.closed:
@@ -958,6 +969,7 @@ class GameHosting:
 
         def renew() -> str | None:
             token = link.fresh_ticket()
+            link.stream_name = link.ticket_name
             return token
 
         relay = self._relay_factory(_Tap(self._local_bus, deliver), renew)
@@ -987,6 +999,12 @@ class GameHosting:
         if ticket is None:
             return None
         relay = link.relay
+        if relay and link.stream_name != link.ticket_name:
+            # The open socket still acts under the old name: sign in again, this action goes by HTTP.
+            if link.reopened_for != link.ticket_name:
+                link.reopened_for = link.ticket_name
+                relay.reconnect()
+            relay = None
         try:
             # The game socket of the direct stream carries the action too (LLNG-415).
             if not relay:

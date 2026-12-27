@@ -81,6 +81,22 @@ class PartyTallyTests(unittest.TestCase):
         self.assertTrue(self.act(_admin(), "tally.entry_delete", {"id": entry["id"]})["ok"])
         self.assertEqual(self.act(_admin(), "tally.entry_delete", {"id": entry["id"]})["message"], "party_tally_entry_unknown")
 
+    def test_admins_book_larger_quantities_and_reset_parts_on_their_own(self) -> None:
+        crate = self.act(_admin(), "tally.add", {"name": "Neo", "item_id": self.cola["id"], "quantity": 24})
+        self.assertEqual(crate["entry"]["quantity"], 24)
+        self.assertEqual(
+            self.act(_admin(), "tally.add", {"name": "Neo", "item_id": self.cola["id"], "quantity": 101})["message"],
+            "party_food_quantity_invalid",
+        )
+        self.act(_admin(), "tally.payment_add", {"name": "Neo", "amount_cents": 100})
+        self.act(_admin(), "tally.reset", {"payments": False})
+        state = self.act(_admin(), "tally.state")["tally"]
+        self.assertEqual((len(state["entries"]), len(state["payments"])), (0, 1))
+        self.act(_admin(), "tally.add", {"name": "Neo", "item_id": self.cola["id"]})
+        self.act(_admin(), "tally.reset", {"entries": False})
+        state = self.act(_admin(), "tally.state")["tally"]
+        self.assertEqual((len(state["entries"]), len(state["payments"])), (1, 0))
+
     def test_payments_balances_visibility_persistence_and_reset(self) -> None:
         self.act(self.a, "tally.add", {"name": "Neo", "item_id": self.cola["id"], "quantity": 3})
         self.act(self.b, "tally.add", {"name": "Zed", "item_id": self.cola["id"]})
