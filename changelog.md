@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.067
+
+### 2026-12-27
+
+- LLNG-626: Installing a game whose archive holds folders that differ only in upper and lower case no longer fails on Windows; the folders are merged.
+
 ## 0.8.066
 
 ### 2026-12-25

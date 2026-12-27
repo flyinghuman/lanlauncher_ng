@@ -471,13 +471,21 @@ class GameLifecycleManager:
             ) as temporary:
                 staging = Path(temporary)
                 seen: set[Path] = set()
+                folders: set[Path] = set()
                 regular_files: set[Path] = set()
                 archive_size = max(1, archive.stat().st_size)
                 with archive.open("rb") as packed, tarfile.open(fileobj=packed, mode="r:gz") as tar:
                     # One pass: listing the members first would unpack everything twice.
                     for member in tar:
                         relative = self._safe_tar_member_path(member)
-                        if relative is None or relative in seen:
+                        if relative is None:
+                            return False, "archive_member_invalid"
+                        if relative in seen:
+                            # A Linux-made archive may hold folders differing only in case
+                            # (Perl's "Pod" and "pod"): one path on Windows, so merge them.
+                            # A repeated file would silently replace content and is refused.
+                            if member.isdir() and relative in folders:
+                                continue
                             return False, "archive_member_invalid"
                         if relative == Path("."):
                             continue
@@ -488,6 +496,7 @@ class GameLifecycleManager:
                         except (OSError, ValueError):
                             return False, "archive_member_invalid"
                         if member.isdir():
+                            folders.add(relative)
                             staged_path.mkdir(parents=True, exist_ok=True)
                             continue
                         if member.islnk():

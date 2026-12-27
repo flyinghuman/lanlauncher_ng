@@ -382,6 +382,9 @@ class GameLifecycleTests(unittest.TestCase):
                     member.type = tarfile.LNKTYPE
                     member.linkname = linkname
                     output.addfile(member)
+                elif kind == "dir":
+                    member.type = tarfile.DIRTYPE
+                    output.addfile(member)
                 else:
                     member.size = len(content)
                     output.addfile(member, io.BytesIO(content))
@@ -404,6 +407,40 @@ class GameLifecycleTests(unittest.TestCase):
                 (local / "app/usr/bin/game").stat().st_ino,
                 (local / "app/AppRun").stat().st_ino,
             )
+
+    def test_tar_gz_archive_merges_folders_that_meet_on_one_path(self) -> None:
+        # A Linux-made archive may hold "Pod" and "pod": one folder on Windows (LLNG-626).
+        # The repeated entry covers the same on a case-sensitive test system.
+        for second in ("perl/Pod", "perl/pod"):
+            with self.subTest(second=second), tempfile.TemporaryDirectory() as tmp:
+                result, local = self._install_tar_members(
+                    Path(tmp),
+                    [
+                        ("perl/Pod", "dir", b"", 0o755, ""),
+                        ("perl/Pod/Usage.pm", "file", b"usage", 0o644, ""),
+                        (second, "dir", b"", 0o755, ""),
+                        (f"{second}/perl.pod", "file", b"perl", 0o644, ""),
+                    ],
+                )
+
+                self.assertTrue(result.ok, result.message)
+                self.assertEqual((local / "perl/Pod/Usage.pm").read_bytes(), b"usage")
+                self.assertEqual((local / second / "perl.pod").read_bytes(), b"perl")
+
+    def test_tar_gz_archive_rejects_repeated_files(self) -> None:
+        for first, second in (("file", "file"), ("file", "dir"), ("dir", "file")):
+            with self.subTest(first=first, second=second), tempfile.TemporaryDirectory() as tmp:
+                result, local = self._install_tar_members(
+                    Path(tmp),
+                    [
+                        ("app/entry", first, b"", 0o755, ""),
+                        ("app/entry", second, b"", 0o755, ""),
+                    ],
+                )
+
+                self.assertFalse(result.ok)
+                self.assertEqual(result.message, "archive_member_invalid")
+                self.assertFalse((local / "app").exists())
 
     def test_tar_gz_archive_rejects_unsafe_hard_links(self) -> None:
         for linkname in ("../../outside.txt", "/etc/passwd", "app/missing", "app/later"):
