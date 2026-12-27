@@ -317,6 +317,7 @@ class ResilioSyncProvider:
                 cmd,
                 capture_output=True,
                 text=True,
+                errors="replace",  # rslsync writes bytes that are no UTF-8 (LLNG-640)
                 timeout=timeout_seconds,
                 check=False,
                 cwd=cwd,

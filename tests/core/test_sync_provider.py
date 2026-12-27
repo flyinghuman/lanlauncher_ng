@@ -7,6 +7,7 @@ import os
 import platform
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -1197,6 +1198,18 @@ class ResilioProviderTests(unittest.TestCase):
             if provider._state.log_handle is not None:  # noqa: SLF001 test cleanup
                 provider._state.log_handle.close()  # noqa: SLF001 test cleanup
                 provider._state.log_handle = None  # noqa: SLF001 test cleanup
+
+    def test_cli_output_that_is_no_utf8_does_not_break_the_command(self) -> None:
+        # LLNG-640: without a background process rslsync writes its own log to the output.
+        with tempfile.TemporaryDirectory() as tmp:
+            provider = ResilioSyncProvider(
+                binary_path=str(Path(tmp) / "rslsync"), config_path=str(Path(tmp) / "config.json"),
+                pid_path=str(Path(tmp) / "rslsync.pid"), log_path=str(Path(tmp) / "sync.log"),
+                license_key_path=str(Path(tmp) / "llng.btskey"), api_url="http://127.0.0.1:9", api_key="",
+                request_timeout_seconds=1.0, retry_count=1, startup_retry_seconds=0.2,
+            )
+            command = [sys.executable, "-c", "import sys; sys.stderr.buffer.write(bytes([0xbf, 0xff]))"]
+            self.assertEqual(provider._run_cli_command(command), (True, ""))  # noqa: SLF001
 
     def test_parallel_starts_activate_the_license_once(self) -> None:
         # LLNG-640: a second rslsync command on the same storage fails on the lock of the first.

@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.071
+
+### 2026-12-27
+
+- LLNG-640: Linux: Resilio's setup commands no longer fail on output that is not valid UTF-8.
+
 ## 0.8.070
 
 ### 2026-12-27
