@@ -14415,6 +14415,21 @@
     onWizardSave();
   }
 
+  const FOLDER_ERRORS = ["game_folder_not_writable", "game_folder_drive_missing"];
+
+  function folderErrorText(reason, path) {
+    const text = reason === "game_folder_drive_missing"
+      ? t(
+        "game.folder_drive_missing",
+        "The drive for the folder {path} is not available. Connect it or choose another drive for the game library in the settings.",
+      )
+      : t(
+        "game.folder_not_writable",
+        "No write access to the folder {path}. Give your user write permission for it or choose another library folder.",
+      );
+    return text.replace("{path}", () => String(path || ""));
+  }
+
   async function onSyncStart(_event, verb = "sync-start") {
     if (!state.selectedGameId) {
       return;
@@ -14426,9 +14441,14 @@
     if (!await confirmDriveSpace({ download: true, extract })) {
       return;
     }
-    const payload = await apiGet(
-      `/catalog/games/${encodeURIComponent(state.selectedGameId)}/${verb}`,
-    );
+    let payload;
+    try {
+      payload = await apiGet(
+        `/catalog/games/${encodeURIComponent(state.selectedGameId)}/${verb}`,
+      );
+    } catch (err) {
+      payload = { result: { ok: false, message: String(err?.message || "error") } };
+    }
     let message;
     if (!payload?.result?.ok) {
       const reason = String(payload?.result?.message || "");
@@ -14440,9 +14460,12 @@
       message = detailKey
         ? t(detailKey, "Could not start item sync.")
         : t("sync.item_start_failed", "Could not start item sync.");
+      if (FOLDER_ERRORS.includes(reason)) {
+        message = folderErrorText(reason, payload.result.path);
+      }
       // Show the backend reason on the game page; the settings status is not visible there.
       setLaunchConsoleLines(
-        reason && !detailKey
+        reason && !detailKey && !FOLDER_ERRORS.includes(reason)
           ? [message, t("sync.item_start_reason", "Reason: {reason}").replace("{reason}", reason)]
           : [message],
       );
@@ -14576,10 +14599,16 @@
         ));
       } else {
         const backendMessage = String(payload?.result?.message || "error");
-        showDetailActionStatus(gameId, `${t(
-          "game.install_anyway_failed",
-          "Manual extraction could not be completed.",
-        )} (${t(`game.install_error_${backendMessage}`, backendMessage)})`);
+        if (FOLDER_ERRORS.includes(backendMessage)) {
+          const text = folderErrorText(backendMessage, payload.result.details?.path);
+          showDetailActionStatus(gameId, text);
+          setLaunchConsoleLines([text]);
+        } else {
+          showDetailActionStatus(gameId, `${t(
+            "game.install_anyway_failed",
+            "Manual extraction could not be completed.",
+          )} (${t(`game.install_error_${backendMessage}`, backendMessage)})`);
+        }
       }
       await loadSelectedGameSyncStatus();
       renderDetailMeta();

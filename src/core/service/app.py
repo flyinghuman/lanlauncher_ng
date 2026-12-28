@@ -41,6 +41,7 @@ from src.core.catalog.cover_download import download_cover
 from src.core.catalog.lan_publish import publish_shared_games, read_game_folder_metadata
 from src.core.catalog.lan_snapshot import read_snapshot
 from src.core.catalog.lan_shares import InvalidLanShares, LanShareStore
+from src.core.service.folder_access import drive_missing, write_problem
 from src.core.service.ouisync_cleanup import OuisyncCleanup
 from src.core.service.install_queue import InstallQueue
 from src.core.service.share_games import SHARE_INSTALL_INTERRUPTED, ShareGamesMixin
@@ -3670,6 +3671,20 @@ class Application(ShareGamesMixin):
                 "message": "local_game_no_sync",
                 "details": {},
             }
+        if action in {"install", "update"}:
+            folder = Path(self._effective_library_path()) / game_id
+            # Only a folder that is there (without one there is nothing to install from yet),
+            # or one whose drive has gone.
+            there = os.path.isdir(folder) or drive_missing(folder)
+            refused = self._game_folder_refused(game_id, folder) if there else None
+            if refused:
+                return {
+                    "ok": False,
+                    "action": action,
+                    "game_id": game_id,
+                    "message": refused["message"],
+                    "details": {"path": refused["path"]},
+                }
         runtime_override = self._get_game_linux_runtime_override(game_id)
         leave_terminal_open = self._get_game_linux_leave_terminal_open(game_id)
         launch_lang = self._normalize_game_lang(game_lang)
@@ -4932,6 +4947,18 @@ class Application(ShareGamesMixin):
         )
         return result
 
+    def _game_folder_refused(self, game_id: str, folder: Path) -> dict | None:
+        """A failed result when the folder cannot be written, noted in the log and the game's log (LLNG-646)."""
+        problem = write_problem(folder)
+        if problem is None:
+            return None
+        path, reason, missing = problem
+        message = "game_folder_drive_missing" if missing else "game_folder_not_writable"
+        what = "the drive or network share is not available for" if missing else "no write access to"
+        logging.getLogger(__name__).warning("%s game_id=%s path=%s error=%s", message, game_id, path, reason)
+        self._append_install_console_line_once(game_id, f"ERROR: {what} {path} ({reason})")
+        return {"ok": False, "message": message, "path": str(path)}
+
     def _game_sync_start_result(self, game_id: str) -> dict:
         if self._is_game_disabled(game_id):
             return {
@@ -4983,6 +5010,10 @@ class Application(ShareGamesMixin):
             }
         key = str(game.get("key", "") or "").strip()
         provider_type = self._resolve_game_provider_type(game_id)
+        if provider_type == "iroh" or key:
+            refused = self._game_folder_refused(game_id, Path(self._effective_library_path()) / game_id)
+            if refused:
+                return {**refused, "active": False, "progress_percent": 0}
         if provider_type == "iroh":
             return self._share_start(game_id, game)
         if not key:
@@ -4994,7 +5025,6 @@ class Application(ShareGamesMixin):
             }
 
         folder = Path(self._effective_library_path()) / game_id
-        folder.mkdir(parents=True, exist_ok=True)
         provider_type = self._resolve_game_provider_type(game_id)
         provider = self._sync_provider_for_game(game_id)
         if provider is None:
@@ -5299,7 +5329,9 @@ class Application(ShareGamesMixin):
         if provider_type == "ouisync":  # removed; the user may still have such an entry
             return False, "sync_provider_unsupported"
         if bool(item.get("sync_enabled", False)):
-            folder.mkdir(parents=True, exist_ok=True)
+            refused = self._game_folder_refused(game_id, folder)
+            if refused:
+                return False, refused["message"]
             if provider_type and hasattr(provider, "ensure_folder_synced_for_game"):
                 result = provider.ensure_folder_synced_for_game(
                     game_id,

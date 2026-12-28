@@ -484,6 +484,8 @@
   "sync.item_stopped": "Item-Sync gestoppt.",
   "sync.lan_game_unavailable": "Dieses LAN-Spiel wird vom Server nicht mehr freigegeben.",
   "sync.item_start_failed": "Item-Sync konnte nicht gestartet werden.",
+  "game.folder_drive_missing": "Das Laufwerk für den Ordner {path} ist nicht verfügbar. Schließe es an oder wähle in den Einstellungen ein anderes Laufwerk für die Spielebibliothek.",
+  "game.folder_not_writable": "Kein Schreibzugriff auf den Ordner {path}. Gib deinem Benutzer dort Schreibrechte oder wähle einen anderen Bibliotheksordner.",
   "sync.item_start_reason": "Grund: {reason}",
   "sync.item_stop_failed": "Item-Sync konnte nicht gestoppt werden.",
   "sync.remove_downloaded_data": "Heruntergeladene Daten entfernen",

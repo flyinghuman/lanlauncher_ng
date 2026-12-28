@@ -133,3 +133,7 @@ On Windows the launcher opens in its own window (Start menu and desktop shortcut
 **Installing updates.** When an update is available, an orange hint appears in the top bar. Click it (the tooltip says so) to close LANLauncherNG, install the update and start the launcher again. Without the Windows window, "Stop App" also installs a waiting update, but does not start the launcher afterwards.
 
 **First start.** While the repository with the game list is still downloading, the list shows a placeholder tile "Loading repository" with the share already loaded in percent. The list is read as soon as it has arrived, and the tile stays until the games are shown.
+
+## Install or sync does not start: folder problems
+
+Before a download, installation or update, LLNG checks that the game folder can be written. If it cannot, the game page names the folder: give your user write permission for it. If the drive of the folder is not available (Windows error 433, for example a removed or disconnected drive), connect it or choose another drive for the game library in **Settings**.

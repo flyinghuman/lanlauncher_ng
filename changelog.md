@@ -5,6 +5,12 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.075
+
+### 2026-12-28
+
+- LLNG-646: A game folder without write access, or on a drive that is not available, is now reported on the game page and in the log instead of the install button doing nothing.
+
 ## 0.8.074
 
 ### 2026-12-27

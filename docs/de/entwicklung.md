@@ -33,7 +33,7 @@ Tests immer im Projekt-Root (`LANLauncherNG`) mit der lokalen virtuellen Umgebun
 
 ### Linux
 ```bash
-./.venv/bin/python -m unittest discover -s tests
+./.venv/bin/python tools/scripts/run_tests.py
 ```
 
 ### Optional: einzelnes Testmodul ausführen

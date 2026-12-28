@@ -92,7 +92,7 @@ class PadKeysTests(unittest.TestCase):
         flags = {"game": True}
         keys = P.PadKeys(enabled=lambda: True, game_running=lambda: flags["game"], device_paths=lambda: [])
         keys.tick()
-        self.wait(lambda: keys.failed == "no_pad")
+        self.wait(lambda: keys.failed == "no_pad" and not keys.active)
         keys.tick()
         self.assertFalse(keys.active, "no retry loop while the same game runs")
         flags["game"] = False
