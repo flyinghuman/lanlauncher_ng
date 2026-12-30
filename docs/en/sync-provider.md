@@ -298,6 +298,12 @@ Every game has the same control bar above the playing field:
 
 Stop and reset ask before they act. Only whoever opened the round, a party manager or the server can stop or reset. When practising Rowstorm alone, pause, stop and reset only affect your own window and do not ask.
 
+**Give up.** While a game runs, **Give up** (after a confirmation) takes you out of it; the game goes on without you. Where your place matters, a bot takes it over.
+
+**The next round.** After a round its result stays on screen and the game is an open lobby: players can leave, new ones can join, and the opener starts the next round with **Play again**, **Rematch** or **Start**. Who lost the connection and has not come back gives up the seat at that point. If the opener leaves, another player takes over. A duel can still be entered into a tournament after the lobby changed. At a card table, a change of seats after a deal returns the table to its lobby; the scores stay.
+
+**Ending a hanging game.** Party managers see **End** next to every game in the list. It removes the game for everyone, also one whose players are gone; nothing of it counts.
+
 #### Rowstorm
 
 Pieces of four blocks fall into a field of 12 × 22; complete rows disappear. **Practise alone** needs no opponent. A round has 2 to 10 players: one opens it, others join, the opener or an admin starts. Everyone gets the same pieces, and the last one standing wins.
@@ -361,6 +367,16 @@ The arena takes the height the window has left below it, so a large window shows
 
 **Steering in the overview and top-down views:** The **Steering** button switches between left/right as the rider sees it and directions on the map. With map directions, the up arrow or W drives up, A left, S down, D right; reversing is ignored and space boosts. The choice is remembered on this computer.
 
+#### Turfline
+
+![Turfline round with bots, ground won and the leader board](../assets/screenshots/en/party-turfline.webp)
+
+A territory game for up to twelve players and bots on a round arena. Everyone starts on a small patch of their own and always drives; you only steer, with the mouse, WASD or the arrows, by dragging on the field, or with a gamepad. Outside your own ground you draw a line. Back home, everything the line and your ground enclose becomes yours, rivals' ground included.
+
+Whoever drives across a rival's line takes that rival out. Your own line and the wall around the arena are deadly; if two heads collide, the one on their own ground survives. A player who is out loses all ground and, with **Come back after being cut**, starts again after a few seconds; without it the last one standing wins. A round lasts 3, 5 or 10 minutes; then the most ground wins. With **Together against the bots** all people form one team.
+
+The view follows your head and zooms out as your ground grows. The leader board (top right) shows the five largest shares and the leader wears a crown; the minimap (bottom left) shows your ground and the leader. At the end you see your share, the rivals you cut and your time on the field. A duel of two people can be entered into a waiting tournament match named `Turfline`.
+
 #### Pulseball
 
 ![Pulseball, two against two, at the serve](../assets/screenshots/en/party-pulseball.webp)
@@ -423,6 +439,8 @@ Turn-based artillery for two to six turrets; free places are filled with bots. E
 The blast tears a round crater into the ridge and hurts every turret in its radius, the more the closer; a direct hit adds bonus damage. A turret whose ground is blown away falls, and a deep fall hurts too. A turret at 0 HP is out. Whoever still stands at the end wins the round; if the last two go down with the same shot, nobody wins. Each turn lasts at most 30 seconds, otherwise it is lost. The dotted line shows your own last shot, so you can correct your aim. Faint streaks in the sky drift with the wind: the stronger it blows, the more of them and the faster.
 
 With **Co-op against the bots** (chosen by the host before the match, at least one person and one bot) all people form one team: their shots do not hurt each other, the bots only aim at people, and the team wins together when the last bot is down; if the last person falls, the bots win. A co-op match cannot be entered into a tournament.
+
+With **Charges come back on the other side** (chosen by the host before the match) a charge that leaves the field on the left or right comes in again on the other side. Bots take this into account.
 
 **Bonus crates** appear over the ridge from time to time, at most three at once; the sign on a crate shows what is inside. A charge that flies through a crate collects it for the shooter and flies on, so a good shot takes a crate and still hits.
 

@@ -298,6 +298,12 @@ Jedes Spiel hat über dem Spielfeld dieselbe Steuerleiste:
 
 Stopp und Zurücksetzen fragen vorher nach. Stoppen und zurücksetzen darf nur, wer die Runde eröffnet hat, ein Party-Manager oder der Server. Beim Üben in Rowstorm wirken Pause, Stopp und Zurücksetzen nur im eigenen Fenster und fragen nicht nach.
 
+**Aufgeben.** Während ein Spiel läuft, nimmt dich **Aufgeben** (nach einer Rückfrage) heraus; das Spiel geht ohne dich weiter. Wo dein Platz wichtig ist, übernimmt ihn ein Bot.
+
+**Die nächste Runde.** Nach einer Runde bleibt das Ergebnis stehen und das Spiel ist eine offene Lobby: Spieler können gehen, neue können dazukommen, und der Gastgeber startet die nächste Runde mit **Nochmal spielen**, **Revanche** oder **Starten**. Wer die Verbindung verloren hat und nicht zurück ist, gibt dann seinen Platz ab. Geht der Gastgeber, übernimmt ein anderer Spieler. Ein Duell lässt sich auch nach Änderungen in der Lobby noch ins Turnier eintragen. Ändern sich am Kartentisch nach einem Spiel die Plätze, kehrt der Tisch in seine Lobby zurück; die Punkte bleiben.
+
+**Hängende Spiele beenden.** Party-Manager sehen in der Spieleliste neben jedem Spiel **Beenden**. Damit verschwindet das Spiel für alle, auch wenn seine Spieler nicht mehr da sind; nichts davon zählt.
+
 #### Rowstorm
 
 Steine aus vier Blöcken fallen in ein Feld von 12 × 22; volle Reihen verschwinden. **Allein üben** braucht keine Gegner. Eine Runde hat 2 bis 10 Spieler: Einer eröffnet sie, andere steigen ein, der Eröffner oder ein Admin startet. Alle bekommen dieselben Steine, und wer als Letzter übrig ist, gewinnt.
@@ -361,6 +367,16 @@ Goldene **Futterboxen** liegen in der Arena herum. Wer mit seinem Bike darüberf
 
 Die Arena nimmt die Höhe, die das Fenster darunter noch hat; ein großes Fenster zeigt also eine große Arena statt eines flachen Streifens. Auf Touchscreens erscheinen unter der Arena Tasten für links, Turbo und rechts. Die Ansicht nutzt WebGL; ohne WebGL zeigt der Launcher eine flache Draufsicht. Für ein Duell zweier Personen kann ein Admin wie bei Rowstorm **Ins Turnier eintragen** drücken, für ein Turnier mit dem Spielnamen `Glowtrail`.
 
+#### Turfline
+
+![Turfline-Runde mit Bots, erobertem Gebiet und Rangliste](../assets/screenshots/de/party-turfline.webp)
+
+Ein Gebietsspiel für bis zu zwölf Spieler und Bots in einer runden Arena. Jeder beginnt auf einem kleinen eigenen Fleck und fährt immer; du lenkst nur, mit der Maus, mit WASD oder den Pfeiltasten, durch Ziehen auf dem Feld oder mit dem Gamepad. Außerhalb des eigenen Gebiets ziehst du eine Linie. Zurück zu Hause gehört dir alles, was Linie und Gebiet einschließen, auch fremdes Gebiet.
+
+Wer über die Linie eines Gegners fährt, nimmt ihn aus dem Spiel. Die eigene Linie und die Wand um die Arena sind tödlich; stoßen zwei Köpfe zusammen, überlebt, wer auf eigenem Gebiet ist. Wer ausscheidet, verliert sein ganzes Gebiet und steigt mit **Nach dem Ausscheiden wieder einsteigen** nach ein paar Sekunden neu ein; ohne die Option gewinnt, wer als Letzter übrig ist. Eine Runde dauert 3, 5 oder 10 Minuten; dann gewinnt das größte Gebiet. Mit **Gemeinsam gegen die Bots** bilden alle Menschen ein Team.
+
+Die Ansicht folgt deinem Kopf und zoomt mit wachsendem Gebiet heraus. Die Rangliste (oben rechts) zeigt die fünf größten Anteile, der Führende trägt eine Krone; die Minikarte (unten links) zeigt dein Gebiet und den Führenden. Am Ende siehst du deinen Anteil, die erwischten Gegner und deine Zeit auf dem Feld. Ein Duell zweier Menschen lässt sich in eine wartende Turnierpartie mit dem Spiel `Turfline` eintragen.
+
 #### Pulseball
 
 ![Pulseball, zwei gegen zwei, beim Aufschlag](../assets/screenshots/de/party-pulseball.webp)
@@ -423,6 +439,8 @@ Rundenbasierte Artillerie für zwei bis sechs Geschütze; freie Plätze füllen 
 Die Explosion reißt einen runden Krater in den Kamm und beschädigt jedes Geschütz in ihrem Radius, je näher, desto mehr; ein Volltreffer gibt Zusatzschaden. Ein Geschütz, dem der Boden weggesprengt wird, fällt, und ein tiefer Sturz schadet ebenfalls. Bei 0 HP ist ein Geschütz draußen. Wer am Ende noch steht, gewinnt die Runde; fallen die letzten beiden durch denselben Schuss, gewinnt niemand. Jeder Zug dauert höchstens 30 Sekunden, sonst verfällt er. Die gepunktete Linie zeigt deinen letzten eigenen Schuss, damit du nachkorrigieren kannst. Dezente Schlieren am Himmel ziehen mit dem Wind: Je stärker er weht, desto mehr und desto schneller.
 
 Mit **Koop gegen die Bots** (vom Gastgeber vor dem Spiel gewählt, mindestens ein Mensch und ein Bot) bilden alle Menschen ein Team: Ihre Schüsse verletzen sich nicht gegenseitig, die Bots zielen nur auf Menschen, und das Team gewinnt gemeinsam, wenn der letzte Bot besiegt ist; fällt der letzte Mensch, gewinnen die Bots. Ein Koop-Spiel lässt sich nicht in ein Turnier eintragen.
+
+Mit **Geschosse kommen auf der anderen Seite wieder herein** (der Gastgeber wählt das vor dem Duell) taucht ein Geschoss, das das Feld links oder rechts verlässt, auf der anderen Seite wieder auf. Die Bots rechnen damit.
 
 Über dem Kamm erscheinen ab und zu **Bonus-Kisten**, höchstens drei gleichzeitig; das Zeichen auf der Kiste zeigt den Inhalt. Ein Geschoss, das durch eine Kiste fliegt, sammelt sie für den Schützen ein und fliegt weiter: Ein guter Schuss nimmt die Kiste mit und trifft trotzdem.
 

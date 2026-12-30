@@ -96,6 +96,7 @@ class PartyGameRooms:
         hosts=None,
         on_rooms_changed: Callable[[str], None] | None = None,
         before_create: Callable[[str], None] | None = None,
+        playing: Callable[[str, str], None] = lambda _client_id, _title: None,
     ) -> None:
         # game_bus/tags: where the engines publish and what every event carries (a
         # player's machine tags its rooms with its id); hosts: the server's list of
@@ -107,6 +108,7 @@ class PartyGameRooms:
         self._on_rooms_changed = on_rooms_changed
         # Called with the creator's id; the owner of all games ends their running rounds there.
         self._before_create = before_create or self.end_running
+        self._playing = playing
         self._prefix = prefix
         self._factory = factory
         self._max_players = max_players
@@ -121,6 +123,7 @@ class PartyGameRooms:
         for name, (_handler, manager_only) in self._blank["service"].actions.items():
             service.register_game_action(name, self._dispatcher(name), manager_only=manager_only)
         service.register_game_action(f"{prefix}.rooms", self._list)
+        service.register_game_action(f"{prefix}.end", self._end, manager_only=True)
         service.add_offline_listener(self._offline)
         if hosts is not None:
             hosts.attach(prefix)
@@ -181,7 +184,8 @@ class PartyGameRooms:
             summary = self._summary(room)
             if summary is None and room.get("creating"):
                 continue  # its round starts right now, outside the lock
-            if summary is None or (summary["status"] == "finished" and now - room["active"] > IDLE_FINISHED_SECONDS):
+            if summary is None or (summary["status"] == "finished" and now - room["active"] > IDLE_FINISHED_SECONDS
+                                   and not any(self._service.is_online(member) for member in summary["members"])):
                 del self._rooms[room_id]
                 room["service"].game_bus.close()
                 continue
@@ -196,7 +200,37 @@ class PartyGameRooms:
         rooms = [{key: value for key, value in summary.items() if key != "members"}
                  | {"mine": client.client_id in summary["members"] or summary["host_id"] == client.client_id}
                  for summary in sorted(summaries, key=lambda item: item["room"])]
-        return {"ok": True, "message": "ok", "rooms": rooms}
+        return {"ok": True, "message": "ok", "rooms": rooms, "can_manage": self._service.is_manager(client)}
+
+    def _end(self, client: PartyClient, payload: dict) -> dict:
+        """A manager takes a game out of the list, also one that hangs without its players (LLNG-650)."""
+        room_id = payload.get("room")
+        if not isinstance(room_id, str) or not room_id:
+            return {"ok": False, "message": "party_action_invalid"}
+        with self._lock:
+            room = self._rooms.get(room_id)
+            summary = self._summary(room) if room is not None else None
+            if room is not None:
+                del self._rooms[room_id]
+        if room is None:
+            host_id = self._hosts.room_for(self._prefix, client, payload) if self._hosts is not None else ""
+            if not host_id:
+                return {"ok": False, "message": "party_game_room_gone"}
+            result = self._hosts.forward(host_id, client, f"{self._prefix}.end", payload)
+            if not result.get("ok"):
+                # The machine that runs it does not answer: at least it leaves the list here.
+                self._hosts.discard(self._prefix, room_id)
+            return {"ok": True, "message": "ok"}
+        for member in (summary or {}).get("members", ()):
+            self._playing(member, "")
+        # Windows that show the game load again and find it gone.
+        for event_type in self._change_types:
+            if not self._bus.closed:
+                extra = self._tags() if self._tags else {}
+                self._bus.publish(event_type, {**extra, "round": None, "room": room_id})
+        room["service"].game_bus.close()
+        self._announce()
+        return {"ok": True, "message": "ok", "room": room_id}
 
     def summaries(self) -> list[dict]:
         """The rooms as the list shows them, with their members (a host sends these to the server)."""
@@ -238,7 +272,7 @@ class PartyGameRooms:
                     return {**self._call(self._blank, name, client, payload), "room": ""}
                 return {"ok": False, "message": "party_game_room_gone"}
             result = self._call(room, name, client, payload)
-            if name in (f"{self._prefix}.join", f"{self._prefix}.leave", f"{self._prefix}.add_bot",
+            if name in (f"{self._prefix}.join", f"{self._prefix}.leave", f"{self._prefix}.giveup", f"{self._prefix}.add_bot",
                         f"{self._prefix}.remove_bot"):
                 self._touched(room["id"])
             return {**result, "room": room["id"]}

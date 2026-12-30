@@ -750,15 +750,14 @@
       const status = round?.status || "";
       const show = (id, visible) => { node(id).hidden = !visible; };
       const open = ["lobby", "finished"].includes(status);
-      show("skidfire-create", !round || status === "finished");
-      show("skidfire-join", status === "lobby" && !mine && round.players.length < 8);
+      show("skidfire-create", !round || status === "finished" && !mine);
+      show("skidfire-join", open && !mine && round.players.length < 8);
       show("skidfire-leave", Boolean(mine) && open);
       show("skidfire-add-bot", open && canSteer() && round.players.length < 8);
       show("skidfire-start", status === "lobby" && canSteer());
       show("skidfire-rematch", status === "finished" && canSteer());
-      const humans = (round?.players || []).filter((player) => !player.bot);
       show("skidfire-record", status === "finished" && shared.canManage && !round.recorded && !round.stopped
-        && round.players.length === 2 && humans.length === 2);
+        && round.duel);
       node("skidfire-pad").hidden = !playing();
       node("skidfire-camera").textContent = t(...CAMERA_TEXT[cameraMode()]);
       node("skidfire-status").textContent = scene.message || statusLine(t, round, shared.clientId);
@@ -767,6 +766,8 @@
       controls?.update({
         pause: active && (Boolean(mine) || canSteer()), paused: Boolean(round?.paused),
         stop: active && canSteer(), reset: (active || status === "finished") && canSteer(),
+        next: status === "finished",
+        giveUp: active && Boolean(mine),
       });
       renderSettings();
       renderPlayers();
@@ -864,7 +865,7 @@
     function bind() {
       ctx.registerPlaying?.(playing); // the controller drives the game only while a round runs (LLNG-522)
       controls = Controls.create({
-        prefix: "skidfire", t, isActive: ctx.isActive,
+        prefix: "skidfire", onGiveUp: () => action("giveup"), t, isActive: ctx.isActive,
         onPause: (paused) => action("pause", { paused }), onStop: () => action("stop"), onReset: () => action("reset"),
       });
       ctx.onPartyEvent("skidfire.round", (data) => {

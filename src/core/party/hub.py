@@ -38,11 +38,12 @@ from src.core.party.relay import PartyAccess, PartyRelay
 from src.core.party.game_socket import GameSocketUnavailable
 from src.core.party.server import GAME_EVENTS_PATH, PARTY_PORT, PartyLanServer
 from src.core.party.glowtrail import PartyGlowtrail
+from src.core.party.turfline import PartyTurfline
 from src.core.party.bulwark import PartyBulwark
 from src.core.party.coop import CoopRoom, GAMES as COOP_GAMES
 from src.core.party.swarmwatch import PartySwarmwatch
 from src.core.party.arcfall import PartyArcfall
-from src.core.party import arcfall, bulwark, glowtrail, masking, pulseball, rowstorm, skidfire, swarmwatch
+from src.core.party import arcfall, bulwark, glowtrail, masking, pulseball, rowstorm, skidfire, swarmwatch, turfline
 from src.core.party.hosting import GameHosting, GameSpec, PartyGameHosts
 from src.core.party.rooms import PartyGameRooms
 from src.core.party.rowstorm import PartyRowstorm
@@ -69,6 +70,8 @@ GAME_SPECS = (
              {"max_players": rowstorm.MAX_PLAYERS}),
     GameSpec("glowtrail", lambda view, record, playing: PartyGlowtrail(view, record_win=record, playing=playing),
              {"max_players": glowtrail.MAX_PLAYERS}),
+    GameSpec("turfline", lambda view, record, playing: PartyTurfline(view, record_win=record, playing=playing),
+             {"max_players": turfline.MAX_PLAYERS}),
     GameSpec("cards", lambda view, _record, playing: PartyCards(view, playing=playing),
              {"max_players": 4, "view_key": "table", "variant_key": "game", "change_types": ("cards.changed",)}),
     GameSpec("pulseball", lambda view, record, playing: PartyPulseball(view, record_win=record, playing=playing),
@@ -195,7 +198,7 @@ class PartyHub:
             rooms = PartyGameRooms(
                 self.service, spec.prefix,
                 lambda view, spec=spec: spec.factory(view, record, playing), hosts=self.game_hosts,
-                before_create=end_running_games, **spec.options,
+                before_create=end_running_games, playing=playing, **spec.options,
             )
             game_rooms.append(rooms)
             setattr(self, spec.prefix, rooms)

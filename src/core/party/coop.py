@@ -105,7 +105,7 @@ class CoopRoom:
             game = self.game
             running = game["status"] == "running"
             owner = manager or uid == game["creator_id"]
-            if action == "join" and game["status"] != "finished":
+            if action == "join":
                 if uid not in self.members:
                     if len(self.members) >= self.rules.limit:
                         raise ValueError("party_action_invalid")

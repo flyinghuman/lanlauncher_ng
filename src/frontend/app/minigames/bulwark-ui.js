@@ -773,9 +773,9 @@
       const mine = me();
       const status = round?.status || "";
       const show = (id, visible) => { node(id).hidden = !visible; };
-      show("bulwark-create", !round || status === "finished");
-      show("bulwark-join", ["lobby", "running"].includes(status) && !mine && round.players.length < 8);
-      show("bulwark-leave", Boolean(mine));
+      show("bulwark-create", !round || status === "finished" && !mine);
+      show("bulwark-join", ["lobby", "running", "finished"].includes(status) && !mine && round.players.length < 8);
+      show("bulwark-leave", Boolean(mine) && status !== "running"); // while it runs: give up
       show("bulwark-start", status === "lobby" && canSteer());
       show("bulwark-rematch", status === "finished" && canSteer());
       show("bulwark-ready", building() && !mine?.ready);
@@ -812,6 +812,8 @@
       controls?.update({
         pause: active && (Boolean(mine) || canSteer()), paused: Boolean(round?.paused),
         stop: active && canSteer(), reset: (active || status === "finished") && canSteer(),
+        next: status === "finished",
+        giveUp: active && Boolean(mine),
       });
       renderShop();
       renderTree();
@@ -856,7 +858,7 @@
     function bind() {
       ctx.registerPlaying?.(playing); // the controller drives the game only while a round runs (LLNG-522)
       controls = Controls.create({
-        prefix: "bulwark", t, isActive: ctx.isActive,
+        prefix: "bulwark", onGiveUp: () => action("leave"), t, isActive: ctx.isActive,
         onPause: (paused) => { release(); action("pause", { paused }); }, onStop: () => action("stop"), onReset: () => action("reset"),
       });
       ctx.onPartyEvent("bulwark.round", () => load().catch(() => {}));

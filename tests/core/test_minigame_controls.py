@@ -16,9 +16,9 @@ INDEX = Path("src/frontend/app/index.html")
 GAMES = ("rowstorm", "glowtrail", "pulseball", "cards")
 UI_FILES = {"rowstorm": "rowstorm-ui.js", "glowtrail": "glowtrail-ui.js", "pulseball": "pulseball-ui.js", "cards": "cards-ui.js",
             "skidfire": "skidfire-ui.js", "arcfall": "arcfall-ui.js",
-            "bulwark": "bulwark-ui.js", "swarmwatch": "swarmwatch-ui.js", "colony": "colony-ui.js"}
+            "bulwark": "bulwark-ui.js", "swarmwatch": "swarmwatch-ui.js", "colony": "colony-ui.js", "turfline": "turfline-ui.js"}
 BACKENDS = {"rowstorm": "rowstorm.py", "glowtrail": "glowtrail.py", "pulseball": "pulseball.py", "cards": "cards.py",
-            "skidfire": "skidfire.py", "arcfall": "arcfall.py",
+            "skidfire": "skidfire.py", "arcfall": "arcfall.py", "turfline": "turfline.py",
             "bulwark": "bulwark.py", "swarmwatch": "swarmwatch.py", "colony": "colony.py"}
 
 
@@ -151,7 +151,7 @@ class MarkupAndTextTests(unittest.TestCase):
             self.assertIn(f'<div id="{boxes[game]}" class="party-toolbar"></div>', html, game)
             source = (MINIGAMES / name).read_text(encoding="utf-8")
             self.assertIn(f'prefix: "{game}"', source, game)
-            for callback in ("onPause", "onStop", "onReset"):
+            for callback in ("onPause", "onStop", "onReset", "onGiveUp"):
                 self.assertIn(callback, source, f"{game} {callback}")
             self.assertIn("ctx.isActive()) playSound(name)", source, f"{game} plays sounds only in view")
 

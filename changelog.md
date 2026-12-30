@@ -5,6 +5,17 @@ under "Unreleased". Ticket numbers (LLNG-nnn) refer to the project's ticket list
 
 ## Unreleased
 
+## 0.8.076
+
+### 2026-12-30
+
+- LLNG-647: Arcfall uses the whole width of the window up to the player list.
+- LLNG-648: Every minigame can be given up while it runs; the others play on.
+- LLNG-649: New minigame Turfline: win ground by closing loops and cut rivals' lines, against people and bots or together against the bots.
+- LLNG-650: Party managers can end a minigame from the game list, also one that hangs.
+- LLNG-651: Arcfall option: charges that leave one side come back on the other.
+- LLNG-652: After a round the minigames stay open: players can leave and join before the next one starts.
+
 ## 0.8.075
 
 ### 2026-12-28

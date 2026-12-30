@@ -9,6 +9,9 @@
     resume: ["ui.minigame_resume", "Resume"],
     stop: ["ui.minigame_stop", "Stop"],
     reset: ["ui.minigame_reset", "Reset"],
+    giveUp: ["ui.minigame_give_up", "Give up"],
+    next: ["ui.minigame_next_round", "Next round: you can join or leave now."],
+    giveUpConfirm: ["ui.minigame_give_up_confirm", "Give up this game? It goes on without you."],
     soundOn: ["ui.minigame_sound_on", "Sound on"],
     soundOff: ["ui.minigame_sound_off", "Sound off"],
     stopConfirm: ["ui.minigame_stop_confirm", "End the game now for everyone? Nothing of it counts."],
@@ -54,11 +57,11 @@
     const { prefix, t, isActive } = options;
     const sound = options.sound || (typeof window !== "undefined" ? window.MinigameSound : null);
     const box = document.getElementById(options.boxId || `${prefix}-controls`);
-    const state = { pause: false, paused: false, stop: false, reset: false };
+    const state = { pause: false, paused: false, stop: false, reset: false, giveUp: false, next: false };
     const buttons = {};
     if (!box) return { update() {}, applyText() {}, state };
     box.classList.add("minigame-controls");
-    for (const name of ["pause", "stop", "reset", "sound"]) {
+    for (const name of ["pause", "giveUp", "stop", "reset", "sound"]) {
       const button = document.createElement("button");
       button.type = "button";
       button.id = `${prefix}-control-${name}`;
@@ -69,6 +72,10 @@
     const hint = document.createElement("span");
     hint.className = "minigame-controls-hint";
     box.append(hint);
+    const nextRound = document.createElement("strong");
+    nextRound.className = "minigame-controls-next";
+    nextRound.hidden = true;
+    box.append(nextRound);
 
     const ask = (text) => (window.LLNGDialog ? window.LLNGDialog.confirm(text, { danger: true }) : true);
     const confirmNeeded = () => (options.confirm ? options.confirm() : true);
@@ -87,6 +94,11 @@
       if (!state.reset || (confirmNeeded() && !await ask(t(...TEXT.resetConfirm))) || !state.reset) return;
       options.onReset?.();
     });
+    // Always asked: there is no way back into a running game.
+    buttons.giveUp.addEventListener("click", async () => {
+      if (!state.giveUp || !await ask(t(...TEXT.giveUpConfirm)) || !state.giveUp) return;
+      options.onGiveUp?.();
+    });
     buttons.sound.addEventListener("click", () => sound?.toggle());
     sound?.onChange(() => render());
 
@@ -104,6 +116,10 @@
       buttons.pause.hidden = !state.pause;
       buttons.pause.textContent = state.paused ? `▶ ${t(...TEXT.resume)}` : `⏸ ${t(...TEXT.pause)}`;
       buttons.pause.setAttribute("aria-pressed", String(state.paused));
+      nextRound.hidden = !state.next;
+      nextRound.textContent = t(...TEXT.next);
+      buttons.giveUp.hidden = !state.giveUp;
+      buttons.giveUp.textContent = `🏳 ${t(...TEXT.giveUp)}`;
       buttons.stop.hidden = !state.stop;
       buttons.stop.textContent = `⏹ ${t(...TEXT.stop)}`;
       buttons.reset.hidden = !state.reset;

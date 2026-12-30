@@ -305,16 +305,16 @@
       const waiting = round?.waiting || [];
       const queued = waiting.some((entry) => entry.client_id === clientId);
       const taking = Boolean(mine) && !mine.left;
-      node("rowstorm-create").hidden = Boolean(round && round.status !== "finished");
+      node("rowstorm-create").hidden = Boolean(round && (round.status !== "finished" || taking || queued));
       node("rowstorm-join").hidden = !round || taking || queued;
-      node("rowstorm-leave").hidden = !(taking || queued);
+      node("rowstorm-leave").hidden = !(taking || queued) || (taking && round?.status === "running"); // then: give up
       node("rowstorm-rematch").hidden = !(round?.status === "finished" && (canManage || round.creator_id === clientId));
       node("rowstorm-start").hidden = !lobby || !(canManage || round.creator_id === clientId);
       node("rowstorm-add-bot").hidden = !lobby || !(canManage || round.creator_id === clientId) || round.players.length >= MAX_PLAYERS;
       node("rowstorm-practice").hidden = round?.status === "running" && Boolean(mine?.alive);
       node("rowstorm-practice").textContent = practising
         ? ctx.t("ui.rowstorm_practice_stop", "Stop practising") : ctx.t("ui.rowstorm_practice", "Practise alone");
-      node("rowstorm-record").hidden = !(canManage && round?.status === "finished" && round.players.length === 2 && !round.recorded);
+      node("rowstorm-record").hidden = !(canManage && round?.status === "finished" && round.duel && !round.recorded);
       let status = ctx.t("ui.rowstorm_no_round", "No round is open.");
       if (lobby) status = fill("ui.rowstorm_waiting", "Waiting for players: {names}", { names: round.players.map((p) => p.name).join(", ") });
       if (round?.status === "running") status = ctx.t("ui.rowstorm_running", "Round running.");
@@ -333,10 +333,12 @@
       const running = round?.status === "running";
       const steering = Boolean(round) && (canManage || round.creator_id === clientId);
       controls?.update(practising
-        ? { pause: true, paused: run.localPaused, stop: true, reset: true }
+        ? { pause: true, paused: run.localPaused, stop: true, reset: true, giveUp: false }
         : {
           pause: running && (Boolean(mine) || steering), paused: Boolean(round?.paused),
           stop: running && steering, reset: running && steering,
+          next: round?.status === "finished",
+          giveUp: running && Boolean(mine) && !mine.left,
         });
     }
 
@@ -675,7 +677,7 @@
     function bind() {
       ctx.registerPlaying?.(playing); // the controller drives the game only while a round runs (LLNG-522)
       controls = Controls.create({
-        prefix: "rowstorm", t: ctx.t, isActive: ctx.isActive,
+        prefix: "rowstorm", onGiveUp: () => action("leave"), t: ctx.t, isActive: ctx.isActive,
         confirm: () => run.roundId !== "practice",
         onPause: (paused) => {
           if (run.roundId !== "practice") {

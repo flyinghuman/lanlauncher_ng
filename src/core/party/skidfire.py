@@ -341,6 +341,7 @@ class PartySkidfire:
             ("skidfire.create", self._create, False),
             ("skidfire.join", self._join, False),
             ("skidfire.leave", self._leave, False),
+            ("skidfire.giveup", self._give_up, False),
             ("skidfire.add_bot", self._add_bot, False),
             ("skidfire.remove_bot", self._remove_bot, False),
             ("skidfire.configure", self._configure, False),
@@ -495,7 +496,8 @@ class PartySkidfire:
 
     def _join(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
-            game = self._current_locked(payload, "lobby")
+            game = self._current_locked(payload, "lobby", "finished")
+            gameflow.keep_result(game)
             if client.client_id not in game["players"]:
                 game["players"][client.client_id] = self._player(client.nickname, self._free_slot_locked(game))
         self._changed()
@@ -512,6 +514,7 @@ class PartySkidfire:
     def _add_bot(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
             game = self._current_locked(payload, "lobby", "finished")
+            gameflow.keep_result(game)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
             slot = self._free_slot_locked(game)
@@ -524,6 +527,7 @@ class PartySkidfire:
     def _remove_bot(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
             game = self._current_locked(payload, "lobby", "finished")
+            gameflow.keep_result(game)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
             found = next((key for key, player in game["players"].items()
@@ -561,8 +565,11 @@ class PartySkidfire:
             game = self._current_locked(payload, *statuses)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
-            if len(game["players"]) < 2:
+            gameflow.keep_result(game)
+            kept = gameflow.staying(game, self._service.is_online)
+            if len(kept) < 2:
                 return {"ok": False, "message": "party_skidfire_too_few"}
+            gameflow.seat(game, kept)
             if reset:
                 for player in game["players"].values():
                     player["wins"] = 0
@@ -615,6 +622,7 @@ class PartySkidfire:
                 player["throttle"], player["brake"] = keys[0], keys[1]
                 player["steer"] = int(keys[3]) - int(keys[2])
             player["auto"] = False
+            player.pop("gone", None)
         return {"ok": True, "message": "ok"}
 
     def _use(self, client: PartyClient, payload: dict) -> dict:
@@ -998,11 +1006,12 @@ class PartySkidfire:
             self._use_item_locked(game, client_id, direction)
 
     # -- leaving ------------------------------------------------------------
-    def _drop_locked(self, client_id: str) -> None:
+    def _drop_locked(self, client_id: str, why: str = "left") -> None:
         game = self._race
         if game is None or client_id not in game["players"]:
             return
         if game["status"] in ("lobby", "finished"):
+            gameflow.keep_result(game)
             del game["players"][client_id]
             humans = [key for key, player in game["players"].items() if not player["bot"]]
             if not humans:
@@ -1014,23 +1023,55 @@ class PartySkidfire:
         # Mid-race a bot takes the wheel until the player is back.
         game["players"][client_id]["auto"] = True
         self._playing(client_id, "")
+        gameflow.mark_gone(game, client_id, why)
+
+    def _give_up(self, client: PartyClient, payload: dict) -> dict:
+        with self._lock:
+            game = self._race
+            if (game is None or game["id"] != payload.get("round") or game["status"] not in ("countdown", "running")
+                    or client.client_id not in game["players"]):
+                return {"ok": False, "message": "party_skidfire_round_gone"}
+            self._give_up_locked(client.client_id)
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _give_up_locked(self, client_id: str) -> None:
+        """A bot takes the place for the rest of the game."""
+        game = self._race
+        player = game["players"].pop(client_id)
+        self._playing(client_id, "")
+        humans = [other_id for other_id, other in game["players"].items() if not other["bot"]]
+        if not humans:
+            # Nobody is left who plays: the game ends here.
+            self._race = None
+            return
+        bot_id = f"bot-{secrets.token_hex(4)}"
+        player.update(bot=True, auto=False, name=f"{player['name']} (Bot)")
+        game["players"][bot_id] = player
+        for missile in game["missiles"]:
+            for field in ("owner", "target"):
+                if missile.get(field) == client_id:
+                    missile[field] = bot_id
+        if game["creator_id"] == client_id:
+            game["creator_id"] = humans[0]
 
     def _offline(self, client_id: str) -> None:
         with self._lock:
             if self._race is None or client_id not in self._race["players"]:
                 return
-            self._drop_locked(client_id)
+            self._drop_locked(client_id, "offline")
         self._changed()
 
     # -- tournaments (LLNG-346) ----------------------------------------------
     def _record(self, _client: PartyClient, payload: dict) -> dict:
         with self._lock:
             game = self._current_locked(payload, "finished")
+            last = gameflow.result_players(game)
             if game["recorded"]:
                 return {"ok": False, "message": "party_skidfire_already_recorded"}
-            humans = [key for key, player in game["players"].items() if not player["bot"]]
-            order = sorted(humans, key=lambda key: game["players"][key]["place"])
-            if (game["stopped"] or len(game["players"]) != 2 or len(order) != 2
+            humans = [key for key, player in last.items() if not player["bot"]]
+            order = sorted(humans, key=lambda key: last[key]["place"])
+            if (game["stopped"] or len(last) != 2 or len(order) != 2
                     or self._record_win(order[0], order[1], TITLE) is None):
                 return {"ok": False, "message": "party_skidfire_no_match"}
             game["recorded"] = True

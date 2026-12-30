@@ -690,9 +690,9 @@
       const mine = me();
       const status = round?.status || "";
       const show = (id, visible) => { node(id).hidden = !visible; };
-      show("swarmwatch-create", !round || status === "finished");
-      show("swarmwatch-join", ["lobby", "running"].includes(status) && !mine && round.players.length < round.max_players);
-      show("swarmwatch-leave", Boolean(mine));
+      show("swarmwatch-create", !round || status === "finished" && !mine);
+      show("swarmwatch-join", ["lobby", "running", "finished"].includes(status) && !mine && round.players.length < round.max_players);
+      show("swarmwatch-leave", Boolean(mine) && status !== "running"); // while it runs: give up
       show("swarmwatch-start", status === "lobby" && canSteer());
       show("swarmwatch-rematch", status === "finished" && canSteer());
       node("swarmwatch-status").textContent = scene.message || statusLine(t, round, shared.clientId);
@@ -700,6 +700,8 @@
       controls?.update({
         pause: active && (Boolean(mine) || canSteer()), paused: Boolean(round?.paused),
         stop: active && canSteer(), reset: (active || status === "finished") && canSteer(),
+        next: status === "finished",
+        giveUp: active && Boolean(mine),
       });
       renderPick();
       renderTree();
@@ -739,7 +741,7 @@
     function bind() {
       ctx.registerPlaying?.(playing); // the controller drives the game only while a round runs (LLNG-522)
       controls = Controls.create({
-        prefix: "swarmwatch", t, isActive: ctx.isActive,
+        prefix: "swarmwatch", onGiveUp: () => action("leave"), t, isActive: ctx.isActive,
         onPause: (paused) => { release(); action("pause", { paused }); }, onStop: () => action("stop"), onReset: () => action("reset"),
       });
       ctx.onPartyEvent("swarmwatch.round", () => load().catch(() => {}));

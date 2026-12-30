@@ -541,14 +541,13 @@
       const mine = me();
       const status = round?.status || "";
       const show = (id, visible) => { node(id).hidden = !visible; };
-      show("glowtrail-create", !round || status === "finished");
-      show("glowtrail-join", status === "lobby" && !mine);
+      show("glowtrail-create", !round || status === "finished" && !mine);
+      show("glowtrail-join", ["lobby", "finished"].includes(status) && !mine && round.players.length < 8);
       show("glowtrail-leave", Boolean(mine) && ["lobby", "finished"].includes(status));
       show("glowtrail-add-bot", ["lobby", "finished"].includes(status) && canSteer() && round.players.length < 8);
       show("glowtrail-start", status === "lobby" && canSteer());
       show("glowtrail-rematch", status === "finished" && canSteer());
-      const humans = (round?.players || []).filter((player) => !player.bot);
-      show("glowtrail-record", status === "finished" && shared.canManage && !round.recorded && round.players.length === 2 && humans.length === 2);
+      show("glowtrail-record", status === "finished" && shared.canManage && !round.recorded && round.duel);
       node("glowtrail-camera").textContent = t(...CAMERA_TEXT[scene.camera]);
       node("glowtrail-pad").hidden = !riding();
       const steering = node("glowtrail-steering");
@@ -564,6 +563,8 @@
       controls?.update({
         pause: active && (Boolean(mine) || canSteer()), paused: Boolean(round?.paused),
         stop: active && canSteer(), reset: (active || status === "finished") && canSteer(),
+        next: status === "finished",
+        giveUp: active && Boolean(mine),
       });
       renderPlayers();
       ctx.setBadge(status === "lobby" && !mine ? String(round.players.length) : "");
@@ -674,7 +675,7 @@
     function bind() {
       ctx.registerPlaying?.(riding); // the controller drives the game only while a round runs (LLNG-522)
       controls = Controls.create({
-        prefix: "glowtrail", t, isActive: ctx.isActive,
+        prefix: "glowtrail", onGiveUp: () => action("giveup"), t, isActive: ctx.isActive,
         onPause: (paused) => action("pause", { paused }), onStop: () => action("stop"), onReset: () => action("reset"),
       });
       ctx.onPartyEvent("glowtrail.round", () => load().catch(() => {}));

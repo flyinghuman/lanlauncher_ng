@@ -196,6 +196,7 @@ class PartyRowstorm:
             if self._round is None or self._round["id"] != payload.get("round"):
                 return {"ok": False, "message": "party_rowstorm_round_gone"}
             game = self._round
+            gameflow.keep_result(game)
             game["waiting"].pop(client.client_id, None)
             player = game["players"].get(client.client_id)
             if player is not None and game["status"] != "lobby":
@@ -546,6 +547,7 @@ class PartyRowstorm:
             game["players"] = players
             game.update(id=secrets.token_hex(8), status="running", seed=secrets.randbelow(2**31), recorded=False,
                         switches={}, latency=deque(maxlen=200), **gameflow.fresh())
+            game.pop("result_players", None)
             game_id, players = game["id"], self._humans(game)
             self._ready_bots_locked(game)
         for client_id in players:
@@ -636,12 +638,13 @@ class PartyRowstorm:
         """Enter a finished duel into the waiting tournament match of both players."""
         with self._lock:
             game = self._current_locked(payload, "finished")
+            last = gameflow.result_players(game)
             if game["recorded"]:
                 return {"ok": False, "message": "party_rowstorm_already_recorded"}
             if game["stopped"]:
                 return {"ok": False, "message": "party_rowstorm_no_match"}
-            order = sorted(game["players"], key=lambda key: game["players"][key]["place"])
-            if len(order) != 2 or len(self._humans(game)) != 2 or self._record_win(order[0], order[1]) is None:
+            order = sorted(last, key=lambda key: last[key]["place"])
+            if len(order) != 2 or len([key for key, player in last.items() if not player["bot"]]) != 2 or self._record_win(order[0], order[1]) is None:
                 return {"ok": False, "message": "party_rowstorm_no_match"}
             game["recorded"] = True
         self._changed()

@@ -284,7 +284,7 @@ class PartyBulwark:
     def _join(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
             # Latecomers may help in a running game.
-            game = self._current_locked(payload, "lobby", "running")
+            game = self._current_locked(payload, "lobby", "running", "finished")
             if client.client_id not in game["players"]:
                 player = self._player(client.nickname, self._free_slot_locked(game))
                 game["players"][client.client_id] = player
@@ -327,6 +327,13 @@ class PartyBulwark:
             old = self._current_locked(payload, *statuses)
             if not self._may_steer_locked(client, old):
                 return {"ok": False, "message": "party_manager_required"}
+            gone = self._offline_ids & set(old["players"])
+            away = {key for key in gone if not self._service.is_online(key)}
+            if away < set(old["players"]):  # somebody has to be left to play
+                for key in away:
+                    del old["players"][key]
+            if old["creator_id"] not in old["players"]:
+                old["creator_id"] = next(iter(old["players"]), client.client_id)
             players = {key: self._player(player["name"], player["slot"]) for key, player in old["players"].items()}
             game = self._new_round(old["creator_id"], players)
             # A new id makes every window drop what it showed of the old game.

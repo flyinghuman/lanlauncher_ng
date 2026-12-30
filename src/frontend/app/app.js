@@ -7322,6 +7322,7 @@
       if (window.GlowtrailUI && window.GlowtrailGL) add("glowtrail", (ctx) => window.GlowtrailUI.create(ctx));
       if (window.PulseballUI && window.PulseballPhysics) add("pulseball", (ctx) => window.PulseballUI.create(ctx));
       if (window.SkidfireUI && window.SkidfirePhysics) add("skidfire", (ctx) => window.SkidfireUI.create(ctx));
+      if (window.TurflineUI) add("turfline", (ctx) => window.TurflineUI.create(ctx));
       if (window.ArcfallUI) add("arcfall", (ctx) => window.ArcfallUI.create(ctx));
       if (window.BulwarkUI && window.BulwarkCore && window.BulwarkRender && window.GlowtrailGL) add("bulwark", (ctx) => window.BulwarkUI.create(ctx));
       if (window.ColonyUI && window.ColonyCore && window.GlowtrailGL) add("colony", (ctx) => window.ColonyUI.create(ctx));
@@ -7883,7 +7884,7 @@
   // Key and the name the server uses: a tournament stores that name, so duels of the
   // minigame are entered into its matches. Card games open their own tab.
   const MINIGAME_CHOICES = [
-    ["rowstorm", "Rowstorm"], ["glowtrail", "Glowtrail"], ["pulseball", "Pulseball"], ["skidfire", "Skidfire"],
+    ["rowstorm", "Rowstorm"], ["glowtrail", "Glowtrail"], ["turfline", "Turfline"], ["pulseball", "Pulseball"], ["skidfire", "Skidfire"],
     ["arcfall", "Arcfall"], ["bulwark", "Bulwark"], ["colony", "Space Engineer"], ["swarmwatch", "Swarm Watch"],
     ["metrolink", "Metro Link"], ["cards:maumau", "Mau-Mau"], ["cards:skat", "Skat"], ["cards:romme", "Rommé"],
   ];

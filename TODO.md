@@ -195,6 +195,12 @@ For each game, use the existing party rooms, hosting and pause, stop and reset c
 - [x] LLNG-606 Library folder change: provider folders synced in the new folder, games used as they are and added on request, one folder per LLNG Share channel, sync again with each game's program.
 - [x] LLNG-607 One installation per game at a time: no second one from the watchdog or a second click, the tile switches to installing at once, honest label for downloads nothing installs, LLNG Share waits for the archive file.
 - [x] LLNG-608 Top bar traffic readout shows disk activity next to download and upload.
+- [x] LLNG-652 Minigames: after a round the game stays an open lobby; players can leave and join before the next round, the result stays readable and can still be entered into a tournament.
+- [x] LLNG-651 Arcfall: an option for the duel where a charge that leaves one side of the picture comes back in on the other.
+- [x] LLNG-650 Minigames: an admin can end a game from the list of games, also one that hangs because its players are gone.
+- [x] LLNG-649 New minigame Turfline: capture territory by drawing a line out and back; against each other, with bots, or together against bots. Follow camera, raised territory, leaderboard, minimap, takedown notices, end screen.
+- [x] LLNG-648 Minigames: every player can give up a running game.
+- [x] LLNG-647 Arcfall uses the whole width up to the list of players.
 - [x] LLNG-646 Report a game folder that cannot be written or whose drive is missing.
 - [x] LLNG-645 Tests run on all processor cores.
 - [x] LLNG-644 Settings: button to take all games out of sync.

@@ -64,12 +64,62 @@ def newer_input(player: dict, payload: dict) -> bool:
 
 
 def clear(game: dict, *, stopped: bool = False) -> None:
+    game.pop("result_players", None)
     game.update(fresh(), stopped=stopped)
+
+
+# -- the open lobby after a round (LLNG-652) ---------------------------------
+# A finished round stays "finished", so that its result can be read and entered,
+# while people already come and go for the next one.
+def keep_result(game: dict) -> None:
+    """Call before a finished round's players change: the result stays as it was."""
+    if game["status"] == "finished" and "result_players" not in game:
+        game["result_players"] = {key: dict(player) for key, player in game["players"].items()}
+
+
+def result_players(game: dict) -> dict:
+    return game.get("result_players") or game["players"]
+
+
+def mark_gone(game: dict, client_id: str, why: str) -> None:
+    """Somebody who left ("left") or lost the connection ("offline") mid-game.
+
+    Their seat plays on; who lost the connection and is still away when the next
+    round begins gives it up. A host hands over at once, so that somebody can still start that round.
+    """
+    game["players"][client_id]["gone"] = why
+    if game["creator_id"] == client_id:
+        others = [key for key, player in game["players"].items() if not player.get("bot") and not player.get("gone")]
+        if others:
+            game["creator_id"] = others[0]
+
+
+def staying(game: dict, is_online) -> dict:
+    """The players of the next round: all but those who lost the connection and did not come back.
+
+    Changes nothing, so that the caller can still refuse to start.
+    """
+    return {key: player for key, player in game["players"].items()
+            if player.get("gone") != "offline" or is_online(key)}
+
+
+def seat(game: dict, players: dict) -> None:
+    """Take over the result of ``staying`` as the next round begins."""
+    for player in players.values():
+        player.pop("gone", None)
+    game["players"] = players
+    if game["creator_id"] not in players:
+        game["creator_id"] = next((key for key, player in players.items() if not player.get("bot")), game["creator_id"])
+
 
 
 def view(game: dict, now: float) -> dict:
     resume = 0.0 if paused(game) else max(0.0, game["resume_at"] - now)
+    # Whether the finished round was a duel between two people, whoever has come or gone since.
+    last = result_players(game) if isinstance(game.get("players"), dict) else {}
+    duel = len(last) == 2 and not any(player.get("bot") for player in last.values())
     return {
+        **({"duel": duel} if last else {}),
         "paused": paused(game), "paused_by": game["paused_by"], "resume_ms": round(resume * 1000),
         "stopped": game["stopped"],
     }

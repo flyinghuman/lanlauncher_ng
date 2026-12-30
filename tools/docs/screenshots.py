@@ -236,7 +236,7 @@ SHOTS: dict[str, tuple[str, float]] = {
         "const id=(await act('swarmwatch.state',{room})).round.id;"
         "await act('swarmwatch.join',{room,round:id});"
         "await act('swarmwatch.start',{room,round:id});"
-        "[...document.querySelectorAll('#swarmwatch-rooms button')].forEach(b=>b.click());"
+        "[...document.querySelectorAll('#swarmwatch-rooms button:not(.minigame-room-end)')].forEach(b=>b.click());"
         "await new Promise(r=>setTimeout(r,13500));",
         0.3,
     ),
@@ -286,6 +286,18 @@ SHOTS: dict[str, tuple[str, float]] = {
         "for(let i=0;i<80;i++){const r=(await act('arcfall.state')).round;"
         "if(r.phase==='flight')break;await new Promise(s=>setTimeout(s,100));}"
         "await new Promise(r=>setTimeout(r,700));",
+        0.3,
+    ),
+    # Turfline (LLNG-649): the host drives loops among bots for a while, so there is ground to see.
+    "party-turfline": (
+        _TAB.format(tab="minigames") + _MINIGAME.format(game="turfline") + _ACT +
+        "await act('turfline.create');"
+        "const id=(await act('turfline.state')).round.id;"
+        "for(let i=0;i<7;i++) await act('turfline.add_bot',{round:id});"
+        "await act('turfline.start',{round:id});"
+        "await new Promise(r=>setTimeout(r,3300));"
+        "for(let i=0;i<150;i++){await act('turfline.steer',{round:id,angle:(i*0.22)%6.283,seq:i+1});"
+        "await new Promise(r=>setTimeout(r,90));}",
         0.3,
     ),
     # The control bar (LLNG-387): a Glowtrail heat of bots, paused by the host.

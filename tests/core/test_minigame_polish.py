@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 APP = Path("src/frontend/app")
-GAMES = ("rowstorm", "glowtrail", "pulseball", "skidfire", "arcfall", "bulwark", "swarmwatch", "colony", "cards")
+GAMES = ("rowstorm", "glowtrail", "pulseball", "skidfire", "arcfall", "bulwark", "swarmwatch", "colony", "cards", "turfline")
 
 SCRIPT = r"""
 const assert = require("assert");

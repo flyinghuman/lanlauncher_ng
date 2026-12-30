@@ -22,6 +22,7 @@
       buttons: { 0: " ", 2: "1", 3: "2", 1: "3", 4: "4", 5: "5", ...PAUSE }, shiftButtons: [6],
     },
     // Left stick flies (WASD), A up, B down, X sets, Y turns, LB/RB look around, the triggers take parts.
+    turfline: { move: ["left", "right", "up", "down"], buttons: { ...PAUSE } },
     colony: {
       move: ["left", "right", "up", "down"], moveKeys: { left: "a", right: "d", up: "w", down: "s" },
       buttons: { 0: " ", 1: "Shift", 2: "e", 3: "r", 4: "ArrowLeft", 5: "ArrowRight", 6: "1", 7: "2", 8: "x", ...PAUSE },

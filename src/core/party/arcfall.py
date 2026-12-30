@@ -94,7 +94,7 @@ def ground(terrain: list[float], x: float) -> float:
 
 def simulate(terrain: list[float], targets: list[tuple[int, float, float]], shooter: tuple[int, float, float],
              angle: float, power: float, wind: float, *, step: float = STEP, samples: bool = True,
-             crates: tuple[tuple[int, float, float], ...] = (), split: bool = False) -> dict:
+             crates: tuple[tuple[int, float, float], ...] = (), split: bool = False, wrap: bool = False) -> dict:
     """Fly one charge. ``targets`` are (slot, x, ground y) of standing turrets; the shooter is safe at first."""
     slot, sx, sy = shooter
     radians = math.radians(angle)
@@ -102,12 +102,12 @@ def simulate(terrain: list[float], targets: list[tuple[int, float, float]], shoo
     x = sx + math.cos(radians) * BARREL
     y = sy + PIVOT + math.sin(radians) * BARREL
     return fly(terrain, targets, slot, x, y, math.cos(radians) * speed, math.sin(radians) * speed, wind,
-               step=step, samples=samples, crates=crates, split=split)
+               step=step, samples=samples, crates=crates, split=split, wrap=wrap)
 
 
 def fly(terrain: list[float], targets: list[tuple[int, float, float]], slot: int, x: float, y: float,
         vx: float, vy: float, wind: float, *, step: float = STEP, samples: bool = True, safe: float = 0.15,
-        crates: tuple[tuple[int, float, float], ...] = (), split: bool = False) -> dict:
+        crates: tuple[tuple[int, float, float], ...] = (), split: bool = False, wrap: bool = False) -> dict:
     """One charge from a point with a velocity until it hits, leaves the field or (``split``) tops its arc.
 
     ``crates`` are (id, x, y); the charge collects those it flies through and
@@ -128,7 +128,9 @@ def fly(terrain: list[float], targets: list[tuple[int, float, float]], slot: int
         steps += 1
         if samples and steps % SAMPLE_EVERY == 0:
             path.append([round(x, 1), round(y, 1)])
-        if x < -60 or x > WIDTH + 60:
+        if wrap:
+            x %= WIDTH  # out on one side, in on the other (LLNG-651)
+        elif x < -60 or x > WIDTH + 60:
             break
         for crate in left:
             if (x - crate[1]) ** 2 + (y - crate[2]) ** 2 < CRATE_R ** 2:
@@ -217,6 +219,7 @@ class PartyArcfall:
             ("arcfall.create", self._create, False),
             ("arcfall.join", self._join, False),
             ("arcfall.leave", self._leave, False),
+            ("arcfall.giveup", self._give_up, False),
             ("arcfall.add_bot", self._add_bot, False),
             ("arcfall.remove_bot", self._remove_bot, False),
             ("arcfall.configure", self._configure, False),
@@ -255,7 +258,7 @@ class PartyArcfall:
             "turn_id": game["turn_id"], "turn_left_ms": round(max(0.0, game["turn_ends"] - held) * 1000) if active else 0,
             "turn_ms": round(TURN_SECONDS * 1000), "wind": game["wind"], "wind_max": WIND_MAX,
             "winner": game["winner"], "recorded": game["recorded"], "players": players,
-            "coop": game["coop"], "winner_team": game["winner_team"],
+            "coop": game["coop"], "wrap": game["wrap"], "winner_team": game["winner_team"],
             "terrain": list(game["terrain"]), "world": [WIDTH, HEIGHT], "column": COLUMN,
             "crates": self._crates_view(game), "crate_r": CRATE_R,
         }
@@ -314,6 +317,7 @@ class PartyArcfall:
                 "id": secrets.token_hex(8), "status": "lobby", "creator_id": client.client_id, "heat": 0,
                 "terrain": generate_terrain(self._rng), "order": [], "turn": 0, "turn_id": 0, "phase": "aim",
                 "wind": 0, "turn_ends": 0.0, "next_at": 0.0, "winner": "", "recorded": False, "coop": False, "winner_team": "",
+                "wrap": False,
                 "crates": [], "crate_seq": 0,
                 "players": {client.client_id: self._player(client.nickname, 1)}, **gameflow.fresh(),
             }
@@ -322,7 +326,8 @@ class PartyArcfall:
 
     def _join(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
-            game = self._current_locked(payload, "lobby")
+            game = self._current_locked(payload, "lobby", "finished")
+            gameflow.keep_result(game)
             if client.client_id not in game["players"]:
                 game["players"][client.client_id] = self._player(client.nickname, self._free_slot_locked(game))
         self._changed()
@@ -341,6 +346,7 @@ class PartyArcfall:
     def _add_bot(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
             game = self._current_locked(payload, "lobby", "finished")
+            gameflow.keep_result(game)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
             slot = self._free_slot_locked(game)
@@ -353,6 +359,7 @@ class PartyArcfall:
     def _remove_bot(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
             game = self._current_locked(payload, "lobby", "finished")
+            gameflow.keep_result(game)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
             found = next((key for key, player in game["players"].items()
@@ -365,14 +372,14 @@ class PartyArcfall:
 
     def _configure(self, client: PartyClient, payload: dict) -> dict:
         """Cooperative mode (LLNG-517): all people play together against the bots, nobody hurts a team mate."""
-        coop = payload.get("coop")
-        if not isinstance(coop, bool):
+        changes = {key: payload[key] for key in ("coop", "wrap") if key in payload}
+        if not changes or not all(isinstance(value, bool) for value in changes.values()):
             return {"ok": False, "message": "party_action_invalid"}
         with self._lock:
             game = self._current_locked(payload, "lobby", "finished")
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
-            game["coop"] = coop
+            game.update(changes)
         self._changed()
         return {"ok": True, "message": "ok"}
 
@@ -391,11 +398,14 @@ class PartyArcfall:
             game = self._current_locked(payload, *statuses)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
-            if len(game["players"]) < 2:
+            gameflow.keep_result(game)
+            kept = gameflow.staying(game, self._service.is_online)
+            if len(kept) < 2:
                 return {"ok": False, "message": "party_arcfall_too_few"}
-            if game["coop"] and (all(player["bot"] for player in game["players"].values())
-                                 or not any(player["bot"] for player in game["players"].values())):
+            if game["coop"] and (all(player["bot"] for player in kept.values())
+                                 or not any(player["bot"] for player in kept.values())):
                 return {"ok": False, "message": "party_arcfall_coop_needs_bots"}
+            gameflow.seat(game, kept)
             if reset:
                 for player in game["players"].values():
                     player["wins"] = 0
@@ -569,6 +579,7 @@ class PartyArcfall:
         with self._lock:
             game, player = self._shooter_locked(client, payload)
             player["auto"] = False
+            player.pop("gone", None)
             data, follow_up = self._shoot_locked(game, client.client_id, *values)
         self._service.game_bus.publish("arcfall.shot", data)
         follow_up()
@@ -621,7 +632,7 @@ class PartyArcfall:
         targets = [(other["slot"], other["x"], other["y"]) for other in game["players"].values() if other["alive"]]
         crates = tuple((crate["id"], crate["x"], crate["y"]) for crate in game["crates"])
         shot = simulate(game["terrain"], targets, (player["slot"], player["x"], player["y"]), angle, power, game["wind"],
-                        crates=crates, split=bool(spec.get("parts")))
+                        crates=crates, split=bool(spec.get("parts")), wrap=game["wrap"])
         taken = list(shot["taken"])
         parts = []
         if shot["kind"] == "split":
@@ -630,7 +641,7 @@ class PartyArcfall:
             count = spec["parts"]
             for index in range(count):
                 part = fly(game["terrain"], targets, player["slot"], shot["x"], shot["y"],
-                           shot["vx"] + (index - (count - 1) / 2) * SPLIT_SPREAD, shot["vy"], game["wind"], safe=0.0,
+                           shot["vx"] + (index - (count - 1) / 2) * SPLIT_SPREAD, shot["vy"], game["wind"], safe=0.0, wrap=game["wrap"],
                            crates=tuple(crate for crate in crates if all(crate[0] != found for found, _at in taken)))
                 taken += [(crate_id, shot["duration"] + at) for crate_id, at in part["taken"]]
                 parts.append(part)
@@ -699,7 +710,8 @@ class PartyArcfall:
         goal = (target["x"], target["y"] + PIVOT * 0.8)
 
         def miss(angle: int, power: int, step: float) -> float:
-            shot = simulate(game["terrain"], targets, origin, angle, power, game["wind"], step=step, samples=False)
+            shot = simulate(game["terrain"], targets, origin, angle, power, game["wind"], step=step, samples=False,
+                            wrap=game.get("wrap", False))
             if shot["hit"] == target["slot"]:
                 return 0.0
             if shot["impact"] is None or shot["hit"] == shooter["slot"]:
@@ -737,7 +749,7 @@ class PartyArcfall:
                                                              for key in enemies])[0]
             # The search runs on a copy without the lock (LLNG-394): it takes a few hundred
             # simulated flights, and holding the lock meanwhile stalled every other action.
-            snapshot = {"terrain": list(game["terrain"]), "wind": game["wind"],
+            snapshot = {"terrain": list(game["terrain"]), "wind": game["wind"], "wrap": game["wrap"],
                         "players": {key: dict(player) for key, player in game["players"].items()}}
         angle, power = self.aim_for(snapshot, snapshot["players"][client_id], snapshot["players"][target_id])
         with self._lock:
@@ -789,11 +801,12 @@ class PartyArcfall:
         return {"ok": True, "message": "ok"}
 
     # -- leaving ------------------------------------------------------------
-    def _drop_locked(self, client_id: str) -> Callable[[], None] | None:
+    def _drop_locked(self, client_id: str, why: str = "left") -> Callable[[], None] | None:
         game = self._round
         if game is None or client_id not in game["players"]:
             return None
         if game["status"] in ("lobby", "finished"):
+            gameflow.keep_result(game)
             del game["players"][client_id]
             humans = [key for key, player in game["players"].items() if not player["bot"]]
             if not humans:
@@ -805,16 +818,52 @@ class PartyArcfall:
         # Mid-round a bot aims for the player until they are back.
         game["players"][client_id]["auto"] = True
         self._playing(client_id, "")
+        gameflow.mark_gone(game, client_id, why)
         if game["order"][game["turn"]] == client_id and game["phase"] == "aim":
             round_id, turn_id = game["id"], game["turn_id"]
             return lambda: self._later(BOT_DELAY_SECONDS, lambda: self._bot_turn(round_id, turn_id))
+        return None
+
+    def _give_up(self, client: PartyClient, payload: dict) -> dict:
+        with self._lock:
+            game = self._round
+            if (game is None or game["id"] != payload.get("round") or game["status"] not in ("running",)
+                    or client.client_id not in game["players"]):
+                return {"ok": False, "message": "party_arcfall_round_gone"}
+            follow_up = self._give_up_locked(client.client_id)
+        self._changed()
+        if follow_up:
+            follow_up()
+        return {"ok": True, "message": "ok"}
+
+    def _give_up_locked(self, client_id: str) -> Callable[[], None] | None:
+        """The turret leaves the duel; the turns go on without it."""
+        game = self._round
+        index = game["order"].index(client_id)
+        theirs = index == game["turn"]
+        del game["players"][client_id]
+        game["order"].pop(index)
+        self._playing(client_id, "")
+        humans = [key for key, other in game["players"].items() if not other["bot"]]
+        if not humans:
+            self._round = None
+            return None
+        if game["creator_id"] == client_id:
+            game["creator_id"] = humans[0]
+        if index <= game["turn"]:
+            game["turn"] -= 1  # the next turn goes to who stood after them
+        alive = [other for other in game["players"].values() if other["alive"]]
+        over = (not any(not other["bot"] for other in alive) or not any(other["bot"] for other in alive)
+                if game["coop"] else len(alive) <= 1)
+        if over or (theirs and game["phase"] == "aim"):
+            return self._next_turn_locked(game)
         return None
 
     def _offline(self, client_id: str) -> None:
         with self._lock:
             if self._round is None or client_id not in self._round["players"]:
                 return
-            follow_up = self._drop_locked(client_id)
+            follow_up = self._drop_locked(client_id, "offline")
         self._changed()
         if follow_up:
             follow_up()
@@ -823,11 +872,12 @@ class PartyArcfall:
     def _record(self, _client: PartyClient, payload: dict) -> dict:
         with self._lock:
             game = self._current_locked(payload, "finished")
+            last = gameflow.result_players(game)
             if game["recorded"]:
                 return {"ok": False, "message": "party_arcfall_already_recorded"}
-            humans = [key for key, player in game["players"].items() if not player["bot"]]
-            order = sorted(humans, key=lambda key: game["players"][key]["place"] or 99)
-            if (game["stopped"] or game["coop"] or not game["winner"] or len(game["players"]) != 2 or len(order) != 2
+            humans = [key for key, player in last.items() if not player["bot"]]
+            order = sorted(humans, key=lambda key: last[key]["place"] or 99)
+            if (game["stopped"] or game["coop"] or not game["winner"] or len(last) != 2 or len(order) != 2
                     or self._record_win(order[0], order[1], TITLE) is None):
                 return {"ok": False, "message": "party_arcfall_no_match"}
             game["recorded"] = True

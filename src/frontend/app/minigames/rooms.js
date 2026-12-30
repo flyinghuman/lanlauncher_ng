@@ -10,7 +10,7 @@
     of: ["ui.minigame_room_of", "{name}'s game"],
     lobby: ["ui.minigame_room_lobby", "waiting for players"],
     running: ["ui.minigame_room_running", "running"],
-    finished: ["ui.minigame_room_finished", "finished"],
+    finished: ["ui.minigame_room_finished", "next round open"],
     paused: ["ui.minigame_room_paused", "paused"],
     players: ["ui.minigame_room_players", "{n}/{max} players"],
     show: ["ui.minigame_room_show", "Show"],
@@ -18,6 +18,8 @@
     mine: ["ui.minigame_room_mine", "you play here"],
     remote: ["ui.minigame_room_remote", "runs on {name}'s computer"],
     badge: ["ui.minigame_tab_badge", "Games open or running: {n}"],
+    end: ["ui.minigame_room_end", "End"],
+    endConfirm: ["ui.minigame_room_end_confirm", "End {name}'s game for everyone? Nothing of it counts."],
   };
 
   const fill = (text, params) => Object.entries(params || {}).reduce((out, [key, value]) => out.split(`{${key}}`).join(String(value)), text);
@@ -55,6 +57,7 @@
     const t = ctx.t;
     const box = document.getElementById(options.boxId || `${game}-rooms`);
     let rooms = [];
+    let manager = false;
     let stale = true;
 
     function render() {
@@ -113,15 +116,39 @@
             onSelect?.(room);
           });
         }
+        if (manager) {
+          const end = document.createElement("button");
+          end.type = "button";
+          end.className = "minigame-room-end";
+          end.textContent = t(...TEXT.end);
+          end.addEventListener("click", (event) => {
+            event.stopPropagation(); // the row behind it opens the game
+            endRoom(room).catch(() => {});
+          });
+          item.append(end);
+        }
         list.append(item);
       }
       box.append(list);
     }
 
+    async function endRoom(room) {
+      const question = fill(t(...TEXT.endConfirm), { name: room.host });
+      if (window.LLNGDialog && !await window.LLNGDialog.confirm(question, { danger: true })) return;
+      try {
+        await ctx.partyAction(`${game}.end`, { room: room.room });
+      } catch (_error) {
+        // Already gone: the list shows it.
+      }
+      await refresh();
+    }
+
     async function refresh() {
       stale = false;
       try {
-        rooms = (await ctx.partyAction(`${game}.rooms`, {})).rooms || [];
+        const answer = await ctx.partyAction(`${game}.rooms`, {});
+        rooms = answer.rooms || [];
+        manager = Boolean(answer.can_manage);
       } catch (_error) {
         rooms = [];
       }

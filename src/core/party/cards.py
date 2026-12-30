@@ -154,13 +154,25 @@ class PartyCards:
 
     def _join(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
-            table = self._table_locked(payload, "lobby")
+            table = self._table_locked(payload, "lobby", "finished")
             if self._seat_of(table, client.client_id) is None:
                 if len(table["seats"]) >= GAMES[table["game"]].max_players:
                     return {"ok": False, "message": "party_cards_full"}
+                self._reopen_locked(table)
                 table["seats"].append({"id": client.client_id, "name": client.nickname, "bot": False})
         self._changed(table["game"])
         return {"ok": True, "message": "ok"}
+
+    @staticmethod
+    def _reopen_locked(table: dict) -> None:
+        """Other seats than in the last deal: back to the lobby (LLNG-652).
+
+        The hands and the sheet of the deals are by seat and cannot follow; the
+        totals stay with the players.
+        """
+        if table["status"] == "finished":
+            table.update(status="lobby", engine=None)
+            table["history"].clear()
 
     def _bot_seat(self, table: dict) -> dict:
         used = {seat["name"] for seat in table["seats"]}
@@ -169,23 +181,25 @@ class PartyCards:
 
     def _add_bot(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
-            table = self._table_locked(payload, "lobby")
+            table = self._table_locked(payload, "lobby", "finished")
             if not self._may_steer(client, table):
                 return {"ok": False, "message": "party_manager_required"}
             if len(table["seats"]) >= GAMES[table["game"]].max_players:
                 return {"ok": False, "message": "party_cards_full"}
+            self._reopen_locked(table)
             table["seats"].append(self._bot_seat(table))
         self._changed(table["game"])
         return {"ok": True, "message": "ok"}
 
     def _remove_bot(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
-            table = self._table_locked(payload, "lobby")
+            table = self._table_locked(payload, "lobby", "finished")
             if not self._may_steer(client, table):
                 return {"ok": False, "message": "party_manager_required"}
             index = payload.get("seat")
             if type(index) is not int or not 0 <= index < len(table["seats"]) or not table["seats"][index]["bot"]:
                 return {"ok": False, "message": "party_action_invalid"}
+            self._reopen_locked(table)
             del table["seats"][index]
         self._changed(table["game"])
         return {"ok": True, "message": "ok"}
@@ -203,7 +217,8 @@ class PartyCards:
         index = self._seat_of(table, client_id)
         if index is None:
             return
-        if table["status"] == "lobby":
+        if table["status"] in ("lobby", "finished"):
+            table["scores"].pop(client_id, None) if table["status"] == "lobby" else self._reopen_locked(table)
             del table["seats"][index]
         else:
             seat = table["seats"][index]

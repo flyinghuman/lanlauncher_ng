@@ -327,15 +327,17 @@
         owner = !!r && (manager || r.creator_id === uid);
       const active = running && mine && !r.paused && !r.resume_ms;
       const visible = {
-        create: !r || r.status === "finished",
-        join: r && !mine && r.status !== "finished" && r.players.length < r.max_players,
-        leave: mine,
+        create: !r || r.status === "finished" && !mine,
+        join: r && !mine && r.players.length < r.max_players,
+        leave: mine && !running, // while it runs: give up
         start: owner && r.status === "lobby",
         rematch: owner && r.status === "finished",
       };
       for (const [k, b] of Object.entries(buttons)) b.hidden = !visible[k];
       controls?.update({
         pause: running && (mine || owner),
+        giveUp: running && Boolean(mine),
+        next: r?.status === "finished",
         paused: r?.paused,
         stop: running && owner,
         reset: owner && r.status !== "lobby",
@@ -441,6 +443,7 @@
         t: ctx.t,
         isActive: ctx.isActive,
         onPause: (paused) => act("pause", { paused }),
+        onGiveUp: () => act("leave"),
         onStop: () => act("stop"),
         onReset: () => act("reset"),
       });

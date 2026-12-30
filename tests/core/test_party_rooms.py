@@ -124,6 +124,34 @@ class GameRoomTests(unittest.TestCase):
         self.now += 2
         self.assertEqual(self.listing("skidfire"), [])
 
+    def test_a_manager_ends_a_game_that_hangs(self) -> None:
+        room = self.act(self.b, "arcfall.create")["room"]
+        round_id = self.act(self.b, "arcfall.state", room=room)["round"]["id"]
+        self.act(self.c, "arcfall.join", room=room, round=round_id)
+        self.act(self.b, "arcfall.start", room=room, round=round_id)
+        self.assertEqual(self.act(self.c, "arcfall.end", room=room)["message"], "party_manager_required")
+        self.assertFalse(self.act(self.c, "arcfall.rooms")["can_manage"])
+        self.assertTrue(self.act(_server(), "arcfall.rooms")["can_manage"])
+        self.assertTrue(self.act(_server(), "arcfall.end", room=room)["ok"])
+        self.assertEqual(self.listing("arcfall"), [])
+        self.assertEqual(self.act(self.b, "arcfall.state")["round"], None)
+        self.assertEqual(self.act(_server(), "arcfall.end", room=room)["message"], "party_game_room_gone")
+
+    def test_giving_up_a_running_game_leaves_the_others_playing(self) -> None:
+        for game in ("glowtrail", "pulseball", "skidfire", "arcfall"):
+            with self.subTest(game):
+                room = self.act(self.b, f"{game}.create")["room"]
+                round_id = self.act(self.b, f"{game}.state", room=room)["round"]["id"]
+                self.act(self.c, f"{game}.join", room=room, round=round_id)
+                if game != "pulseball":  # a volleyball court has two halves only
+                    self.act(self.d, f"{game}.join", room=room, round=round_id)
+                self.assertTrue(self.act(self.b, f"{game}.start", room=room, round=round_id)["ok"])
+                self.assertTrue(self.act(self.c, f"{game}.giveup", room=room, round=round_id)["ok"])
+                view = self.act(self.b, f"{game}.state", room=room)["round"]
+                self.assertNotIn(self.c.client_id, [player.get("client_id") for player in view["players"]])
+                self.assertNotEqual(view["status"], "lobby")
+                self.assertFalse({r["room"]: r["mine"] for r in self.listing(game, self.c)}.get(room, False))
+
     def test_the_number_of_rooms_is_limited(self) -> None:
         registry = self.service.registry
         hosts = ["-".join([chr(ord("F") + index) * 7] * 8) for index in range(R.MAX_ROOMS + 1)]

@@ -135,7 +135,7 @@ class ArcfallMarkupTests(unittest.TestCase):
         self.assertIn("g.drawImage(layers.ridge, 0, 0)", draw)
         self.assertNotIn("shadowBlur = 14", draw)
         self.assertIn("apply({ round: data.round", script)
-        self.assertIn("Math.min(1600", script)
+        self.assertIn("Math.min(1920", script)
         self.assertIn("if (scene.overlayText === text) return;", script)
         self.assertIn("view.terrainVersion += 1", script)
 

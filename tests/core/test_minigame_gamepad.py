@@ -12,7 +12,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 APP = REPO / "src" / "frontend" / "app"
 GAMEPAD_JS = APP / "minigames" / "gamepad.js"
-ACTION_GAMES = ("rowstorm", "glowtrail", "pulseball", "skidfire", "arcfall", "bulwark", "swarmwatch", "colony")
+ACTION_GAMES = ("rowstorm", "glowtrail", "pulseball", "skidfire", "arcfall", "bulwark", "swarmwatch", "colony", "turfline")
 
 
 def _node(script: str):
@@ -79,6 +79,7 @@ console.log(JSON.stringify(g.diff(new Set(["ArrowLeft", " "]), new Set([" ", "Ar
             "pulseball": {"arrowleft", "arrowright", "arrowup", " ", "p"},
             "skidfire": {"arrowleft", "arrowright", "arrowup", "arrowdown", " ", "q", "e", "v", "p"},
             "arcfall": {"arrowleft", "arrowright", "arrowup", "arrowdown", " ", "1", "2", "3", "4", "5", "p"},
+            "turfline": {"arrowleft", "arrowright", "arrowup", "arrowdown", "p"},
             "swarmwatch": {"arrowleft", "arrowright", "arrowup", "arrowdown", " ", "1", "2", "3", "p"},
             "colony": {"w", "a", "s", "d", " ", "shift", "e", "r", "x", "1", "2", "arrowleft", "arrowright", "p"},
             "bulwark": {"arrowleft", "arrowright", "arrowup", "arrowdown", " ", "q", "v", "r", "7", "tool", "p"},

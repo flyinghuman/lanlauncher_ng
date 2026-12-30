@@ -193,6 +193,7 @@ class PartyPulseball:
             ("pulseball.create", self._create, False),
             ("pulseball.join", self._join, False),
             ("pulseball.leave", self._leave, False),
+            ("pulseball.giveup", self._give_up, False),
             ("pulseball.switch", self._switch, False),
             ("pulseball.add_bot", self._add_bot, False),
             ("pulseball.remove_bot", self._remove_bot, False),
@@ -315,7 +316,8 @@ class PartyPulseball:
 
     def _join(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
-            game = self._current_locked(payload, "lobby")
+            game = self._current_locked(payload, "lobby", "finished")
+            gameflow.keep_result(game)
             if client.client_id not in game["players"]:
                 slot, team = self._seat_locked(game)
                 game["players"][client.client_id] = self._player(client.nickname, slot, team)
@@ -346,6 +348,7 @@ class PartyPulseball:
     def _add_bot(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
             game = self._current_locked(payload, "lobby", "finished")
+            gameflow.keep_result(game)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
             slot, team = self._seat_locked(game)
@@ -358,6 +361,7 @@ class PartyPulseball:
     def _remove_bot(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
             game = self._current_locked(payload, "lobby", "finished")
+            gameflow.keep_result(game)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
             found = next((key for key, player in game["players"].items()
@@ -383,8 +387,11 @@ class PartyPulseball:
             game = self._current_locked(payload, *statuses)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
-            if 0 in self._team_sizes_locked(game):
+            gameflow.keep_result(game)
+            kept = gameflow.staying(game, self._service.is_online)
+            if len({player["team"] for player in kept.values()}) < 2:
                 return {"ok": False, "message": "party_pulseball_too_few"}
+            gameflow.seat(game, kept)
             if reset:
                 game["wins"] = [0, 0]
             gameflow.clear(game)
@@ -393,6 +400,7 @@ class PartyPulseball:
                         serve_team=self._rng.randrange(2))
             for player in game["players"].values():
                 player["auto"] = False
+                player.pop("gone", None)
             self._reset_rally_locked(game)
             for client_id, player in game["players"].items():
                 if not player["bot"]:
@@ -459,6 +467,7 @@ class PartyPulseball:
             if gameflow.newer_input(player, payload):
                 player["left"], player["right"], player["jump"] = keys
             player["auto"] = False
+            player.pop("gone", None)
         return {"ok": True, "message": "ok"}
 
     # -- pause and stop (LLNG-387) -------------------------------------------
@@ -604,11 +613,12 @@ class PartyPulseball:
             player["jump"] = close and 110.0 < ball["y"] < 270.0 and ball["vy"] < 200.0
 
     # -- leaving ------------------------------------------------------------
-    def _drop_locked(self, client_id: str) -> None:
+    def _drop_locked(self, client_id: str, why: str = "left") -> None:
         game = self._match
         if game is None or client_id not in game["players"]:
             return
         if game["status"] in ("lobby", "finished"):
+            gameflow.keep_result(game)
             del game["players"][client_id]
             humans = [key for key, player in game["players"].items() if not player["bot"]]
             if not humans:
@@ -620,23 +630,51 @@ class PartyPulseball:
         # Mid-match a bot takes over the dome until the player is back.
         game["players"][client_id]["auto"] = True
         self._playing(client_id, "")
+        gameflow.mark_gone(game, client_id, why)
+
+    def _give_up(self, client: PartyClient, payload: dict) -> dict:
+        with self._lock:
+            game = self._match
+            if (game is None or game["id"] != payload.get("round") or game["status"] not in ("countdown", "running")
+                    or client.client_id not in game["players"]):
+                return {"ok": False, "message": "party_pulseball_round_gone"}
+            self._give_up_locked(client.client_id)
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _give_up_locked(self, client_id: str) -> None:
+        """A bot takes the place for the rest of the game."""
+        game = self._match
+        player = game["players"].pop(client_id)
+        self._playing(client_id, "")
+        humans = [other_id for other_id, other in game["players"].items() if not other["bot"]]
+        if not humans:
+            # Nobody is left who plays: the game ends here.
+            self._match = None
+            return
+        bot_id = f"bot-{secrets.token_hex(4)}"
+        player.update(bot=True, auto=False, name=f"{player['name']} (Bot)")
+        game["players"][bot_id] = player
+        if game["creator_id"] == client_id:
+            game["creator_id"] = humans[0]
 
     def _offline(self, client_id: str) -> None:
         with self._lock:
             if self._match is None or client_id not in self._match["players"]:
                 return
-            self._drop_locked(client_id)
+            self._drop_locked(client_id, "offline")
         self._changed()
 
     # -- tournaments (LLNG-346) ----------------------------------------------
     def _record(self, _client: PartyClient, payload: dict) -> dict:
         with self._lock:
             game = self._current_locked(payload, "finished")
+            last = gameflow.result_players(game)
             if game["recorded"]:
                 return {"ok": False, "message": "party_pulseball_already_recorded"}
-            humans = {player["team"]: key for key, player in game["players"].items() if not player["bot"]}
+            humans = {player["team"]: key for key, player in last.items() if not player["bot"]}
             winner = game["winner_team"]
-            if (len(game["players"]) != 2 or len(humans) != 2 or winner < 0
+            if (len(last) != 2 or len(humans) != 2 or winner < 0
                     or self._record_win(humans[winner], humans[1 - winner], TITLE) is None):
                 return {"ok": False, "message": "party_pulseball_no_match"}
             game["recorded"] = True

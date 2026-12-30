@@ -294,7 +294,7 @@ class PartyColony:
                 return {"ok": False, "message": "party_colony_busy"}
             colony = R.normalise(self._colonies.load(client.client_id) or R.new_colony(self._rng.randrange(1, 10**9)))
             self._round = {
-                "id": secrets.token_hex(8), "status": "lobby", "creator_id": client.client_id, "colony": colony,
+                "id": secrets.token_hex(8), "status": "lobby", "creator_id": client.client_id, "owner": client.client_id, "colony": colony,
                 "players": {client.client_id: _astronaut(client.nickname, 1)}, "generation": 0, "ticks": 0,
                 "report": {}, **gameflow.fresh(),
             }
@@ -306,7 +306,7 @@ class PartyColony:
 
     def _join(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
-            game = self._current_locked(payload, "lobby", "running")
+            game = self._current_locked(payload, "lobby", "running", "finished")
             if client.client_id not in game["players"]:
                 # A bot makes room for a person.
                 if len(self._humans(game)) >= R.MAX_PLAYERS:
@@ -331,21 +331,25 @@ class PartyColony:
         if not self._humans(game):
             self._end_locked(game)
         else:
+            # Between games somebody else takes over as host; the colony stays its owner's.
+            if game["status"] != "running" and game["creator_id"] == client_id:
+                game["creator_id"] = self._humans(game)[0]
             self._crew_locked(game)
 
     def _end_locked(self, game: dict, *, stopped: bool = False) -> None:
         for key in self._humans(game):
             self._playing(key, "")
-        self._colonies.save(game["creator_id"], game["colony"])
+        self._colonies.save(game["owner"], game["colony"])
         gameflow.clear(game, stopped=stopped)
         game["status"] = "finished"
         game["generation"] += 1
 
     def _leave(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
-            game = self._current_locked(payload, "lobby", "running")
+            game = self._current_locked(payload, "lobby", "running", "finished")
+            between = game["status"] != "running"
             self._remove_locked(game, client.client_id)
-            if game["status"] == "lobby" and not self._humans(game):
+            if between and not self._humans(game):
                 self._round = None
         self._changed()
         return {"ok": True, "message": "ok"}
@@ -353,7 +357,7 @@ class PartyColony:
     def _offline(self, client_id: str) -> None:
         with self._lock:
             game = self._round
-            if game is None or client_id not in game["players"] or game["status"] == "finished":
+            if game is None or client_id not in game["players"]:
                 return
             # Their part types must not stay with somebody who is gone.
             self._remove_locked(game, client_id)
@@ -361,9 +365,10 @@ class PartyColony:
 
     def _start(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
-            game = self._current_locked(payload, "lobby")
+            game = self._current_locked(payload, "lobby", "finished")
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
+            gameflow.clear(game)  # also the mark of a stopped game
             game["status"] = "running"
             game["generation"] += 1
             generation = game["generation"]
@@ -391,7 +396,7 @@ class PartyColony:
             if not R.depot_fits(game["colony"], x, z):
                 return {"ok": False, "message": "party_colony_depot_blocked"}
             game["colony"]["depot"] = [x, z]
-            self._colonies.save(game["creator_id"], game["colony"])
+            self._colonies.save(game["owner"], game["colony"])
         self._publish_board()
         return {"ok": True, "message": "ok"}
 
@@ -422,7 +427,7 @@ class PartyColony:
                 return {"ok": False, "message": "party_colony_ship_not_ready"}
             game["colony"]["launched"] = True
             game["report"] = R.step_economy(game["colony"], 0.0)
-            self._colonies.save(game["creator_id"], game["colony"])
+            self._colonies.save(game["owner"], game["colony"])
         self._service.game_bus.publish("colony.launch", {"round": game["id"], "by": client.nickname})
         self._publish_board()
         return {"ok": True, "message": "ok"}
@@ -503,7 +508,7 @@ class PartyColony:
                 building["level"] += 1
             building["project"], building["damaged"] = "", False
             game["report"] = R.step_economy(game["colony"], 0.0)
-            self._colonies.save(game["creator_id"], game["colony"])
+            self._colonies.save(game["owner"], game["colony"])
         return ""
 
     def _plan(self, client: PartyClient, payload: dict) -> dict:
@@ -598,7 +603,7 @@ class PartyColony:
             game["colony"] = R.new_colony(self._rng.randrange(1, 10**9))
             game["report"] = R.step_economy(game["colony"], 0.0)
             gameflow.clear(game)
-            self._colonies.save(game["creator_id"], game["colony"])
+            self._colonies.save(game["owner"], game["colony"])
             restart = game["status"] == "finished"
             if restart:
                 game["status"] = "lobby"
@@ -655,9 +660,9 @@ class PartyColony:
                         board = board or bool(event and not event["held"])
                     if not colony["won"] and colony["population"] >= R.GOAL:
                         colony["won"] = True
-                        self._colonies.save(game["creator_id"], colony)
+                        self._colonies.save(game["owner"], colony)
                 if game["ticks"] % SAVE_EVERY == 0:
-                    self._colonies.save(game["creator_id"], colony)
+                    self._colonies.save(game["owner"], colony)
         # Also when others stay: their part types were dealt again.
         if removed:
             self._changed()

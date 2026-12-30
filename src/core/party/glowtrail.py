@@ -82,6 +82,7 @@ class PartyGlowtrail:
             ("glowtrail.create", self._create, False),
             ("glowtrail.join", self._join, False),
             ("glowtrail.leave", self._leave, False),
+            ("glowtrail.giveup", self._give_up, False),
             ("glowtrail.add_bot", self._add_bot, False),
             ("glowtrail.remove_bot", self._remove_bot, False),
             ("glowtrail.start", self._start, False),
@@ -170,7 +171,8 @@ class PartyGlowtrail:
 
     def _join(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
-            game = self._current_locked(payload, "lobby")
+            game = self._current_locked(payload, "lobby", "finished")
+            gameflow.keep_result(game)
             if client.client_id not in game["players"]:
                 game["players"][client.client_id] = self._player(client.nickname, self._free_slot_locked(game))
         self._changed()
@@ -187,6 +189,7 @@ class PartyGlowtrail:
     def _add_bot(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
             game = self._current_locked(payload, "lobby", "finished")
+            gameflow.keep_result(game)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
             slot = self._free_slot_locked(game)
@@ -199,6 +202,7 @@ class PartyGlowtrail:
     def _remove_bot(self, client: PartyClient, payload: dict) -> dict:
         with self._lock:
             game = self._current_locked(payload, "lobby", "finished")
+            gameflow.keep_result(game)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
             found = next((key for key, player in game["players"].items()
@@ -234,8 +238,10 @@ class PartyGlowtrail:
             game = self._current_locked(payload, *statuses)
             if not self._may_steer_locked(client, game):
                 return {"ok": False, "message": "party_manager_required"}
-            if len(game["players"]) < 2:
+            kept = gameflow.staying(game, self._service.is_online)
+            if len(kept) < 2:
                 return {"ok": False, "message": "party_glowtrail_too_few"}
+            gameflow.seat(game, kept)
             if reset:
                 for player in game["players"].values():
                     player["wins"] = 0
@@ -532,11 +538,12 @@ class PartyGlowtrail:
             player["boost_left"] = BOOST_TICKS
 
     # -- leaving ------------------------------------------------------------
-    def _drop_locked(self, client_id: str) -> None:
+    def _drop_locked(self, client_id: str, why: str = "left") -> None:
         game = self._round
         if game is None or client_id not in game["players"]:
             return
         if game["status"] in ("lobby", "finished"):
+            gameflow.keep_result(game)
             del game["players"][client_id]
             humans = [key for key, player in game["players"].items() if not player["bot"]]
             if not game["players"] or (not humans and game["status"] == "finished"):
@@ -548,25 +555,50 @@ class PartyGlowtrail:
             return
         # A running bike just keeps going straight until it crashes.
         game["players"][client_id]["turns"].clear()
+        gameflow.mark_gone(game, client_id, why)
+
+    def _give_up(self, client: PartyClient, payload: dict) -> dict:
+        with self._lock:
+            game = self._round
+            if (game is None or game["id"] != payload.get("round") or game["status"] not in ("countdown", "running")
+                    or client.client_id not in game["players"]):
+                return {"ok": False, "message": "party_glowtrail_round_gone"}
+            self._give_up_locked(client.client_id)
+        self._changed()
+        return {"ok": True, "message": "ok"}
+
+    def _give_up_locked(self, client_id: str) -> None:
+        """Bike and wall leave the running heat; the others ride on."""
+        game = self._round
+        player = game["players"].pop(client_id)
+        for x, y in player["trail"]:
+            game["grid"][y * game["size"] + x] = 0
+        self._playing(client_id, "")
+        humans = [key for key, other in game["players"].items() if not other["bot"]]
+        if not humans:
+            self._round = None
+        elif game["creator_id"] == client_id:
+            game["creator_id"] = humans[0]
 
     def _offline(self, client_id: str) -> None:
         with self._lock:
-            if self._round is None or self._round["status"] != "lobby" or client_id not in self._round["players"]:
+            if self._round is None or client_id not in self._round["players"]:
                 return
-            self._drop_locked(client_id)
+            self._drop_locked(client_id, "offline")
         self._changed()
 
     # -- tournaments (LLNG-346) ----------------------------------------------
     def _record(self, _client: PartyClient, payload: dict) -> dict:
         with self._lock:
             game = self._current_locked(payload, "finished")
+            last = gameflow.result_players(game)
             if game["recorded"]:
                 return {"ok": False, "message": "party_glowtrail_already_recorded"}
             if game["stopped"]:
                 return {"ok": False, "message": "party_glowtrail_no_match"}
-            humans = [key for key, player in game["players"].items() if not player["bot"]]
-            order = sorted(humans, key=lambda key: game["players"][key]["place"])
-            if (len(game["players"]) != 2 or len(order) != 2 or game["players"][order[0]]["place"] == game["players"][order[1]]["place"]
+            humans = [key for key, player in last.items() if not player["bot"]]
+            order = sorted(humans, key=lambda key: last[key]["place"])
+            if (len(last) != 2 or len(order) != 2 or last[order[0]]["place"] == last[order[1]]["place"]
                     or self._record_win(order[0], order[1], TITLE) is None):
                 return {"ok": False, "message": "party_glowtrail_no_match"}
             game["recorded"] = True

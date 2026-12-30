@@ -27,7 +27,7 @@
   const STATIC_TEXT = [
     ["arcfall-rules", "ui.arcfall_rules", "Artillery on a neon ridge for two to six turrets. Take turns: set angle and power, mind the wind and fire. Craters change the ground, turrets fall into them. Shoot through the hovering crates to collect other charges, shields and repairs. The last turret standing wins."],
     ["arcfall-create", "ui.arcfall_create", "Open a duel"], ["arcfall-join", "ui.arcfall_join", "Join"],
-    ["arcfall-leave", "ui.arcfall_leave", "Leave"], ["arcfall-add-bot", "ui.arcfall_add_bot", "Add bot"],
+    ["arcfall-leave", "ui.arcfall_leave", "Leave"], ["arcfall-wrap-label", "ui.arcfall_wrap", "Charges come back on the other side"], ["arcfall-add-bot", "ui.arcfall_add_bot", "Add bot"],
     ["arcfall-coop-label", "ui.arcfall_coop", "Co-op against the bots"], ["arcfall-start", "ui.arcfall_start", "Start"], ["arcfall-rematch", "ui.arcfall_rematch", "Rematch"],
     ["arcfall-record", "ui.arcfall_record", "Enter into tournament"], ["arcfall-players-label", "ui.arcfall_players", "Turrets"],
     ["arcfall-angle-label", "ui.arcfall_angle", "Angle"], ["arcfall-power-label", "ui.arcfall_power", "Power"],
@@ -62,6 +62,15 @@
     return terrain;
   }
 
+  const WORLD_WIDTH = 1200;
+  const leapt = (from, to) => Math.abs(to - from) > WORLD_WIDTH / 2;
+
+  // The stage takes the whole width; in a low window the empty sky is cut off at the top, never
+  // as far as the bonus crates (they hover up to 610 of the 700 high field).
+  function stageHeight(width, room) {
+    return Math.round(Math.min((width * 7) / 12, Math.max(width * 0.54, room)));
+  }
+
   // Where the charge is after ms of flight (between the samples), and whether it landed.
   function pathAt(shot, ms) {
     const path = shot.path;
@@ -71,7 +80,10 @@
     const index = Math.floor(position);
     const share = position - index;
     const [x1, y1] = path[index], [x2, y2] = path[index + 1];
-    return { x: x1 + (x2 - x1) * share, y: y1 + (y2 - y1) * share, done: false, index };
+    // A charge that came in on the other side went on over the edge, not back across the field.
+    const step = leapt(x1, x2) ? x2 - x1 - Math.sign(x2 - x1) * WORLD_WIDTH : x2 - x1;
+    const x = x1 + step * share;
+    return { x: leapt(x1, x2) ? (x + WORLD_WIDTH) % WORLD_WIDTH : x, y: y1 + (y2 - y1) * share, done: false, index };
   }
 
   // A shot with a split charge: first the whole charge, then its parts side by side.
@@ -206,12 +218,26 @@
     }
 
     // ---- drawing ----
+    function fitStage() {
+      if (document.body.classList.contains("minigame-fullscreen")) return; // fullscreen.js sizes it
+      const stage = node("arcfall-stage");
+      if (!stage.clientWidth) return;
+      // The room for the aiming controls stays reserved, so the picture does not jump between turns.
+      const aim = node("arcfall-aim");
+      if (!aim.hidden) scene.aimHeight = aim.offsetHeight + 10;
+      const top = stage.getBoundingClientRect().top + window.scrollY;
+      const spectrum = document.body.classList.contains("fx-spectrum-on") ? 44 : 0;
+      const height = `${stageHeight(stage.clientWidth, window.innerHeight - top - (scene.aimHeight || 90) - 16 - spectrum)}px`;
+      if (stage.style.height !== height) stage.style.height = height;
+    }
+
     function resize() {
       const canvas = node("arcfall-canvas");
+      fitStage();
       const box = canvas.parentElement.getBoundingClientRect();
       const ratio = Math.min(2, window.devicePixelRatio || 1);
-      const width = Math.max(320, Math.min(1600, Math.round(box.width * ratio)));
-      const height = Math.round(width * 7 / 12);
+      const width = Math.max(320, Math.min(1920, Math.round(box.width * ratio)));
+      const height = Math.round((width * box.height) / Math.max(1, box.width)) || Math.round((width * 7) / 12);
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
@@ -362,7 +388,7 @@
       // Turrets (they have no place on the ridge before the start).
       for (const player of round.status === "lobby" ? [] : round.players) {
         const hp = view.hp[player.slot] ?? player.hp;
-        if (hp <= 0 && !view.shot) continue;
+        if (hp <= 0 && !view.shot || !player.x) continue; // no x: joined for the next round
         const colour = COLOURS[(player.slot - 1) % COLOURS.length];
         const x = player.x, y = view.ys[player.slot] ?? player.y;
         const angle = (player.angle * Math.PI) / 180;
@@ -432,7 +458,7 @@
         collect(shot, ms);
         // A steep shot leaves the top of the picture: an arrow at the edge shows where it is.
         for (const flying of [state.main, ...state.parts]) {
-          if (flying && !flying.done && flying.y > worldH) drawAbove(g, scale, sx(flying.x));
+          if (flying && !flying.done && flying.y > canvas.height / scale) drawAbove(g, scale, sx(flying.x));
         }
         const size = { nova: 7, splitter: 4.5, drill: 5.5 }[shot.weapon] || 5;
         if (state.main) drawCharge(g, scale, sx, sy, shot.path, state.main, size);
@@ -487,9 +513,9 @@
       g.beginPath();
       for (let index = start; index <= position.index; index += 1) {
         const [x, y] = path[index];
-        (index === start ? g.moveTo : g.lineTo).call(g, sx(x), sy(y));
+        (index === start || leapt(path[index - 1][0], x) ? g.moveTo : g.lineTo).call(g, sx(x), sy(y));
       }
-      g.lineTo(sx(position.x), sy(position.y));
+      if (!leapt(path[position.index][0], position.x)) g.lineTo(sx(position.x), sy(position.y));
       g.stroke();
       g.save();
       g.shadowColor = kids() ? "#2f9bff" : "#fff0a0";
@@ -620,7 +646,8 @@
       const box = canvas.getBoundingClientRect();
       const [worldW, worldH] = shared.round.world;
       const x = ((event.clientX - box.left) / box.width) * worldW;
-      const y = worldH - ((event.clientY - box.top) / box.height) * worldH;
+      // The picture stands on the lower edge; a low window shows less sky.
+      const y = Math.min(worldH, ((box.bottom - event.clientY) / box.width) * worldW);
       return { x, y };
     }
 
@@ -817,18 +844,21 @@
       const status = round?.status || "";
       const show = (id, visible) => { node(id).hidden = !visible; };
       const open = ["lobby", "finished"].includes(status);
-      show("arcfall-create", !round || status === "finished");
-      show("arcfall-join", status === "lobby" && !mine && round.players.length < MAX_PLAYERS);
+      show("arcfall-create", !round || status === "finished" && !mine);
+      show("arcfall-join", open && !mine && round.players.length < MAX_PLAYERS);
       show("arcfall-leave", Boolean(mine) && open);
       show("arcfall-add-bot", open && canSteer() && round.players.length < MAX_PLAYERS);
       show("arcfall-start", status === "lobby" && canSteer());
       // Co-op against the bots is chosen before the match (LLNG-517).
       show("arcfall-coop-box", open && canSteer() && Boolean(round));
       node("arcfall-coop").checked = Boolean(round?.coop);
+      show("arcfall-wrap-box", open && Boolean(round) && (canSteer() || Boolean(round.wrap)));
+      node("arcfall-wrap").checked = Boolean(round?.wrap);
+      node("arcfall-wrap").disabled = !canSteer();
       show("arcfall-rematch", status === "finished" && canSteer());
-      const humans = (round?.players || []).filter((player) => !player.bot);
       show("arcfall-record", status === "finished" && shared.canManage && !round.recorded && !round.stopped
-        && round.players.length === 2 && humans.length === 2);
+        && round.duel);
+      show("arcfall-rules", !["running"].includes(status)); // the room goes to the field
       show("arcfall-stage", true); // the ridge shows as soon as the game is opened
       renderWeapons();
       const turn = myTurn();
@@ -838,6 +868,8 @@
       node("arcfall-status").textContent = scene.message || statusLine(t, round, shared.clientId, scene.aim);
       controls?.update({
         pause: status === "running" && (Boolean(mine) || canSteer()), paused: Boolean(round?.paused),
+        next: status === "finished",
+        giveUp: status === "running" && Boolean(mine),
         stop: status === "running" && canSteer(), reset: ["running", "finished"].includes(status) && canSteer(),
       });
       renderPlayers();
@@ -951,6 +983,10 @@
     function onRound(data) {
       // Hold the flight time while paused so the playback continues where it was.
       const next = data?.round;
+      if (!next) { // ended: the state brings the empty ridge
+        load().catch(() => {});
+        return;
+      }
       if (view.shot && next && !view.flightPaused && next.paused) {
         view.heldMs += performance.now() - view.shotAt;
         view.flightPaused = true;
@@ -986,6 +1022,7 @@
       controls = Controls.create({
         prefix: "arcfall", t, isActive: ctx.isActive,
         onPause: (paused) => action("pause", { paused }), onStop: () => action("stop"), onReset: () => action("reset"),
+        onGiveUp: () => action("giveup"),
       });
       ctx.onPartyEvent("arcfall.round", onRound);
       ctx.onPartyEvent("arcfall.shot", onShot);
@@ -997,6 +1034,7 @@
       }
       node("arcfall-add-bot").addEventListener("click", () => action("add_bot"));
       node("arcfall-coop").addEventListener("change", (event) => action("configure", { coop: event.target.checked }));
+      node("arcfall-wrap").addEventListener("change", (event) => action("configure", { wrap: event.target.checked }));
       node("arcfall-fire").addEventListener("click", fire);
       node("arcfall-angle").addEventListener("input", (event) => {
         if (myTurn()) setAim({ ...scene.aim, angle: Number(event.target.value) });
@@ -1038,7 +1076,7 @@
     return { applyText, load, bind };
   }
 
-  const api = { create, aimStep, carve, pathAt, shotAt, weaponForKey, WEAPONS, windText, statusLine, fill, aimFromPoint, knobFor, moveWindDots, DIAL, COLOURS };
+  const api = { create, aimStep, carve, pathAt, shotAt, stageHeight, weaponForKey, WEAPONS, windText, statusLine, fill, aimFromPoint, knobFor, moveWindDots, DIAL, COLOURS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else window.ArcfallUI = api;
 })();

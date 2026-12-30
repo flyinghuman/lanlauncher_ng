@@ -933,13 +933,15 @@
       const round = shared.round, mine = me();
       node("colony-status").textContent = view.message || statusLine(t, round, shared.selfId);
       const steer = Boolean(round && (shared.canManage || round.creator_id === shared.selfId));
-      node("colony-create").hidden = Boolean(round && round.status !== "finished");
-      node("colony-join").hidden = !(round && round.status !== "finished" && !mine);
-      node("colony-leave").hidden = !(round && round.status !== "finished" && mine);
-      node("colony-start").hidden = !(round && round.status === "lobby" && steer);
+      node("colony-create").hidden = Boolean(round && (round.status !== "finished" || mine));
+      node("colony-join").hidden = !(round && !mine);
+      node("colony-leave").hidden = !(round && round.status !== "running" && mine);
+      node("colony-start").hidden = !(round && round.status !== "running" && steer);
       const live = round?.status === "running";
       controls?.update({
         pause: Boolean(live && (mine || steer)), paused: Boolean(round?.paused),
+        next: round?.status === "finished",
+        giveUp: Boolean(live && mine),
         stop: Boolean(round && round.status !== "finished" && steer), reset: Boolean(round && round.status !== "lobby" && steer),
       });
       node("colony-players").replaceChildren(...(round?.players || []).map((player) => {
@@ -990,7 +992,7 @@
 
     function bind() {
       controls = Controls.create({
-        prefix: "colony", t, isActive: ctx.isActive,
+        prefix: "colony", onGiveUp: () => action("leave"), t, isActive: ctx.isActive,
         onPause: (paused) => { view.held.clear(); action("pause", { paused }); }, onStop: () => action("stop"),
         onReset: async () => { if (await window.LLNGDialog.confirm(t("ui.colony_reset_confirm", "Give up this colony and land on a new planet? Everything built is lost."), { danger: true })) action("reset"); },
       });

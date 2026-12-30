@@ -1478,6 +1478,7 @@
             <div class="party-toolbar" role="tablist">
                 <button type="button" class="app-tab active" role="tab" aria-selected="true" data-minigame="rowstorm">Rowstorm</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="glowtrail">Glowtrail</button>
+                <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="turfline">Turfline</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="pulseball">Pulseball</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="skidfire">Skidfire</button>
                 <button type="button" class="app-tab" role="tab" aria-selected="false" data-minigame="arcfall">Arcfall</button>
@@ -1665,6 +1666,42 @@
                     </aside>
                 </div>
             </div>
+            <div id="minigame-turfline" data-minigame-panel="turfline" hidden>
+                <div id="turfline-rooms" class="minigame-rooms"></div>
+                <p id="turfline-rules" class="settings-hint"></p>
+                <div class="party-toolbar">
+                    <button id="turfline-create" type="button">Open a round</button>
+                    <button id="turfline-join" type="button" hidden>Join</button>
+                    <button id="turfline-leave" type="button" hidden>Leave</button>
+                    <button id="turfline-add-bot" type="button" hidden>Add bot</button>
+                    <button id="turfline-start" type="button" hidden>Start</button>
+                    <button id="turfline-rematch" type="button" hidden>Play again</button>
+                    <button id="turfline-record" type="button" hidden>Enter into tournament</button>
+                </div>
+                <div id="turfline-options" class="party-toolbar" hidden>
+                    <label><input id="turfline-coop" type="checkbox" /> <span id="turfline-coop-label">Together against the bots</span></label>
+                    <label><input id="turfline-respawn" type="checkbox" /> <span id="turfline-respawn-label">Come back after being cut</span></label>
+                    <label><span id="turfline-minutes-label">Minutes</span> <select id="turfline-minutes"><option>3</option><option>5</option><option>10</option></select></label>
+                </div>
+                <div id="turfline-controls" class="party-toolbar"></div>
+                <p id="turfline-status" class="settings-hint" role="status"></p>
+                <div class="turfline-area">
+                    <div id="turfline-stage" class="turfline-stage">
+                        <canvas id="turfline-canvas" tabindex="0"></canvas>
+                        <div id="turfline-overlay" class="turfline-overlay" hidden></div>
+                        <div id="turfline-end" class="turfline-end" hidden>
+                            <h4 id="turfline-end-title"></h4>
+                            <p id="turfline-end-stats"></p>
+                            <button id="turfline-end-again" type="button">Play again</button>
+                        </div>
+                    </div>
+                    <aside class="turfline-side">
+                        <h4 id="turfline-players-label">Players</h4>
+                        <ol id="turfline-players" class="glowtrail-players"></ol>
+                        <p id="turfline-keys" class="settings-hint"></p>
+                    </aside>
+                </div>
+            </div>
             <div id="minigame-arcfall" data-minigame-panel="arcfall" hidden>
                 <div id="arcfall-rooms" class="minigame-rooms"></div>
                 <p id="arcfall-rules" class="settings-hint"></p>
@@ -1674,6 +1711,7 @@
                     <button id="arcfall-leave" type="button" hidden>Leave</button>
                     <button id="arcfall-add-bot" type="button" hidden>Add bot</button>
                     <label id="arcfall-coop-box" hidden><input id="arcfall-coop" type="checkbox" /> <span id="arcfall-coop-label">Co-op against the bots</span></label>
+                    <label id="arcfall-wrap-box" hidden><input id="arcfall-wrap" type="checkbox" /> <span id="arcfall-wrap-label">Charges come back on the other side</span></label>
                     <button id="arcfall-start" type="button" hidden>Start</button>
                     <button id="arcfall-rematch" type="button" hidden>Rematch</button>
                     <button id="arcfall-record" type="button" hidden>Enter into tournament</button>
@@ -2756,6 +2794,7 @@
         <script src="/app/minigames/skidfire-physics.js"></script>
         <script src="/app/minigames/skidfire-ui.js"></script>
         <script src="/app/minigames/arcfall-ui.js"></script>
+        <script src="/app/minigames/turfline-ui.js"></script>
         <script src="/app/minigames/colony-core.js"></script>
         <script src="/app/minigames/colony-ui.js"></script>
         <script src="/app/minigames/bulwark-core.js"></script>

@@ -528,8 +528,8 @@
       const [left, right] = teams(round);
       const show = (id, visible) => { node(id).hidden = !visible; };
       const open = ["lobby", "finished"].includes(status);
-      show("pulseball-create", !round || status === "finished");
-      show("pulseball-join", status === "lobby" && !mine && (left.length < 2 || right.length < 2));
+      show("pulseball-create", !round || status === "finished" && !mine);
+      show("pulseball-join", open && !mine && (left.length < 2 || right.length < 2));
       show("pulseball-leave", Boolean(mine) && open);
       show("pulseball-switch", Boolean(mine) && open && teams(round)[1 - mine.team].length < 2);
       show("pulseball-add-bot", open && canSteer() && (left.length < 2 || right.length < 2));
@@ -544,8 +544,7 @@
       points.value = String(round?.points || 11);
       points.disabled = !canSteer();
       show("pulseball-rematch", status === "finished" && canSteer());
-      const humans = (round?.players || []).filter((player) => !player.bot);
-      show("pulseball-record", status === "finished" && shared.canManage && !round.recorded && round.players.length === 2 && humans.length === 2);
+      show("pulseball-record", status === "finished" && shared.canManage && !round.recorded && round.duel);
       node("pulseball-pad").hidden = !playing();
       node("pulseball-status").textContent = scene.message || statusLine(t, round, shared.clientId);
       node("pulseball-stage").hidden = false; // the court shows as soon as the game is opened
@@ -553,6 +552,8 @@
       controls?.update({
         pause: active && (Boolean(mine) || canSteer()), paused: Boolean(round?.paused),
         stop: active && canSteer(), reset: (active || status === "finished") && canSteer(),
+        next: status === "finished",
+        giveUp: active && Boolean(mine),
       });
       renderTeams();
       ctx.setBadge(status === "lobby" && !mine ? String(round.players.length) : "");
@@ -646,12 +647,12 @@
     function bind() {
       ctx.registerPlaying?.(playing); // the controller drives the game only while a round runs (LLNG-522)
       controls = Controls.create({
-        prefix: "pulseball", t, isActive: ctx.isActive,
+        prefix: "pulseball", onGiveUp: () => action("giveup"), t, isActive: ctx.isActive,
         onPause: (paused) => action("pause", { paused }), onStop: () => action("stop"), onReset: () => action("reset"),
       });
       ctx.onPartyEvent("pulseball.round", (data) => {
         // The event has the whole match: no extra request per change and window (LLNG-400).
-        if (data && "round" in data && shared.clientId) apply({ round: data.round, client_id: shared.clientId, can_manage: shared.canManage });
+        if (data?.round && shared.clientId) apply({ round: data.round, client_id: shared.clientId, can_manage: shared.canManage });
         else load().catch(() => {});
       });
       ctx.onPartyEvent("pulseball.tick", onTick);

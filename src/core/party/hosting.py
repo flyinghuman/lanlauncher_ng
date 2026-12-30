@@ -289,6 +289,7 @@ class PartyGameHosts:
         self._games: set[str] = set()
         self._hosts: dict[str, dict] = {}
         self._room_index: dict[str, str] = {}
+        self._ended: set[str] = set()  # ended by a manager while their host did not answer
         for name, handler in (
             ("games.host", self._register), ("games.unhost", self._unregister), ("games.host_rooms", self._host_rooms),
             ("games.ticket", self._ticket), ("games.via_server", self._via_server),
@@ -387,6 +388,7 @@ class PartyGameHosts:
                 self._room_index.pop(room["room"], None)
             now = self._clock()
             known = {room["room"]: room.get("since", now) for room in host["rooms"].get(game, [])}
+            clean = [room for room in clean if room["room"] not in self._ended]
             for room in clean:
                 room.update(since=known.get(room["room"], now), runs_on=host["name"], runs_on_id=host["id"], remote=True)
                 self._room_index[room["room"]] = client.client_id
@@ -399,6 +401,15 @@ class PartyGameHosts:
         with self._lock:
             return [{key: value for key, value in room.items() if key != "since"}
                     for host in self._hosts.values() for room in host["rooms"].get(game, [])]
+
+    def discard(self, game: str, room_id: str) -> None:
+        """Take a game off the list whose host no longer answers for it."""
+        with self._lock:
+            self._ended.add(room_id)  # stays away, should its host come back to life
+            host = self._hosts.get(self._room_index.pop(room_id, ""))
+            if host is not None:
+                host["rooms"][game] = [room for room in host["rooms"].get(game, []) if room["room"] != room_id]
+        self._announce(game)
 
     def room_for(self, game: str, client: PartyClient, payload: dict) -> str:
         """The host of the room the payload names, else of the newest remote room the client plays in."""
@@ -718,7 +729,8 @@ class GameHosting:
 
             self.rooms[spec.prefix] = PartyGameRooms(self.service, spec.prefix, factory, game_bus=tee, tags=tags,
                                                      on_rooms_changed=self._rooms_changed,
-                                                     before_create=self._end_running_games, **spec.options)
+                                                     before_create=self._end_running_games,
+                                                     playing=self._playing, **spec.options)
 
     # -- small helpers ---------------------------------------------------------
     def _end_running_games(self, client_id: str) -> None:

@@ -2845,7 +2845,7 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 
 /* Arcfall (LLNG-390) */
 .arcfall-area { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 0.8rem; align-items: start; }
-.arcfall-stage { position: relative; aspect-ratio: 12 / 7; max-height: 66vh; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.35); background: #03060d; overflow: hidden; }
+.arcfall-stage { position: relative; width: 100%; height: 55vh; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.35); background: #03060d; overflow: hidden; }
 .arcfall-stage canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
 .arcfall-overlay { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: clamp(2rem, 5.5vw, 4rem); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #e9fbff; text-shadow: 0 0 18px var(--hud-accent, #22e5ff), 0 0 42px var(--hud-accent, #22e5ff); }
 .arcfall-aim { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: center; margin-top: 0.6rem; }
@@ -2880,11 +2880,23 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .minigame-room-remote { text-transform: none; letter-spacing: 0; color: var(--accent, #22e5ff); }
 .minigame-room button { min-height: 1.6rem; padding: 0 0.6rem; }
 
+/* Turfline (LLNG-649) */
+.turfline-area { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 0.8rem; align-items: start; }
+.turfline-stage { position: relative; height: 68vh; min-height: 320px; border: 1px solid rgba(var(--hud-accent-rgb, 34, 229, 255), 0.35); background: #03060d; overflow: hidden; }
+.turfline-stage canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+.turfline-overlay { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: clamp(1.2rem, 2.4vw, 2.2rem); text-align: center; padding: 0 1rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #e9fbff; text-shadow: 0 0 18px var(--hud-accent, #22e5ff); }
+.turfline-end { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: 16rem; padding: 1rem 1.4rem; text-align: center; color: #e9fbff; background: rgba(3, 6, 13, 0.9); border: 1px solid var(--hud-accent, #22e5ff); }
+.turfline-end h4 { margin: 0 0 0.6rem; font-size: 1.2rem; }
+.turfline-end p { margin: 0 0 0.8rem; white-space: pre-line; }
+.turfline-overlay[hidden], .turfline-end[hidden], #turfline-options[hidden] { display: none; }
+@media (max-width: 900px) { .turfline-area { grid-template-columns: 1fr; } }
+
 /* Minigame control bar (LLNG-387) */
 .minigame-controls { align-items: center; }
 .minigame-controls button[aria-pressed="true"][data-mg-control="pause"] { border-color: var(--hud-accent, #22e5ff); box-shadow: 0 0 10px rgba(var(--hud-accent-rgb, 34, 229, 255), 0.45); }
 .minigame-controls button[data-mg-control="sound"] { margin-left: auto; }
 .minigame-controls-hint { font-size: 0.78rem; opacity: 0.7; }
+.minigame-controls-next { font-size: 0.85rem; color: var(--hud-accent, #22e5ff); }
 
 /* Card games (LLNG-383) */
 .cards-layout { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 0.8rem; align-items: start; }

@@ -338,6 +338,18 @@ class HostingTests(unittest.TestCase):
         self.assertEqual(self._server_call(PLAYER_ID)("games.ticket", {"host": HOST_ID})["message"],
                          "party_game_host_gone")
 
+    def test_a_manager_ends_a_game_whose_host_no_longer_answers(self) -> None:
+        room = self.act(self.host, "arcfall.create")["room"]
+        self.assertTrue(_wait(lambda: len(self.listing(PLAYER_ID)) == 1))
+        summary = dict(self.listing(PLAYER_ID)[0])
+        self.hosts.forward = lambda *_args: {"ok": False, "message": "party_game_host_gone"}
+        self.assertTrue(self.server_rooms._end(self._server_identity(), {"room": room})["ok"])
+        self.assertEqual(self.listing(PLAYER_ID), [])
+        # The host reports its games again: the ended one stays away.
+        again = self._server_call(HOST_ID)("games.host_rooms", {"game": "arcfall", "rooms": [summary]})
+        self.assertTrue(again["ok"])
+        self.assertEqual(self.listing(PLAYER_ID), [])
+
     def test_what_a_host_may_ask_of_the_server(self) -> None:
         host_call = self._server_call(HOST_ID)
         # Not registered: no rooms.

@@ -203,7 +203,7 @@
         } else if (pub?.counts) {
           item.append(backs(pub.counts[index]));
         }
-        if (current.status === "lobby" && seat.bot && canSteer()) {
+        if (["lobby", "finished"].includes(current.status) && seat.bot && canSteer()) {
           item.append(button("✕", () => action("remove_bot", { seat: index }), "cards-remove"));
         }
         box.append(item);
@@ -314,15 +314,17 @@
       const show = (id, visible) => { node(id).hidden = !visible; };
       const full = current && current.seats.length >= current.max_players;
       show("cards-create", !current);
-      show("cards-join", status === "lobby" && !seated() && !full);
-      show("cards-leave", seated());
-      show("cards-add-bot", status === "lobby" && canSteer() && !full);
+      show("cards-join", ["lobby", "finished"].includes(status) && !seated() && !full);
+      show("cards-leave", seated() && status !== "playing"); // then: give up
+      show("cards-add-bot", ["lobby", "finished"].includes(status) && canSteer() && !full);
       show("cards-start", status === "lobby" && canSteer());
       show("cards-next", status === "finished" && (seated() || shared.canManage));
       show("cards-close", Boolean(current) && canSteer());
       controls?.update({
         pause: status === "playing" && (seated() || canSteer()), paused: paused(),
         stop: status === "playing" && canSteer(), reset: ["playing", "finished"].includes(status) && canSteer(),
+        next: status === "finished",
+        giveUp: status === "playing" && seated(),
       });
       node("cards-rules").textContent = t(...GAMES[game].rules);
       node("cards-status").textContent = statusText();
@@ -402,11 +404,11 @@
 
     function bind() {
       controls = Controls.create({
-        prefix: "cards", boxId: "cards-flow", t, isActive: ctx.isActive,
+        prefix: "cards", onGiveUp: () => action("leave"), boxId: "cards-flow", t, isActive: ctx.isActive,
         onPause: (pause) => action("pause", { paused: pause }), onStop: () => action("stop"), onReset: () => action("reset"),
       });
       ctx.onPartyEvent("cards.changed", (data) => {
-        if (data.game === game && ctx.isActive()) load().catch(() => {});
+        if ((data.game === game || data.round === null) && ctx.isActive()) load().catch(() => {});
       });
       for (const type of ["party.resync", "games.resync"]) ctx.onPartyEvent(type, () => { if (ctx.isActive()) load().catch(() => {}); });
       for (const name of ["create", "join", "leave", "start", "next", "close"]) {
